@@ -65,7 +65,7 @@ async function runFormattingCase(editor: vscode.TextEditor, report: vscode.TextD
     assert.equal(applied, true);
 
     const edits = await vscode.commands.executeCommand<vscode.TextEdit[]>("vscode.executeFormatDocumentProvider", report.uri);
-    assert.ok(edits?.length, "The registered formatter must return edits for an unformatted document.");
+    assert.ok(edits.length > 0, "The registered formatter must return edits for an unformatted document.");
     assert.equal(
       await editor.edit((builder) => {
         for (const edit of edits) {
