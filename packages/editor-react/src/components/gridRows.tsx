@@ -170,7 +170,7 @@ export function VisualDataRows({
           return null;
         }
         const cell = getCellAt(activeSheet, rowIndex, colIndex);
-        const isSelected = selected.sheetIndex === activeSheetIndex && selectedDefaultCol === null && selected.rowIndex === rowIndex && selected.colIndex === colIndex;
+        const isSelected = isSelectedCell(selected, activeSheetIndex, selectedDefaultCol, rowIndex, colIndex);
         const address = { sheetIndex: activeSheetIndex, rowIndex, colIndex };
         const isInRange = selectedRowIndexes.has(rowIndex) && colIndex >= selectedRange.startCol && colIndex <= selectedRange.endCol;
         const cellKey = getCellAddressKey(address);
@@ -333,4 +333,8 @@ function blurOnEnter(event: ReactKeyboardEvent<HTMLInputElement>): void {
     event.preventDefault();
     event.currentTarget.blur();
   }
+}
+
+function isSelectedCell(selected: CellAddress, sheetIndex: number, defaultCol: number | null, rowIndex: number, colIndex: number): boolean {
+  return selected.sheetIndex === sheetIndex && defaultCol === null && selected.rowIndex === rowIndex && selected.colIndex === colIndex;
 }

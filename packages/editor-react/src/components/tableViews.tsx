@@ -6,6 +6,19 @@ import type { SheetView, ViewColumnRule } from "@nachoggodino/cello/editor-core"
 import { EditorIcon } from "../icons.js";
 import type { CelloVisualEditorLabels } from "../types.js";
 
+interface TableViewBarProps {
+  disabled: boolean;
+  enabled: boolean;
+  hiddenRowCount: number;
+  labels: CelloVisualEditorLabels;
+  selectedSavedView?: string;
+  totalDataRows: number;
+  views: SheetView[];
+  onClear: () => void;
+  onSelect: (name: string) => void;
+  onToggle: () => void;
+}
+
 export function TableViewBar({
   disabled,
   enabled,
@@ -17,18 +30,7 @@ export function TableViewBar({
   onClear,
   onSelect,
   onToggle
-}: {
-  disabled: boolean;
-  enabled: boolean;
-  hiddenRowCount: number;
-  labels: CelloVisualEditorLabels;
-  selectedSavedView?: string;
-  totalDataRows: number;
-  views: SheetView[];
-  onClear: () => void;
-  onSelect: (name: string) => void;
-  onToggle: () => void;
-}) {
+}: TableViewBarProps) {
   return (
     <div className="celloVisualViewBar">
       <button
@@ -42,25 +44,7 @@ export function TableViewBar({
         <EditorIcon name="filter" />
         <span>{labels.filterAndSort}</span>
       </button>
-      {views.length > 0 ? (
-        <label className="celloVisualSavedView">
-          <span>{labels.savedView}</span>
-          <select
-            value={selectedSavedView ?? ""}
-            disabled={disabled}
-            onChange={(event) => {
-              onSelect(event.target.value);
-            }}
-          >
-            <option value="">{labels.allRows}</option>
-            {views.map((view) => (
-              <option key={view.name} value={view.name}>
-                {view.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
+      <SavedViewPicker disabled={disabled} labels={labels} selectedSavedView={selectedSavedView} views={views} onSelect={onSelect} />
       <span className="celloVisualViewCount" aria-live="polite">
         {enabled ? `${totalDataRows - hiddenRowCount} of ${totalDataRows} ${labels.rows}` : `${totalDataRows} ${labels.rows}`}
       </span>
@@ -78,6 +62,15 @@ export function TableViewBar({
   );
 }
 
+interface ColumnViewButtonProps {
+  colIndex: number;
+  columnLabel: string;
+  enabled: boolean;
+  labels: CelloVisualEditorLabels;
+  rule: ViewColumnRule | undefined;
+  onChange: (rule: ViewColumnRule) => void;
+}
+
 export function ColumnViewButton({
   colIndex,
   columnLabel,
@@ -85,14 +78,7 @@ export function ColumnViewButton({
   labels,
   rule,
   onChange
-}: {
-  colIndex: number;
-  columnLabel: string;
-  enabled: boolean;
-  labels: CelloVisualEditorLabels;
-  rule: ViewColumnRule | undefined;
-  onChange: (rule: ViewColumnRule) => void;
-}) {
+}: ColumnViewButtonProps) {
   const [open, setOpen] = useState(false);
   const popoverId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -100,17 +86,7 @@ export function ColumnViewButton({
   const active = Boolean(rule?.filter || rule?.sort);
   const position = useFilterPopoverPosition(open, triggerRef, popoverRef);
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (!triggerRef.current?.contains(target) && !popoverRef.current?.contains(target)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => {
-      document.removeEventListener("mousedown", close);
-    };
-  }, [open]);
+  useDismissFilterPopover(open, triggerRef, popoverRef, setOpen);
 
   if (!enabled) return null;
   const openPopover = () => {
@@ -118,25 +94,7 @@ export function ColumnViewButton({
   };
   return (
     <>
-      <button
-        ref={triggerRef}
-        type="button"
-        className={["celloVisualColumnFilter", active ? "active" : ""].filter(Boolean).join(" ")}
-        aria-label={`${labels.filterColumn} ${columnLabel}${active ? `, ${labels.activeFilter}` : ""}`}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-controls={popoverId}
-        data-column={colIndex}
-        onMouseDown={(event) => {
-          event.stopPropagation();
-        }}
-        onClick={(event) => {
-          event.stopPropagation();
-          openPopover();
-        }}
-      >
-        <EditorIcon name="filter" />
-      </button>
+      <ColumnFilterTrigger colIndex={colIndex} columnLabel={columnLabel} labels={labels} active={active} open={open} popoverId={popoverId} triggerRef={triggerRef} onToggle={openPopover} />
       {open
         ? createPortal(
             <ColumnFilterPopover
@@ -159,6 +117,18 @@ export function ColumnViewButton({
   );
 }
 
+interface ColumnFilterPopoverProps {
+  columnLabel: string;
+  labels: CelloVisualEditorLabels;
+  popoverId: string;
+  popoverRef: RefObject<HTMLDivElement | null>;
+  position: { left: number; top: number };
+  rule: ViewColumnRule | undefined;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  onChange: (rule: ViewColumnRule) => void;
+  onClose: () => void;
+}
+
 function ColumnFilterPopover({
   columnLabel,
   labels,
@@ -169,17 +139,7 @@ function ColumnFilterPopover({
   triggerRef,
   onChange,
   onClose
-}: {
-  columnLabel: string;
-  labels: CelloVisualEditorLabels;
-  popoverId: string;
-  popoverRef: RefObject<HTMLDivElement | null>;
-  position: { left: number; top: number };
-  rule: ViewColumnRule | undefined;
-  triggerRef: RefObject<HTMLButtonElement | null>;
-  onChange: (rule: ViewColumnRule) => void;
-  onClose: () => void;
-}) {
+}: ColumnFilterPopoverProps) {
   const invalid = Boolean(rule?.filter && !parseViewFilter(rule.filter));
   const closeAndFocus = () => {
     onClose();
@@ -207,46 +167,8 @@ function ColumnFilterPopover({
         if (event.key === "Escape") closeAndFocus();
       }}
     >
-      <label>
-        <span>
-          {labels.filterColumn} {columnLabel}
-        </span>
-        <input
-          autoFocus
-          value={rule?.filter ?? ""}
-          placeholder={labels.filterPlaceholder}
-          aria-invalid={invalid}
-          onChange={(event) => {
-            onChange(updateRule(rule, "filter", event.target.value || undefined));
-          }}
-        />
-      </label>
-      {invalid ? (
-        <span className="celloVisualFilterError" role="status">
-          {labels.invalidNumberFilter}
-        </span>
-      ) : null}
-      <div className="celloVisualFilterSort" role="group" aria-label={labels.sortDirection}>
-        {(
-          [
-            ["", labels.noSort],
-            ["asc", labels.sortAscending],
-            ["desc", labels.sortDescending]
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            className={(rule?.sort ?? "") === value ? "active" : ""}
-            onClick={() => {
-              onChange(updateRule(rule, "sort", value || undefined));
-              closeAndFocus();
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <FilterInput columnLabel={columnLabel} labels={labels} rule={rule} invalid={invalid} onChange={onChange} />
+      <SortControls labels={labels} rule={rule} onChange={onChange} onClose={closeAndFocus} />
     </div>
   );
 }
@@ -283,4 +205,128 @@ function updateRule(rule: ViewColumnRule | undefined, key: "filter" | "sort", va
   else if (key === "filter") next.filter = value;
   else next.sort = value as "asc" | "desc";
   return next;
+}
+
+function SavedViewPicker({ disabled, labels, selectedSavedView, views, onSelect }: Pick<TableViewBarProps, "disabled" | "labels" | "views" | "onSelect"> & { selectedSavedView: string | undefined }) {
+  if (views.length === 0) return null;
+  return (
+    <label className="celloVisualSavedView">
+          <span>{labels.savedView}</span>
+          <select
+            value={selectedSavedView ?? ""}
+            disabled={disabled}
+            onChange={(event) => {
+              onSelect(event.target.value);
+            }}
+          >
+            <option value="">{labels.allRows}</option>
+            {views.map((view) => (
+              <option key={view.name} value={view.name}>
+                {view.name}
+              </option>
+            ))}
+          </select>
+        </label>
+  );
+}
+
+function useDismissFilterPopover(open: boolean, triggerRef: RefObject<HTMLButtonElement | null>, popoverRef: RefObject<HTMLDivElement | null>, onOpenChange: (open: boolean) => void): void {
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!triggerRef.current?.contains(target) && !popoverRef.current?.contains(target)) onOpenChange(false);
+    };
+    document.addEventListener("mousedown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+    };
+  }, [open, onOpenChange, triggerRef, popoverRef]);
+}
+
+interface ColumnFilterTriggerProps {
+  colIndex: number;
+  columnLabel: string;
+  labels: CelloVisualEditorLabels;
+  active: boolean;
+  open: boolean;
+  popoverId: string;
+  triggerRef: RefObject<HTMLButtonElement | null>;
+  onToggle: () => void;
+}
+
+function ColumnFilterTrigger({ colIndex, columnLabel, labels, active, open, popoverId, triggerRef, onToggle }: ColumnFilterTriggerProps) {
+  return (
+    <button
+        ref={triggerRef}
+        type="button"
+        className={["celloVisualColumnFilter", active ? "active" : ""].filter(Boolean).join(" ")}
+        aria-label={`${labels.filterColumn} ${columnLabel}${active ? `, ${labels.activeFilter}` : ""}`}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls={popoverId}
+        data-column={colIndex}
+        onMouseDown={(event) => {
+          event.stopPropagation();
+        }}
+        onClick={(event) => {
+          event.stopPropagation();
+          onToggle();
+        }}
+      >
+        <EditorIcon name="filter" />
+      </button>
+  );
+}
+
+function FilterInput({ columnLabel, labels, rule, invalid, onChange }: Pick<ColumnFilterPopoverProps, "columnLabel" | "labels" | "rule" | "onChange"> & { invalid: boolean }) {
+  return (
+    <>
+      <label>
+        <span>
+          {labels.filterColumn} {columnLabel}
+        </span>
+        <input
+          autoFocus
+          value={rule?.filter ?? ""}
+          placeholder={labels.filterPlaceholder}
+          aria-invalid={invalid}
+          onChange={(event) => {
+            onChange(updateRule(rule, "filter", event.target.value || undefined));
+          }}
+        />
+      </label>
+      {invalid ? (
+        <span className="celloVisualFilterError" role="status">
+          {labels.invalidNumberFilter}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+function SortControls({ labels, rule, onChange, onClose }: Pick<ColumnFilterPopoverProps, "labels" | "rule" | "onChange" | "onClose">) {
+  return (
+    <div className="celloVisualFilterSort" role="group" aria-label={labels.sortDirection}>
+        {(
+          [
+            ["", labels.noSort],
+            ["asc", labels.sortAscending],
+            ["desc", labels.sortDescending]
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            className={(rule?.sort ?? "") === value ? "active" : ""}
+            onClick={() => {
+              onChange(updateRule(rule, "sort", value || undefined));
+              onClose();
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+  );
 }

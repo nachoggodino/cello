@@ -17,8 +17,6 @@ import {
   getCellContentText,
   getCellHeadingPrefix,
   getCellModifierSourceText,
-  getCellSourceText,
-  getCellRangeSize,
   getColumnWidthValue,
   getColumnName,
   getDefaultCellAt,
@@ -34,9 +32,6 @@ import {
   hasScopedModifier,
   isColumnFit,
   isRowWrap,
-  hasEditorVerticalMerges,
-  projectEditorSheetView,
-  reconcileSheetTableViewState,
   parseClipboardMatrix
 } from "../../editor-core/src/internal.js";
 import type {
@@ -48,11 +43,9 @@ import type {
   EditorDocument,
   EditorDocumentCommand,
   EditorSheet,
-  EditorWorkbook,
   SheetTableViewState,
   TextTone,
-  ToggleModifierKey,
-  ViewColumnRule
+  ToggleModifierKey
 } from "../../editor-core/src/internal.js";
 import { EditorToolbarRows } from "./components/editorToolbar.js";
 import type { EditorToolbarActions, EditorToolbarModel } from "./components/editorToolbar.js";
@@ -82,6 +75,8 @@ import {
 } from "./selection.js";
 import type { GridSelection } from "./selection.js";
 import { defaultLabels } from "./labels.js";
+import { useTableView } from "./hooks/useTableView.js";
+import { getSelectedViewRowIndices, getViewRangeAddresses, copyViewRangeAsTsv, createVisiblePasteCommand, isVisiblePasteCompatibleWithMergedCells } from "./table-view-selection.js";
 import type { CelloVisualEditorProps, ControlledCelloVisualEditorProps, SessionCelloVisualEditorProps } from "./types.js";
 
 export type { CelloVisualEditorLabels, CelloVisualEditorProps, ControlledCelloVisualEditorProps, SessionCelloVisualEditorProps } from "./types.js";
@@ -212,7 +207,6 @@ function ControlledCelloVisualEditor({
     onSourceChange
   });
   const computedValues = useComputedValues(editorDocument.source, parseOptions);
-  const [localTableViews, setLocalTableViews] = useState<Record<string, SheetTableViewState>>({});
   const gridRef = useRef<HTMLDivElement>(null);
   const draggingSelectionRef = useRef(false);
   const completedEditRef = useRef<string | null>(null);
@@ -266,19 +260,7 @@ function ControlledCelloVisualEditor({
   const visibleRowCount = getVisibleRowCount(activeSheet);
   const visibleColumnCount = getVisibleColumnCount(activeSheet);
   const workbookContext = useMemo(() => (workbook.aliases ? { aliases: workbook.aliases } : {}), [workbook.aliases]);
-  const storedTableViewState = providedTableViewState ?? localTableViews[activeSheet.name];
-  const tableViewState = useMemo(() => reconcileSheetTableViewState(activeSheet.views, storedTableViewState), [activeSheet.views, storedTableViewState]);
-  const tableViewDisabled = hasEditorVerticalMerges(activeSheet);
-  const tableViewEnabled = tableViewState.enabled && !tableViewDisabled;
-  const tableProjection = useMemo(
-    () =>
-      tableViewEnabled
-        ? projectEditorSheetView(activeSheet, activeSheetIndex, tableViewState.columns, computedValues, workbookContext)
-        : { visibleRowIndices: Array.from({ length: visibleRowCount }, (_, index) => index), hiddenRowCount: 0 },
-    [activeSheet, activeSheetIndex, computedValues, tableViewEnabled, tableViewState.columns, visibleRowCount, workbookContext]
-  );
-  const displayedRowIndices = tableProjection.visibleRowIndices;
-  const resolvedSelection = reconcileSelectionWithDisplayedRows(selection, displayedRowIndices, activeSheet);
+  const { tableViewState, tableViewDisabled, tableViewEnabled, tableProjection, displayedRowIndices, resolvedSelection, updateTableViewState, updateColumnViewRule, selectSavedView } = useTableView({ activeSheet, activeSheetIndex, computedValues, workbookContext, visibleRowCount, selection, providedTableViewState, onTableViewStateChange, setSelection, clearEditingDraft: () => { setEditingDraft(null); } });
   const selected = resolvedSelection.active;
   const selectedDefaultCol = resolvedSelection.kind === "default" ? selected.colIndex : null;
   const gridMode: GridMode = editingDraft ? "edit" : "navigate";
@@ -318,35 +300,6 @@ function ControlledCelloVisualEditor({
   const selectedRowHeight = getRowHeightValue(activeSheet, selected.rowIndex);
   const diagnosticMessage = commandError ?? editorDocument.diagnostics[0]?.message ?? null;
   const totalDataRows = activeSheet.rows.filter((row) => row.kind === "data").length;
-
-  const updateTableViewState = (state: SheetTableViewState) => {
-    if (state.enabled && !tableViewDisabled) {
-      const nextProjection = projectEditorSheetView(activeSheet, activeSheetIndex, state.columns, computedValues, workbookContext);
-      if (!nextProjection.visibleRowIndices.includes(selected.rowIndex) && nextProjection.visibleRowIndices.length > 0) {
-        const rowIndex = nextProjection.visibleRowIndices.find((index) => activeSheet.rows[index]?.kind === "data") ?? nextProjection.visibleRowIndices[0] ?? 0;
-        setSelection(createCellSelection({ ...selected, rowIndex }));
-        setEditingDraft(null);
-      }
-    }
-    if (onTableViewStateChange) onTableViewStateChange(state);
-    else setLocalTableViews((current) => ({ ...current, [activeSheet.name]: state }));
-  };
-
-  const updateColumnViewRule = (colIndex: number, rule: ViewColumnRule) => {
-    const columns = tableViewState.columns.map((candidate) => (rule.sort ? withoutViewRuleKey(candidate, "sort") : { ...candidate }));
-    while (columns.length <= colIndex) columns.push({});
-    columns[colIndex] = rule;
-    updateTableViewState({ enabled: true, columns });
-  };
-
-  const selectSavedView = (name: string) => {
-    const view = activeSheet.views.find((candidate) => candidate.name === name);
-    updateTableViewState(
-      view
-        ? { enabled: true, columns: view.columns.map((rule) => ({ ...rule })), selectedSavedView: view.name }
-        : { enabled: false, columns: tableViewState.columns.map((rule) => ({ ...rule })) }
-    );
-  };
 
   useEffect(() => {
     if (activeSheet.name) {
@@ -1032,94 +985,4 @@ function setHeadingPrefix(source: string, prefix: string): string {
 
 function toggleWrappedText(source: string, marker: string): string {
   return source.startsWith(marker) && source.endsWith(marker) && source.length > marker.length * 2 ? source.slice(marker.length, -marker.length) : `${marker}${source}${marker}`;
-}
-
-function withoutViewRuleKey(rule: ViewColumnRule, key: keyof ViewColumnRule): ViewColumnRule {
-  const next = { ...rule };
-  Reflect.deleteProperty(next, key);
-  return next;
-}
-
-function getSelectedViewRowIndices(selection: GridSelection, displayedRowIndices: readonly number[]): number[] {
-  if (selection.kind === "columns") return [...displayedRowIndices];
-  const anchor = displayedRowIndices.indexOf(selection.anchor.rowIndex);
-  const active = displayedRowIndices.indexOf(selection.active.rowIndex);
-  if (anchor < 0 || active < 0) return [];
-  return displayedRowIndices.slice(Math.min(anchor, active), Math.max(anchor, active) + 1);
-}
-
-function reconcileSelectionWithDisplayedRows(selection: GridSelection, displayedRowIndices: readonly number[], sheet: EditorSheet): GridSelection {
-  if (selection.kind === "default" || displayedRowIndices.length === 0) return selection;
-  if (displayedRowIndices.includes(selection.anchor.rowIndex) && displayedRowIndices.includes(selection.active.rowIndex)) {
-    return selection;
-  }
-  const rowIndex = displayedRowIndices.find((index) => sheet.rows[index]?.kind === "data") ?? displayedRowIndices[0] ?? 0;
-  return createCellSelection({ ...selection.active, rowIndex });
-}
-
-function getViewRangeAddresses(range: ReturnType<typeof getSelectionRange>, rowIndices: readonly number[]): CellAddress[] {
-  return rowIndices.flatMap((rowIndex) =>
-    Array.from({ length: range.endCol - range.startCol + 1 }, (_, offset) => ({ sheetIndex: range.sheetIndex, rowIndex, colIndex: range.startCol + offset }))
-  );
-}
-
-function copyViewRangeAsTsv(workbook: EditorWorkbook, range: ReturnType<typeof getSelectionRange>, rowIndices: readonly number[]): string {
-  const sheet = workbook.sheets[range.sheetIndex];
-  return rowIndices
-    .map((rowIndex) =>
-      Array.from({ length: range.endCol - range.startCol + 1 }, (_, offset) =>
-        getCellSourceText(getCellAt(sheet, rowIndex, range.startCol + offset))
-          .replace(/\r\n/g, "\n")
-          .replace(/\r/g, "\n")
-          .replace(/\t/g, " ")
-      ).join("\t")
-    )
-    .join("\n");
-}
-
-function createVisiblePasteCommand(
-  selected: CellAddress,
-  range: ReturnType<typeof getSelectionRange>,
-  selectedRows: readonly number[],
-  displayedRows: readonly number[],
-  matrix: string[][],
-  singleValue: string | undefined
-): EditorDocumentCommand {
-  if (singleValue !== undefined && getCellRangeSize(range).cells > 1) {
-    return {
-      type: "batch",
-      commands: getViewRangeAddresses(range, selectedRows).map((address) => ({
-        type: "update-cell",
-        address,
-        source: singleValue,
-        mode: "source"
-      }))
-    };
-  }
-  const startPosition = displayedRows.indexOf(selected.rowIndex);
-  const commands: EditorDocumentCommand[] = [];
-  for (const [rowOffset, values] of matrix.entries()) {
-    const rowIndex = displayedRows[startPosition + rowOffset];
-    if (rowIndex === undefined) break;
-    for (const [colOffset, source] of values.entries()) {
-      commands.push({
-        type: "update-cell",
-        address: { ...selected, rowIndex, colIndex: selected.colIndex + colOffset },
-        source,
-        mode: "source"
-      });
-    }
-  }
-  return { type: "batch", commands };
-}
-
-function isVisiblePasteCompatibleWithMergedCells(sheet: EditorSheet, selected: CellAddress, displayedRows: readonly number[], matrix: readonly string[][]): boolean {
-  const startPosition = displayedRows.indexOf(selected.rowIndex);
-  return (
-    startPosition >= 0 &&
-    matrix.every((values, rowOffset) => {
-      const rowIndex = displayedRows[startPosition + rowOffset];
-      return rowIndex === undefined || isPasteCompatibleWithMergedCells(sheet, { ...selected, rowIndex }, [values]);
-    })
-  );
 }

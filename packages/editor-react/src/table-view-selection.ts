@@ -1,0 +1,94 @@
+import { getCellAt, getCellSourceText, getCellRangeSize } from "../../editor-core/src/internal.js";
+import type { CellAddress, EditorDocumentCommand, EditorSheet, EditorWorkbook, ViewColumnRule } from "../../editor-core/src/internal.js";
+import { createCellSelection, isPasteCompatibleWithMergedCells } from "./selection.js";
+import type { GridSelection, getSelectionRange } from "./selection.js";
+
+export function withoutViewRuleKey(rule: ViewColumnRule, key: keyof ViewColumnRule): ViewColumnRule {
+  const next = { ...rule };
+  Reflect.deleteProperty(next, key);
+  return next;
+}
+
+export function getSelectedViewRowIndices(selection: GridSelection, displayedRowIndices: readonly number[]): number[] {
+  if (selection.kind === "columns") return [...displayedRowIndices];
+  const anchor = displayedRowIndices.indexOf(selection.anchor.rowIndex);
+  const active = displayedRowIndices.indexOf(selection.active.rowIndex);
+  if (anchor < 0 || active < 0) return [];
+  return displayedRowIndices.slice(Math.min(anchor, active), Math.max(anchor, active) + 1);
+}
+
+export function reconcileSelectionWithDisplayedRows(selection: GridSelection, displayedRowIndices: readonly number[], sheet: EditorSheet): GridSelection {
+  if (selection.kind === "default" || displayedRowIndices.length === 0) return selection;
+  if (displayedRowIndices.includes(selection.anchor.rowIndex) && displayedRowIndices.includes(selection.active.rowIndex)) {
+    return selection;
+  }
+  const rowIndex = displayedRowIndices.find((index) => sheet.rows[index]?.kind === "data") ?? displayedRowIndices[0] ?? 0;
+  return createCellSelection({ ...selection.active, rowIndex });
+}
+
+export function getViewRangeAddresses(range: ReturnType<typeof getSelectionRange>, rowIndices: readonly number[]): CellAddress[] {
+  return rowIndices.flatMap((rowIndex) =>
+    Array.from({ length: range.endCol - range.startCol + 1 }, (_, offset) => ({ sheetIndex: range.sheetIndex, rowIndex, colIndex: range.startCol + offset }))
+  );
+}
+
+export function copyViewRangeAsTsv(workbook: EditorWorkbook, range: ReturnType<typeof getSelectionRange>, rowIndices: readonly number[]): string {
+  const sheet = workbook.sheets[range.sheetIndex];
+  return rowIndices
+    .map((rowIndex) =>
+      Array.from({ length: range.endCol - range.startCol + 1 }, (_, offset) =>
+        getCellSourceText(getCellAt(sheet, rowIndex, range.startCol + offset))
+          .replace(/\r\n/g, "\n")
+          .replace(/\r/g, "\n")
+          .replace(/\t/g, " ")
+      ).join("\t")
+    )
+    .join("\n");
+}
+
+export function createVisiblePasteCommand(
+  selected: CellAddress,
+  range: ReturnType<typeof getSelectionRange>,
+  selectedRows: readonly number[],
+  displayedRows: readonly number[],
+  matrix: string[][],
+  singleValue: string | undefined
+): EditorDocumentCommand {
+  if (singleValue !== undefined && getCellRangeSize(range).cells > 1) {
+    return {
+      type: "batch",
+      commands: getViewRangeAddresses(range, selectedRows).map((address) => ({
+        type: "update-cell",
+        address,
+        source: singleValue,
+        mode: "source"
+      }))
+    };
+  }
+  const startPosition = displayedRows.indexOf(selected.rowIndex);
+  const commands: EditorDocumentCommand[] = [];
+  for (const [rowOffset, values] of matrix.entries()) {
+    const rowIndex = displayedRows[startPosition + rowOffset];
+    if (rowIndex === undefined) break;
+    for (const [colOffset, source] of values.entries()) {
+      commands.push({
+        type: "update-cell",
+        address: { ...selected, rowIndex, colIndex: selected.colIndex + colOffset },
+        source,
+        mode: "source"
+      });
+    }
+  }
+  return { type: "batch", commands };
+}
+
+export function isVisiblePasteCompatibleWithMergedCells(sheet: EditorSheet, selected: CellAddress, displayedRows: readonly number[], matrix: readonly string[][]): boolean {
+  const startPosition = displayedRows.indexOf(selected.rowIndex);
+  return (
+    startPosition >= 0 &&
+    matrix.every((values, rowOffset) => {
+      const rowIndex = displayedRows[startPosition + rowOffset];
+      return rowIndex === undefined || isPasteCompatibleWithMergedCells(sheet, { ...selected, rowIndex }, [values]);
+    })
+  );
+}

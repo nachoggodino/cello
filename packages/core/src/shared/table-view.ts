@@ -39,13 +39,17 @@ export function parseViewFilter(source: string): ParsedViewFilter | undefined {
   if (lower === "is:notblank") return { kind: "not-blank", source: query };
   const comparison = query.match(/^(>=|<=|>|<)\s*(.*)$/);
   if (comparison) {
-    const sourceOperand = comparison[2]?.trim() ?? "";
-    const operand = Number(sourceOperand);
-    if (!sourceOperand || !Number.isFinite(operand)) return undefined;
-    return { kind: "compare", source: query, operator: comparison[1] as ">" | ">=" | "<" | "<=", operand };
+    return parseComparisonFilter(query, comparison);
   }
   if (query.startsWith("=")) return { kind: "exact", source: query, operand: query.slice(1).trim() };
   return { kind: query.includes("*") ? "wildcard" : "contains", source: query, operand: query };
+}
+
+function parseComparisonFilter(query: string, comparison: RegExpMatchArray): ParsedViewFilter | undefined {
+  const sourceOperand = comparison[2]?.trim() ?? "";
+  const operand = Number(sourceOperand);
+  if (!sourceOperand || !Number.isFinite(operand)) return undefined;
+  return { kind: "compare", source: query, operator: comparison[1] as ">" | ">=" | "<" | "<=", operand };
 }
 
 export function matchesViewFilter(cell: TableViewCellValue, source: string): boolean {
@@ -58,22 +62,24 @@ function matchesParsedViewFilter(cell: TableViewCellValue, filter: ParsedViewFil
   const display = cell.display.trim();
   if (filter.kind === "blank") return display.length === 0 || cell.value === null;
   if (filter.kind === "not-blank") return display.length > 0 && cell.value !== null;
-  if (filter.kind === "compare") {
-    if (cell.type !== "number" || typeof cell.value !== "number") return false;
-    const value = cell.value;
-    const operand = filter.operand as number;
-    if (!Number.isFinite(value)) return false;
-    if (filter.operator === ">") return value > operand;
-    if (filter.operator === ">=") return value >= operand;
-    if (filter.operator === "<") return value < operand;
-    return value <= operand;
-  }
+  if (filter.kind === "compare") return matchesComparison(cell, filter);
   const normalized = normalizeViewText(display);
   const operand = normalizeViewText(String(filter.operand ?? ""));
   if (filter.kind === "exact") return normalized === operand;
   if (filter.kind === "contains") return normalized.includes(operand);
   const pattern = operand.split("*").map(escapeRegExp).join(".*");
   return new RegExp(`^${pattern}$`, "u").test(normalized);
+}
+
+function matchesComparison(cell: TableViewCellValue, filter: ParsedViewFilter): boolean {
+  if (cell.type !== "number" || typeof cell.value !== "number") return false;
+  const value = cell.value;
+  const operand = filter.operand as number;
+  if (!Number.isFinite(value)) return false;
+  if (filter.operator === ">") return value > operand;
+  if (filter.operator === ">=") return value >= operand;
+  if (filter.operator === "<") return value < operand;
+  return value <= operand;
 }
 
 export function projectTableView(rows: readonly TableViewRow[], rules: readonly ViewColumnRule[]): TableViewProjection {
