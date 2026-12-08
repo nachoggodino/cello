@@ -72,7 +72,7 @@
     "test:watch": "vitest",
     "coverage": "npm run coverage:root && npm run coverage --workspace=cello-vscode",
     "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format:check": "prettier --check . || (prettier --write . && npm run docs:sync && git diff --no-color && exit 1)",
     "docs:check": "node scripts/verify-docs.mjs",
     "docs:sync": "node scripts/verify-docs.mjs --write",
     "test:browser": "playwright test --project=chromium",
