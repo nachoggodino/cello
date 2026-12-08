@@ -2,6 +2,7 @@ import { getCellAt, getCellSourceText, getCellRangeSize } from "../../editor-cor
 import type { CellAddress, EditorDocumentCommand, EditorSheet, EditorWorkbook, ViewColumnRule } from "../../editor-core/src/internal.js";
 import { createCellSelection, isPasteCompatibleWithMergedCells } from "./selection.js";
 import type { GridSelection, getSelectionRange } from "./selection.js";
+import { getGridCellId } from "./interactions/grid.js";
 
 export function withoutViewRuleKey(rule: ViewColumnRule, key: keyof ViewColumnRule): ViewColumnRule {
   const next = { ...rule };
@@ -91,4 +92,8 @@ export function isVisiblePasteCompatibleWithMergedCells(sheet: EditorSheet, sele
       return rowIndex === undefined || isPasteCompatibleWithMergedCells(sheet, { ...selected, rowIndex }, [values]);
     })
   );
+}
+
+export function getActiveGridCellId(selected: CellAddress, selectedDefaultCol: number | null, displayedRowIndices: readonly number[], visibleColumnCount: number): string | undefined {
+  return selectedDefaultCol === null && displayedRowIndices.includes(selected.rowIndex) && visibleColumnCount > 0 ? getGridCellId(selected) : undefined;
 }

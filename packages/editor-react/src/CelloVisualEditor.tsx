@@ -28,7 +28,6 @@ import {
   getVisibleColumnCount,
   getVisibleRowCount,
   getVisualCellSpan,
-  getVisualColumnStyle,
   hasScopedModifier,
   isColumnFit,
   isRowWrap,
@@ -52,14 +51,15 @@ import type { EditorToolbarActions, EditorToolbarModel } from "./components/edit
 import { VisualConfigurationScaffold, VisualDataRows } from "./components/gridRows.js";
 import type { EditingDraft } from "./components/gridRows.js";
 import { SheetTabs } from "./components/sheetTabs.js";
-import { ColumnViewButton, TableViewBar } from "./components/tableViews.js";
+import { TableViewBar } from "./components/tableViews.js";
+import { VisualColumnHeaders, VisualFitMeasure } from "./components/visualColumnHeaders.js";
 import { getCommonValue, getSelectionModifierSources } from "./derivedSelection.js";
-import { formatMeasuredWidth, getFitMeasureEntries, useMeasuredFitColumnWidths, withMeasuredFitWidth } from "./fitColumns.js";
+import { formatMeasuredWidth, getFitMeasureEntries, useMeasuredFitColumnWidths } from "./fitColumns.js";
 import { useComputedValues } from "./hooks/useComputedValues.js";
 import { useVisualCommandController } from "./hooks/useVisualCommandController.js";
 import type { VisualHistoryController } from "./hooks/useVisualCommandController.js";
 import { useEditorSession } from "./useEditorSession.js";
-import { clampAddress, getGridCellId, moveAddress, scrollSelectionNearEdge } from "./interactions/grid.js";
+import { clampAddress, moveAddress, scrollSelectionNearEdge } from "./interactions/grid.js";
 import type { MoveDirection } from "./interactions/grid.js";
 import { handleGridKeyDown as handleGridKeyboardEvent } from "./interactions/keyboard.js";
 import {
@@ -78,6 +78,7 @@ import { defaultLabels } from "./labels.js";
 import { useTableView } from "./hooks/useTableView.js";
 import {
   getSelectedViewRowIndices,
+  getActiveGridCellId,
   getViewRangeAddresses,
   copyViewRangeAsTsv,
   createVisiblePasteCommand,
@@ -881,7 +882,7 @@ function ControlledCelloVisualEditor({
           tabIndex={0}
           aria-label={labels.workbook}
           aria-multiselectable="true"
-          aria-activedescendant={selectedDefaultCol === null && displayedRowIndices.includes(selected.rowIndex) && visibleColumnCount > 0 ? getGridCellId(selected) : undefined}
+          aria-activedescendant={getActiveGridCellId(selected, selectedDefaultCol, displayedRowIndices, visibleColumnCount)}
           aria-rowcount={displayedRowIndices.length}
           aria-colcount={renderedColumnCount}
           onKeyDown={handleGridKeyDown}
@@ -903,53 +904,28 @@ function ControlledCelloVisualEditor({
             </div>
           ) : (
             <table className="celloVisualGrid">
-              <thead>
-                <tr role="row">
-                  <th
-                    className={`celloVisualCorner ${resolvedSelection.kind === "cells" && selectedViewRowIndices.length === displayedRowIndices.length && selectedRange.endCol - selectedRange.startCol + 1 === visibleColumnCount ? "selectedHeader" : ""}`}
-                    onClick={() => {
-                      const anchor = { sheetIndex: activeSheetIndex, rowIndex: displayedRowIndices[0] ?? 0, colIndex: 0 };
-                      const active = { sheetIndex: activeSheetIndex, rowIndex: displayedRowIndices.at(-1) ?? 0, colIndex: visibleColumnCount - 1 };
-                      setSelection({ kind: "cells", anchor, active });
-                      setEditingDraft(null);
-                      focusGrid();
-                    }}
-                  />
-                  {Array.from({ length: renderedColumnCount }, (_, colIndex) => (
-                    <th
-                      key={colIndex}
-                      role="columnheader"
-                      aria-colindex={colIndex + 1}
-                      aria-selected={modifierScope === "column" && colIndex >= selectedRange.startCol && colIndex <= selectedRange.endCol}
-                      className={[
-                        "celloVisualColumnHeader",
-                        modifierScope === "column" && colIndex >= selectedRange.startCol && colIndex <= selectedRange.endCol ? "selectedHeader" : "",
-                        modifierScope !== "row" && selected.colIndex === colIndex ? "activeHeader" : ""
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                      style={withMeasuredFitWidth(getVisualColumnStyle(workbookContext, activeSheet, selected.rowIndex, colIndex), measuredFitColumnWidths[colIndex])}
-                      onClick={(event) => {
-                        selectColumn(colIndex, event.shiftKey);
-                      }}
-                    >
-                      <span className="celloVisualColumnHeaderInner">
-                        <span>{getColumnName(colIndex)}</span>
-                        <ColumnViewButton
-                          colIndex={colIndex}
-                          columnLabel={getColumnName(colIndex)}
-                          enabled={tableViewEnabled}
-                          labels={labels}
-                          rule={tableViewState.columns[colIndex]}
-                          onChange={(rule) => {
-                            updateColumnViewRule(colIndex, rule);
-                          }}
-                        />
-                      </span>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
+              <VisualColumnHeaders
+                sheet={activeSheet}
+                workbookContext={workbookContext}
+                renderedColumnCount={renderedColumnCount}
+                visibleColumnCount={visibleColumnCount}
+                selection={resolvedSelection}
+                selectedRange={selectedRange}
+                selectedRowCount={selectedViewRowIndices.length}
+                displayedRowIndices={displayedRowIndices}
+                modifierScope={modifierScope}
+                measuredFitColumnWidths={measuredFitColumnWidths}
+                viewEnabled={tableViewEnabled}
+                rules={tableViewState.columns}
+                labels={labels}
+                onSelectColumn={selectColumn}
+                onUpdateRule={updateColumnViewRule}
+                onSelectAll={(next) => {
+                  setSelection(next);
+                  setEditingDraft(null);
+                  focusGrid();
+                }}
+              />
               <tbody>
                 {activeSheet.format.kind === "cello" && !activeSheet.rows.some((row) => row.kind === "header") ? (
                   <VisualConfigurationScaffold columnCount={renderedColumnCount} labels={labels} onDefaultCommit={materializeDefaultCell} onHeaderCommit={materializeHeaderCell} />
@@ -994,13 +970,7 @@ function ControlledCelloVisualEditor({
           <span className="celloVisualLiveRegion" aria-live="polite">
             {liveMessage}
           </span>
-          <div ref={fitMeasureRef} className="celloVisualFitMeasure" aria-hidden="true">
-            {fitMeasureEntries.map((entry) => (
-              <span key={entry.id} className="celloVisualFitMeasureItem" data-cello-fit-column={entry.colIndex} style={entry.style}>
-                {entry.text}
-              </span>
-            ))}
-          </div>
+          <VisualFitMeasure measureRef={fitMeasureRef} entries={fitMeasureEntries} />
         </div>
       </section>
     </main>

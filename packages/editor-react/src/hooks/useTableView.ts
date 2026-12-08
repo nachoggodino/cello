@@ -20,18 +20,7 @@ interface TableViewOptions {
 }
 
 export function useTableView(options: TableViewOptions) {
-  const {
-    activeSheet,
-    activeSheetIndex,
-    computedValues,
-    workbookContext,
-    visibleRowCount,
-    selection,
-    providedTableViewState,
-    onTableViewStateChange,
-    setSelection,
-    clearEditingDraft
-  } = options;
+  const { activeSheet, activeSheetIndex, computedValues, workbookContext, visibleRowCount, selection, providedTableViewState } = options;
   const [localTableViews, setLocalTableViews] = useState<Record<string, SheetTableViewState>>({});
   const storedTableViewState = providedTableViewState ?? localTableViews[activeSheet.name];
   const tableViewState = useMemo(() => reconcileSheetTableViewState(activeSheet.views, storedTableViewState), [activeSheet.views, storedTableViewState]);
@@ -47,19 +36,16 @@ export function useTableView(options: TableViewOptions) {
   const displayedRowIndices = tableProjection.visibleRowIndices;
   const resolvedSelection = reconcileSelectionWithDisplayedRows(selection, displayedRowIndices, activeSheet);
   const updateTableViewState = (state: SheetTableViewState) => {
-    if (state.enabled && !tableViewDisabled) {
-      const nextProjection = projectEditorSheetView(activeSheet, activeSheetIndex, state.columns, computedValues, workbookContext);
-      if (!nextProjection.visibleRowIndices.includes(resolvedSelection.active.rowIndex) && nextProjection.visibleRowIndices.length > 0) {
-        const rowIndex = nextProjection.visibleRowIndices.find((index) => activeSheet.rows[index]?.kind === "data") ?? nextProjection.visibleRowIndices[0] ?? 0;
-        setSelection(createCellSelection({ ...resolvedSelection.active, rowIndex }));
-        clearEditingDraft();
-      }
-    }
-    if (onTableViewStateChange) onTableViewStateChange(state);
+    updateSelectionForView(options, state, tableViewDisabled, resolvedSelection);
+    if (options.onTableViewStateChange) options.onTableViewStateChange(state);
     else setLocalTableViews((current) => ({ ...current, [activeSheet.name]: state }));
   };
-  const updateColumnViewRule = (colIndex: number, rule: ViewColumnRule) => updateTableViewState({ enabled: true, columns: updateColumns(tableViewState.columns, colIndex, rule) });
-  const selectSavedView = (name: string) => updateTableViewState(savedViewState(activeSheet, tableViewState, name));
+  const updateColumnViewRule = (colIndex: number, rule: ViewColumnRule) => {
+    updateTableViewState({ enabled: true, columns: updateColumns(tableViewState.columns, colIndex, rule) });
+  };
+  const selectSavedView = (name: string) => {
+    updateTableViewState(savedViewState(activeSheet, tableViewState, name));
+  };
   return {
     tableViewState,
     tableViewDisabled,
@@ -71,6 +57,17 @@ export function useTableView(options: TableViewOptions) {
     updateColumnViewRule,
     selectSavedView
   };
+}
+
+function updateSelectionForView(options: TableViewOptions, state: SheetTableViewState, disabled: boolean, selection: GridSelection): void {
+  if (!state.enabled || disabled) return;
+  const { activeSheet, activeSheetIndex, computedValues, workbookContext, setSelection, clearEditingDraft } = options;
+  const nextProjection = projectEditorSheetView(activeSheet, activeSheetIndex, state.columns, computedValues, workbookContext);
+  if (!nextProjection.visibleRowIndices.includes(selection.active.rowIndex) && nextProjection.visibleRowIndices.length > 0) {
+    const rowIndex = nextProjection.visibleRowIndices.find((index) => activeSheet.rows[index]?.kind === "data") ?? nextProjection.visibleRowIndices[0] ?? 0;
+    setSelection(createCellSelection({ ...selection.active, rowIndex }));
+    clearEditingDraft();
+  }
 }
 
 function updateColumns(current: readonly ViewColumnRule[], colIndex: number, rule: ViewColumnRule): ViewColumnRule[] {

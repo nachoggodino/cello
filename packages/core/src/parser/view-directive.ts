@@ -79,19 +79,26 @@ function parseViewColumnRule(runtime: ViewParseRuntime, sheet: SheetNode, token:
     const value = token.slice(start, end).trim();
     recordViewRuleUse(runtime, sheet, lineNumber, colIndex, seen, kind);
     if (kind === "where") {
-      if (value && parseViewFilter(value)) rule.filter = value;
-      else if (value) warnView(runtime, sheet, lineNumber, `Invalid @where expression in column ${columnLetter(colIndex + 1)}: ${value}.`);
-      else warnView(runtime, sheet, lineNumber, `@where in column ${columnLetter(colIndex + 1)} requires an expression.`);
-    } else if (value === "asc" || value === "desc") {
-      rule.sort = value;
+      applyWhereRule(runtime, sheet, lineNumber, colIndex, rule, value);
     } else {
-      warnView(runtime, sheet, lineNumber, `@sort in column ${columnLetter(colIndex + 1)} must be asc or desc.`);
+      applySortRule(runtime, sheet, lineNumber, colIndex, rule, value);
     }
   }
   if (token.trim() && markers.length === 0) {
     warnView(runtime, sheet, lineNumber, `Unknown @view rule in column ${columnLetter(colIndex + 1)}: ${token.trim()}.`);
   }
   return rule;
+}
+
+function applyWhereRule(runtime: ViewParseRuntime, sheet: SheetNode, lineNumber: number, colIndex: number, rule: ViewColumnRule, value: string): void {
+  if (value && parseViewFilter(value)) rule.filter = value;
+  else if (value) warnView(runtime, sheet, lineNumber, `Invalid @where expression in column ${columnLetter(colIndex + 1)}: ${value}.`);
+  else warnView(runtime, sheet, lineNumber, `@where in column ${columnLetter(colIndex + 1)} requires an expression.`);
+}
+
+function applySortRule(runtime: ViewParseRuntime, sheet: SheetNode, lineNumber: number, colIndex: number, rule: ViewColumnRule, value: string): void {
+  if (value === "asc" || value === "desc") rule.sort = value;
+  else warnView(runtime, sheet, lineNumber, `@sort in column ${columnLetter(colIndex + 1)} must be asc or desc.`);
 }
 
 function recordViewRuleUse(runtime: ViewParseRuntime, sheet: SheetNode, lineNumber: number, colIndex: number, seen: Set<string>, kind: string | undefined): void {

@@ -61,19 +61,9 @@ interface ColumnViewButtonProps {
 }
 
 export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, rule, onChange }: ColumnViewButtonProps) {
-  const [open, setOpen] = useState(false);
-  const popoverId = useId();
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const popoverRef = useRef<HTMLDivElement>(null);
+  const { open, popoverId, triggerRef, popoverRef, position, toggle, close } = useColumnFilterPopover();
   const active = Boolean(rule?.filter || rule?.sort);
-  const position = useFilterPopoverPosition(open, triggerRef, popoverRef);
-
-  useDismissFilterPopover(open, triggerRef, popoverRef, setOpen);
-
   if (!enabled) return null;
-  const openPopover = () => {
-    setOpen((current) => !current);
-  };
   return (
     <>
       <ColumnFilterTrigger
@@ -84,7 +74,7 @@ export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, rule,
         open={open}
         popoverId={popoverId}
         triggerRef={triggerRef}
-        onToggle={openPopover}
+        onToggle={toggle}
       />
       {open
         ? createPortal(
@@ -97,15 +87,29 @@ export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, rule,
               rule={rule}
               triggerRef={triggerRef}
               onChange={onChange}
-              onClose={() => {
-                setOpen(false);
-              }}
+              onClose={close}
             />,
             document.body
           )
         : null}
     </>
   );
+}
+
+function useColumnFilterPopover() {
+  const [open, setOpen] = useState(false);
+  const popoverId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const position = useFilterPopoverPosition(open, triggerRef, popoverRef);
+  useDismissFilterPopover(open, triggerRef, popoverRef, setOpen);
+  const toggle = () => {
+    setOpen((current) => !current);
+  };
+  const close = () => {
+    setOpen(false);
+  };
+  return { open, popoverId, triggerRef, popoverRef, position, toggle, close };
 }
 
 interface ColumnFilterPopoverProps {
