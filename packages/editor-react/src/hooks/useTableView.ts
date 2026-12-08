@@ -20,14 +20,28 @@ interface TableViewOptions {
 }
 
 export function useTableView(options: TableViewOptions) {
-  const { activeSheet, activeSheetIndex, computedValues, workbookContext, visibleRowCount, selection, providedTableViewState, onTableViewStateChange, setSelection, clearEditingDraft } = options;
+  const {
+    activeSheet,
+    activeSheetIndex,
+    computedValues,
+    workbookContext,
+    visibleRowCount,
+    selection,
+    providedTableViewState,
+    onTableViewStateChange,
+    setSelection,
+    clearEditingDraft
+  } = options;
   const [localTableViews, setLocalTableViews] = useState<Record<string, SheetTableViewState>>({});
   const storedTableViewState = providedTableViewState ?? localTableViews[activeSheet.name];
   const tableViewState = useMemo(() => reconcileSheetTableViewState(activeSheet.views, storedTableViewState), [activeSheet.views, storedTableViewState]);
   const tableViewDisabled = hasEditorVerticalMerges(activeSheet);
   const tableViewEnabled = tableViewState.enabled && !tableViewDisabled;
   const tableProjection = useMemo(
-    () => tableViewEnabled ? projectEditorSheetView(activeSheet, activeSheetIndex, tableViewState.columns, computedValues, workbookContext) : { visibleRowIndices: Array.from({ length: visibleRowCount }, (_, index) => index), hiddenRowCount: 0 },
+    () =>
+      tableViewEnabled
+        ? projectEditorSheetView(activeSheet, activeSheetIndex, tableViewState.columns, computedValues, workbookContext)
+        : { visibleRowIndices: Array.from({ length: visibleRowCount }, (_, index) => index), hiddenRowCount: 0 },
     [activeSheet, activeSheetIndex, computedValues, tableViewEnabled, tableViewState.columns, visibleRowCount, workbookContext]
   );
   const displayedRowIndices = tableProjection.visibleRowIndices;
@@ -46,7 +60,17 @@ export function useTableView(options: TableViewOptions) {
   };
   const updateColumnViewRule = (colIndex: number, rule: ViewColumnRule) => updateTableViewState({ enabled: true, columns: updateColumns(tableViewState.columns, colIndex, rule) });
   const selectSavedView = (name: string) => updateTableViewState(savedViewState(activeSheet, tableViewState, name));
-  return { tableViewState, tableViewDisabled, tableViewEnabled, tableProjection, displayedRowIndices, resolvedSelection, updateTableViewState, updateColumnViewRule, selectSavedView };
+  return {
+    tableViewState,
+    tableViewDisabled,
+    tableViewEnabled,
+    tableProjection,
+    displayedRowIndices,
+    resolvedSelection,
+    updateTableViewState,
+    updateColumnViewRule,
+    selectSavedView
+  };
 }
 
 function updateColumns(current: readonly ViewColumnRule[], colIndex: number, rule: ViewColumnRule): ViewColumnRule[] {
@@ -58,5 +82,7 @@ function updateColumns(current: readonly ViewColumnRule[], colIndex: number, rul
 
 function savedViewState(sheet: EditorSheet, current: SheetTableViewState, name: string): SheetTableViewState {
   const view = sheet.views.find((candidate) => candidate.name === name);
-  return view ? { enabled: true, columns: view.columns.map((rule) => ({ ...rule })), selectedSavedView: view.name } : { enabled: false, columns: current.columns.map((rule) => ({ ...rule })) };
+  return view
+    ? { enabled: true, columns: view.columns.map((rule) => ({ ...rule })), selectedSavedView: view.name }
+    : { enabled: false, columns: current.columns.map((rule) => ({ ...rule })) };
 }

@@ -14,7 +14,14 @@ function warnView(runtime: ViewParseRuntime, sheet: SheetNode, line: number, mes
   runtime.pushDiagnostic({ level: "warning", severity: "warning", code: "invalid-view-directive", stage: "parse", category: "syntax", line, sheet: sheet.name, message });
 }
 
-export function tryHandleViewDirective(runtime: ViewParseRuntime, sheet: SheetNode, rawLine: string, trimmed: string, lineNumber: number, splitNativeCells: (line: string) => string[]): boolean {
+export function tryHandleViewDirective(
+  runtime: ViewParseRuntime,
+  sheet: SheetNode,
+  rawLine: string,
+  trimmed: string,
+  lineNumber: number,
+  splitNativeCells: (line: string) => string[]
+): boolean {
   if (!/^@view(?:\s|$)/.test(trimmed)) return false;
   const markerStart = rawLine.indexOf("@view");
   const declaration = rawLine.slice(markerStart + "@view".length).trim();

@@ -19,18 +19,7 @@ interface TableViewBarProps {
   onToggle: () => void;
 }
 
-export function TableViewBar({
-  disabled,
-  enabled,
-  hiddenRowCount,
-  labels,
-  selectedSavedView,
-  totalDataRows,
-  views,
-  onClear,
-  onSelect,
-  onToggle
-}: TableViewBarProps) {
+export function TableViewBar({ disabled, enabled, hiddenRowCount, labels, selectedSavedView, totalDataRows, views, onClear, onSelect, onToggle }: TableViewBarProps) {
   return (
     <div className="celloVisualViewBar">
       <button
@@ -71,14 +60,7 @@ interface ColumnViewButtonProps {
   onChange: (rule: ViewColumnRule) => void;
 }
 
-export function ColumnViewButton({
-  colIndex,
-  columnLabel,
-  enabled,
-  labels,
-  rule,
-  onChange
-}: ColumnViewButtonProps) {
+export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, rule, onChange }: ColumnViewButtonProps) {
   const [open, setOpen] = useState(false);
   const popoverId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -94,7 +76,16 @@ export function ColumnViewButton({
   };
   return (
     <>
-      <ColumnFilterTrigger colIndex={colIndex} columnLabel={columnLabel} labels={labels} active={active} open={open} popoverId={popoverId} triggerRef={triggerRef} onToggle={openPopover} />
+      <ColumnFilterTrigger
+        colIndex={colIndex}
+        columnLabel={columnLabel}
+        labels={labels}
+        active={active}
+        open={open}
+        popoverId={popoverId}
+        triggerRef={triggerRef}
+        onToggle={openPopover}
+      />
       {open
         ? createPortal(
             <ColumnFilterPopover
@@ -129,17 +120,7 @@ interface ColumnFilterPopoverProps {
   onClose: () => void;
 }
 
-function ColumnFilterPopover({
-  columnLabel,
-  labels,
-  popoverId,
-  popoverRef,
-  position,
-  rule,
-  triggerRef,
-  onChange,
-  onClose
-}: ColumnFilterPopoverProps) {
+function ColumnFilterPopover({ columnLabel, labels, popoverId, popoverRef, position, rule, triggerRef, onChange, onClose }: ColumnFilterPopoverProps) {
   const invalid = Boolean(rule?.filter && !parseViewFilter(rule.filter));
   const closeAndFocus = () => {
     onClose();
@@ -207,30 +188,41 @@ function updateRule(rule: ViewColumnRule | undefined, key: "filter" | "sort", va
   return next;
 }
 
-function SavedViewPicker({ disabled, labels, selectedSavedView, views, onSelect }: Pick<TableViewBarProps, "disabled" | "labels" | "views" | "onSelect"> & { selectedSavedView: string | undefined }) {
+function SavedViewPicker({
+  disabled,
+  labels,
+  selectedSavedView,
+  views,
+  onSelect
+}: Pick<TableViewBarProps, "disabled" | "labels" | "views" | "onSelect"> & { selectedSavedView: string | undefined }) {
   if (views.length === 0) return null;
   return (
     <label className="celloVisualSavedView">
-          <span>{labels.savedView}</span>
-          <select
-            value={selectedSavedView ?? ""}
-            disabled={disabled}
-            onChange={(event) => {
-              onSelect(event.target.value);
-            }}
-          >
-            <option value="">{labels.allRows}</option>
-            {views.map((view) => (
-              <option key={view.name} value={view.name}>
-                {view.name}
-              </option>
-            ))}
-          </select>
-        </label>
+      <span>{labels.savedView}</span>
+      <select
+        value={selectedSavedView ?? ""}
+        disabled={disabled}
+        onChange={(event) => {
+          onSelect(event.target.value);
+        }}
+      >
+        <option value="">{labels.allRows}</option>
+        {views.map((view) => (
+          <option key={view.name} value={view.name}>
+            {view.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
-function useDismissFilterPopover(open: boolean, triggerRef: RefObject<HTMLButtonElement | null>, popoverRef: RefObject<HTMLDivElement | null>, onOpenChange: (open: boolean) => void): void {
+function useDismissFilterPopover(
+  open: boolean,
+  triggerRef: RefObject<HTMLButtonElement | null>,
+  popoverRef: RefObject<HTMLDivElement | null>,
+  onOpenChange: (open: boolean) => void
+): void {
   useEffect(() => {
     if (!open) return;
     const close = (event: MouseEvent) => {
@@ -258,24 +250,24 @@ interface ColumnFilterTriggerProps {
 function ColumnFilterTrigger({ colIndex, columnLabel, labels, active, open, popoverId, triggerRef, onToggle }: ColumnFilterTriggerProps) {
   return (
     <button
-        ref={triggerRef}
-        type="button"
-        className={["celloVisualColumnFilter", active ? "active" : ""].filter(Boolean).join(" ")}
-        aria-label={`${labels.filterColumn} ${columnLabel}${active ? `, ${labels.activeFilter}` : ""}`}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-controls={popoverId}
-        data-column={colIndex}
-        onMouseDown={(event) => {
-          event.stopPropagation();
-        }}
-        onClick={(event) => {
-          event.stopPropagation();
-          onToggle();
-        }}
-      >
-        <EditorIcon name="filter" />
-      </button>
+      ref={triggerRef}
+      type="button"
+      className={["celloVisualColumnFilter", active ? "active" : ""].filter(Boolean).join(" ")}
+      aria-label={`${labels.filterColumn} ${columnLabel}${active ? `, ${labels.activeFilter}` : ""}`}
+      aria-expanded={open}
+      aria-haspopup="dialog"
+      aria-controls={popoverId}
+      data-column={colIndex}
+      onMouseDown={(event) => {
+        event.stopPropagation();
+      }}
+      onClick={(event) => {
+        event.stopPropagation();
+        onToggle();
+      }}
+    >
+      <EditorIcon name="filter" />
+    </button>
   );
 }
 
@@ -308,25 +300,25 @@ function FilterInput({ columnLabel, labels, rule, invalid, onChange }: Pick<Colu
 function SortControls({ labels, rule, onChange, onClose }: Pick<ColumnFilterPopoverProps, "labels" | "rule" | "onChange" | "onClose">) {
   return (
     <div className="celloVisualFilterSort" role="group" aria-label={labels.sortDirection}>
-        {(
-          [
-            ["", labels.noSort],
-            ["asc", labels.sortAscending],
-            ["desc", labels.sortDescending]
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            className={(rule?.sort ?? "") === value ? "active" : ""}
-            onClick={() => {
-              onChange(updateRule(rule, "sort", value || undefined));
-              onClose();
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {(
+        [
+          ["", labels.noSort],
+          ["asc", labels.sortAscending],
+          ["desc", labels.sortDescending]
+        ] as const
+      ).map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          className={(rule?.sort ?? "") === value ? "active" : ""}
+          onClick={() => {
+            onChange(updateRule(rule, "sort", value || undefined));
+            onClose();
+          }}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
   );
 }

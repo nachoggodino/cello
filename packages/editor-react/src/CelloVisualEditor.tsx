@@ -76,7 +76,13 @@ import {
 import type { GridSelection } from "./selection.js";
 import { defaultLabels } from "./labels.js";
 import { useTableView } from "./hooks/useTableView.js";
-import { getSelectedViewRowIndices, getViewRangeAddresses, copyViewRangeAsTsv, createVisiblePasteCommand, isVisiblePasteCompatibleWithMergedCells } from "./table-view-selection.js";
+import {
+  getSelectedViewRowIndices,
+  getViewRangeAddresses,
+  copyViewRangeAsTsv,
+  createVisiblePasteCommand,
+  isVisiblePasteCompatibleWithMergedCells
+} from "./table-view-selection.js";
 import type { CelloVisualEditorProps, ControlledCelloVisualEditorProps, SessionCelloVisualEditorProps } from "./types.js";
 
 export type { CelloVisualEditorLabels, CelloVisualEditorProps, ControlledCelloVisualEditorProps, SessionCelloVisualEditorProps } from "./types.js";
@@ -260,7 +266,30 @@ function ControlledCelloVisualEditor({
   const visibleRowCount = getVisibleRowCount(activeSheet);
   const visibleColumnCount = getVisibleColumnCount(activeSheet);
   const workbookContext = useMemo(() => (workbook.aliases ? { aliases: workbook.aliases } : {}), [workbook.aliases]);
-  const { tableViewState, tableViewDisabled, tableViewEnabled, tableProjection, displayedRowIndices, resolvedSelection, updateTableViewState, updateColumnViewRule, selectSavedView } = useTableView({ activeSheet, activeSheetIndex, computedValues, workbookContext, visibleRowCount, selection, providedTableViewState, onTableViewStateChange, setSelection, clearEditingDraft: () => { setEditingDraft(null); } });
+  const {
+    tableViewState,
+    tableViewDisabled,
+    tableViewEnabled,
+    tableProjection,
+    displayedRowIndices,
+    resolvedSelection,
+    updateTableViewState,
+    updateColumnViewRule,
+    selectSavedView
+  } = useTableView({
+    activeSheet,
+    activeSheetIndex,
+    computedValues,
+    workbookContext,
+    visibleRowCount,
+    selection,
+    providedTableViewState,
+    onTableViewStateChange,
+    setSelection,
+    clearEditingDraft: () => {
+      setEditingDraft(null);
+    }
+  });
   const selected = resolvedSelection.active;
   const selectedDefaultCol = resolvedSelection.kind === "default" ? selected.colIndex : null;
   const gridMode: GridMode = editingDraft ? "edit" : "navigate";
