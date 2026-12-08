@@ -94,6 +94,11 @@ export function isVisiblePasteCompatibleWithMergedCells(sheet: EditorSheet, sele
   );
 }
 
-export function getActiveGridCellId(selected: CellAddress, selectedDefaultCol: number | null, displayedRowIndices: readonly number[], visibleColumnCount: number): string | undefined {
+export function getActiveGridCellId(
+  selected: CellAddress,
+  selectedDefaultCol: number | null,
+  displayedRowIndices: readonly number[],
+  visibleColumnCount: number
+): string | undefined {
   return selectedDefaultCol === null && displayedRowIndices.includes(selected.rowIndex) && visibleColumnCount > 0 ? getGridCellId(selected) : undefined;
 }
