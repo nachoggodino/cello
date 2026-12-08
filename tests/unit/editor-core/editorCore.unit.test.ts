@@ -365,7 +365,8 @@ describe("editor core", () => {
               ]
             }
           ],
-          defaults: []
+          defaults: [],
+          views: []
         },
         0,
         0
@@ -386,7 +387,8 @@ describe("editor core", () => {
               ]
             }
           ],
-          defaults: []
+          defaults: [],
+          views: []
         },
         0,
         1
