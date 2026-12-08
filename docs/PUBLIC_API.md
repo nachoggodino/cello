@@ -18,6 +18,12 @@ supported deep imports.
   `pretty` source layout.
 - `DIAGNOSTIC_CODES` — the stable registry of machine-readable diagnostic
   identifiers.
+- `canonicalizeViewColumns(rules)` — remove trailing empty column rules.
+- `findDefaultView(views)` — find the default sheet view.
+- `hasVerticalMerges(sheet)` — detect vertical merges that constrain views.
+- `parseViewFilter(source)` — parse a table view filter expression.
+- `matchesViewFilter(cell, source)` — test a cell against a filter.
+- `projectTableView(rows, rules)` — compute visible row indices and hidden row counts.
 
 The entry point also exports the AST, option, source-map, validation, and
 diagnostic TypeScript types used by these functions. It does not export the

@@ -8,6 +8,7 @@ const stableCodes = [
   "invalid-alias-declaration",
   "invalid-header-directive",
   "invalid-defaults-directive",
+  "invalid-view-directive",
   "unsupported-row-prefix",
   "invalid-formula-modifier-scope",
   "duplicate-sheet-identity",
