@@ -82,13 +82,12 @@ export function projectTableView(rows: readonly TableViewRow[], rules: readonly 
     const filter = parseViewFilter(rule.filter);
     return filter ? [{ colIndex, filter }] : [];
   });
-  const sort = rules.flatMap((rule, colIndex) => rule.sort ? [{ colIndex, direction: rule.sort }] : [])[0];
+  const sort = rules.flatMap((rule, colIndex) => (rule.sort ? [{ colIndex, direction: rule.sort }] : []))[0];
   const visible: number[] = [];
   let hiddenRowCount = 0;
   for (const section of splitSections(rows)) {
     if (section.header) visible.push(section.header.rowIndex);
-    const matching = section.data.filter((row) => activeFilters.every(({ colIndex, filter }) =>
-      matchesParsedViewFilter(row.cells[colIndex] ?? emptyCell, filter)));
+    const matching = section.data.filter((row) => activeFilters.every(({ colIndex, filter }) => matchesParsedViewFilter(row.cells[colIndex] ?? emptyCell, filter)));
     hiddenRowCount += section.data.length - matching.length;
     if (sort) matching.sort((left, right) => compareRows(left, right, sort.colIndex, sort.direction));
     visible.push(...matching.map((row) => row.rowIndex));

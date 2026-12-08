@@ -656,9 +656,7 @@ describe("editor core", () => {
     });
 
     expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe(
-      "@sheet Sales\n@view Madrid | @where mad |  | @sort asc |\n| Madrid |  | 120 |"
-    );
+    expect(result.ok ? result.source : "").toBe("@sheet Sales\n@view Madrid | @where mad |  | @sort asc |\n| Madrid |  | 120 |");
   });
 
   it("appends a column without failing on a canonical trailing empty view rule", () => {
@@ -670,9 +668,7 @@ describe("editor core", () => {
     });
 
     expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe(
-      "@sheet Sales\n@view Madrid | @where mad |\n| Madrid |  |"
-    );
+    expect(result.ok ? result.source : "").toBe("@sheet Sales\n@view Madrid | @where mad |\n| Madrid |  |");
   });
 
   it("can structurally edit a document that diagnoses a duplicate saved view", () => {
@@ -684,9 +680,7 @@ describe("editor core", () => {
     });
 
     expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe(
-      "@sheet Sales\n@view Madrid | @where mad |\n@view madrid | @where bil |\n| Madrid |  |"
-    );
+    expect(result.ok ? result.source : "").toBe("@sheet Sales\n@view Madrid | @where mad |\n@view madrid | @where bil |\n| Madrid |  |");
   });
 
   it("preserves anonymous source when adding a sheet", () => {

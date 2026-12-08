@@ -72,14 +72,21 @@ export function sheetEqual(left: EditorSheet | undefined, right: EditorSheet | u
 }
 
 export function viewsEqual(left: readonly SheetView[], right: readonly SheetView[]): boolean {
-  return left.length === right.length && left.every((view, index) => {
-    const candidate = right[index];
-    const columns = canonicalizeViewColumns(view.columns);
-    const candidateColumns = canonicalizeViewColumns(candidate?.columns ?? []);
-    return Boolean(candidate && view.name === candidate.name && view.default === candidate.default &&
-      columns.length === candidateColumns.length && columns.every((rule, colIndex) =>
-        rule.filter === candidateColumns[colIndex]?.filter && rule.sort === candidateColumns[colIndex]?.sort));
-  });
+  return (
+    left.length === right.length &&
+    left.every((view, index) => {
+      const candidate = right[index];
+      const columns = canonicalizeViewColumns(view.columns);
+      const candidateColumns = canonicalizeViewColumns(candidate?.columns ?? []);
+      return Boolean(
+        candidate &&
+        view.name === candidate.name &&
+        view.default === candidate.default &&
+        columns.length === candidateColumns.length &&
+        columns.every((rule, colIndex) => rule.filter === candidateColumns[colIndex]?.filter && rule.sort === candidateColumns[colIndex]?.sort)
+      );
+    })
+  );
 }
 
 export function rowsEqual(left: EditorRow[], right: EditorRow[]): boolean {

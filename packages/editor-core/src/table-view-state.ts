@@ -7,10 +7,7 @@ export function getInitialSheetTableViewState(views: readonly SheetView[]): Shee
   return view ? savedViewState(view, true) : { enabled: false, columns: [] };
 }
 
-export function reconcileSheetTableViewState(
-  views: readonly SheetView[],
-  current: SheetTableViewState | undefined
-): SheetTableViewState {
+export function reconcileSheetTableViewState(views: readonly SheetView[], current: SheetTableViewState | undefined): SheetTableViewState {
   if (!current) return getInitialSheetTableViewState(views);
   if (current.selectedSavedView === undefined) return cloneTableViewState(current);
   const view = views.find((candidate) => candidate.name === current.selectedSavedView);

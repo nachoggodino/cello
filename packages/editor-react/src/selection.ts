@@ -46,9 +46,7 @@ export function resolveModifierScope(
   }
 
   const hasRangeExtent = selection.anchor.rowIndex !== selection.active.rowIndex || selection.anchor.colIndex !== selection.active.colIndex;
-  const coversEveryRow = rowCount > 0 && (selectedRowIndices
-    ? selectedRowIndices.length === rowCount
-    : range.startRow === 0 && range.endRow === rowCount - 1);
+  const coversEveryRow = rowCount > 0 && (selectedRowIndices ? selectedRowIndices.length === rowCount : range.startRow === 0 && range.endRow === rowCount - 1);
   const coversEveryColumn = columnCount > 0 && range.startCol === 0 && range.endCol === columnCount - 1;
   if (hasRangeExtent && coversEveryRow && !coversEveryColumn) {
     return "column";

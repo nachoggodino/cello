@@ -38,9 +38,7 @@ export async function render(input: string | WorkbookAst, options: RenderOptions
   const workbookHtml = renderWorkbook(renderTabs(evaluated), renderSheets(evaluated, interactive));
   const nonce = options.nonce ?? createNonce();
 
-  return options.format === "fragment"
-    ? renderFragment(workbookHtml, interactive, nonce)
-    : renderDocument(options.title ?? "Cello Workbook", workbookHtml, interactive, nonce);
+  return options.format === "fragment" ? renderFragment(workbookHtml, interactive, nonce) : renderDocument(options.title ?? "Cello Workbook", workbookHtml, interactive, nonce);
 }
 
 function renderDocument(title: string, workbookHtml: string, interactive: boolean, nonce: string): string {
@@ -403,7 +401,10 @@ function renderColGroup(workbook: WorkbookAst, sheet: SheetNode): string {
 }
 
 function renderTableHead(workbook: WorkbookAst, sheet: SheetNode, interactive: boolean): string {
-  const columns = Array.from({ length: getSheetColumnCount(sheet) }, (_, idx) => `<th class="cello-column-index">${interactive ? renderColumnFilter(idx) : columnLetter(idx + 1)}</th>`).join("");
+  const columns = Array.from(
+    { length: getSheetColumnCount(sheet) },
+    (_, idx) => `<th class="cello-column-index">${interactive ? renderColumnFilter(idx) : columnLetter(idx + 1)}</th>`
+  ).join("");
   return `<thead><tr><th class="cello-corner-index"></th>${columns}</tr>${renderFitMeasureRows(workbook, sheet)}</thead>`;
 }
 
@@ -458,8 +459,13 @@ function renderRow(row: RowNode, sheet: SheetNode, workbook: WorkbookAst): strin
 
 function renderViewBar(sheet: SheetNode): string {
   const defaultView = findDefaultView(sheet.views);
-  const options = [`<option value="">All rows</option>`, ...sheet.views.map((view) =>
-    `<option value="${escapeHtml(view.name)}" data-rules="${escapeHtml(JSON.stringify(view.columns))}"${view === defaultView ? " selected" : ""}>${escapeHtml(view.name)}</option>`)].join("");
+  const options = [
+    `<option value="">All rows</option>`,
+    ...sheet.views.map(
+      (view) =>
+        `<option value="${escapeHtml(view.name)}" data-rules="${escapeHtml(JSON.stringify(view.columns))}"${view === defaultView ? " selected" : ""}>${escapeHtml(view.name)}</option>`
+    )
+  ].join("");
   const warning = hasVerticalMerges(sheet) ? `<span class="cello-view-warning">Filters unavailable: vertical merges</span>` : "";
   const disabled = hasVerticalMerges(sheet);
   return `<div class="cello-viewbar"><button type="button" class="cello-view-button${defaultView && !disabled ? " active" : ""}" aria-pressed="${Boolean(defaultView && !disabled)}"${disabled ? " disabled" : ""}>Filter &amp; sort</button>${sheet.views.length ? `<select class="cello-view-select" aria-label="Saved view"${disabled ? " disabled" : ""}>${options}</select>` : ""}${warning}<span class="cello-view-count"></span></div>${disabled ? "" : renderFilterPopover()}`;

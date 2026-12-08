@@ -7,10 +7,7 @@ export function getSelectionModifierSources(
   sheet: EditorSheet,
   range: CellRange,
   scope: ModifierScope,
-  rowIndices: readonly number[] = Array.from(
-    { length: range.endRow - range.startRow + 1 },
-    (_, offset) => range.startRow + offset
-  )
+  rowIndices: readonly number[] = Array.from({ length: range.endRow - range.startRow + 1 }, (_, offset) => range.startRow + offset)
 ): string[] {
   if (scope === "row") {
     return rowIndices.map((rowIndex) => formatModifierSource(sheet.rows[rowIndex]?.modifiers ?? []));
@@ -19,10 +16,9 @@ export function getSelectionModifierSources(
     const header = sheet.rows.find((row) => row.kind === "header");
     return Array.from({ length: range.endCol - range.startCol + 1 }, (_, offset) => formatModifierSource(header?.cells[range.startCol + offset]?.modifiers ?? []));
   }
-  return rowIndices.flatMap((rowIndex) => Array.from(
-    { length: range.endCol - range.startCol + 1 },
-    (_, offset) => getCellModifierSourceText(getCellAt(sheet, rowIndex, range.startCol + offset))
-  ));
+  return rowIndices.flatMap((rowIndex) =>
+    Array.from({ length: range.endCol - range.startCol + 1 }, (_, offset) => getCellModifierSourceText(getCellAt(sheet, rowIndex, range.startCol + offset)))
+  );
 }
 
 export function getCommonValue(values: string[]): string | undefined {

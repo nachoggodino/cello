@@ -26,9 +26,7 @@ export function emitEditorView(view: SheetView): string {
 }
 
 function emitViewRule(rule: ViewColumnRule): string {
-  return [rule.filter ? `@where ${rule.filter}` : "", rule.sort ? `@sort ${rule.sort}` : ""]
-    .filter(Boolean)
-    .join(" ");
+  return [rule.filter ? `@where ${rule.filter}` : "", rule.sort ? `@sort ${rule.sort}` : ""].filter(Boolean).join(" ");
 }
 
 export function emitEditorSheetDeclaration(sheet: EditorSheet): string {

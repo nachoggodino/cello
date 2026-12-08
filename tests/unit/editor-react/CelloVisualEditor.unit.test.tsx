@@ -694,13 +694,10 @@ describe("CelloVisualEditor", () => {
 
   it("applies a default saved view without changing the source", async () => {
     const onSourceChange = vi.fn();
-    await renderEditor([
-      "@sheet Sales",
-      "@view Madrid [default] | @where mad | @sort desc |",
-      "@header | City | Amount |",
-      "| Madrid | 120 |",
-      "| Bilbao | 80 |"
-    ].join("\n"), onSourceChange);
+    await renderEditor(
+      ["@sheet Sales", "@view Madrid [default] | @where mad | @sort desc |", "@header | City | Amount |", "| Madrid | 120 |", "| Bilbao | 80 |"].join("\n"),
+      onSourceChange
+    );
 
     expect(screenCellText("A1")).toBe("City");
     expect(screenCellText("A2")).toBe("Madrid");
@@ -734,11 +731,14 @@ describe("CelloVisualEditor", () => {
     clickOutside();
     clickButton("Filter column B");
     clickTab("A–Z");
-    const firstColumn = Array.from(document.querySelectorAll<HTMLTableCellElement>('td[role="gridcell"][aria-colindex="1"]'))
-      .map((cell) => cell.querySelector(".celloVisualCellDisplay")?.textContent);
+    const firstColumn = Array.from(document.querySelectorAll<HTMLTableCellElement>('td[role="gridcell"][aria-colindex="1"]')).map(
+      (cell) => cell.querySelector(".celloVisualCellDisplay")?.textContent
+    );
     expect(firstColumn).toEqual(["Malaga", "Madrid"]);
-    expect(Array.from(document.querySelectorAll<HTMLTableCellElement>('td[role="gridcell"][aria-colindex="1"]'))
-      .map((cell) => cell.getAttribute("aria-rowindex"))).toEqual(["1", "2"]);
+    expect(Array.from(document.querySelectorAll<HTMLTableCellElement>('td[role="gridcell"][aria-colindex="1"]')).map((cell) => cell.getAttribute("aria-rowindex"))).toEqual([
+      "1",
+      "2"
+    ]);
     clickElement(document.querySelector(".celloVisualCorner"));
     pressKey(document.querySelector('[role="grid"]')!, "c", { ctrlKey: true });
     expect(writeText).toHaveBeenCalledWith("Malaga\t1\nMadrid\t2");
@@ -785,7 +785,9 @@ describe("CelloVisualEditor", () => {
   it("removes the active descendant when recalculation filters out the last visible formula row", async () => {
     const onSourceChange = vi.fn();
     await renderEditor("@sheet Sales\n| 1 | =A1 |\n| 2 | =A2 |", onSourceChange);
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
 
     clickTab("Filter & sort");
     clickButton("Filter column B");
@@ -796,7 +798,9 @@ describe("CelloVisualEditor", () => {
     expect(screenCellText("A2")).toBe("2");
 
     changeInput(screenTextArea("Selected cell source"), "0");
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
 
     expect(document.querySelectorAll('td[role="gridcell"]')).toHaveLength(0);
     expect(document.querySelector('[role="grid"]')?.hasAttribute("aria-activedescendant")).toBe(false);
@@ -833,11 +837,11 @@ describe("CelloVisualEditor", () => {
     clickElement(screenCell("A1"));
     clickElement(screenCell("B3"), { shiftKey: true });
     pressKey(screenCell("B3"), "v", { ctrlKey: true });
-    await act(async () => { await Promise.resolve(); });
+    await act(async () => {
+      await Promise.resolve();
+    });
 
-    expect(onSourceChange).toHaveBeenLastCalledWith(
-      "@sheet Sales\n| X | X |\n| Hide | < |\n| X | X |"
-    );
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Sales\n| X | X |\n| Hide | < |\n| X | X |");
     expect(document.querySelector(".celloVisualCommandError")).toBeNull();
   });
 

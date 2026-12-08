@@ -21,13 +21,15 @@ describe("parse (unit-focused edge cases)", () => {
   });
 
   it("parses saved table views without consuming row numbers", () => {
-    const document = parseDocument([
-      "@sheet Sales",
-      "@view Madrid sales | @where *mad* | @where >100 @sort desc | |",
-      "@view Small orders [default] | | @where <50 | |",
-      "@header | City | Amount | Owner |",
-      "| Madrid | 120 | Ana |"
-    ].join("\n"));
+    const document = parseDocument(
+      [
+        "@sheet Sales",
+        "@view Madrid sales | @where *mad* | @where >100 @sort desc | |",
+        "@view Small orders [default] | | @where <50 | |",
+        "@header | City | Amount | Owner |",
+        "| Madrid | 120 | Ana |"
+      ].join("\n")
+    );
 
     expect(document.workbook.sheets[0]?.views).toEqual([
       {
@@ -46,12 +48,9 @@ describe("parse (unit-focused edge cases)", () => {
   });
 
   it("diagnoses invalid and ambiguous saved view declarations deterministically", () => {
-    const source = [
-      "@sheet Sales",
-      "@view First [default] | @where >large @sort asc | @sort desc |",
-      "@view Second [default] | @where | |",
-      "@view first | @where ok | |"
-    ].join("\n");
+    const source = ["@sheet Sales", "@view First [default] | @where >large @sort asc | @sort desc |", "@view Second [default] | @where | |", "@view first | @where ok | |"].join(
+      "\n"
+    );
     const document = parseDocument(source);
     const ast = document.workbook;
 
@@ -59,13 +58,15 @@ describe("parse (unit-focused edge cases)", () => {
       { name: "First", default: true, columns: [{ sort: "asc" }, {}] },
       { name: "Second", default: false, columns: [{}, {}] }
     ]);
-    expect(ast.diagnostics.map((diagnostic) => diagnostic.message)).toEqual(expect.arrayContaining([
-      "Invalid @where expression in column A: >large.",
-      "Only one @sort is allowed per @view; ignoring the sort in column B.",
-      "Only one @view can be [default]; \"Second\" will remain selectable.",
-      "@where in column A requires an expression.",
-      "Duplicate @view name: first."
-    ]));
+    expect(ast.diagnostics.map((diagnostic) => diagnostic.message)).toEqual(
+      expect.arrayContaining([
+        "Invalid @where expression in column A: >large.",
+        "Only one @sort is allowed per @view; ignoring the sort in column B.",
+        'Only one @view can be [default]; "Second" will remain selectable.',
+        "@where in column A requires an expression.",
+        "Duplicate @view name: first."
+      ])
+    );
     expect(document.sourceMap.sheets[0]?.views.map((view) => view.name)).toEqual(["First", "Second"]);
     expect(document.sourceMap.sheets[0]?.sheetSpan.end).toBe(source.length);
   });
@@ -102,14 +103,14 @@ describe("parse (unit-focused edge cases)", () => {
       default: false,
       columns: [{ filter: "new", sort: "desc" }]
     });
-    expect(source.slice(location?.lineSpan.start, location?.lineSpan.end)).toBe(
-      "@view Recent [default:value] | @where old @where new @sort asc @sort desc |"
+    expect(source.slice(location?.lineSpan.start, location?.lineSpan.end)).toBe("@view Recent [default:value] | @where old @where new @sort asc @sort desc |");
+    expect(document.workbook.diagnostics.map((diagnostic) => diagnostic.message)).toEqual(
+      expect.arrayContaining([
+        "Unknown @view modifier: [default:value].",
+        "Only one @where is allowed in column A; the last valid value wins.",
+        "Only one @sort is allowed in column A; the last valid value wins."
+      ])
     );
-    expect(document.workbook.diagnostics.map((diagnostic) => diagnostic.message)).toEqual(expect.arrayContaining([
-      "Unknown @view modifier: [default:value].",
-      "Only one @where is allowed in column A; the last valid value wins.",
-      "Only one @sort is allowed in column A; the last valid value wins."
-    ]));
   });
 
   it("preserves anonymous-sheet mapping around comments and aliases", () => {

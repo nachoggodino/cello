@@ -196,10 +196,12 @@ describe("editor session", () => {
       selectedSavedView: "Madrid",
       columns: [{ filter: "mad" }, { sort: "desc" }]
     });
-    expect(session.setSheetTableViewState("Sales", {
-      enabled: true,
-      columns: [{ filter: "bil" }, { sort: "asc" }]
-    })).toBe(true);
+    expect(
+      session.setSheetTableViewState("Sales", {
+        enabled: true,
+        columns: [{ filter: "bil" }, { sort: "asc" }]
+      })
+    ).toBe(true);
 
     expect(session.getSnapshot()).toMatchObject({ revision: 0, source });
     expect(session.getSnapshot().histories).toEqual(initial.histories);

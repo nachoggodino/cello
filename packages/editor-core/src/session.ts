@@ -17,11 +17,7 @@ import type {
   EditorSessionSourceOptions,
   EditorSessionSourceResult
 } from "./session-model.js";
-import {
-  cloneTableViewState,
-  getInitialSheetTableViewState,
-  reconcileSheetTableViewState
-} from "./table-view-state.js";
+import { cloneTableViewState, getInitialSheetTableViewState, reconcileSheetTableViewState } from "./table-view-state.js";
 
 const DEFAULT_HISTORY_LIMIT = 100;
 
@@ -192,12 +188,7 @@ class EditorSessionStore implements EditorSession {
     const next = cloneTableViewState(state);
     if (tableViewStatesEqual(this.#tableViews[sheetName], next)) return false;
     this.#tableViews = { ...this.#tableViews, [sheetName]: next };
-    this.#replaceSnapshot(this.#makeSnapshot(
-      this.#snapshot.document,
-      this.#snapshot.revision,
-      this.#snapshot.activeSheetName,
-      this.#snapshot.sourceLayout
-    ));
+    this.#replaceSnapshot(this.#makeSnapshot(this.#snapshot.document, this.#snapshot.revision, this.#snapshot.activeSheetName, this.#snapshot.sourceLayout));
     return true;
   }
 
@@ -272,17 +263,11 @@ class EditorSessionStore implements EditorSession {
 }
 
 function createInitialTableViews(document: EditorDocument): Record<string, SheetTableViewState> {
-  return Object.fromEntries(document.workbook.sheets.map((sheet) => [
-    sheet.name,
-    getInitialSheetTableViewState(sheet.views)
-  ]));
+  return Object.fromEntries(document.workbook.sheets.map((sheet) => [sheet.name, getInitialSheetTableViewState(sheet.views)]));
 }
 
 function reconcileTableViews(document: EditorDocument, current: Record<string, SheetTableViewState>): Record<string, SheetTableViewState> {
-  return Object.fromEntries(document.workbook.sheets.map((sheet) => [
-    sheet.name,
-    reconcileSheetTableViewState(sheet.views, current[sheet.name])
-  ]));
+  return Object.fromEntries(document.workbook.sheets.map((sheet) => [sheet.name, reconcileSheetTableViewState(sheet.views, current[sheet.name])]));
 }
 
 function cloneTableViews(states: Record<string, SheetTableViewState>): Record<string, SheetTableViewState> {
@@ -290,9 +275,13 @@ function cloneTableViews(states: Record<string, SheetTableViewState>): Record<st
 }
 
 function tableViewStatesEqual(left: SheetTableViewState | undefined, right: SheetTableViewState): boolean {
-  return Boolean(left && left.enabled === right.enabled && left.selectedSavedView === right.selectedSavedView &&
-    left.columns.length === right.columns.length && left.columns.every((rule, index) =>
-      rule.filter === right.columns[index]?.filter && rule.sort === right.columns[index]?.sort));
+  return Boolean(
+    left &&
+    left.enabled === right.enabled &&
+    left.selectedSavedView === right.selectedSavedView &&
+    left.columns.length === right.columns.length &&
+    left.columns.every((rule, index) => rule.filter === right.columns[index]?.filter && rule.sort === right.columns[index]?.sort)
+  );
 }
 
 function historyState(history: History): EditorSessionHistoryState {

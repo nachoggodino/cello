@@ -10,7 +10,7 @@ import {
   getDefaultCellAt,
   getVisualCellContentStyle,
   getVisualCellSpan,
-  getVisualCellStyle,
+  getVisualCellStyle
 } from "../../../editor-core/src/internal.js";
 import type { CellAddress, CellRange, ComputedCellValues, EditorDocumentCommand, EditorSheet, EditorWorkbook } from "../../../editor-core/src/internal.js";
 import type { ModifierScope } from "../derivedSelection.js";
@@ -144,39 +144,22 @@ export function VisualDataRows({
   visibleColumnCount: number;
 }) {
   const rows = [
-    <tr
-      key={rowIndex}
-      role="row"
-      aria-rowindex={ariaRowIndex}
-      className={
-        activeSheet.rows[rowIndex]?.kind === "header"
-          ? "celloVisualHeaderRow"
-          : undefined
-      }
-    >
+    <tr key={rowIndex} role="row" aria-rowindex={ariaRowIndex} className={activeSheet.rows[rowIndex]?.kind === "header" ? "celloVisualHeaderRow" : undefined}>
       <th
         role="rowheader"
         aria-rowindex={ariaRowIndex}
-        aria-selected={
-          modifierScope === "row" &&
-          selectedRowIndexes.has(rowIndex)
-        }
+        aria-selected={modifierScope === "row" && selectedRowIndexes.has(rowIndex)}
         className={[
           "celloVisualRowHeader",
-          modifierScope === "row" &&
-          selectedRowIndexes.has(rowIndex)
-            ? "selectedHeader"
-            : "",
-          modifierScope !== "column" && selected.rowIndex === rowIndex
-            ? "activeHeader"
-            : "",
-          modifierScope === "row" &&
-          selectedDefaultCol === null &&
-          selected.rowIndex === rowIndex
-            ? "selectedRow"
-            : ""
-        ].filter(Boolean).join(" ")}
-        onClick={(event) => { selectRow(rowIndex, event.shiftKey); }}
+          modifierScope === "row" && selectedRowIndexes.has(rowIndex) ? "selectedHeader" : "",
+          modifierScope !== "column" && selected.rowIndex === rowIndex ? "activeHeader" : "",
+          modifierScope === "row" && selectedDefaultCol === null && selected.rowIndex === rowIndex ? "selectedRow" : ""
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        onClick={(event) => {
+          selectRow(rowIndex, event.shiftKey);
+        }}
       >
         <span>{rowIndex + 1}</span>
         {activeSheet.rows[rowIndex]?.kind === "header" ? <span className="celloVisualHeaderBadge">{labels.headerRow}</span> : null}
@@ -189,8 +172,7 @@ export function VisualDataRows({
         const cell = getCellAt(activeSheet, rowIndex, colIndex);
         const isSelected = selected.sheetIndex === activeSheetIndex && selectedDefaultCol === null && selected.rowIndex === rowIndex && selected.colIndex === colIndex;
         const address = { sheetIndex: activeSheetIndex, rowIndex, colIndex };
-        const isInRange = selectedRowIndexes.has(rowIndex) &&
-          colIndex >= selectedRange.startCol && colIndex <= selectedRange.endCol;
+        const isInRange = selectedRowIndexes.has(rowIndex) && colIndex >= selectedRange.startCol && colIndex <= selectedRange.endCol;
         const cellKey = getCellAddressKey(address);
         const workbookContext = aliases ? { aliases } : {};
         const toneClass = getCellToneClass(activeSheet, rowIndex, colIndex, workbookContext);
@@ -218,26 +200,12 @@ export function VisualDataRows({
             className={[
               isSelected ? "selected activeCell" : "",
               isInRange && !isSelected ? "rangeSelected" : "",
-              isInRange && rowIndex === rangeStartRow
-                ? "rangeTop"
-                : "",
-              isInRange &&
-              rowIndex + span.rowspan - 1 === rangeEndRow
-                ? "rangeBottom"
-                : "",
-              isInRange && colIndex === selectedRange.startCol
-                ? "rangeLeft"
-                : "",
-              isInRange &&
-              colIndex + span.colspan - 1 === selectedRange.endCol
-                ? "rangeRight"
-                : "",
-              selectionKind === "cells" && selected.rowIndex === rowIndex
-                ? "activeRowGuide"
-                : "",
-              selectionKind === "cells" && selected.colIndex === colIndex
-                ? "activeColumnGuide"
-                : "",
+              isInRange && rowIndex === rangeStartRow ? "rangeTop" : "",
+              isInRange && rowIndex + span.rowspan - 1 === rangeEndRow ? "rangeBottom" : "",
+              isInRange && colIndex === selectedRange.startCol ? "rangeLeft" : "",
+              isInRange && colIndex + span.colspan - 1 === selectedRange.endCol ? "rangeRight" : "",
+              selectionKind === "cells" && selected.rowIndex === rowIndex ? "activeRowGuide" : "",
+              selectionKind === "cells" && selected.colIndex === colIndex ? "activeColumnGuide" : "",
               toneClass ? "celloVisualTone" : "",
               toneClass,
               span.colspan > 1 || span.rowspan > 1 ? "merged" : ""

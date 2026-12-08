@@ -17,11 +17,7 @@ export function projectEditorSheetView(
     cells: Array.from({ length: getVisibleColumnCount(sheet) }, (_, colIndex) => {
       const cell = row.cells[colIndex] ?? { raw: "", modifiers: [] };
       const computed = computedValues[getCellAddressKey({ sheetIndex, rowIndex, colIndex })];
-      return toTableViewValue(
-        cell,
-        getCellFormattedDisplayText(sheet, rowIndex, colIndex, computed, workbook),
-        computed
-      );
+      return toTableViewValue(cell, getCellFormattedDisplayText(sheet, rowIndex, colIndex, computed, workbook), computed);
     })
   }));
   return projectTableView(rows, rules);
@@ -31,11 +27,7 @@ export function hasEditorVerticalMerges(sheet: EditorSheet): boolean {
   return sheet.rows.some((row) => row.cells.some((cell) => cell.raw === "^"));
 }
 
-function toTableViewValue(
-  cell: EditorCell,
-  display: string,
-  computed: string | number | boolean | null | undefined
-): TableViewCellValue {
+function toTableViewValue(cell: EditorCell, display: string, computed: string | number | boolean | null | undefined): TableViewCellValue {
   if (cell.raw.startsWith("=") && computed !== undefined) return typedValue(display, computed);
   const trimmed = cell.raw.trim();
   if (!trimmed) return { display, type: "empty", value: null };

@@ -45,19 +45,35 @@ export function TableViewBar({
       {views.length > 0 ? (
         <label className="celloVisualSavedView">
           <span>{labels.savedView}</span>
-          <select value={selectedSavedView ?? ""} disabled={disabled} onChange={(event) => { onSelect(event.target.value); }}>
+          <select
+            value={selectedSavedView ?? ""}
+            disabled={disabled}
+            onChange={(event) => {
+              onSelect(event.target.value);
+            }}
+          >
             <option value="">{labels.allRows}</option>
-            {views.map((view) => <option key={view.name} value={view.name}>{view.name}</option>)}
+            {views.map((view) => (
+              <option key={view.name} value={view.name}>
+                {view.name}
+              </option>
+            ))}
           </select>
         </label>
       ) : null}
       <span className="celloVisualViewCount" aria-live="polite">
-        {enabled
-          ? `${totalDataRows - hiddenRowCount} of ${totalDataRows} ${labels.rows}`
-          : `${totalDataRows} ${labels.rows}`}
+        {enabled ? `${totalDataRows - hiddenRowCount} of ${totalDataRows} ${labels.rows}` : `${totalDataRows} ${labels.rows}`}
       </span>
-      {enabled ? <button type="button" className="celloVisualViewClear" onClick={onClear}>{labels.clearView}</button> : null}
-      {disabled ? <span className="celloVisualViewWarning" role="status">{labels.verticalMergeViewWarning}</span> : null}
+      {enabled ? (
+        <button type="button" className="celloVisualViewClear" onClick={onClear}>
+          {labels.clearView}
+        </button>
+      ) : null}
+      {disabled ? (
+        <span className="celloVisualViewWarning" role="status">
+          {labels.verticalMergeViewWarning}
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -97,7 +113,9 @@ export function ColumnViewButton({
   }, [open]);
 
   if (!enabled) return null;
-  const openPopover = () => { setOpen((current) => !current); };
+  const openPopover = () => {
+    setOpen((current) => !current);
+  };
   return (
     <>
       <button
@@ -109,25 +127,34 @@ export function ColumnViewButton({
         aria-haspopup="dialog"
         aria-controls={popoverId}
         data-column={colIndex}
-        onMouseDown={(event) => { event.stopPropagation(); }}
-        onClick={(event) => { event.stopPropagation(); openPopover(); }}
+        onMouseDown={(event) => {
+          event.stopPropagation();
+        }}
+        onClick={(event) => {
+          event.stopPropagation();
+          openPopover();
+        }}
       >
         <EditorIcon name="filter" />
       </button>
-      {open ? createPortal(
-        <ColumnFilterPopover
-          columnLabel={columnLabel}
-          labels={labels}
-          popoverId={popoverId}
-          popoverRef={popoverRef}
-          position={position}
-          rule={rule}
-          triggerRef={triggerRef}
-          onChange={onChange}
-          onClose={() => { setOpen(false); }}
-        />,
-        document.body
-      ) : null}
+      {open
+        ? createPortal(
+            <ColumnFilterPopover
+              columnLabel={columnLabel}
+              labels={labels}
+              popoverId={popoverId}
+              popoverRef={popoverRef}
+              position={position}
+              rule={rule}
+              triggerRef={triggerRef}
+              onChange={onChange}
+              onClose={() => {
+                setOpen(false);
+              }}
+            />,
+            document.body
+          )
+        : null}
     </>
   );
 }
@@ -166,46 +193,65 @@ function ColumnFilterPopover({
       role="dialog"
       aria-label={`${labels.filterColumn} ${columnLabel}`}
       style={position}
-      onClick={(event) => { event.stopPropagation(); }}
-      onMouseDown={(event) => { event.stopPropagation(); }}
-      onPaste={(event) => { event.stopPropagation(); }}
+      onClick={(event) => {
+        event.stopPropagation();
+      }}
+      onMouseDown={(event) => {
+        event.stopPropagation();
+      }}
+      onPaste={(event) => {
+        event.stopPropagation();
+      }}
       onKeyDown={(event) => {
         event.stopPropagation();
         if (event.key === "Escape") closeAndFocus();
       }}
     >
       <label>
-        <span>{labels.filterColumn} {columnLabel}</span>
+        <span>
+          {labels.filterColumn} {columnLabel}
+        </span>
         <input
           autoFocus
           value={rule?.filter ?? ""}
           placeholder={labels.filterPlaceholder}
           aria-invalid={invalid}
-          onChange={(event) => { onChange(updateRule(rule, "filter", event.target.value || undefined)); }}
+          onChange={(event) => {
+            onChange(updateRule(rule, "filter", event.target.value || undefined));
+          }}
         />
       </label>
-      {invalid ? <span className="celloVisualFilterError" role="status">{labels.invalidNumberFilter}</span> : null}
+      {invalid ? (
+        <span className="celloVisualFilterError" role="status">
+          {labels.invalidNumberFilter}
+        </span>
+      ) : null}
       <div className="celloVisualFilterSort" role="group" aria-label={labels.sortDirection}>
-        {([
-          ["", labels.noSort],
-          ["asc", labels.sortAscending],
-          ["desc", labels.sortDescending]
-        ] as const).map(([value, label]) => (
-          <button key={value} type="button" className={(rule?.sort ?? "") === value ? "active" : ""} onClick={() => {
-            onChange(updateRule(rule, "sort", value || undefined));
-            closeAndFocus();
-          }}>{label}</button>
+        {(
+          [
+            ["", labels.noSort],
+            ["asc", labels.sortAscending],
+            ["desc", labels.sortDescending]
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            className={(rule?.sort ?? "") === value ? "active" : ""}
+            onClick={() => {
+              onChange(updateRule(rule, "sort", value || undefined));
+              closeAndFocus();
+            }}
+          >
+            {label}
+          </button>
         ))}
       </div>
     </div>
   );
 }
 
-function useFilterPopoverPosition(
-  open: boolean,
-  triggerRef: RefObject<HTMLButtonElement | null>,
-  popoverRef: RefObject<HTMLDivElement | null>
-): { left: number; top: number } {
+function useFilterPopoverPosition(open: boolean, triggerRef: RefObject<HTMLButtonElement | null>, popoverRef: RefObject<HTMLDivElement | null>): { left: number; top: number } {
   const [position, setPosition] = useState({ left: 12, top: 12 });
   useLayoutEffect(() => {
     if (!open) return;
@@ -231,11 +277,7 @@ function useFilterPopoverPosition(
   return position;
 }
 
-function updateRule(
-  rule: ViewColumnRule | undefined,
-  key: "filter" | "sort",
-  value: string | undefined
-): ViewColumnRule {
+function updateRule(rule: ViewColumnRule | undefined, key: "filter" | "sort", value: string | undefined): ViewColumnRule {
   const next = { ...(rule ?? {}) };
   if (value === undefined) Reflect.deleteProperty(next, key);
   else if (key === "filter") next.filter = value;

@@ -220,13 +220,9 @@ describe("render", () => {
   });
 
   it("renders saved views and interactive column controls without rendering declarations as rows", async () => {
-    const html = await render([
-      "@sheet Sales",
-      "@view Madrid [default] | @where mad | @sort desc |",
-      "@header | City | Amount |",
-      "| Madrid | 120 |",
-      "| Bilbao | 80 |"
-    ].join("\n"));
+    const html = await render(
+      ["@sheet Sales", "@view Madrid [default] | @where mad | @sort desc |", "@header | City | Amount |", "| Madrid | 120 |", "| Bilbao | 80 |"].join("\n")
+    );
 
     expect(html).toContain('class="cello-view-button active"');
     expect(html).toContain('<option value="Madrid" data-rules=');
@@ -249,15 +245,17 @@ describe("render", () => {
   });
 
   it("runs saved filters and sorting in the self-contained HTML", async () => {
-    const html = await render([
-      "@sheet Sales",
-      "@view Madrid [default] | @where mad | @sort desc |",
-      "@header | City | Amount |",
-      "| Madrid | 100 |",
-      "| Madrid | 200 |",
-      "| Madrid | |",
-      "| Bilbao | 300 |"
-    ].join("\n"));
+    const html = await render(
+      [
+        "@sheet Sales",
+        "@view Madrid [default] | @where mad | @sort desc |",
+        "@header | City | Amount |",
+        "| Madrid | 100 |",
+        "| Madrid | 200 |",
+        "| Madrid | |",
+        "| Bilbao | 300 |"
+      ].join("\n")
+    );
     const dom = new JSDOM(html, { runScripts: "dangerously" });
     const rows = Array.from(dom.window.document.querySelectorAll<HTMLTableRowElement>("tbody tr"));
 
@@ -301,14 +299,7 @@ describe("render", () => {
   });
 
   it("compares only actual numeric cells in the HTML runtime", async () => {
-    const html = await render([
-      "@sheet Values",
-      "@view Positive [default] | @where >0 |",
-      "| |",
-      '| "1" |',
-      "| TRUE |",
-      "| 2 |"
-    ].join("\n"));
+    const html = await render(["@sheet Values", "@view Positive [default] | @where >0 |", "| |", '| "1" |', "| TRUE |", "| 2 |"].join("\n"));
     const dom = new JSDOM(html, { runScripts: "dangerously" });
     const rows = Array.from(dom.window.document.querySelectorAll<HTMLTableRowElement>("tbody tr"));
 
