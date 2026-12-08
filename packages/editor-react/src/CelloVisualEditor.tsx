@@ -52,7 +52,7 @@ import { VisualConfigurationScaffold, VisualDataRows } from "./components/gridRo
 import type { EditingDraft } from "./components/gridRows.js";
 import { SheetTabs } from "./components/sheetTabs.js";
 import { TableViewBar } from "./components/tableViews.js";
-import { VisualColumnHeaders, VisualFitMeasure } from "./components/visualColumnHeaders.js";
+import { VisualColumnHeaders, VisualEmptySheet, VisualFitMeasure } from "./components/visualColumnHeaders.js";
 import { getCommonValue, getSelectionModifierSources } from "./derivedSelection.js";
 import { formatMeasuredWidth, getFitMeasureEntries, useMeasuredFitColumnWidths } from "./fitColumns.js";
 import { useComputedValues } from "./hooks/useComputedValues.js";
@@ -75,6 +75,7 @@ import {
 } from "./selection.js";
 import type { GridSelection } from "./selection.js";
 import { defaultLabels } from "./labels.js";
+import { setHeadingPrefix, toggleWrappedText } from "./inline-formatting.js";
 import { useTableView } from "./hooks/useTableView.js";
 import {
   getSelectedViewRowIndices,
@@ -895,17 +896,12 @@ function ControlledCelloVisualEditor({
           }}
         >
           {renderedColumnCount === 0 ? (
-            <div className="celloVisualEmptySheet">
-              <strong>Empty sheet</strong>
-              <span>Add a row to start this table.</span>
-              <button type="button" className="celloVisualButton celloVisualPrimaryAction" onClick={() => commit({ type: "add-row", sheetIndex: activeSheetIndex })}>
-                {labels.newRow}
-              </button>
-            </div>
+            <VisualEmptySheet labels={labels} onAddRow={() => commit({ type: "add-row", sheetIndex: activeSheetIndex })} />
           ) : (
             <table className="celloVisualGrid">
               <VisualColumnHeaders
                 sheet={activeSheet}
+                sheetIndex={activeSheetIndex}
                 workbookContext={workbookContext}
                 renderedColumnCount={renderedColumnCount}
                 visibleColumnCount={visibleColumnCount}
@@ -975,13 +971,4 @@ function ControlledCelloVisualEditor({
       </section>
     </main>
   );
-}
-
-function setHeadingPrefix(source: string, prefix: string): string {
-  const stripped = source.replace(/^(#{1,3})\s+/, "");
-  return source.startsWith(prefix) ? stripped : `${prefix}${stripped}`;
-}
-
-function toggleWrappedText(source: string, marker: string): string {
-  return source.startsWith(marker) && source.endsWith(marker) && source.length > marker.length * 2 ? source.slice(marker.length, -marker.length) : `${marker}${source}${marker}`;
 }

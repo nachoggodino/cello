@@ -10,6 +10,7 @@ import { ColumnViewButton } from "./tableViews.js";
 
 interface ColumnHeadersProps {
   sheet: EditorSheet;
+  sheetIndex: number;
   workbookContext: Pick<EditorWorkbook, "aliases">;
   renderedColumnCount: number;
   visibleColumnCount: number;
@@ -28,7 +29,7 @@ interface ColumnHeadersProps {
 }
 
 export function VisualColumnHeaders(props: ColumnHeadersProps) {
-  const { selection, selectedRange, selectedRowCount, displayedRowIndices, visibleColumnCount, renderedColumnCount, onSelectAll } = props;
+  const { sheetIndex, selection, selectedRange, selectedRowCount, displayedRowIndices, visibleColumnCount, renderedColumnCount, onSelectAll } = props;
   const allSelected = selection.kind === "cells" && selectedRowCount === displayedRowIndices.length && selectedRange.endCol - selectedRange.startCol + 1 === visibleColumnCount;
   return (
     <thead>
@@ -36,8 +37,8 @@ export function VisualColumnHeaders(props: ColumnHeadersProps) {
         <th
           className={`celloVisualCorner ${allSelected ? "selectedHeader" : ""}`}
           onClick={() => {
-            const anchor = { sheetIndex: selection.active.sheetIndex, rowIndex: displayedRowIndices[0] ?? 0, colIndex: 0 };
-            const active = { sheetIndex: selection.active.sheetIndex, rowIndex: displayedRowIndices.at(-1) ?? 0, colIndex: visibleColumnCount - 1 };
+            const anchor = { sheetIndex, rowIndex: displayedRowIndices[0] ?? 0, colIndex: 0 };
+            const active = { sheetIndex, rowIndex: displayedRowIndices.at(-1) ?? 0, colIndex: visibleColumnCount - 1 };
             onSelectAll({ kind: "cells", anchor, active });
           }}
         />
@@ -90,6 +91,18 @@ export function VisualFitMeasure({ measureRef, entries }: { measureRef: RefObjec
           {entry.text}
         </span>
       ))}
+    </div>
+  );
+}
+
+export function VisualEmptySheet({ labels, onAddRow }: { labels: CelloVisualEditorLabels; onAddRow: () => void }) {
+  return (
+    <div className="celloVisualEmptySheet">
+      <strong>Empty sheet</strong>
+      <span>Add a row to start this table.</span>
+      <button type="button" className="celloVisualButton celloVisualPrimaryAction" onClick={onAddRow}>
+        {labels.newRow}
+      </button>
     </div>
   );
 }
