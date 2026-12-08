@@ -22,11 +22,18 @@ describe("public API", () => {
     ]);
     expect(Object.keys(editorCore).sort()).toEqual([
       "EDITOR_COMMAND_SCHEMA_VERSION",
+      "cloneTableViewState",
       "createEditorDocument",
       "createEditorSession",
       "createPersistedEditorCommand",
       "executeEditorCommand",
-      "parsePersistedEditorCommand"
+      "findDefaultView",
+      "getInitialSheetTableViewState",
+      "hasEditorVerticalMerges",
+      "parsePersistedEditorCommand",
+      "parseViewFilter",
+      "projectEditorSheetView",
+      "reconcileSheetTableViewState"
     ]);
     expect(Object.keys(editorReact).sort()).toEqual(["CelloHtmlPreview", "CelloSourceEditor", "CelloVisualEditor", "CelloWorkbench", "useEditorSession"]);
   });

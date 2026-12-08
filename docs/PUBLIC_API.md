@@ -53,8 +53,7 @@ built-ins or read files implicitly.
 
 ## Editor core
 
-`@nachoggodino/cello/editor-core` exposes only the supported document/session
-boundary:
+`@nachoggodino/cello/editor-core` exposes the supported document/session boundary and table view helpers:
 
 - `createEditorDocument`
 - `executeEditorCommand`
@@ -62,6 +61,12 @@ boundary:
 - `EDITOR_COMMAND_SCHEMA_VERSION`
 - `createPersistedEditorCommand`
 - `parsePersistedEditorCommand`
+- `cloneTableViewState` — copy view state and its column rules.
+- `getInitialSheetTableViewState` — initialize state from the default saved view.
+- `reconcileSheetTableViewState` — reconcile view state with updated saved views.
+- `hasEditorVerticalMerges` — detect vertical merges in an editor sheet.
+- `projectEditorSheetView` — project rows using editor cell values and view rules.
+- `findDefaultView` and `parseViewFilter` — re-export the corresponding core helpers.
 
 Its exported TypeScript types describe documents, sessions, commands, results,
 history, ranges, and editor model values. Low-level reducers, source emitters,

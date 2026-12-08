@@ -95,8 +95,8 @@ function verifyInstalledConsumers(tarballPath) {
       assert.equal(typeof editorCore.createEditorSession, "function");
       assert.equal(typeof editorReact.CelloWorkbench, "function");
       assert.equal(typeof nodeAdapter.createNodeExternalSourceOptions, "function");
-      assert.deepEqual(Object.keys(cello).sort(), ["DIAGNOSTIC_CODES", "evaluate", "formatSource", "parse", "parseDocument", "render", "validate"]);
-      assert.deepEqual(Object.keys(editorCore).sort(), ["EDITOR_COMMAND_SCHEMA_VERSION", "createEditorDocument", "createEditorSession", "createPersistedEditorCommand", "executeEditorCommand", "parsePersistedEditorCommand"]);
+      assert.deepEqual(Object.keys(cello).sort(), ["DIAGNOSTIC_CODES", "canonicalizeViewColumns", "evaluate", "findDefaultView", "formatSource", "hasVerticalMerges", "matchesViewFilter", "parse", "parseDocument", "parseViewFilter", "projectTableView", "render", "validate"]);
+      assert.deepEqual(Object.keys(editorCore).sort(), ["EDITOR_COMMAND_SCHEMA_VERSION", "cloneTableViewState", "createEditorDocument", "createEditorSession", "createPersistedEditorCommand", "executeEditorCommand", "findDefaultView", "getInitialSheetTableViewState", "hasEditorVerticalMerges", "parsePersistedEditorCommand", "parseViewFilter", "projectEditorSheetView", "reconcileSheetTableViewState"]);
       assert.deepEqual(Object.keys(editorReact).sort(), ["CelloHtmlPreview", "CelloSourceEditor", "CelloVisualEditor", "CelloWorkbench", "useEditorSession"]);
       assert.equal("format" in cello, false);
       assert.equal("serialize" in cello, false);
