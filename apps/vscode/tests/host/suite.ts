@@ -64,7 +64,22 @@ async function runFormattingCase(editor: vscode.TextEditor, report: vscode.TextD
     });
     assert.equal(applied, true);
 
-    await vscode.commands.executeCommand("editor.action.formatDocument");
+    const edits = await vscode.commands.executeCommand<vscode.TextEdit[]>("vscode.executeFormatDocumentProvider", report.uri);
+    assert.ok(edits?.length, "The registered formatter must return edits for an unformatted document.");
+    assert.equal(
+      await editor.edit((builder) => {
+        for (const edit of edits) {
+          builder.replace(edit.range, edit.newText);
+        }
+      }),
+      true
+    );
+    assert.equal(report.getText(), "@sheet Report\n| A | Longer |\n| 1 | 2      |");
+
+    await editor.edit((builder) => {
+      builder.replace(fullDocumentRange(report), "@sheet Report\n| A | Longer |\n| 1 | 2 |");
+    });
+    await vscode.commands.executeCommand("cello.formatDocument", report.uri);
     assert.equal(report.getText(), "@sheet Report\n| A | Longer |\n| 1 | 2      |");
 
     await editor.edit((builder) => {
