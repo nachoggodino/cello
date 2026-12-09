@@ -192,7 +192,7 @@ function addressKey(address: CellAddress): string {
 function validateSavedView(sheet: EditorWorkbook["sheets"][number] | undefined, input: string): string | undefined {
   const name = input.trim();
   if (sheet?.format.kind !== "cello" || sheet.externalSource) return "Saved views require an editable native Cello sheet.";
-  if (!name || /[|\[\]]/u.test(name) || name.includes("\n") || name.includes("\r")) return "Enter a view name without pipes, brackets, or line breaks.";
+  if (!name || /[|[\]]/u.test(name) || name.includes("\n") || name.includes("\r")) return "Enter a view name without pipes, brackets, or line breaks.";
   if (sheet.views.some((view) => view.name.toLowerCase() === name.toLowerCase())) return "A saved view with that name already exists.";
   return undefined;
 }

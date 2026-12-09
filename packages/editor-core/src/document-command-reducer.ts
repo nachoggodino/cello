@@ -95,12 +95,7 @@ export function reduceEditorDocumentCommand(workbook: EditorWorkbook, command: E
     case "merge-cell":
       return mergeCell(workbook, command.address, command.direction);
     case "save-view":
-      return {
-        ...workbook,
-        sheets: workbook.sheets.map((sheet, index) =>
-          index === command.sheetIndex ? { ...sheet, views: [...sheet.views, { name: command.name.trim(), default: false, columns: command.columns }] } : sheet
-        )
-      };
+      return saveView(workbook, command);
     case "add-row":
       return addRow(workbook, command.sheetIndex, command.afterRowIndex);
     case "add-column":
@@ -120,6 +115,14 @@ export function reduceEditorDocumentCommand(workbook: EditorWorkbook, command: E
     case "batch":
       return command.commands.reduce(reduceEditorDocumentCommand, workbook);
   }
+}
+
+function saveView(workbook: EditorWorkbook, command: Extract<EditorDocumentCommand, { type: "save-view" }>): EditorWorkbook {
+  const view = { name: command.name.trim(), default: false, columns: command.columns };
+  return {
+    ...workbook,
+    sheets: workbook.sheets.map((sheet, index) => (index === command.sheetIndex ? { ...sheet, views: [...sheet.views, view] } : sheet))
+  };
 }
 
 function reduceCellUpdate(workbook: EditorWorkbook, command: Extract<EditorDocumentCommand, { type: "update-cell" }>): EditorWorkbook {

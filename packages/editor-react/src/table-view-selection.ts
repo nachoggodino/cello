@@ -84,6 +84,11 @@ export function createVisiblePasteCommand(
   return { type: "batch", commands };
 }
 
+export function visiblePasteFits(selected: CellAddress, displayedRows: readonly number[], columnCount: number, matrix: readonly string[][]): boolean {
+  const start = displayedRows.indexOf(selected.rowIndex);
+  return start >= 0 && start + matrix.length <= displayedRows.length && matrix.every((row) => row.length + selected.colIndex <= columnCount);
+}
+
 export function isVisiblePasteCompatibleWithMergedCells(sheet: EditorSheet, selected: CellAddress, displayedRows: readonly number[], matrix: readonly string[][]): boolean {
   const startPosition = displayedRows.indexOf(selected.rowIndex);
   return (

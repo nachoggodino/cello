@@ -84,6 +84,7 @@ import {
   copyViewRangeAsTsv,
   createVisiblePasteCommand,
   isVisiblePasteCompatibleWithMergedCells,
+  visiblePasteFits,
   getViewCommandTarget,
   getViewSelectionAvailability
 } from "./table-view-selection.js";
@@ -672,10 +673,7 @@ function ControlledCelloVisualEditor({
     if (matrix.length === 0) {
       return;
     }
-    if (
-      tableViewEnabled &&
-      (displayedRowIndices.indexOf(selected.rowIndex) + matrix.length > displayedRowIndices.length || matrix.some((row) => row.length + selected.colIndex > visibleColumnCount))
-    ) {
+    if (tableViewEnabled && !visiblePasteFits(selected, displayedRowIndices, visibleColumnCount, matrix)) {
       setCommandError("The paste does not fit in the active table view. Turn off the view to add rows or columns.");
       return;
     }
