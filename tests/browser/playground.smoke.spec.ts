@@ -114,7 +114,7 @@ test("resizes the preview iframe for the mobile panel", async ({ page }) => {
 test("applies saved table views in the rendered browser preview", async ({ page }) => {
   await page.goto("/");
   await sourceEditor(page).fill("@sheet Sales\n@view Large [default] | | @where >100 @sort desc |\n@header | City | Amount |\n| Madrid | 120 |\n| Bilbao | 80 |\n| Madrid | 300 |");
-  const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]');
+  const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]').locator('.cello-sheet[data-sheet="Sales"]');
   await expect(preview.locator(".cello-view-count")).toHaveText("2 of 3 rows");
   await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "4", "2"]);
   await preview.getByRole("combobox", { name: "Saved view" }).selectOption("");
@@ -155,7 +155,7 @@ test("saves visual rules using effective values without activating the preview v
   await expect(grid).toContainText("Small");
   await navigationButton(page, "Source").click();
   await expect(sourceEditor(page)).toContainText("@view Big");
-  const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]');
+  const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]').locator('.cello-sheet[data-sheet="Sales"]');
   await expect(preview.locator(".cello-view-count")).toHaveText("3 rows");
   await preview.getByRole("combobox", { name: "Saved view" }).selectOption("Big");
   await expect(preview.locator(".cello-view-count")).toHaveText("2 of 3 rows");
@@ -186,7 +186,7 @@ for (const [format, body] of [
 test("uses visible text for exact matching and rejects merge markers in the visual editor", async ({ page }) => {
   await page.goto("/");
   await sourceEditor(page).fill("@sheet Sales\n@view Exact [default] | @where =Madrid | |\n@header | City | Amount |\n| *Madrid* | 120 |\n| Madrid | 90 |\n| Bilbao | 80 |");
-  const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]');
+  const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]').locator('.cello-sheet[data-sheet="Sales"]');
   await expect(preview.locator(".cello-view-count")).toHaveText("2 of 3 rows");
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
   await expect(page.locator(".celloVisualViewCount")).toHaveText("2 of 3 rows");
