@@ -1,8 +1,9 @@
 import { getCellAt, getCellSourceText, getCellRangeSize } from "../../editor-core/src/internal.js";
-import type { CellAddress, EditorDocumentCommand, EditorSheet, EditorWorkbook, ViewColumnRule } from "../../editor-core/src/internal.js";
+import type { CellAddress, EditorCommandTarget, EditorDocumentCommand, EditorSheet, EditorWorkbook, ViewColumnRule } from "../../editor-core/src/internal.js";
 import { createCellSelection, isPasteCompatibleWithMergedCells } from "./selection.js";
 import type { GridSelection, getSelectionRange } from "./selection.js";
 import { getGridCellId } from "./interactions/grid.js";
+import type { ModifierScope } from "./derivedSelection.js";
 
 export function withoutViewRuleKey(rule: ViewColumnRule, key: keyof ViewColumnRule): ViewColumnRule {
   const next = { ...rule };
@@ -101,4 +102,25 @@ export function getActiveGridCellId(
   visibleColumnCount: number
 ): string | undefined {
   return selectedDefaultCol === null && displayedRowIndices.includes(selected.rowIndex) && visibleColumnCount > 0 ? getGridCellId(selected) : undefined;
+}
+
+export function getViewCommandTarget(
+  scope: ModifierScope,
+  selected: CellAddress,
+  range: ReturnType<typeof getSelectionRange>,
+  rowIndices: readonly number[],
+  sheetIndex: number
+): EditorCommandTarget {
+  if (scope === "cell") return { scope: "cell", addresses: getViewRangeAddresses(range, rowIndices) };
+  if (scope === "row") return { scope: "row", addresses: rowIndices.map((rowIndex) => ({ ...selected, rowIndex })) };
+  return {
+    scope: "column",
+    sheetIndex,
+    colIndexes: Array.from({ length: range.endCol - range.startCol + 1 }, (_, offset) => range.startCol + offset)
+  };
+}
+
+export function getViewSelectionAvailability(enabled: boolean, rows: readonly number[], rowIndex: number, defaultColumn: number | null) {
+  const selectionUnavailable = enabled && defaultColumn === null && !rows.includes(rowIndex);
+  return { selectionUnavailable, controlsDisabled: defaultColumn !== null || selectionUnavailable };
 }

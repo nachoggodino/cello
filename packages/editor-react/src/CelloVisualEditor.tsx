@@ -83,7 +83,9 @@ import {
   getViewRangeAddresses,
   copyViewRangeAsTsv,
   createVisiblePasteCommand,
-  isVisiblePasteCompatibleWithMergedCells
+  isVisiblePasteCompatibleWithMergedCells,
+  getViewCommandTarget,
+  getViewSelectionAvailability
 } from "./table-view-selection.js";
 import type { CelloVisualEditorProps, ControlledCelloVisualEditorProps, SessionCelloVisualEditorProps } from "./types.js";
 
@@ -446,32 +448,14 @@ function ControlledCelloVisualEditor({
     onActiveSheetChange?.(sheet.name);
   };
 
-  const selectionUnavailable = isUnavailableViewSelection(tableViewEnabled, displayedRowIndices, selected.rowIndex, selectedDefaultCol);
-  const controlsDisabled = selectedDefaultCol !== null || selectionUnavailable;
-
-  const getCommandTarget = (): EditorCommandTarget => {
-    if (modifierScope === "cell") {
-      return { scope: "cell", addresses: getViewRangeAddresses(selectedRange, selectedViewRowIndices) };
-    }
-    if (modifierScope === "row") {
-      return {
-        scope: "row",
-        addresses: Array.from(selectedViewRowIndices, (rowIndex) => ({ ...selected, rowIndex }))
-      };
-    }
-    return {
-      scope: "column",
-      sheetIndex: activeSheetIndex,
-      colIndexes: Array.from({ length: selectedRange.endCol - selectedRange.startCol + 1 }, (_, offset) => selectedRange.startCol + offset)
-    };
-  };
+  const { selectionUnavailable, controlsDisabled } = getViewSelectionAvailability(tableViewEnabled, displayedRowIndices, selected.rowIndex, selectedDefaultCol);
 
   const commitScopedCommand = (createCommand: (target: EditorCommandTarget) => EditorDocumentCommand) => {
     if (controlsDisabled) {
       return;
     }
     const addsHeader = modifierScope === "column" && !activeSheet.rows.some((row) => row.kind === "header");
-    if (commit(createCommand(getCommandTarget())) && addsHeader) {
+    if (commit(createCommand(getViewCommandTarget(modifierScope, selected, selectedRange, selectedViewRowIndices, activeSheetIndex))) && addsHeader) {
       setSelection((currentSelection) => shiftSelectionRows(currentSelection, 1));
     }
   };
@@ -977,8 +961,4 @@ function ControlledCelloVisualEditor({
       </section>
     </main>
   );
-}
-
-function isUnavailableViewSelection(enabled: boolean, rows: readonly number[], rowIndex: number, defaultColumn: number | null): boolean {
-  return enabled && defaultColumn === null && !rows.includes(rowIndex);
 }
