@@ -177,12 +177,13 @@ function planViewPatches(source: string, sourceSheet: EditorSheetSourceLocation,
   if (current.views.length === next.views.length && sourceSheet.views.length === current.views.length) {
     return planExistingViewPatches(sourceSheet, current, next);
   }
-  if (current.views.length === 0 && next.views.length > 0) {
-    const anchor = sourceSheet.declaration;
-    if (!anchor) return { reason: "stale-source-map", message: "A saved view cannot be inserted without a mapped sheet declaration." };
+  if (next.views.length > current.views.length && viewsEqual(current.views, next.views.slice(0, current.views.length))) {
+    const anchor = sourceSheet.views.at(-1) ?? sourceSheet.declaration;
     const lineEnding = getSourceLineEnding(source);
-    const emitted = next.views.map(emitEditorView).join(lineEnding);
-    return [{ span: { start: anchor.lineSpan.end, end: anchor.lineSpan.end }, text: `${lineEnding}${emitted}` }];
+    const emitted = next.views.slice(current.views.length).map(emitEditorView).join(lineEnding);
+    if (anchor) return [{ span: { start: anchor.lineSpan.end, end: anchor.lineSpan.end }, text: `${lineEnding}${emitted}` }];
+    const start = sourceSheet.sheetSpan.start;
+    return [{ span: { start, end: start }, text: `${emitted}${lineEnding}` }];
   }
   return { reason: "unsupported-source-region", message: "This saved-view change cannot be source-preserved yet." };
 }

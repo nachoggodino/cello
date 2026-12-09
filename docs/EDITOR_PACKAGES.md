@@ -181,3 +181,12 @@ source-preserving changes.
 ## Styles
 
 `@nachoggodino/cello/editor-react/styles.css` is a separate export so React hosts can choose where to load it. The npm package smoke test verifies that this stylesheet is included in the published tarball.
+
+### Saving table views
+
+In the visual editor, turn on **Filter & sort**, set the column rules, then choose
+**Save as view** and give the view a name. This adds an `@view` to the native
+Cello source without changing the table. The preview has its own active filters.
+CSV, TSV and JSON columns can be filtered interactively without changing the
+underlying data; saving a named view is available only in native Cello sheets.
+Turn off the active view before inserting a row or column or merging cells.

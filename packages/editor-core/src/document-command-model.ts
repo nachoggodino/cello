@@ -1,3 +1,4 @@
+import type { ViewColumnRule } from "../../core/src/internal.js";
 import type { CellAddress, ColorModifierKey, MergeDirection, SheetColumnsMode, SheetRowsMode, TextTone, ToggleModifierKey } from "./model.js";
 import type { CellRange } from "./ranges.js";
 
@@ -24,6 +25,7 @@ export type EditorDocumentCommand =
   | { type: "toggle-row-wrap"; address: CellAddress }
   | { type: "set-row-height"; address: CellAddress; value?: string }
   | { type: "merge-cell"; address: CellAddress; direction: MergeDirection }
+  | { type: "save-view"; sheetIndex: number; name: string; columns: ViewColumnRule[] }
   | { type: "add-row"; sheetIndex: number; afterRowIndex?: number }
   | { type: "add-column"; sheetIndex: number; afterColIndex?: number }
   | { type: "add-sheet" }

@@ -9,6 +9,8 @@ import { getVisibleColumnCount } from "./selectors.js";
 // eslint-disable-next-line complexity
 export function validateEditorDocumentCommand(workbook: EditorWorkbook, command: EditorDocumentCommand): string | undefined {
   switch (command.type) {
+    case "save-view":
+      return validateSheet(workbook, command.sheetIndex) ?? validateSavedView(workbook.sheets[command.sheetIndex], command.name);
     case "batch":
       return validateBatch(workbook, command.commands);
     case "update-cell":
@@ -185,4 +187,12 @@ function isIndex(value: number): boolean {
 
 function addressKey(address: CellAddress): string {
   return `${address.sheetIndex}:${address.rowIndex}:${address.colIndex}`;
+}
+
+function validateSavedView(sheet: EditorWorkbook["sheets"][number] | undefined, input: string): string | undefined {
+  const name = input.trim();
+  if (sheet?.format.kind !== "cello" || sheet.externalSource) return "Saved views require an editable native Cello sheet.";
+  if (!name || /[|\[\]]/u.test(name) || name.includes("\n") || name.includes("\r")) return "Enter a view name without pipes, brackets, or line breaks.";
+  if (sheet.views.some((view) => view.name.toLowerCase() === name.toLowerCase())) return "A saved view with that name already exists.";
+  return undefined;
 }

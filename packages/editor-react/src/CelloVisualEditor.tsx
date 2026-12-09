@@ -672,6 +672,13 @@ function ControlledCelloVisualEditor({
     if (matrix.length === 0) {
       return;
     }
+    if (
+      tableViewEnabled &&
+      (displayedRowIndices.indexOf(selected.rowIndex) + matrix.length > displayedRowIndices.length || matrix.some((row) => row.length + selected.colIndex > visibleColumnCount))
+    ) {
+      setCommandError("The paste does not fit in the active table view. Turn off the view to add rows or columns.");
+      return;
+    }
     const singleValue = matrix.length === 1 && matrix[0]?.length === 1 ? matrix[0][0] : undefined;
     const selectedCellCount = selectedViewRowIndices.length * (selectedRange.endCol - selectedRange.startCol + 1);
     const fillsSelectedRange = singleValue !== undefined && selectedCellCount > 1;
@@ -760,7 +767,8 @@ function ControlledCelloVisualEditor({
     selectedTone,
     columnsMode: activeSheet.layout?.columns ?? "normal",
     rowsMode: activeSheet.layout?.rows ?? "wrap",
-    canAddColumn: visibleRowCount > 0,
+    canAddColumn: visibleRowCount > 0 && !tableViewEnabled,
+    structureDisabled: tableViewEnabled,
     selectedColumnResolvedFit,
     selectedWidthDisplay,
     selectedColumnWidth,
@@ -861,6 +869,15 @@ function ControlledCelloVisualEditor({
           onClear={() => {
             updateTableViewState({ enabled: true, columns: [] });
           }}
+          {...(activeSheet.format.kind === "cello" && !activeSheet.externalSource && tableViewState.columns.some((rule) => rule.filter || rule.sort)
+            ? {
+                onSave: (name: string) => {
+                  if (!commit({ type: "save-view", sheetIndex: activeSheetIndex, name, columns: tableViewState.columns })) return false;
+                  updateTableViewState({ ...tableViewState, selectedSavedView: name.trim() });
+                  return true;
+                }
+              }
+            : {})}
           onSelect={selectSavedView}
           onToggle={() => {
             updateTableViewState({ ...tableViewState, enabled: !tableViewState.enabled });
@@ -886,7 +903,7 @@ function ControlledCelloVisualEditor({
           }}
         >
           {renderedColumnCount === 0 ? (
-            <VisualEmptySheet labels={labels} onAddRow={() => commit({ type: "add-row", sheetIndex: activeSheetIndex })} />
+            <VisualEmptySheet labels={labels} onAddRow={() => !tableViewEnabled && commit({ type: "add-row", sheetIndex: activeSheetIndex })} />
           ) : (
             <table className="celloVisualGrid">
               <VisualColumnHeaders

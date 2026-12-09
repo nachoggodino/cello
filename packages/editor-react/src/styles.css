@@ -523,6 +523,7 @@
   font-weight: var(--cello-visual-font-weight-strong);
 }
 
+.celloVisualSavedView input,
 .celloVisualSavedView select {
   height: 30px;
   padding-inline: var(--cello-visual-space-7);

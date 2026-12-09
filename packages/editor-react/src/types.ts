@@ -50,6 +50,10 @@ export interface CelloVisualEditorLabels {
   allRows: string;
   clearView: string;
   savedView: string;
+  saveAsView: string;
+  viewName: string;
+  saveView: string;
+  cancelSaveView: string;
   filterColumn: string;
   noSort: string;
   sortAscending: string;

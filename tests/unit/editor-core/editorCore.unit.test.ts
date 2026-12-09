@@ -978,3 +978,20 @@ describe("editor core", () => {
     expect(values["1:1:1"]).toBe(5);
   });
 });
+
+describe("saving a view from the editor", () => {
+  it.each([
+    ["@header | Item | Amount |\r\n| Apple | 12 |", "@view Big |  | @where >10 |\r\n@header"],
+    ["@sheet Sales\n@view Existing | @sort asc |\n// preserve me\n| Apple | 12 |", "@view Existing | @sort asc |\n@view Big |  | @where >10 |\n// preserve me"]
+  ])("inserts a separate declaration without rewriting the sheet", (source, expected) => {
+    const result = executeEditorCommand(createEditorDocument(source), { type: "save-view", sheetIndex: 0, name: " Big ", columns: [{}, { filter: ">10" }] });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.source).toContain(expected);
+    expect(result.document.workbook.sheets[0]?.views.at(-1)).toEqual({ name: "Big", default: false, columns: [{}, { filter: ">10" }] });
+    expect(executeEditorCommand(result.document, { type: "save-view", sheetIndex: 0, name: "big", columns: [{ sort: "asc" }] })).toMatchObject({
+      ok: false,
+      reason: "invalid-command"
+    });
+  });
+});

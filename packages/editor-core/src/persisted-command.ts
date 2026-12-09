@@ -78,6 +78,8 @@ function isCommand(value: unknown, ancestors: Set<object>): value is EditorDocum
       return exact(value, ["type", "address", "value"]) && isAddress(value.address) && optionalString(value.value);
     case "merge-cell":
       return exact(value, ["type", "address", "direction"]) && isAddress(value.address) && oneOf(value.direction, ["left", "up"]);
+    case "save-view":
+      return exact(value, ["type", "sheetIndex", "name", "columns"]) && isIndex(value.sheetIndex) && typeof value.name === "string" && isViewColumns(value.columns);
     case "add-row":
       return exact(value, ["type", "sheetIndex", "afterRowIndex"]) && isIndex(value.sheetIndex) && optionalIndex(value.afterRowIndex);
     case "add-column":
@@ -177,4 +179,11 @@ function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): b
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isViewColumns(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every((rule: unknown) => isRecord(rule) && exact(rule, ["filter", "sort"]) && optionalString(rule.filter) && optionalOneOf(rule.sort, ["asc", "desc"]))
+  );
 }

@@ -94,6 +94,13 @@ export function reduceEditorDocumentCommand(workbook: EditorWorkbook, command: E
       return setRowHeight(workbook, command.address, command.value);
     case "merge-cell":
       return mergeCell(workbook, command.address, command.direction);
+    case "save-view":
+      return {
+        ...workbook,
+        sheets: workbook.sheets.map((sheet, index) =>
+          index === command.sheetIndex ? { ...sheet, views: [...sheet.views, { name: command.name.trim(), default: false, columns: command.columns }] } : sheet
+        )
+      };
     case "add-row":
       return addRow(workbook, command.sheetIndex, command.afterRowIndex);
     case "add-column":

@@ -34,6 +34,7 @@ export interface EditorToolbarModel {
   columnsMode: "normal" | "fit";
   rowsMode: "wrap" | "ellipsis";
   canAddColumn: boolean;
+  structureDisabled: boolean;
   selectedColumnResolvedFit: boolean;
   selectedWidthDisplay: string;
   selectedColumnWidth: string | undefined;
@@ -182,9 +183,9 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
               actions.setRowsMode(value as "wrap" | "ellipsis");
             }}
           />
-          <IconButton label={labels.mergeLeft} icon="mergeLeft" disabled={model.controlsDisabled} onClick={actions.mergeLeft} />
-          <IconButton label={labels.mergeUp} icon="mergeUp" disabled={model.controlsDisabled} onClick={actions.mergeUp} />
-          <IconButton label={labels.newRow} icon="row" onClick={actions.addRow} />
+          <IconButton label={labels.mergeLeft} icon="mergeLeft" disabled={model.controlsDisabled || model.structureDisabled} onClick={actions.mergeLeft} />
+          <IconButton label={labels.mergeUp} icon="mergeUp" disabled={model.controlsDisabled || model.structureDisabled} onClick={actions.mergeUp} />
+          <IconButton label={labels.newRow} icon="row" disabled={model.structureDisabled} onClick={actions.addRow} />
           <IconButton label={labels.newColumn} icon="column" disabled={!model.canAddColumn} onClick={actions.addColumn} />
         </div>
 

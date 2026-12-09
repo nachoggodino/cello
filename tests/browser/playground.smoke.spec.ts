@@ -129,3 +129,56 @@ function sourceEditor(page: import("@playwright/test").Page) {
 function navigationButton(page: import("@playwright/test").Page, name: string) {
   return page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name, exact: true });
 }
+
+test("saves visual rules using effective values without activating the preview view", async ({ page }) => {
+  await page.goto("/");
+  await sourceEditor(page).fill("@sheet Sales\n@header | Item | Amount |\n@defaults | | 11 |\n| Inherited | |\n| Formula | =6+7 |\n| Small | 2 |");
+  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("button", { name: "Filter & sort", exact: true }).click();
+  await page.getByRole("button", { name: "Filter column B", exact: true }).click();
+  const filter = page.locator(".celloVisualFilterPopover input");
+  await filter.fill(">10");
+  await filter.press("Escape");
+  const grid = page.getByRole("grid");
+  await expect(grid).toContainText("Inherited");
+  await expect(grid).toContainText("Formula");
+  await expect(grid).not.toContainText("Small");
+  for (const name of ["New row", "New column", "Merge with left", "Merge with top"]) {
+    await expect(page.getByRole("button", { name, exact: true })).toBeDisabled();
+  }
+  await page.getByRole("button", { name: "Save as view", exact: true }).click();
+  await page.getByRole("textbox", { name: "View name" }).fill("Big");
+  await page.getByRole("button", { name: "Save view", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Saved view" })).toHaveValue("Big");
+  await page.getByRole("button", { name: "Filter & sort", exact: true }).click();
+  await expect(page.getByRole("button", { name: "New row", exact: true })).toBeEnabled();
+  await expect(grid).toContainText("Small");
+  await navigationButton(page, "Source").click();
+  await expect(sourceEditor(page)).toContainText("@view Big");
+  const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]');
+  await expect(preview.locator(".cello-view-count")).toHaveText("3 rows");
+  await preview.getByRole("combobox", { name: "Saved view" }).selectOption("Big");
+  await expect(preview.locator(".cello-view-count")).toHaveText("2 of 3 rows");
+});
+
+for (const [format, body] of [
+  ["csv", "name,amount\nAda,11\nGrace,3"],
+  ["tsv", "name\tamount\nAda\t11\nGrace\t3"],
+  ["json", '[{"name":"Ada","amount":11},{"name":"Grace","amount":3}]']
+] as const) {
+  test(`filters a ${format} sheet without changing the source`, async ({ page }) => {
+    await page.goto("/");
+    const source = `@sheet Data [${format}]\n${body}`;
+    await sourceEditor(page).fill(source);
+    await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+    await page.getByRole("button", { name: "Filter & sort", exact: true }).click();
+    await page.getByRole("button", { name: "Filter column B", exact: true }).click();
+    await page.locator(".celloVisualFilterPopover input").fill(">10");
+    const grid = page.getByRole("grid");
+    await expect(grid).toContainText("Ada");
+    await expect(grid).not.toContainText("Grace");
+    await expect(page.getByRole("button", { name: "Save as view", exact: true })).toHaveCount(0);
+    await navigationButton(page, "Source").click();
+    await expect(sourceEditor(page).locator(".cm-line")).toHaveText(source.split("\n"));
+  });
+}
