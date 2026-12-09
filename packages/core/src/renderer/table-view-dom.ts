@@ -1,5 +1,5 @@
-import { parseViewFilter, projectTableView, viewCell } from "../shared/table-view-engine.js";
-import type { TableViewCellValue, TableViewProjection, TableViewRow } from "../shared/table-view-engine.js";
+import { parseViewFilter } from "../shared/table-view-engine.js";
+import { readTableViewRows } from "./table-view-rows.js";
 import type { ViewColumnRule } from "../shared/types.js";
 
 /** Bind the same controls in standalone HTML and in the script-disabled preview. */
@@ -24,9 +24,8 @@ function initializeSheetTableView(sheet: HTMLElement): void {
 }
 
 class SheetViewController {
-  private readonly rows: TableViewRow[];
-  private readonly rowByIndex = new Map<number, HTMLTableRowElement>();
-  private readonly total: number;
+  private readonly view: ReturnType<typeof readTableViewRows>;
+  private readonly doc: Document;
   private readonly selector: HTMLSelectElement | null;
   private readonly count: Element | null;
   private readonly triggers: HTMLButtonElement[];
@@ -42,16 +41,12 @@ class SheetViewController {
   constructor(
     sheet: HTMLElement,
     private readonly table: HTMLTableElement,
-    private readonly tbody: HTMLTableSectionElement,
+    tbody: HTMLTableSectionElement,
     private readonly toggle: HTMLButtonElement,
     private readonly win: Window & typeof globalThis
   ) {
-    this.rows = Array.from(tbody.rows, (row, rowIndex) => {
-      this.rowByIndex.set(rowIndex, row);
-      const header = row.cells[1]?.tagName === "TH";
-      return { rowIndex, header, cells: header ? [] : readViewCells(row) };
-    });
-    this.total = this.rows.filter((row) => !row.header).length;
+    this.view = readTableViewRows(tbody);
+    this.doc = tbody.ownerDocument;
     this.selector = sheet.querySelector(".cello-view-select");
     this.count = sheet.querySelector(".cello-view-count");
     this.triggers = Array.from(table.querySelectorAll(".cello-column-filter"));
@@ -85,9 +80,10 @@ class SheetViewController {
 
   private apply(): void {
     this.table.classList.toggle("cello-view-enabled", this.enabled);
-    const projection = projectTableView(this.rows, this.enabled ? this.rules : []);
-    this.applyRows(projection);
-    if (this.count) this.count.textContent = this.enabled ? `${this.total - projection.hiddenRowCount} of ${this.total} rows` : `${this.total} rows`;
+    const projection = this.view.project(this.enabled ? this.rules : []);
+    this.view.apply(projection);
+    const total = this.view.total;
+    if (this.count) this.count.textContent = this.enabled ? `${total - projection.hiddenRowCount} of ${total} rows` : `${total} rows`;
     this.toggle.classList.toggle("active", this.enabled);
     this.toggle.setAttribute("aria-pressed", String(this.enabled));
     this.triggers.forEach((button) => {
@@ -96,24 +92,6 @@ class SheetViewController {
       button.classList.toggle("active", active);
       button.setAttribute("aria-label", `${active ? "Edit active" : "Set"} filter and sort for column ${button.dataset.label ?? ""}`);
     });
-  }
-
-  private applyRows(projection: TableViewProjection): void {
-    const visible = new Set(projection.visibleRowIndices);
-    const fragment = this.tbody.ownerDocument.createDocumentFragment();
-    const moveRow = (index: number, hidden: boolean) => {
-      const row = this.rowByIndex.get(index);
-      if (!row) return;
-      row.hidden = hidden;
-      fragment.append(row);
-    };
-    projection.visibleRowIndices.forEach((index) => {
-      moveRow(index, false);
-    });
-    this.rows.forEach((row) => {
-      if (!visible.has(row.rowIndex)) moveRow(row.rowIndex, true);
-    });
-    this.tbody.append(fragment);
   }
 
   private bindFilterControls(): void {
@@ -133,7 +111,7 @@ class SheetViewController {
     this.popover?.addEventListener("keydown", (event) => {
       if (event.key === "Escape") this.closePopover(true);
     });
-    this.tbody.ownerDocument.addEventListener("mousedown", (event) => {
+    this.doc.addEventListener("mousedown", (event) => {
       if (event.target instanceof this.win.Element && !event.target.closest(".cello-filter-popover, .cello-column-filter")) this.closePopover();
     });
     this.win.addEventListener("resize", () => {
@@ -220,26 +198,4 @@ class SheetViewController {
     this.updateRule(rule);
     this.closePopover(true);
   }
-}
-
-function readViewCells(row: HTMLTableRowElement): TableViewCellValue[] {
-  const cells: TableViewCellValue[] = [];
-  const [types = "", ...numbers] = (row.dataset.v ?? "").split(" ");
-  let column = 0;
-  let numberIndex = 0;
-  for (const [index, cell] of Array.from(row.cells).slice(1).entries()) {
-    const display = cell.textContent;
-    const type = types[index];
-    const value = type === "v" ? Number(numbers[numberIndex++]) : readViewValue(type, display);
-    cells[column] = viewCell(value, display);
-    column += cell.colSpan;
-  }
-  return cells;
-}
-
-function readViewValue(type: string | undefined, display: string): string | number | boolean | null {
-  if (type === "n") return Number(display);
-  if (type === "0") return null;
-  if (type === "t" || type === "f") return type === "t";
-  return display;
 }

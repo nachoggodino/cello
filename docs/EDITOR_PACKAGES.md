@@ -187,6 +187,8 @@ source-preserving changes.
 In the visual editor, turn on **Filter & sort**, set the column rules, then choose
 **Save as view** and give the view a name. This adds an `@view` to the native
 Cello source without changing the table. The preview has its own active filters.
+The built-in preview keeps its sheet and filter controls outside the script-disabled
+iframe. Standalone HTML still has its own controls.
 CSV, TSV and JSON columns can be filtered interactively without changing the
 underlying data; saving a named view is available only in native Cello sheets.
 Turn off the active view before inserting a row or column or merging cells.

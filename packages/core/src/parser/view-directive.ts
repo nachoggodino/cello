@@ -11,87 +11,105 @@ interface ViewParseRuntime {
   pushDiagnostic: (diagnostic: Diagnostic) => void;
 }
 
-function warnView(runtime: ViewParseRuntime, sheet: SheetNode, line: number, message: string): void {
-  runtime.pushDiagnostic({ level: "warning", severity: "warning", code: "invalid-view-directive", stage: "parse", category: "syntax", line, sheet: sheet.name, message });
-}
+type Warn = (message: string) => void;
 
 export function tryHandleViewDirective(runtime: ViewParseRuntime, sheet: SheetNode, rawLine: string, trimmed: string, lineNumber: number): boolean {
   if (!/^@view(?:\s|$)/.test(trimmed)) return false;
-  const markerStart = rawLine.indexOf("@view");
-  const declaration = rawLine.slice(markerStart + "@view".length).trim();
-  const firstPipe = declaration.indexOf("|");
-  const rawName = firstPipe < 0 ? declaration : declaration.slice(0, firstPipe);
+  const warn: Warn = (message) => {
+    runtime.pushDiagnostic({
+      level: "warning",
+      severity: "warning",
+      code: "invalid-view-directive",
+      stage: "parse",
+      category: "syntax",
+      line: lineNumber,
+      sheet: sheet.name,
+      message
+    });
+  };
+  const prefixEnd = rawLine.indexOf("@view") + "@view".length;
+  const firstPipe = rawLine.indexOf("|", prefixEnd);
+  const rawName = rawLine.slice(prefixEnd, firstPipe < 0 ? undefined : firstPipe);
   const parsedName = parseTrailingModifiers(rawName);
   const name = parsedName.base.trim();
   if (!name || firstPipe < 0) {
-    warnView(runtime, sheet, lineNumber, "@view requires a name and a pipe-separated rule row.");
+    warn("@view requires a name and a pipe-separated rule row.");
     return true;
   }
-  const columns = splitViewRuleCells(declaration.slice(firstPipe)).map((token, colIndex) => parseViewColumnRule(runtime, sheet, token, lineNumber, colIndex));
-  const sortedColumns = columns.flatMap((rule, colIndex) => (rule.sort ? [colIndex] : []));
-  for (const colIndex of sortedColumns.slice(1)) {
-    warnView(runtime, sheet, lineNumber, `Only one @sort is allowed per @view; ignoring the sort in column ${columnLetter(colIndex + 1)}.`);
-    delete columns[colIndex]?.sort;
-  }
-  const view: SheetView = {
-    name,
-    default: parsedName.modifiers.some((modifier) => modifier.key === "default" && modifier.value === undefined),
-    columns
-  };
+  const { columns, pipes } = readViewRules(rawLine, firstPipe, warn);
+  const view: SheetView = { name, default: false, columns };
   for (const modifier of parsedName.modifiers) {
-    if (modifier.key !== "default" || modifier.value !== undefined) {
-      warnView(runtime, sheet, lineNumber, `Unknown @view modifier: [${modifier.raw}].`);
-    }
+    if (modifier.key === "default" && modifier.value === undefined) view.default = true;
+    else warn(`Unknown @view modifier: [${modifier.raw}].`);
   }
-  registerView(runtime, sheet, view, lineNumber);
+  const nameOffset = prefixEnd + rawName.length - rawName.trimStart().length;
+  registerView(runtime, sheet, view, nameOffset, pipes, warn);
   return true;
 }
 
-function registerView(runtime: ViewParseRuntime, sheet: SheetNode, view: SheetView, lineNumber: number): void {
+function registerView(runtime: ViewParseRuntime, sheet: SheetNode, view: SheetView, nameOffset: number, pipes: number[], warn: Warn): void {
   const { name, columns } = view;
+  const sheetIndex = runtime.workbook.sheets.indexOf(sheet);
+  const { currentSourceLine: line, sourceMapBuilder: map } = runtime;
   if (sheet.views.some((existing) => existing.name.toLowerCase() === name.toLowerCase())) {
-    warnView(runtime, sheet, lineNumber, `Duplicate @view name: ${name}.`);
-    runtime.sourceMapBuilder.touchSheet(runtime.workbook.sheets.indexOf(sheet), sheet.format, runtime.currentSourceLine);
-  } else {
-    if (view.default && sheet.views.some((existing) => existing.default)) {
-      warnView(runtime, sheet, lineNumber, `Only one @view can be [default]; "${name}" will remain selectable.`);
-      view.default = false;
-    }
-    sheet.views.push(view);
-    runtime.sourceMapBuilder.addView(runtime.workbook.sheets.indexOf(sheet), sheet.format, runtime.currentSourceLine, name, columns.length);
+    warn(`Duplicate @view name: ${name}.`);
+    map.touchSheet(sheetIndex, sheet.format, line);
+    return;
   }
+  if (view.default && sheet.views.some((existing) => existing.default)) {
+    warn(`Only one @view can be [default]; "${name}" will remain selectable.`);
+    view.default = false;
+  }
+  sheet.views.push(view);
+  map.addView(sheetIndex, sheet.format, line, name, nameOffset, columns.length, pipes);
 }
 
-function splitViewRuleCells(source: string): string[] {
-  const columns: string[] = [];
+function readViewRules(rawLine: string, firstPipe: number, warn: Warn): { columns: ViewColumnRule[]; pipes: number[] } {
+  const source = rawLine.trimEnd().slice(firstPipe);
+  const columns: ViewColumnRule[] = [];
+  const pipes = [firstPipe];
+  let sorted = false;
   let start = 1;
+  let markers: RegExpExecArray[] = [];
   for (const token of scanViewRuleSyntax(source)) {
-    if (token[0] !== "|" || token.index === 0) continue;
-    columns.push(source.slice(start, token.index));
+    if (token.index === 0) continue;
+    if (token[0] !== "|") {
+      markers.push(token);
+      continue;
+    }
+    readColumn(token.index);
+    pipes.push(firstPipe + token.index);
     start = token.index + 1;
+    markers = [];
   }
-  if (start < source.length) columns.push(source.slice(start));
-  return columns;
+  if (start < source.length) readColumn(source.length);
+  return { columns, pipes };
+
+  function readColumn(end: number): void {
+    const column = columnLetter(columns.length + 1);
+    const rule = parseViewColumnRule(source, start, end, markers, column, warn);
+    if (rule.sort && sorted) {
+      warn(`Only one @sort is allowed per @view; ignoring the sort in column ${column}.`);
+      delete rule.sort;
+    } else if (rule.sort) sorted = true;
+    columns.push(rule);
+  }
 }
 
-function parseViewColumnRule(runtime: ViewParseRuntime, sheet: SheetNode, token: string, lineNumber: number, colIndex: number): ViewColumnRule {
-  const markers = Array.from(scanViewRuleSyntax(token)).filter((match) => match[0] !== "|");
-  const rule: { filter?: string; sort?: "asc" | "desc" } = {};
+function parseViewColumnRule(source: string, start: number, end: number, markers: RegExpExecArray[], column: string, warn: Warn): ViewColumnRule {
+  const rule: ViewColumnRule = {};
   const seen = new Set<string>();
-  for (const [index, match] of markers.entries()) {
-    const kind = match[1] !== undefined ? "where" : match[2]?.toLowerCase();
-    const start = match.index + match[0].length;
-    const end = markers[index + 1]?.index ?? token.length;
-    const value = token.slice(start, end).trim();
-    recordViewRuleUse(runtime, sheet, lineNumber, colIndex, seen, kind);
-    if (kind === "where") {
-      applyWhereRule(runtime, sheet, lineNumber, colIndex, rule, value, match[1]);
-    } else {
-      applySortRule(runtime, sheet, lineNumber, colIndex, rule, value);
-    }
+  for (const [index, marker] of markers.entries()) {
+    const kind = marker[2]?.toLowerCase() === "sort" ? "sort" : "where";
+    const value = source.slice(marker.index + marker[0].length, markers[index + 1]?.index ?? end).trim();
+    if (seen.has(kind)) warn(`Only one @${kind} is allowed in column ${column}; the last valid value wins.`);
+    seen.add(kind);
+    if (kind === "where") applyWhereRule(rule, value, marker[1], column, warn);
+    else applySortRule(rule, value, column, warn);
   }
-  if (token.trim() && markers.length === 0) {
-    warnView(runtime, sheet, lineNumber, `Unknown @view rule in column ${columnLetter(colIndex + 1)}: ${token.trim()}.`);
+  if (markers.length === 0) {
+    const token = source.slice(start, end).trim();
+    if (token) warn(`Unknown @view rule in column ${column}: ${token}.`);
   }
   return rule;
 }
@@ -106,22 +124,14 @@ function readQuotedFilter(literal: string, trailing: string): string | undefined
   }
 }
 
-function applyWhereRule(runtime: ViewParseRuntime, sheet: SheetNode, lineNumber: number, colIndex: number, rule: ViewColumnRule, value: string, literal?: string): void {
+function applyWhereRule(rule: ViewColumnRule, value: string, literal: string | undefined, column: string, warn: Warn): void {
   const expression = literal === undefined ? value : readQuotedFilter(literal, value);
   if (expression && parseViewFilter(expression)) rule.filter = expression;
-  else if (literal !== undefined || value) warnView(runtime, sheet, lineNumber, `Invalid @where expression in column ${columnLetter(colIndex + 1)}: ${literal ?? value}.`);
-  else warnView(runtime, sheet, lineNumber, `@where in column ${columnLetter(colIndex + 1)} requires an expression.`);
+  else if (literal !== undefined || value) warn(`Invalid @where expression in column ${column}: ${literal ?? value}.`);
+  else warn(`@where in column ${column} requires an expression.`);
 }
 
-function applySortRule(runtime: ViewParseRuntime, sheet: SheetNode, lineNumber: number, colIndex: number, rule: ViewColumnRule, value: string): void {
+function applySortRule(rule: ViewColumnRule, value: string, column: string, warn: Warn): void {
   if (value === "asc" || value === "desc") rule.sort = value;
-  else warnView(runtime, sheet, lineNumber, `@sort in column ${columnLetter(colIndex + 1)} must be asc or desc.`);
-}
-
-function recordViewRuleUse(runtime: ViewParseRuntime, sheet: SheetNode, lineNumber: number, colIndex: number, seen: Set<string>, kind: string | undefined): void {
-  if (!kind) return;
-  if (seen.has(kind)) {
-    warnView(runtime, sheet, lineNumber, `Only one @${kind} is allowed in column ${columnLetter(colIndex + 1)}; the last valid value wins.`);
-  }
-  seen.add(kind);
+  else warn(`@sort in column ${column} must be asc or desc.`);
 }

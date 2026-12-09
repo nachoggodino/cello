@@ -42,10 +42,11 @@ export async function renderWorkbookHtml(input: string | RenderWorkbook, options
     throw new Error("Cannot render a workbook with ambiguous sheet or alias identities.");
   }
   const interactive = options.interactive !== false;
-  const workbookHtml = renderWorkbook(renderTabs(evaluated), renderSheets(evaluated, interactive));
+  const hosted = interactive && !embedScript;
+  const workbookHtml = renderWorkbook(evaluated, { interactive, hosted });
   const nonce = options.nonce ?? createNonce();
 
-  const styles = renderStyles(interactive);
+  const styles = renderStyles(interactive && !hosted);
   const script = interactive && embedScript ? await renderScript(nonce) : "";
   return options.format === "fragment"
     ? `${styles}
@@ -146,10 +147,16 @@ function createNonce(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function renderWorkbook(tabs: string, sheetsHtml: string): string {
-  return `<div class="cello-workbook">
-    <div class="cello-tabs">${tabs}</div>
-    ${sheetsHtml}
+interface WorkbookControls {
+  interactive: boolean;
+  hosted: boolean;
+}
+
+function renderWorkbook(workbook: WorkbookAst, controls: WorkbookControls): string {
+  const tabs = controls.hosted ? "" : `<div class="cello-tabs">${renderTabs(workbook)}</div>`;
+  return `<div class="cello-workbook"${controls.hosted ? " data-cello-host-views" : ""}>
+    ${tabs}
+    ${renderSheets(workbook, controls)}
   </div>`;
 }
 
@@ -166,11 +173,13 @@ function renderTabs(workbook: WorkbookAst): string {
     .join("");
 }
 
-function renderSheets(workbook: WorkbookAst, interactive: boolean): string {
+function renderSheets(workbook: WorkbookAst, { interactive, hosted }: WorkbookControls): string {
   return workbook.sheets
     .map((sheet, idx) => {
       const canFilter = interactive && !hasVerticalMerges(sheet);
-      return `<section class="cello-sheet ${idx === 0 ? "active" : ""}" data-sheet="${escapeHtml(sheet.name)}">${interactive ? renderViewBar(sheet, !canFilter) : ""}<table>${renderColGroup(workbook, sheet)}${renderTableHead(workbook, sheet, canFilter)}<tbody>${sheet.rows
+      const viewAttrs = hosted && sheet.views.length ? ` data-views="${escapeHtml(JSON.stringify(sheet.views))}"` : "";
+      const toolbar = interactive && !hosted ? renderViewBar(sheet, !canFilter) : "";
+      return `<section class="cello-sheet ${idx === 0 ? "active" : ""}" data-sheet="${escapeHtml(sheet.name)}"${viewAttrs}>${toolbar}<table>${renderColGroup(workbook, sheet)}${renderTableHead(workbook, sheet, canFilter && !hosted)}<tbody>${sheet.rows
         .map((row) => renderRow(row, sheet, workbook, canFilter))
         .join("")}</tbody></table></section>`;
     })

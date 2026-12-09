@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { EditorSession } from "../../editor-core/src/internal.js";
-import { renderWorkbookHtml } from "../../core/src/renderer/render.js";
-import { initializeWorkbookTableViews } from "../../core/src/renderer/table-view-dom.js";
 import type { RenderOptions } from "../../core/src/shared/types.js";
 import { synchronizePreviewSheet } from "./previewDom.js";
 import { useEditorSession } from "./useEditorSession.js";
+
+const PreviewToolbar = lazy(async () => ({ default: (await import("./components/previewToolbar.js")).PreviewToolbar }));
 
 export type CelloPreviewStatus = "idle" | "rendering" | "ready" | "error";
 
@@ -48,7 +48,9 @@ export function CelloHtmlPreview({
   const snapshot = useEditorSession(session);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [state, setState] = useState<CelloPreviewState>(initialState);
+  const [frameDocument, setFrameDocument] = useState<Document | null>(null);
   const embedScript = sandbox.split(/\s+/).includes("allow-scripts");
+  const hostControls = !embedScript && !renderSource;
 
   useEffect(() => {
     let cancelled = false;
@@ -92,24 +94,27 @@ export function CelloHtmlPreview({
   const synchronizeSheet = useCallback(() => {
     const document = frameRef.current?.contentDocument;
     if (document) {
-      const root = document.querySelector<HTMLElement>(".cello-workbook");
-      if (root) initializeWorkbookTableViews(root);
       synchronizePreviewSheet(document, snapshot.activeSheetName, (sheetName) => {
         session.setActiveSheetName(sheetName);
       });
     }
   }, [session, snapshot.activeSheetName]);
   const handleFrameLoad = useCallback(() => {
-    synchronizeSheet();
     const frame = frameRef.current;
     if (frame) {
+      if (hostControls) {
+        setFrameDocument(frame.contentDocument);
+      } else {
+        synchronizeSheet();
+        if (!embedScript && renderSource) initializeCustomControls(frame);
+      }
       onFrameLoad?.(frame);
     }
-  }, [onFrameLoad, synchronizeSheet]);
+  }, [embedScript, hostControls, onFrameLoad, renderSource, synchronizeSheet]);
 
   useEffect(() => {
-    synchronizeSheet();
-  }, [state.html, synchronizeSheet]);
+    if (!hostControls) synchronizeSheet();
+  }, [hostControls, state.html, synchronizeSheet]);
 
   const shellClassName = ["celloHtmlPreview", className].filter(Boolean).join(" ");
   return (
@@ -119,12 +124,32 @@ export function CelloHtmlPreview({
           {state.error}
         </div>
       ) : null}
+      {hostControls && frameDocument ? (
+        <Suspense fallback={null}>
+          <PreviewToolbar
+            document={frameDocument}
+            activeSheet={snapshot.activeSheetName}
+            onSheetChange={(name) => {
+              session.setActiveSheetName(name);
+            }}
+          />
+        </Suspense>
+      ) : null}
       <iframe className="celloPreviewFrame" onLoad={handleFrameLoad} ref={frameRef} sandbox={sandbox} srcDoc={state.html} title={iframeTitle} />
     </section>
   );
 }
 
-function renderDefaultPreview(session: EditorSession, source: string, renderOptions: RenderOptions | undefined, embedScript: boolean): Promise<string> {
+function initializeCustomControls(frame: HTMLIFrameElement): void {
+  const root = frame.contentDocument?.querySelector<HTMLElement>(".cello-workbook");
+  if (root)
+    void import("../../core/src/renderer/table-view-dom.js").then(({ initializeWorkbookTableViews }) => {
+      initializeWorkbookTableViews(root);
+    });
+}
+
+async function renderDefaultPreview(session: EditorSession, source: string, renderOptions: RenderOptions | undefined, embedScript: boolean): Promise<string> {
+  const { renderWorkbookHtml } = await import("../../core/src/renderer/render.js");
   const sessionOptions = session.getDocumentOptions();
   return renderWorkbookHtml(
     source,

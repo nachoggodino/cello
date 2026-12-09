@@ -1270,3 +1270,45 @@
     max-width: 100%;
   }
 }
+
+.celloHtmlPreview {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.celloPreviewFrame {
+  grid-row: 3;
+}
+
+.celloPreviewToolbar {
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6, 8px);
+  padding: var(--space-6, 8px);
+  font-size: var(--font-size-small, 12px);
+}
+
+.celloPreviewToolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4, 5px);
+}
+
+.celloPreviewToolbar :is(button, input, select) {
+  min-height: var(--control-height, 34px);
+  max-width: 100%;
+  border: 1px solid var(--line-strong, #d1d5db);
+  border-radius: var(--radius-control, 4px);
+  background: var(--glass-control, #fff);
+  color: inherit;
+  font: inherit;
+}
+
+.celloPreviewToolbar button[aria-pressed="true"] {
+  border-color: var(--orange-dark, #a93f1e);
+}
+
+.celloPreviewToolbar input {
+  width: 10em;
+}

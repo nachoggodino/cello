@@ -66,30 +66,31 @@ export function updateColumnModifierSource(workbook: EditorWorkbook, sheetIndex:
   return updateCell(workbook, { sheetIndex, rowIndex: headerRowIndex, colIndex }, (cell) => ({ ...cell, modifiers }));
 }
 
-export function toggleCellModifier(workbook: EditorWorkbook, address: CellAddress, key: ToggleModifierKey): EditorWorkbook {
+export function changeScopedModifiers(
+  workbook: EditorWorkbook,
+  scope: "cell" | "row" | "column",
+  address: CellAddress,
+  transform: (modifiers: Modifier[]) => Modifier[]
+): EditorWorkbook {
+  if (scope === "row") {
+    return updateRow(workbook, address.sheetIndex, address.rowIndex, (row) => ({ ...row, modifiers: transform(row.modifiers) }));
+  }
   return updateCell(workbook, address, (cell) => {
-    if (isMergeToken(cell.raw)) {
-      return cell;
-    }
-    return {
-      ...cell,
-      modifiers: toggleModifier(cell.modifiers, key)
-    };
+    if (scope === "cell" && isMergeToken(cell.raw)) return cell;
+    return { ...cell, modifiers: transform(cell.modifiers) };
   });
 }
 
+export function toggleCellModifier(workbook: EditorWorkbook, address: CellAddress, key: ToggleModifierKey): EditorWorkbook {
+  return changeScopedModifiers(workbook, "cell", address, (modifiers) => toggleModifier(modifiers, key));
+}
+
 export function toggleRowModifier(workbook: EditorWorkbook, address: CellAddress, key: ToggleModifierKey): EditorWorkbook {
-  return updateRow(workbook, address.sheetIndex, address.rowIndex, (row) => ({
-    ...row,
-    modifiers: toggleModifier(row.modifiers, key)
-  }));
+  return changeScopedModifiers(workbook, "row", address, (modifiers) => toggleModifier(modifiers, key));
 }
 
 export function toggleColumnModifier(workbook: EditorWorkbook, sheetIndex: number, headerRowIndex: number, colIndex: number, key: ToggleModifierKey): EditorWorkbook {
-  return updateCell(workbook, { sheetIndex, rowIndex: headerRowIndex, colIndex }, (cell) => ({
-    ...cell,
-    modifiers: toggleModifier(cell.modifiers, key)
-  }));
+  return changeScopedModifiers(workbook, "column", { sheetIndex, rowIndex: headerRowIndex, colIndex }, (modifiers) => toggleModifier(modifiers, key));
 }
 
 export function setSheetColumnsMode(workbook: EditorWorkbook, sheetIndex: number, mode: SheetColumnsMode | undefined): EditorWorkbook {
@@ -146,41 +147,19 @@ export function setRowHeight(workbook: EditorWorkbook, address: CellAddress, val
 }
 
 export function setCellColorModifier(workbook: EditorWorkbook, address: CellAddress, key: ColorModifierKey, value: string): EditorWorkbook {
-  return updateCell(workbook, address, (cell) => {
-    if (isMergeToken(cell.raw)) {
-      return cell;
-    }
-    return {
-      ...cell,
-      modifiers: setModifierValue(cell.modifiers, key, value)
-    };
-  });
+  return changeScopedModifiers(workbook, "cell", address, (modifiers) => setModifierValue(modifiers, key, value));
 }
 
 export function setCellToneModifier(workbook: EditorWorkbook, address: CellAddress, value: TextTone): EditorWorkbook {
-  return updateCell(workbook, address, (cell) => {
-    if (isMergeToken(cell.raw)) {
-      return cell;
-    }
-    return {
-      ...cell,
-      modifiers: setModifierValue(cell.modifiers, "tone", value)
-    };
-  });
+  return changeScopedModifiers(workbook, "cell", address, (modifiers) => setModifierValue(modifiers, "tone", value));
 }
 
 export function setRowToneModifier(workbook: EditorWorkbook, address: CellAddress, value: TextTone): EditorWorkbook {
-  return updateRow(workbook, address.sheetIndex, address.rowIndex, (row) => ({
-    ...row,
-    modifiers: setModifierValue(row.modifiers, "tone", value)
-  }));
+  return changeScopedModifiers(workbook, "row", address, (modifiers) => setModifierValue(modifiers, "tone", value));
 }
 
 export function setRowColorModifier(workbook: EditorWorkbook, address: CellAddress, key: ColorModifierKey, value: string): EditorWorkbook {
-  return updateRow(workbook, address.sheetIndex, address.rowIndex, (row) => ({
-    ...row,
-    modifiers: setModifierValue(row.modifiers, key, value)
-  }));
+  return changeScopedModifiers(workbook, "row", address, (modifiers) => setModifierValue(modifiers, key, value));
 }
 
 export function setColumnColorModifier(
@@ -191,17 +170,11 @@ export function setColumnColorModifier(
   key: ColorModifierKey,
   value: string
 ): EditorWorkbook {
-  return updateCell(workbook, { sheetIndex, rowIndex: headerRowIndex, colIndex }, (cell) => ({
-    ...cell,
-    modifiers: setModifierValue(cell.modifiers, key, value)
-  }));
+  return changeScopedModifiers(workbook, "column", { sheetIndex, rowIndex: headerRowIndex, colIndex }, (modifiers) => setModifierValue(modifiers, key, value));
 }
 
 export function setColumnToneModifier(workbook: EditorWorkbook, sheetIndex: number, headerRowIndex: number, colIndex: number, value: TextTone): EditorWorkbook {
-  return updateCell(workbook, { sheetIndex, rowIndex: headerRowIndex, colIndex }, (cell) => ({
-    ...cell,
-    modifiers: setModifierValue(cell.modifiers, "tone", value)
-  }));
+  return changeScopedModifiers(workbook, "column", { sheetIndex, rowIndex: headerRowIndex, colIndex }, (modifiers) => setModifierValue(modifiers, "tone", value));
 }
 
 export function mergeCell(workbook: EditorWorkbook, address: CellAddress, direction: MergeDirection): EditorWorkbook {
@@ -348,12 +321,12 @@ function ensureCellCount(cells: EditorCell[], count: number): EditorCell[] {
   return cells.length >= count ? cells : [...cells, ...Array.from({ length: count - cells.length }, () => createBlankCell())];
 }
 
-function toggleModifier(modifiers: Modifier[], key: ToggleModifierKey): Modifier[] {
+export function toggleModifier(modifiers: Modifier[], key: ToggleModifierKey): Modifier[] {
   const hasModifier = modifiers.some((modifier) => modifier.key === key);
   return hasModifier ? modifiers.filter((modifier) => modifier.key !== key) : [...modifiers, { raw: key, key }];
 }
 
-function setModifierValue(modifiers: Modifier[], key: ColorModifierKey | "tone" | "width" | "height", value: string): Modifier[] {
+export function setModifierValue(modifiers: Modifier[], key: ColorModifierKey | "tone" | "width" | "height", value: string): Modifier[] {
   if (key === "tone" && modifiers.some((existing) => existing.key === key && existing.value === value)) {
     return modifiers.filter((existing) => existing.key !== key);
   }

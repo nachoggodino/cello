@@ -115,11 +115,27 @@ test("applies saved table views in the rendered browser preview", async ({ page 
   await page.goto("/");
   await sourceEditor(page).fill("@sheet Sales\n@view Large [default] | | @where >100 @sort desc |\n@header | City | Amount |\n| Madrid | 120 |\n| Bilbao | 80 |\n| Madrid | 300 |");
   const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]').locator('.cello-sheet[data-sheet="Sales"]');
-  await expect(preview.locator(".cello-view-count")).toHaveText("2 of 3 rows");
+  await expect(page.getByRole("group", { name: "Preview controls" }).locator(".cello-view-count")).toHaveText("2 of 3 rows");
   await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "4", "2"]);
-  await preview.getByRole("combobox", { name: "Saved view" }).selectOption("");
-  await expect(preview.locator(".cello-view-count")).toHaveText("3 rows");
+  await page.getByRole("group", { name: "Preview controls" }).getByRole("combobox", { name: "Saved view" }).selectOption("");
+  await expect(page.getByRole("group", { name: "Preview controls" }).locator(".cello-view-count")).toHaveText("3 rows");
   await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "2", "3", "4"]);
+  const controls = page.getByRole("group", { name: "Preview controls" });
+  await controls.getByRole("button", { name: "Filter & sort" }).click();
+  await controls.getByRole("textbox", { name: "Filter column A" }).fill("Bilbao");
+  await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "3"]);
+  await expect(page.locator('iframe[title="Rendered Cello workbook"]')).toHaveAttribute("sandbox", "allow-same-origin");
+});
+
+test("selects the sheet from the preview toolbar without scripting the iframe", async ({ page }) => {
+  await page.goto("/");
+  await sourceEditor(page).fill("@sheet One\n| First |\n@sheet Two\n| Second |");
+  const frame = page.frameLocator('iframe[title="Rendered Cello workbook"]');
+  const selector = page.getByRole("combobox", { name: "Preview sheet" });
+  await expect(selector).toHaveValue("One");
+  await selector.selectOption("Two");
+  await expect(frame.locator(".cello-sheet.active")).toContainText("Second");
+  await expect(frame.locator("script")).toHaveCount(0);
 });
 
 function sourceEditor(page: import("@playwright/test").Page) {
@@ -156,9 +172,10 @@ test("saves visual rules using effective values without activating the preview v
   await navigationButton(page, "Source").click();
   await expect(sourceEditor(page)).toContainText("@view Big");
   const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]').locator('.cello-sheet[data-sheet="Sales"]');
-  await expect(preview.locator(".cello-view-count")).toHaveText("3 rows");
-  await preview.getByRole("combobox", { name: "Saved view" }).selectOption("Big");
-  await expect(preview.locator(".cello-view-count")).toHaveText("2 of 3 rows");
+  await expect(page.getByRole("group", { name: "Preview controls" }).locator(".cello-view-count")).toHaveText("3 rows");
+  await page.getByRole("group", { name: "Preview controls" }).getByRole("combobox", { name: "Saved view" }).selectOption("Big");
+  await expect(page.getByRole("group", { name: "Preview controls" }).locator(".cello-view-count")).toHaveText("2 of 3 rows");
+  await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "2", "3"]);
 });
 
 for (const [format, body] of [
@@ -187,7 +204,8 @@ test("uses visible text for exact matching and rejects merge markers in the visu
   await page.goto("/");
   await sourceEditor(page).fill("@sheet Sales\n@view Exact [default] | @where =Madrid | |\n@header | City | Amount |\n| *Madrid* | 120 |\n| Madrid | 90 |\n| Bilbao | 80 |");
   const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]').locator('.cello-sheet[data-sheet="Sales"]');
-  await expect(preview.locator(".cello-view-count")).toHaveText("2 of 3 rows");
+  await expect(page.getByRole("group", { name: "Preview controls" }).locator(".cello-view-count")).toHaveText("2 of 3 rows");
+  await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "2", "3"]);
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
   await expect(page.locator(".celloVisualViewCount")).toHaveText("2 of 3 rows");
 

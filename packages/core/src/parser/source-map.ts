@@ -1,4 +1,3 @@
-import { scanViewRuleSyntax } from "../shared/view-rule-syntax.js";
 import type { CelloCellSourceLocation, CelloRowSourceLocation, CelloSheetSourceLocation, CelloSourceMap, SheetFormat } from "../shared/types.js";
 
 interface NativeRowSourceOptions {
@@ -56,26 +55,16 @@ export class CelloSourceMapBuilder {
     });
   }
 
-  addView(sheetIndex: number, format: SheetFormat, line: CelloSourceLine | undefined, name: string, cellCount: number): void {
+  addView(sheetIndex: number, format: SheetFormat, line: CelloSourceLine | undefined, name: string, nameOffset: number, cellCount: number, pipeIndexes: number[]): void {
     if (!line) return;
     const sheet = this.ensureSheet(sheetIndex, format);
     this.touchSheet(sheetIndex, format, line);
-    const marker = line.text.match(/^(\s*)@view\s+/);
-    const nameStartInLine = marker?.[0].length ?? line.text.length;
-    const firstPipe = line.text.indexOf("|", nameStartInLine);
-    const rawName = line.text.slice(nameStartInLine, firstPipe < 0 ? line.text.length : firstPipe);
-    const modifierStart = rawName.indexOf("[");
-    const nameSource = modifierStart < 0 ? rawName : rawName.slice(0, modifierStart);
-    const leading = nameSource.match(/^\s*/)?.[0].length ?? 0;
-    const nameStart = line.start + nameStartInLine + leading;
-    const pipeIndexes = Array.from(scanViewRuleSyntax(line.text.slice(firstPipe)))
-      .filter((token) => token[0] === "|")
-      .map((token) => firstPipe + token.index);
+    const nameStart = line.start + nameOffset;
     sheet.views.push({
       name,
       line: line.line,
       lineSpan: { start: line.start, end: line.end },
-      nameSpan: { start: nameStart, end: nameStart + nameSource.trim().length },
+      nameSpan: { start: nameStart, end: nameStart + name.length },
       cells: getCellLocations(line, { cellCount, defaultColumns: [] }, undefined, pipeIndexes)
     });
   }
