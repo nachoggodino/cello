@@ -127,11 +127,15 @@ function splitSections(rows: readonly TableViewRow[]): Array<{ header?: TableVie
 function compareRows(left: TableViewRow, right: TableViewRow, colIndex: number, direction: ViewSortDirection): number {
   const a = left.cells[colIndex] ?? emptyCell;
   const b = right.cells[colIndex] ?? emptyCell;
-  const aBlank = a.value === null || a.display.trim() === "";
-  const bBlank = b.value === null || b.display.trim() === "";
+  const aBlank = isBlankViewCell(a);
+  const bBlank = isBlankViewCell(b);
   if (aBlank || bBlank) return aBlank === bBlank ? left.rowIndex - right.rowIndex : aBlank ? 1 : -1;
   const compared = compareValues(a, b);
   return (direction === "asc" ? compared : -compared) || left.rowIndex - right.rowIndex;
+}
+
+function isBlankViewCell(cell: TableViewCellValue): boolean {
+  return cell.value === null || cell.display.trim() === "";
 }
 
 function compareValues(left: TableViewCellValue, right: TableViewCellValue): number {

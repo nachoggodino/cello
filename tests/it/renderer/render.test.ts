@@ -224,7 +224,7 @@ describe("render", () => {
 
   it("accepts a legacy workbook AST with no views field", async () => {
     const ast = parse("@sheet Legacy\n| 2 | =A1+1 |");
-    const legacy = { ...ast, sheets: ast.sheets.map(({ views: _views, ...sheet }) => sheet) };
+    const legacy = { ...ast, sheets: ast.sheets.map(({ name, format, layout, rows, columns }) => ({ name, format, layout, rows, columns })) };
     const html = await render(legacy);
     expect(html).toContain('data-sheet="Legacy"');
     expect(html).toContain(">3</span>");

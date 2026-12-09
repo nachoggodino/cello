@@ -33,11 +33,7 @@ export async function render(input: string | RenderWorkbook, options: RenderOpti
 
 /** The iframe host can bind interactive controls without embedding a script. */
 export async function renderWorkbookHtml(input: string | RenderWorkbook, options: RenderOptions, embedScript: boolean): Promise<string> {
-  const parseOptions = {
-    ...(options.strict === undefined ? {} : { strict: options.strict }),
-    ...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
-    ...(options.readExternalSource === undefined ? {} : { readExternalSource: options.readExternalSource })
-  };
+  const parseOptions = getRenderParseOptions(options);
   const parsed = typeof input === "string" ? parse(input, parseOptions) : normalizeRenderWorkbook(input);
   const shouldEvaluate = options.evaluate !== false && workbookHasFormulas(parsed);
   const evaluated = shouldEvaluate ? await evaluate(parsed, parseOptions) : parsed;
@@ -56,6 +52,14 @@ export async function renderWorkbookHtml(input: string | RenderWorkbook, options
   ${workbookHtml}
   ${script}`
     : renderDocument(options.title ?? "Cello Workbook", workbookHtml, styles, script, nonce);
+}
+
+function getRenderParseOptions(options: RenderOptions) {
+  return {
+    ...(options.strict === undefined ? {} : { strict: options.strict }),
+    ...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
+    ...(options.readExternalSource === undefined ? {} : { readExternalSource: options.readExternalSource })
+  };
 }
 
 function normalizeRenderWorkbook(workbook: RenderWorkbook): WorkbookAst {

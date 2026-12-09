@@ -228,7 +228,7 @@ function readViewCells(row: HTMLTableRowElement): TableViewCellValue[] {
   let column = 0;
   let numberIndex = 0;
   for (const [index, cell] of Array.from(row.cells).slice(1).entries()) {
-    const display = cell.textContent ?? "";
+    const display = cell.textContent;
     const type = types[index];
     const value = type === "v" ? Number(numbers[numberIndex++]) : readViewValue(type, display);
     cells[column] = viewCell(value, display);
