@@ -1,7 +1,7 @@
 import { evaluate } from "../evaluator/evaluate.js";
 import { resolveWorkbookIdentity } from "../shared/identity.js";
 import { parse } from "../parser/parse.js";
-import { CELLO_HEADING_STYLES, CELLO_TONE_COLORS, CELLO_TONE_NAMES, formatDisplayValue } from "../shared/display.js";
+import { CELLO_HEADING_STYLES, CELLO_INLINE_STYLES, CELLO_TONE_COLORS, CELLO_TONE_NAMES, formatDisplayValue } from "../shared/display.js";
 import {
   CELL_LAYOUT_METRICS,
   DEFAULT_COLUMN_WIDTH,
@@ -18,18 +18,27 @@ import type { CellNode, Modifier, RenderOptions, RowNode, SheetNode, WorkbookAst
 import { findDefaultView, hasVerticalMerges } from "../shared/table-view.js";
 import { columnLetter, escapeHtml, workbookHasFormulas } from "../shared/utils.js";
 
-import { TABLE_VIEW_STYLES, WORKBOOK_SCRIPT } from "./interactive-assets.js";
+import { TABLE_VIEW_STYLES } from "./interactive-assets.js";
 
 const RENDER_ROW_INDEX_WIDTH_PX = 36;
 
+type RenderWorkbook = Omit<WorkbookAst, "sheets"> & {
+  sheets: Array<Omit<SheetNode, "views"> & Partial<Pick<SheetNode, "views">>>;
+};
+
 /** Renders Cello source or a workbook AST as a safe HTML document or fragment. */
-export async function render(input: string | WorkbookAst, options: RenderOptions = {}): Promise<string> {
+export async function render(input: string | RenderWorkbook, options: RenderOptions = {}): Promise<string> {
+  return renderWorkbookHtml(input, options, true);
+}
+
+/** The iframe host can bind interactive controls without embedding a script. */
+export async function renderWorkbookHtml(input: string | RenderWorkbook, options: RenderOptions, embedScript: boolean): Promise<string> {
   const parseOptions = {
     ...(options.strict === undefined ? {} : { strict: options.strict }),
     ...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
     ...(options.readExternalSource === undefined ? {} : { readExternalSource: options.readExternalSource })
   };
-  const parsed = typeof input === "string" ? parse(input, parseOptions) : input;
+  const parsed = typeof input === "string" ? parse(input, parseOptions) : normalizeRenderWorkbook(input);
   const shouldEvaluate = options.evaluate !== false && workbookHasFormulas(parsed);
   const evaluated = shouldEvaluate ? await evaluate(parsed, parseOptions) : parsed;
   const identity = resolveWorkbookIdentity(evaluated);
@@ -40,10 +49,23 @@ export async function render(input: string | WorkbookAst, options: RenderOptions
   const workbookHtml = renderWorkbook(renderTabs(evaluated), renderSheets(evaluated, interactive));
   const nonce = options.nonce ?? createNonce();
 
-  return options.format === "fragment" ? renderFragment(workbookHtml, interactive, nonce) : renderDocument(options.title ?? "Cello Workbook", workbookHtml, interactive, nonce);
+  const styles = renderStyles(interactive);
+  const script = interactive && embedScript ? await renderScript(nonce) : "";
+  return options.format === "fragment"
+    ? `${styles}
+  ${workbookHtml}
+  ${script}`
+    : renderDocument(options.title ?? "Cello Workbook", workbookHtml, styles, script, nonce);
 }
 
-function renderDocument(title: string, workbookHtml: string, interactive: boolean, nonce: string): string {
+function normalizeRenderWorkbook(workbook: RenderWorkbook): WorkbookAst {
+  return {
+    ...workbook,
+    sheets: workbook.sheets.map((sheet) => ({ ...sheet, views: sheet.views ?? [] }))
+  };
+}
+
+function renderDocument(title: string, workbookHtml: string, styles: string, script: string, nonce: string): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -52,22 +74,16 @@ function renderDocument(title: string, workbookHtml: string, interactive: boolea
   <meta name="referrer" content="no-referrer" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: vscode-webview-resource:; style-src 'unsafe-inline'; script-src 'nonce-${escapeHtml(nonce)}'; connect-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none'" />
   <title>${escapeHtml(title)}</title>
-  ${renderStyles()}
+  ${styles}
 </head>
 <body>
   ${workbookHtml}
-  ${interactive ? renderScript(nonce) : ""}
+  ${script}
 </body>
 </html>`;
 }
 
-function renderFragment(workbookHtml: string, interactive: boolean, nonce: string): string {
-  return `${renderStyles()}
-  ${workbookHtml}
-  ${interactive ? renderScript(nonce) : ""}`;
-}
-
-function renderStyles(): string {
+function renderStyles(interactive: boolean): string {
   return `<style>
     .cello-workbook {
       font-family: Inter, Segoe UI, Arial, sans-serif;
@@ -82,7 +98,7 @@ function renderStyles(): string {
     .cello-tab.active { background: #111827; color: #ffffff; border-color: #111827; }
     .cello-sheet { display: none; }
     .cello-sheet.active { display: block; }
-    ${TABLE_VIEW_STYLES}
+    ${interactive ? TABLE_VIEW_STYLES : ""}
     table { border-collapse: collapse; width: max-content; max-width: none; table-layout: auto; }
     th, td { border: 1px solid #e5e7eb; padding: var(--cello-cell-padding-block) var(--cello-cell-padding-inline); text-align: left; vertical-align: middle; white-space: nowrap; box-sizing: border-box; line-height: var(--cello-line-height); }
     .cello-cell-content { display: block; min-width: 0; }
@@ -133,7 +149,8 @@ function renderWorkbook(tabs: string, sheetsHtml: string): string {
   </div>`;
 }
 
-function renderScript(nonce: string): string {
+async function renderScript(nonce: string): Promise<string> {
+  const { WORKBOOK_SCRIPT } = await import("./workbook-script.js");
   return `<script nonce="${escapeHtml(nonce)}">
 ${WORKBOOK_SCRIPT}
   </script>`;
@@ -148,9 +165,9 @@ function renderTabs(workbook: WorkbookAst): string {
 function renderSheets(workbook: WorkbookAst, interactive: boolean): string {
   return workbook.sheets
     .map((sheet, idx) => {
-      const columnCount = getSheetColumnCount(sheet);
-      return `<section class="cello-sheet ${idx === 0 ? "active" : ""}" data-sheet="${escapeHtml(sheet.name)}">${interactive ? renderViewBar(sheet) : ""}<table>${renderColGroup(workbook, sheet)}${renderTableHead(workbook, sheet, interactive)}<tbody>${sheet.rows
-        .map((row) => renderRow(row, sheet, workbook, columnCount))
+      const canFilter = interactive && !hasVerticalMerges(sheet);
+      return `<section class="cello-sheet ${idx === 0 ? "active" : ""}" data-sheet="${escapeHtml(sheet.name)}">${interactive ? renderViewBar(sheet, !canFilter) : ""}<table>${renderColGroup(workbook, sheet)}${renderTableHead(workbook, sheet, canFilter)}<tbody>${sheet.rows
+        .map((row) => renderRow(row, sheet, workbook, canFilter))
         .join("")}</tbody></table></section>`;
     })
     .join("");
@@ -211,17 +228,37 @@ interface FitMeasureCell {
   modifiers: Modifier[];
 }
 
-function renderRow(row: RowNode, sheet: SheetNode, workbook: WorkbookAst, columnCount: number): string {
+function renderRow(row: RowNode, sheet: SheetNode, workbook: WorkbookAst, canFilter: boolean): string {
   const header = row.kind === "header";
   const rowLayout = resolveRowLayout(workbook, sheet, row.modifiers);
+  const types: string[] = [];
+  const originalNumbers: number[] = [];
   const cells = row.cells
     .filter(isRenderableCell)
-    .map((cell) => renderCell(cell, header, collectModifiers(cell, row, sheet, workbook), rowLayout))
+    .map((cell) => {
+      const modifiers = collectModifiers(cell, row, sheet, workbook);
+      const value = renderCellValue(cell);
+      const display = formatDisplayValue(value, modifiers);
+      if (canFilter && !header) types.push(encodeViewType(value, display, originalNumbers));
+      return renderCell(cell, header, modifiers, rowLayout, display);
+    })
     .join("");
-  return `<tr data-source-row="${row.index}" data-header="${header}" data-cello-values="${escapeHtml(serializeRowValues(row, sheet, workbook, columnCount))}"><th class="cello-row-index" scope="row">${row.index}</th>${cells}</tr>`;
+  const typed = types.some((type) => type !== ".") ? ` data-v="${[types.join(""), ...originalNumbers].join(" ")}"` : "";
+  return `<tr${typed}><th class="cello-row-index" scope="row">${row.index}</th>${cells}</tr>`;
 }
 
-function renderViewBar(sheet: SheetNode): string {
+function encodeViewType(value: string | number | boolean | null, display: string, originalNumbers: number[]): string {
+  if (typeof value === "number") {
+    if (value === Number(display)) return "n";
+    originalNumbers.push(value);
+    return "v";
+  }
+  if (value === null) return "0";
+  if (typeof value === "boolean") return value ? "t" : "f";
+  return ".";
+}
+
+function renderViewBar(sheet: SheetNode, disabled: boolean): string {
   const defaultView = findDefaultView(sheet.views);
   const options = [
     `<option value="">All rows</option>`,
@@ -230,7 +267,6 @@ function renderViewBar(sheet: SheetNode): string {
         `<option value="${escapeHtml(view.name)}" data-rules="${escapeHtml(JSON.stringify(view.columns))}"${view === defaultView ? " selected" : ""}>${escapeHtml(view.name)}</option>`
     )
   ].join("");
-  const disabled = hasVerticalMerges(sheet);
   const warning = disabled ? `<span class="cello-view-warning">Filters unavailable: vertical merges</span>` : "";
   return `<div class="cello-viewbar"><button type="button" class="cello-view-button${defaultView && !disabled ? " active" : ""}" aria-pressed="${Boolean(defaultView && !disabled)}"${disabled ? " disabled" : ""}>Filter &amp; sort</button>${sheet.views.length ? `<select class="cello-view-select" aria-label="Saved view"${disabled ? " disabled" : ""}>${options}</select>` : ""}${warning}<span class="cello-view-count"></span></div>${disabled ? "" : renderFilterPopover()}`;
 }
@@ -244,31 +280,10 @@ function renderFilterPopover(): string {
   return `<div class="cello-filter-popover" role="dialog" aria-label="Filter and sort column" hidden><label><span class="cello-filter-label">Filter</span><input type="text" placeholder="Contains, *wildcard*, >100"></label><span class="cello-filter-error" role="status" hidden>Enter a number after a comparison operator.</span><span class="cello-filter-actions" role="group" aria-label="Sort direction"><button type="button" data-sort="">No sort</button><button type="button" data-sort="asc">A–Z</button><button type="button" data-sort="desc">Z–A</button></span></div>`;
 }
 
-function serializeRowValues(row: RowNode, sheet: SheetNode, workbook: WorkbookAst, columnCount: number): string {
-  const values = Array.from({ length: columnCount }, () => ({ display: "", type: "empty", value: null as string | number | boolean | null }));
-  for (const cell of row.cells) {
-    if (!isRenderableCell(cell)) continue;
-    const value = renderCellValue(cell);
-    const text = formatDisplayValue(value, collectModifiers(cell, row, sheet, workbook));
-    values[cell.col - 1] = { display: text, type: inferRenderedValueType(value), value };
-  }
-  return JSON.stringify(values);
-}
-
-function inferRenderedValueType(value: string | number | boolean | null): "number" | "boolean" | "text" | "empty" {
-  if (value === null) return "empty";
-  if (typeof value === "number") return "number";
-  if (typeof value === "boolean") return "boolean";
-  return "text";
-}
-
-function renderCell(cell: CellNode, header: boolean, modifiers: Modifier[], rowLayout: ResolvedRowLayout): string {
+function renderCell(cell: CellNode, header: boolean, modifiers: Modifier[], rowLayout: ResolvedRowLayout, display: string): string {
   const tag = header ? "th" : "td";
-  const formatted = formatInline(formatDisplayValue(renderCellValue(cell), modifiers));
   const attrs = buildCellAttributes(cell, modifiers, rowLayout);
-  const body = `<span class="cello-cell-content">${formatted}</span>`;
-
-  return `<${tag} ${attrs}>${body}</${tag}>`;
+  return `<${tag} ${attrs}><span class="cello-cell-content">${formatInline(display)}</span></${tag}>`;
 }
 
 function renderFitMeasureCell(candidate: FitMeasureCell | undefined): string {
@@ -310,11 +325,7 @@ function formatInline(raw: string): string {
     }
   }
 
-  let out = escapeHtml(raw);
-  out = out.replace(/\*([^*]+)\*/g, '<span class="cello-bold">$1</span>');
-  out = out.replace(/_([^_]+)_/g, '<span class="cello-italic">$1</span>');
-  out = out.replace(/~~([^~]+)~~/g, "<del>$1</del>");
-  return out;
+  return CELLO_INLINE_STYLES.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), escapeHtml(raw));
 }
 
 function buildStyleAttribute(modifiers: Modifier[], rowLayout: ResolvedRowLayout): string {

@@ -980,6 +980,29 @@ describe("editor core", () => {
 });
 
 describe("saving a view from the editor", () => {
+  it("reports invalid filter syntax before modifying source", () => {
+    const source = "@sheet Sales\n| Apple |";
+    const document = createEditorDocument(source);
+    expect(executeEditorCommand(document, { type: "save-view", sheetIndex: 0, name: "Invalid", columns: [{ filter: ">not a number" }] })).toEqual({
+      ok: false,
+      reason: "invalid-command",
+      message: "Correct the invalid filter before saving the view.",
+      document
+    });
+  });
+
+  it.each(["  Madrid  ", "Madrid | Bilbao", '@where "@sort" @whereq', String.raw`C:\work\ | @sort`, "one\ntwo"])(
+    "round-trips an unambiguous filter containing source syntax: %j",
+    (filter) => {
+      const source = "@sheet Sales\r\n@header | Item | Amount |\r\n| Apple | 12 |";
+      const result = executeEditorCommand(createEditorDocument(source), { type: "save-view", sheetIndex: 0, name: "Literal", columns: [{ filter, sort: "asc" }] });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.source).toContain(`@view Literal | @whereq ${JSON.stringify(filter)} @sort asc |\r\n`);
+      expect(result.document.workbook.sheets[0]?.views[0]?.columns).toEqual([{ filter, sort: "asc" }]);
+    }
+  );
+
   it.each([
     ["@header | Item | Amount |\r\n| Apple | 12 |", "@view Big |  | @where >10 |\r\n@header"],
     ["@sheet Sales\n@view Existing | @sort asc |\n// preserve me\n| Apple | 12 |", "@view Existing | @sort asc |\n@view Big |  | @where >10 |\n// preserve me"]

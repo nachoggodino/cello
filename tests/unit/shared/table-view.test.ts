@@ -67,6 +67,19 @@ describe("table views", () => {
     });
   });
 
+  it("sorts mixed cell types consistently, keeping blanks last in either direction", () => {
+    const cells = [number(-10), number(-2), text("-3"), boolean(false), blank];
+    for (const order of [
+      [0, 1, 2, 3, 4],
+      [1, 2, 0, 4, 3],
+      [2, 0, 1, 4, 3]
+    ]) {
+      const rows = order.map((index) => ({ rowIndex: index, header: false, cells: [cells[index]!] }));
+      expect(projectTableView(rows, [{ sort: "asc" }]).visibleRowIndices).toEqual([0, 1, 3, 2, 4]);
+      expect(projectTableView(rows, [{ sort: "desc" }]).visibleRowIndices).toEqual([2, 3, 1, 0, 4]);
+    }
+  });
+
   it("combines column filters with AND and reports hidden rows", () => {
     const rows: TableViewRow[] = [
       { rowIndex: 0, header: false, cells: [text("Madrid"), number(120)] },

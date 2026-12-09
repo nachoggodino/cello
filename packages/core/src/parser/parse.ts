@@ -198,7 +198,7 @@ function tryHandleNativeDirective(runtime: ParseRuntime, sheet: SheetNode, rawLi
   return (
     tryHandleHeaderDirective(runtime, sheet, rawLine, trimmed, lineNumber) ||
     tryHandleDefaultsDirective(runtime, sheet, rawLine, trimmed, lineNumber) ||
-    tryHandleViewDirective(runtime, sheet, rawLine, trimmed, lineNumber, splitNativeCells)
+    tryHandleViewDirective(runtime, sheet, rawLine, trimmed, lineNumber)
   );
 }
 

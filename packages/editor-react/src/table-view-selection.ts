@@ -1,4 +1,4 @@
-import { getCellAt, getCellSourceText, getCellRangeSize } from "../../editor-core/src/internal.js";
+import { getCellAt, getCellSourceText, getCellRangeSize, isMergeToken } from "../../editor-core/src/internal.js";
 import type { CellAddress, EditorCommandTarget, EditorDocumentCommand, EditorSheet, EditorWorkbook, ViewColumnRule } from "../../editor-core/src/internal.js";
 import { createCellSelection, isPasteCompatibleWithMergedCells } from "./selection.js";
 import type { GridSelection, getSelectionRange } from "./selection.js";
@@ -46,6 +46,20 @@ export function copyViewRangeAsTsv(workbook: EditorWorkbook, range: ReturnType<t
       ).join("\t")
     )
     .join("\n");
+}
+
+export function createVisibleClearCommand(
+  sheet: EditorSheet,
+  range: ReturnType<typeof getSelectionRange>,
+  selectedRows: readonly number[],
+  includeModifiers: boolean
+): EditorDocumentCommand | undefined {
+  const commands: EditorDocumentCommand[] = [];
+  for (const address of getViewRangeAddresses(range, selectedRows)) {
+    if (sheet.format.kind === "cello" && isMergeToken(getCellAt(sheet, address.rowIndex, address.colIndex).raw)) continue;
+    commands.push({ type: "update-cell", address, source: "", mode: includeModifiers ? "source" : "raw" });
+  }
+  return commands.length > 0 ? { type: "batch", commands } : undefined;
 }
 
 export function createVisiblePasteCommand(

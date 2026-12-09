@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { JSDOM } from "jsdom";
+import { parse } from "../../../packages/core/src/parser/parse.js";
 import { render } from "../../../packages/core/src/renderer/render.js";
 
 describe("render", () => {
@@ -188,9 +189,9 @@ describe("render", () => {
     const html = await render("@sheet S\n@header | Name | Amount |\n| Ada | 5 |");
     expect(html).toContain('<thead><tr><th class="cello-corner-index"></th><th class="cello-column-index"><span class="cello-column-index-inner"><span>A</span>');
     expect(html).toContain('<span class="cello-column-index-inner"><span>B</span>');
-    expect(html).toContain('data-source-row="1" data-header="true"');
+    expect(html).toContain('<th class="cello-row-index" scope="row">1</th>');
     expect(html).toContain('<th class="cello-wrap"><span class="cello-cell-content">Name</span></th>');
-    expect(html).toContain('data-source-row="2" data-header="false"');
+    expect(html).toContain('<th class="cello-row-index" scope="row">2</th>');
     expect(html).toContain('<td class="cello-wrap"><span class="cello-cell-content">Ada</span></td>');
   });
 
@@ -213,10 +214,33 @@ describe("render", () => {
   });
 
   it("can render a non-interactive document without scripts", async () => {
-    const html = await render("@sheet One\n| A |\n@sheet Two\n| B |", { interactive: false });
+    const html = await render("@sheet One\n| 12 |\n@sheet Two\n| B |", { interactive: false });
 
     expect(html).toContain('<div class="cello-tabs">');
-    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("<script");
+    expect(html).not.toContain("data-v");
+    expect(html).not.toContain("cello-viewbar");
+  });
+
+  it("accepts a legacy workbook AST with no views field", async () => {
+    const ast = parse("@sheet Legacy\n| 2 | =A1+1 |");
+    const legacy = { ...ast, sheets: ast.sheets.map(({ views: _views, ...sheet }) => sheet) };
+    const html = await render(legacy);
+    expect(html).toContain('data-sheet="Legacy"');
+    expect(html).toContain(">3</span>");
+    expect(html).not.toContain('class="cello-view-select"');
+  });
+
+  it("filters rendered plain text and compares original numbers after horizontal spans", async () => {
+    const html = await render(
+      '@sheet Sales\n@view Match [default] | @where =Madrid | | @where >0.5 |\n| *Madrid* | < | 0.75[%] |\n| Madrid | < | 0.25[%] |\n| Madrid | < | "0.75" |'
+    );
+    expect(html).not.toContain("data-cello-values");
+    const dom = new JSDOM(html, { runScripts: "dangerously" });
+    const rows = Array.from(dom.window.document.querySelectorAll<HTMLTableRowElement>("tbody tr"));
+    expect(rows.map((row) => row.hidden)).toEqual([false, true, true]);
+    expect(rows[0]?.cells[2]?.textContent).toBe("75%");
+    dom.window.close();
   });
 
   it("renders saved views and interactive column controls without rendering declarations as rows", async () => {
@@ -227,8 +251,8 @@ describe("render", () => {
     expect(html).toContain('class="cello-view-button active"');
     expect(html).toContain('<option value="Madrid" data-rules=');
     expect(html).toContain('class="cello-column-filter" data-col="0"');
-    expect(html).toContain('data-source-row="1" data-header="true"');
-    expect(html).toContain('data-source-row="3" data-header="false"');
+    expect(html).toContain('<th class="cello-row-index" scope="row">1</th>');
+    expect(html).toContain('<th class="cello-row-index" scope="row">3</th>');
     expect(html).not.toContain('<td class="cello-wrap"><span class="cello-cell-content">@view');
   });
 
@@ -259,8 +283,8 @@ describe("render", () => {
     const dom = new JSDOM(html, { runScripts: "dangerously" });
     const rows = Array.from(dom.window.document.querySelectorAll<HTMLTableRowElement>("tbody tr"));
 
-    expect(rows.filter((row) => !row.hidden).map((row) => row.dataset.sourceRow)).toEqual(["1", "3", "2", "4"]);
-    expect(rows.find((row) => row.dataset.sourceRow === "5")?.hidden).toBe(true);
+    expect(rows.filter((row) => !row.hidden).map((row) => row.cells[0]?.textContent)).toEqual(["1", "3", "2", "4"]);
+    expect(rows.find((row) => row.cells[0]?.textContent === "5")?.hidden).toBe(true);
     expect(dom.window.document.querySelector(".cello-view-count")?.textContent).toBe("3 of 4 rows");
 
     const selector = dom.window.document.querySelector<HTMLSelectElement>(".cello-view-select");
@@ -303,7 +327,7 @@ describe("render", () => {
     const dom = new JSDOM(html, { runScripts: "dangerously" });
     const rows = Array.from(dom.window.document.querySelectorAll<HTMLTableRowElement>("tbody tr"));
 
-    expect(rows.filter((row) => !row.hidden).map((row) => row.dataset.sourceRow)).toEqual(["4"]);
+    expect(rows.filter((row) => !row.hidden).map((row) => row.cells[0]?.textContent)).toEqual(["4"]);
     expect(dom.window.document.querySelector(".cello-view-count")?.textContent).toBe("1 of 4 rows");
     dom.window.close();
   });

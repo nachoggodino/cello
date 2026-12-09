@@ -196,10 +196,10 @@ Native sheets can declare named, non-rendered views whose rules align positional
 
 1. `@view` is followed by a name and a pipe-separated rule row.
 2. The first rule cell targets column A, the second column B, and so on.
-3. A rule cell may contain `@where expression`, `@sort asc`, `@sort desc`, or both.
+3. A rule cell may contain a filter, a sort rule (`@sort asc` or `@sort desc`), or both. Use `@where expression` for ordinary filters, or `@whereq "expression"` (a JSON string) when the expression contains a literal pipe or rule keyword. For example, `@whereq "Madrid | Bilbao"` is one filter, not two columns.
 4. Filters across columns combine with AND. A view can sort by at most one column.
 5. Text filters are deterministically case-insensitive and do not depend on the host locale. `*` is a wildcard; `>`, `>=`, `<`, and `<=` compare actual numeric cells without coercing blanks, booleans, or text; `=value` is exact; `is:blank` and `is:notblank` test emptiness.
-6. Sorting is stable. Blank values remain last in either direction. Header rows remain fixed, and repeated headers define independent sort sections.
+6. Sorting is stable. In ascending order, numbers sort before booleans, then text (including dates); descending reverses this type order. Blank values remain last in either direction. Header rows remain fixed, and repeated headers define independent sort sections.
 7. Views do not render as rows and do not consume row numbers.
 8. `[default]` selects the initial interactive view. At most one view per sheet is the default.
 9. Activating, changing, or clearing an interactive view does not edit source. Adding or editing an `@view` declaration does.

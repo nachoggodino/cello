@@ -6,6 +6,10 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+- Added saved and transient table filters and sorting, with named views in native
+  Cello source and independent filter state in the visual editor and preview.
+  Applying a view never rewrites table data.
+
 - Added a source-authoritative editor session shared by React source, HTML preview, and
   visual views, with source-preserving commands, scoped Compact/Pretty formatting,
   independent mode histories, and revision-safe derived output.

@@ -1,9 +1,8 @@
 import { useCallback, useRef, useState } from "react";
 import { createEditorDocument, executeEditorCommand } from "../../../editor-core/src/internal.js";
 import type { CreateEditorWorkbookOptions, EditorCommandResult, EditorDocument, EditorDocumentCommand } from "../../../editor-core/src/internal.js";
+import { validateTableViewCommand } from "../table-view-commands.js";
 import { useSourceHistory } from "./useSourceHistory.js";
-
-export type VisualHistoryMode = "push" | "skip";
 
 export interface VisualHistoryController {
   undo: () => void;
@@ -47,19 +46,25 @@ export function useVisualCommandController(options: VisualCommandControllerOptio
 
   const runCommand = useCommandRunner(editorDocumentRef, options, localHistory.pushHistoryEntry, replaceDocument, setCommandError);
 
-  const commit = (command: EditorDocumentCommand, mode: VisualHistoryMode = "push"): boolean => runCommand(command, mode).ok;
+  const commandsForView = (activeSheetIndex: number, viewEnabled: boolean) => createViewCommands(runCommand, viewEnabled ? activeSheetIndex : undefined);
 
   return {
     commandError,
-    commit,
+    commandsForView,
     editorDocument,
     liveMessage,
     redo,
     replaceDocument,
-    runCommand,
     setCommandError,
     setLiveMessage,
     undo
+  };
+}
+
+function createViewCommands(run: (command: EditorDocumentCommand, lockedSheetIndex?: number) => EditorCommandResult, lockedSheetIndex?: number) {
+  return {
+    commit: (command: EditorDocumentCommand): boolean => run(command, lockedSheetIndex).ok,
+    runCommand: (command: EditorDocumentCommand): EditorCommandResult => run(command, lockedSheetIndex)
   };
 }
 
@@ -71,16 +76,21 @@ function useCommandRunner(
   setCommandError: (message: string | null) => void
 ) {
   return useCallback(
-    (command: EditorDocumentCommand, mode: VisualHistoryMode = "push"): EditorCommandResult => {
+    (command: EditorDocumentCommand, lockedSheetIndex?: number): EditorCommandResult => {
       const currentDocument = documentRef.current;
-      const result = options.executeCommand ? options.executeCommand(command) : executeEditorCommand(currentDocument, command, options.workbookOptions);
+      const blocked = validateTableViewCommand(currentDocument.workbook, command, lockedSheetIndex);
+      const result = blocked
+        ? ({ ok: false, reason: "invalid-command", message: blocked, document: currentDocument } as const)
+        : options.executeCommand
+          ? options.executeCommand(command)
+          : executeEditorCommand(currentDocument, command, options.workbookOptions);
       if (!result.ok) {
         setCommandError(result.message);
         options.onCommandFailure?.(result);
         return result;
       }
       setCommandError(null);
-      if (mode === "push" && !options.historyController && result.source !== currentDocument.source) {
+      if (!options.historyController && result.source !== currentDocument.source) {
         pushHistoryEntry(currentDocument.source);
       }
       replaceDocument(result.document);

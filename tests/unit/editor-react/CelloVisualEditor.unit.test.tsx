@@ -764,6 +764,39 @@ describe("CelloVisualEditor", () => {
     expect(onSourceChange).not.toHaveBeenCalled();
   });
 
+  it("blocks source and in-cell merge edits while a view is active without blocking ordinary edits", async () => {
+    const onSourceChange = vi.fn();
+    const onCommandFailure = vi.fn();
+    await renderEditor("@sheet Sales\n@view Madrid [default] | @where Madrid | |\n| Madrid | 2 |\n| Bilbao | 3 |", onSourceChange, { onCommandFailure });
+
+    clickElement(screenCell("B1"));
+    changeInput(screenTextArea("Selected cell source"), "<");
+    expect(onSourceChange).not.toHaveBeenCalled();
+    expect(screenCellText("B1")).toBe("2");
+    expect(onCommandFailure).toHaveBeenLastCalledWith(expect.objectContaining({ reason: "invalid-command", message: expect.stringContaining("Turn off") }));
+
+    const cell = editCell("B1");
+    changeInput(cell, "^");
+    pressKey(cell, "Enter");
+    expect(onSourceChange).not.toHaveBeenCalled();
+    expect(screenCellText("B1")).toBe("2");
+
+    changeInput(screenTextArea("Selected cell source"), "9");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Sales\n@view Madrid [default] | @where Madrid | |\n| Madrid | 9 |\n| Bilbao | 3 |");
+  });
+
+  it("clears a visible merged cell without removing its merge while a view is active", async () => {
+    const onSourceChange = vi.fn();
+    await renderEditor("@sheet Sales\n@view Sorted [default] | @sort asc | |\n| Madrid | < |", onSourceChange);
+
+    clickElement(screenCell("A1"));
+    pressKey(document.querySelector('[role="grid"]')!, "Delete");
+
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Sales\n@view Sorted [default] | @sort asc | |\n|  | < |");
+    expect(screenCell("A1").getAttribute("colspan")).toBe("2");
+    expect(document.querySelector(".celloVisualCommandError")).toBeNull();
+  });
+
   it("moves selection when editing a row makes it fail the active filter", async () => {
     const onSourceChange = vi.fn();
     await renderEditor("@sheet Sales\n| Madrid |\n| Malaga |", onSourceChange);

@@ -182,3 +182,34 @@ for (const [format, body] of [
     await expect(sourceEditor(page).locator(".cm-line")).toHaveText(source.split("\n"));
   });
 }
+
+test("uses visible text for exact matching and rejects merge markers in the visual editor", async ({ page }) => {
+  await page.goto("/");
+  await sourceEditor(page).fill("@sheet Sales\n@view Exact [default] | @where =Madrid | |\n@header | City | Amount |\n| *Madrid* | 120 |\n| Madrid | 90 |\n| Bilbao | 80 |");
+  const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]');
+  await expect(preview.locator(".cello-view-count")).toHaveText("2 of 3 rows");
+  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  await expect(page.locator(".celloVisualViewCount")).toHaveText("2 of 3 rows");
+
+  await page.getByRole("gridcell", { name: "B2", exact: true }).click();
+  await page.getByRole("textbox", { name: "Selected cell source" }).fill("<");
+  await expect(page.locator(".celloVisualCommandError")).toContainText("Turn off the active table view");
+  await expect(page.getByRole("gridcell", { name: "B2", exact: true })).toContainText("120");
+});
+
+test("saves the literal pipe from a visual filter without changing its rule", async ({ page }) => {
+  await page.goto("/");
+  await sourceEditor(page).fill("@sheet Sales\n@header | City |\n| Madrid |\n| Bilbao |");
+  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("button", { name: "Filter & sort", exact: true }).click();
+  await page.getByRole("button", { name: "Filter column A", exact: true }).click();
+  const filter = page.locator(".celloVisualFilterPopover input");
+  await filter.fill("Madrid | Bilbao");
+  await filter.press("Escape");
+  await page.getByRole("button", { name: "Save as view", exact: true }).click();
+  await page.getByRole("textbox", { name: "View name" }).fill("Pipe");
+  await page.getByRole("button", { name: "Save view", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Saved view" })).toHaveValue("Pipe");
+  await navigationButton(page, "Source").click();
+  await expect(sourceEditor(page)).toContainText('@whereq "Madrid | Bilbao"');
+});

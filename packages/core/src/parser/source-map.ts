@@ -1,3 +1,4 @@
+import { scanViewRuleSyntax } from "../shared/view-rule-syntax.js";
 import type { CelloCellSourceLocation, CelloRowSourceLocation, CelloSheetSourceLocation, CelloSourceMap, SheetFormat } from "../shared/types.js";
 
 interface NativeRowSourceOptions {
@@ -67,12 +68,15 @@ export class CelloSourceMapBuilder {
     const nameSource = modifierStart < 0 ? rawName : rawName.slice(0, modifierStart);
     const leading = nameSource.match(/^\s*/)?.[0].length ?? 0;
     const nameStart = line.start + nameStartInLine + leading;
+    const pipeIndexes = Array.from(scanViewRuleSyntax(line.text.slice(firstPipe)))
+      .filter((token) => token[0] === "|")
+      .map((token) => firstPipe + token.index);
     sheet.views.push({
       name,
       line: line.line,
       lineSpan: { start: line.start, end: line.end },
       nameSpan: { start: nameStart, end: nameStart + nameSource.trim().length },
-      cells: getCellLocations(line, { cellCount, defaultColumns: [] }, undefined)
+      cells: getCellLocations(line, { cellCount, defaultColumns: [] }, undefined, pipeIndexes)
     });
   }
 
@@ -170,10 +174,15 @@ function createNativeRow(
   };
 }
 
-function getCellLocations(line: CelloSourceLine, options: NativeRowSourceOptions, defaults: CelloRowSourceLocation | undefined): CelloRowSourceLocation["cells"] {
-  const explicitCells = getExplicitCellLocations(line);
+function getCellLocations(
+  line: CelloSourceLine,
+  options: NativeRowSourceOptions,
+  defaults: CelloRowSourceLocation | undefined,
+  pipeIndexes?: readonly number[]
+): CelloRowSourceLocation["cells"] {
+  const explicitCells = getExplicitCellLocations(line, pipeIndexes);
   const cellCount = Math.max(explicitCells.length, options.cellCount);
-  const insertionPoint = getTrailingPipeOffset(line);
+  const insertionPoint = pipeIndexes ? line.start + (pipeIndexes.at(-1) ?? line.text.length) : getTrailingPipeOffset(line);
   return Array.from({ length: cellCount }, (_, index) => {
     const explicit = explicitCells[index];
     const hasDefault = options.defaultColumns[index] === true;
@@ -197,14 +206,13 @@ function getCellLocations(line: CelloSourceLine, options: NativeRowSourceOptions
   });
 }
 
-function getExplicitCellLocations(line: CelloSourceLine): Array<Pick<CelloCellSourceLocation, "span" | "tokenSpan">> {
-  const firstPipe = line.text.indexOf("|");
-  const pipeIndexes: number[] = [];
-  for (let index = firstPipe; index >= 0 && index < line.text.length; index += 1) {
-    if (line.text[index] === "|") {
-      pipeIndexes.push(index);
-    }
-  }
+function getPipeIndexes(text: string): number[] {
+  const indexes: number[] = [];
+  for (let index = text.indexOf("|"); index >= 0; index = text.indexOf("|", index + 1)) indexes.push(index);
+  return indexes;
+}
+
+function getExplicitCellLocations(line: CelloSourceLine, pipeIndexes: readonly number[] = getPipeIndexes(line.text)): Array<Pick<CelloCellSourceLocation, "span" | "tokenSpan">> {
   const cells: Array<Pick<CelloCellSourceLocation, "span" | "tokenSpan">> = [];
   for (let index = 0; index < pipeIndexes.length - 1; index += 1) {
     const leftPipe = pipeIndexes[index];

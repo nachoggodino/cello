@@ -82,6 +82,7 @@ import {
   getActiveGridCellId,
   getViewRangeAddresses,
   copyViewRangeAsTsv,
+  createVisibleClearCommand,
   createVisiblePasteCommand,
   isVisiblePasteCompatibleWithMergedCells,
   visiblePasteFits,
@@ -206,7 +207,7 @@ function ControlledCelloVisualEditor({
   const [activeSheetIndex, setActiveSheetIndex] = useState(0);
   const [selection, setSelection] = useState<GridSelection>(() => createCellSelection({ sheetIndex: 0, rowIndex: 0, colIndex: 0 }));
   const [editingDraft, setEditingDraft] = useState<EditingDraft | null>(null);
-  const { commandError, commit, editorDocument, liveMessage, redo, replaceDocument, runCommand, setCommandError, setLiveMessage, undo } = useVisualCommandController({
+  const { commandError, commandsForView, editorDocument, liveMessage, redo, replaceDocument, setCommandError, setLiveMessage, undo } = useVisualCommandController({
     initialDocument,
     workbookOptions,
     ...(executeCommand === undefined ? {} : { executeCommand }),
@@ -285,7 +286,6 @@ function ControlledCelloVisualEditor({
     activeSheet,
     activeSheetIndex,
     computedValues,
-    workbookContext,
     visibleRowCount,
     selection,
     providedTableViewState,
@@ -295,6 +295,7 @@ function ControlledCelloVisualEditor({
       setEditingDraft(null);
     }
   });
+  const { commit, runCommand } = commandsForView(activeSheetIndex, tableViewEnabled);
   const selected = resolvedSelection.active;
   const selectedDefaultCol = resolvedSelection.kind === "default" ? selected.colIndex : null;
   const gridMode: GridMode = editingDraft ? "edit" : "navigate";
@@ -333,7 +334,6 @@ function ControlledCelloVisualEditor({
   const selectedRowWrap = isRowWrap(activeSheet, selected.rowIndex);
   const selectedRowHeight = getRowHeightValue(activeSheet, selected.rowIndex);
   const diagnosticMessage = commandError ?? editorDocument.diagnostics[0]?.message ?? null;
-  const totalDataRows = activeSheet.rows.filter((row) => row.kind === "data").length;
 
   useEffect(() => {
     if (activeSheet.name) {
@@ -652,19 +652,8 @@ function ControlledCelloVisualEditor({
 
   const clearVisibleSelection = (includeModifiers: boolean): boolean => {
     if (!tableViewEnabled) return commit({ type: "clear-range", range: selectedRange, includeModifiers });
-    const addresses = getViewRangeAddresses(selectedRange, selectedViewRowIndices);
-    return (
-      addresses.length > 0 &&
-      commit({
-        type: "batch",
-        commands: addresses.map((address) => ({
-          type: "update-cell",
-          address,
-          source: "",
-          mode: includeModifiers ? "source" : "raw"
-        }))
-      })
-    );
+    const command = createVisibleClearCommand(activeSheet, selectedRange, selectedViewRowIndices, includeModifiers);
+    return command !== undefined && commit(command);
   };
 
   const pasteTextAtSelection = (text: string) => {
@@ -862,7 +851,7 @@ function ControlledCelloVisualEditor({
           hiddenRowCount={tableProjection.hiddenRowCount}
           labels={labels}
           {...(tableViewState.selectedSavedView === undefined ? {} : { selectedSavedView: tableViewState.selectedSavedView })}
-          totalDataRows={totalDataRows}
+          totalDataRows={activeSheet.rows.filter((row) => row.kind === "data").length}
           views={activeSheet.views}
           onClear={() => {
             updateTableViewState({ enabled: true, columns: [] });
@@ -901,7 +890,7 @@ function ControlledCelloVisualEditor({
           }}
         >
           {renderedColumnCount === 0 ? (
-            <VisualEmptySheet labels={labels} onAddRow={() => !tableViewEnabled && commit({ type: "add-row", sheetIndex: activeSheetIndex })} />
+            <VisualEmptySheet labels={labels} onAddRow={() => commit({ type: "add-row", sheetIndex: activeSheetIndex })} />
           ) : (
             <table className="celloVisualGrid">
               <VisualColumnHeaders

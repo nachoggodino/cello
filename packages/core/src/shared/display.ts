@@ -15,6 +15,12 @@ export const CELLO_HEADING_STYLES = [
   { level: "h3", prefix: "### ", className: "cello-h3", fontSize: "1rem" }
 ] as const;
 
+export const CELLO_INLINE_STYLES = [
+  [/\*([^*]+)\*/g, '<span class="cello-bold">$1</span>'],
+  [/_([^_]+)_/g, '<span class="cello-italic">$1</span>'],
+  [/~~([^~]+)~~/g, "<del>$1</del>"]
+] as const;
+
 export const CELLO_TONE_NAMES: ToneName[] = ["ok", "warn", "error", "info", "muted", "accent"];
 
 export const CELLO_TONE_COLORS: Record<ToneName, { color: string; background: string }> = {
@@ -79,4 +85,10 @@ export function parseDecimalsModifier(key: string): number | undefined {
 
   const decimals = Number(match[1]);
   return Number.isSafeInteger(decimals) ? decimals : undefined;
+}
+
+/** The text passed to table filters, without the inline styling Cello renders as markup. */
+export function plainCellText(value: string): string {
+  const heading = CELLO_HEADING_STYLES.find((style) => value.startsWith(style.prefix));
+  return heading ? value.slice(heading.prefix.length) : CELLO_INLINE_STYLES.reduce((text, [pattern]) => text.replace(pattern, "$1"), value);
 }

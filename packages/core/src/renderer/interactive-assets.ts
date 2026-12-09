@@ -1,5 +1,3 @@
-import { TABLE_VIEW_ENGINE_SCRIPT } from "./table-view-engine.generated.js";
-
 export const TABLE_VIEW_STYLES = `    .cello-viewbar { display:flex; align-items:center; gap:8px; min-height:36px; margin-bottom:8px; color:#6b7280; font-size:12px; }
     .cello-view-button, .cello-view-select, .cello-column-filter, .cello-filter-popover button, .cello-filter-popover input { font:inherit; }
     .cello-view-button, .cello-view-select, .cello-column-filter, .cello-filter-popover button { border:1px solid #d1d5db; border-radius:4px; color:#374151; background:#fff; cursor:pointer; }
@@ -21,30 +19,3 @@ export const TABLE_VIEW_STYLES = `    .cello-viewbar { display:flex; align-items
     .cello-filter-actions { display:flex; gap:6px; margin-top:8px; }
     .cello-filter-actions button { flex:1; min-height:30px; padding:5px 7px; }
     .cello-view-button:focus-visible, .cello-view-select:focus-visible, .cello-column-filter:focus-visible, .cello-filter-popover button:focus-visible, .cello-filter-popover input:focus-visible { outline:2px solid #e7662f; outline-offset:2px; }`;
-
-export const WORKBOOK_SCRIPT = `    (() => {
-    const currentScript = document.currentScript;
-    const root = currentScript?.previousElementSibling;
-    if (!(root instanceof HTMLElement) || !root.classList.contains("cello-workbook")) {
-      return;
-    }
-    const tabs = Array.from(root.querySelectorAll(".cello-tab"));
-    const sheets = Array.from(root.querySelectorAll(".cello-sheet"));
-    function activateSheet(id) {
-      const nextTab = tabs.find((tab) => tab.getAttribute("data-sheet") === id) ?? tabs[0];
-      if (!nextTab) {
-        return;
-      }
-      const nextId = nextTab.getAttribute("data-sheet");
-      tabs.forEach((tab) => tab.classList.toggle("active", tab === nextTab));
-      sheets.forEach((sheet) => sheet.classList.toggle("active", sheet.getAttribute("data-sheet") === nextId));
-    }
-    tabs.forEach((tab) => {
-      tab.addEventListener("click", () => {
-        activateSheet(tab.getAttribute("data-sheet"));
-      });
-    });
-    activateSheet(tabs.find((tab) => tab.classList.contains("active"))?.getAttribute("data-sheet"));
-    ${TABLE_VIEW_ENGINE_SCRIPT}
-    initializeWorkbookTableViews(root);
-    })();`;

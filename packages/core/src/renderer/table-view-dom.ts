@@ -1,4 +1,4 @@
-import { parseViewFilter, projectTableView } from "../shared/table-view-engine.js";
+import { parseViewFilter, projectTableView, viewCell } from "../shared/table-view-engine.js";
 import type { TableViewCellValue, TableViewProjection, TableViewRow } from "../shared/table-view-engine.js";
 import type { ViewColumnRule } from "../shared/types.js";
 
@@ -17,7 +17,7 @@ function initializeSheetTableView(sheet: HTMLElement): void {
   if (!table || !tbody || !toggle || !win) return;
   if (toggle.disabled) {
     const count = sheet.querySelector(".cello-view-count");
-    if (count) count.textContent = `${Array.from(tbody.rows).filter((row) => row.dataset.header !== "true").length} rows`;
+    if (count) count.textContent = `${Array.from(tbody.rows).filter((row) => row.cells[1]?.tagName !== "TH").length} rows`;
     return;
   }
   new SheetViewController(sheet, table, tbody, toggle, win).initialize();
@@ -46,10 +46,10 @@ class SheetViewController {
     private readonly toggle: HTMLButtonElement,
     private readonly win: Window & typeof globalThis
   ) {
-    this.rows = Array.from(tbody.rows, (row) => {
-      const rowIndex = Number(row.dataset.sourceRow);
+    this.rows = Array.from(tbody.rows, (row, rowIndex) => {
       this.rowByIndex.set(rowIndex, row);
-      return { rowIndex, header: row.dataset.header === "true", cells: JSON.parse(row.dataset.celloValues ?? "[]") as TableViewCellValue[] };
+      const header = row.cells[1]?.tagName === "TH";
+      return { rowIndex, header, cells: header ? [] : readViewCells(row) };
     });
     this.total = this.rows.filter((row) => !row.header).length;
     this.selector = sheet.querySelector(".cello-view-select");
@@ -220,4 +220,26 @@ class SheetViewController {
     this.updateRule(rule);
     this.closePopover(true);
   }
+}
+
+function readViewCells(row: HTMLTableRowElement): TableViewCellValue[] {
+  const cells: TableViewCellValue[] = [];
+  const [types = "", ...numbers] = (row.dataset.v ?? "").split(" ");
+  let column = 0;
+  let numberIndex = 0;
+  for (const [index, cell] of Array.from(row.cells).slice(1).entries()) {
+    const display = cell.textContent ?? "";
+    const type = types[index];
+    const value = type === "v" ? Number(numbers[numberIndex++]) : readViewValue(type, display);
+    cells[column] = viewCell(value, display);
+    column += cell.colSpan;
+  }
+  return cells;
+}
+
+function readViewValue(type: string | undefined, display: string): string | number | boolean | null {
+  if (type === "n") return Number(display);
+  if (type === "0") return null;
+  if (type === "t" || type === "f") return type === "t";
+  return display;
 }

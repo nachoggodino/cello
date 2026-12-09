@@ -81,7 +81,7 @@
       },
       "end": "$",
       "patterns": [
-        { "match": "@(where|sort)\\b", "name": "keyword.operator.view.cel" },
+        { "match": "@(whereq?|sort)\\b", "name": "keyword.operator.view.cel" },
         { "include": "#cell-separator" },
         { "include": "#numbers" },
         { "include": "#identifiers" }

@@ -6,6 +6,13 @@ export interface TableViewCellValue {
   value: string | number | boolean | null;
 }
 
+export function viewCell(value: string | number | boolean | null, plainText: string): TableViewCellValue {
+  if (value === null) return { display: "", type: "empty", value };
+  if (typeof value === "number") return { display: String(value), type: "number", value };
+  if (typeof value === "boolean") return { display: String(value), type: "boolean", value };
+  return { display: plainText, type: "text", value };
+}
+
 export interface TableViewRow {
   rowIndex: number;
   header: boolean;
@@ -122,15 +129,21 @@ function compareRows(left: TableViewRow, right: TableViewRow, colIndex: number, 
   const b = right.cells[colIndex] ?? emptyCell;
   const aBlank = a.value === null || a.display.trim() === "";
   const bBlank = b.value === null || b.display.trim() === "";
-  if (aBlank !== bBlank) return aBlank ? 1 : -1;
+  if (aBlank || bBlank) return aBlank === bBlank ? left.rowIndex - right.rowIndex : aBlank ? 1 : -1;
   const compared = compareValues(a, b);
   return (direction === "asc" ? compared : -compared) || left.rowIndex - right.rowIndex;
 }
 
 function compareValues(left: TableViewCellValue, right: TableViewCellValue): number {
+  const typeOrder = valueRank(left.value) - valueRank(right.value);
+  if (typeOrder !== 0) return typeOrder;
   if (typeof left.value === "number" && typeof right.value === "number") return left.value - right.value;
   if (typeof left.value === "boolean" && typeof right.value === "boolean") return Number(left.value) - Number(right.value);
   return viewCollator.compare(left.display, right.display);
+}
+
+function valueRank(value: TableViewCellValue["value"]): number {
+  return typeof value === "number" ? 0 : typeof value === "boolean" ? 1 : 2;
 }
 
 function normalizeViewText(value: string): string {

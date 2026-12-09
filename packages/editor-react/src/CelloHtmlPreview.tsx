@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { EditorSession } from "../../editor-core/src/internal.js";
-import { render } from "../../core/src/renderer/render.js";
+import { renderWorkbookHtml } from "../../core/src/renderer/render.js";
 import { initializeWorkbookTableViews } from "../../core/src/renderer/table-view-dom.js";
 import type { RenderOptions } from "../../core/src/shared/types.js";
 import { synchronizePreviewSheet } from "./previewDom.js";
@@ -48,6 +48,7 @@ export function CelloHtmlPreview({
   const snapshot = useEditorSession(session);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [state, setState] = useState<CelloPreviewState>(initialState);
+  const embedScript = sandbox.split(/\s+/).includes("allow-scripts");
 
   useEffect(() => {
     let cancelled = false;
@@ -58,7 +59,7 @@ export function CelloHtmlPreview({
         html: current.html,
         status: "rendering"
       }));
-      const renderPromise = renderSource ? renderSource(snapshot.source) : renderDefaultPreview(session, snapshot.source, renderOptions);
+      const renderPromise = renderSource ? renderSource(snapshot.source) : renderDefaultPreview(session, snapshot.source, renderOptions, embedScript);
       void renderPromise.then(
         (html) => {
           if (!cancelled && session.isCurrentRevision(revision)) {
@@ -82,7 +83,7 @@ export function CelloHtmlPreview({
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [debounceMs, renderOptions, renderSource, session, snapshot.revision, snapshot.source]);
+  }, [debounceMs, embedScript, renderOptions, renderSource, session, snapshot.revision, snapshot.source]);
 
   useEffect(() => {
     onStateChange?.(state);
@@ -123,13 +124,17 @@ export function CelloHtmlPreview({
   );
 }
 
-function renderDefaultPreview(session: EditorSession, source: string, renderOptions: RenderOptions | undefined): Promise<string> {
+function renderDefaultPreview(session: EditorSession, source: string, renderOptions: RenderOptions | undefined, embedScript: boolean): Promise<string> {
   const sessionOptions = session.getDocumentOptions();
-  return render(source, {
-    ...(sessionOptions.baseDir === undefined ? {} : { baseDir: sessionOptions.baseDir }),
-    ...(sessionOptions.readExternalSource === undefined ? {} : { readExternalSource: sessionOptions.readExternalSource }),
-    ...(sessionOptions.strict === undefined ? {} : { strict: sessionOptions.strict }),
-    ...renderOptions,
-    interactive: true
-  });
+  return renderWorkbookHtml(
+    source,
+    {
+      ...(sessionOptions.baseDir === undefined ? {} : { baseDir: sessionOptions.baseDir }),
+      ...(sessionOptions.readExternalSource === undefined ? {} : { readExternalSource: sessionOptions.readExternalSource }),
+      ...(sessionOptions.strict === undefined ? {} : { strict: sessionOptions.strict }),
+      ...renderOptions,
+      interactive: true
+    },
+    embedScript
+  );
 }

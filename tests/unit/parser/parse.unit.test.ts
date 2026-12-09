@@ -47,6 +47,26 @@ describe("parse (unit-focused edge cases)", () => {
     expect(document.sourceMap.sheets[0]?.views).toHaveLength(2);
   });
 
+  it("parses and maps quoted filters without interpreting their punctuation as syntax", () => {
+    const filter = String.raw`C:\work | "@where" @sort desc`;
+    const first = `@whereq ${JSON.stringify(filter)} @sort asc`;
+    const second = String.raw`@where C:\legacy`;
+    const source = `@sheet Report
+@view Literals | ${first} | ${second} |
+| A | B |`;
+    const document = parseDocument(source);
+    expect(document.workbook.diagnostics).toEqual([]);
+    expect(document.workbook.sheets[0]?.views[0]?.columns).toEqual([{ filter, sort: "asc" }, { filter: String.raw`C:\legacy` }]);
+    const cells = document.sourceMap.sheets[0]?.views[0]?.cells;
+    expect(cells?.map(({ span }) => source.slice(span.start, span.end))).toEqual([first, second]);
+  });
+
+  it("diagnoses malformed quoted filters without dropping a neighboring rule", () => {
+    const workbook = parseDocument(String.raw`@view Invalid | @whereq "bad\q | literal" | @where good |`).workbook;
+    expect(workbook.sheets[0]?.views[0]?.columns).toEqual([{}, { filter: "good" }]);
+    expect(workbook.diagnostics).toEqual([expect.objectContaining({ code: "invalid-view-directive" })]);
+  });
+
   it("diagnoses invalid and ambiguous saved view declarations deterministically", () => {
     const source = ["@sheet Sales", "@view First [default] | @where >large @sort asc | @sort desc |", "@view Second [default] | @where | |", "@view first | @where ok | |"].join(
       "\n"

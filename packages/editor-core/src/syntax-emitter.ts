@@ -1,4 +1,5 @@
 import { canonicalizeViewColumns, sheetLayoutToToken } from "../../core/src/internal.js";
+import { emitViewFilter } from "../../core/src/shared/view-rule-syntax.js";
 import type { SheetView, ViewColumnRule } from "../../core/src/internal.js";
 import type { EditorCell, EditorRow, EditorSheet } from "./model.js";
 import { DEFAULT_SHEET_NAME } from "./options.js";
@@ -26,7 +27,7 @@ export function emitEditorView(view: SheetView): string {
 }
 
 function emitViewRule(rule: ViewColumnRule): string {
-  return [rule.filter ? `@where ${rule.filter}` : "", rule.sort ? `@sort ${rule.sort}` : ""].filter(Boolean).join(" ");
+  return [rule.filter ? emitViewFilter(rule.filter) : "", rule.sort ? `@sort ${rule.sort}` : ""].filter(Boolean).join(" ");
 }
 
 export function emitEditorSheetDeclaration(sheet: EditorSheet): string {
