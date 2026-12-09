@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 test("loads the playground and renders the workbook preview", async ({ page }) => {
@@ -65,19 +66,25 @@ test("rejects stale preview work and exposes invalid source in source and visual
   await expect(page.getByRole("status")).toContainText(/duplicate/i);
 });
 
-test("synchronizes sheets and copies the live rendered table", async ({ browserName, page }) => {
+test("copies the selected sheet in preview order without copying filtered-out rows", async ({ browserName, page }) => {
   test.skip(browserName !== "chromium", "Clipboard permission coverage is required in Chromium.");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
-  await sourceEditor(page).fill("@sheet One\n| First |\n\n@sheet Two\n| Second |");
+  await sourceEditor(page).fill(
+    "@sheet One\n| First |\n\n@sheet Two\n@view High [default] | | @where >10 @sort desc |\n@header | City | Amount |\n| Bilbao | 3 |\n| Madrid | 12 |\n| Cadiz | 30 |"
+  );
 
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
   await page.getByRole("tab", { name: "Two" }).click();
   await navigationButton(page, "Source").click();
-  await expect(page.frameLocator('iframe[title="Rendered Cello workbook"]').locator('.cello-sheet.active[data-sheet="Two"]')).toContainText("Second");
+  await expect(page.frameLocator('iframe[title="Rendered Cello workbook"]').locator('.cello-sheet.active[data-sheet="Two"] tbody tr:not([hidden])')).toHaveText([
+    "1CityAmount",
+    "4Cadiz30",
+    "3Madrid12"
+  ]);
 
   await page.getByRole("button", { name: "Copy Table" }).click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("Second");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("City\tAmount\nCadiz\t30\nMadrid\t12");
 });
 
 test("edits the simplified foreign-format grid without normalizing its storage format", async ({ page }) => {
@@ -125,6 +132,34 @@ test("applies saved table views in the rendered browser preview", async ({ page 
   await controls.getByRole("textbox", { name: "Filter column A" }).fill("Bilbao");
   await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "3"]);
   await expect(page.locator('iframe[title="Rendered Cello workbook"]')).toHaveAttribute("sandbox", "allow-same-origin");
+});
+
+test("downloads a standalone HTML workbook with its default view and working controls", async ({ page }) => {
+  await page.goto("/");
+  await sourceEditor(page).fill("@sheet Sales\n@view High [default] | | @where >10 @sort desc |\n@header | City | Amount |\n| Bilbao | 3 |\n| Madrid | 12 |\n| Cadiz | 30 |");
+  const iframe = page.locator('iframe[title="Rendered Cello workbook"]');
+  await expect(iframe).toHaveAttribute("sandbox", "allow-same-origin");
+  const controls = page.getByRole("group", { name: "Preview controls" });
+  await expect(controls.getByRole("combobox", { name: "Saved view" })).toHaveValue("High");
+  await controls.getByRole("combobox", { name: "Saved view" }).selectOption("");
+  await expect(controls.locator(".cello-view-count")).toHaveText("3 rows");
+
+  const downloadEvent = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download HTML" }).click();
+  const download = await downloadEvent;
+  expect(download.suggestedFilename()).toMatch(/\.html$/);
+  const html = await readFile(await download.path(), "utf8");
+
+  // Serve the exact downloaded bytes as their own document, with only the file's embedded CSP.
+  const path = "/__standalone_cello_download.html";
+  await page.route(`**${path}`, (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: html }));
+  await page.goto(path);
+  const savedView = page.getByRole("combobox", { name: "Saved view" });
+  const visibleRowIndices = page.locator(".cello-sheet.active tbody tr:not([hidden]) .cello-row-index");
+  await expect(savedView).toHaveValue("High");
+  await expect(visibleRowIndices).toHaveText(["1", "4", "3"]);
+  await savedView.selectOption("");
+  await expect(visibleRowIndices).toHaveText(["1", "2", "3", "4"]);
 });
 
 test("selects the sheet from the preview toolbar without scripting the iframe", async ({ page }) => {

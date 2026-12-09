@@ -3,18 +3,6 @@ export interface ClipboardPayload {
   plainText: string;
 }
 
-interface CopiedCell {
-  colspan: number;
-  rowspan: number;
-  tagName: "td" | "th";
-  text: string;
-}
-
-interface CopiedRow {
-  cells: CopiedCell[];
-  section: "body" | "head";
-}
-
 const clipboardStyleProperties = [
   "background-color",
   "border",
@@ -38,63 +26,22 @@ const clipboardStyleProperties = [
   "width"
 ] as const;
 
-export function buildActiveSheetClipboardPayloadFromHtml(html: string, activeSheetName?: string): ClipboardPayload | null {
-  if (!html) {
-    return null;
-  }
-
-  const document = new DOMParser().parseFromString(html, "text/html");
-  return buildActiveSheetClipboardPayload(document, activeSheetName);
-}
-
-export function buildActiveSheetClipboardPayload(document: Document, activeSheetName?: string): ClipboardPayload | null {
-  const table = getActiveSheetTable(document, activeSheetName);
-  if (!(table instanceof HTMLTableElement)) {
-    return null;
-  }
+export function buildActiveSheetClipboardPayload(document: Document): ClipboardPayload | null {
+  const table = document.querySelector(".cello-sheet.active")?.querySelector("table");
+  if (!table) return null;
 
   const rows = extractCopiedRows(table);
-  if (rows.length === 0) {
-    return null;
-  }
+  if (rows.length === 0) return null;
 
   return {
     html: serializeTableAsClipboardHtml(table),
-    plainText: serializeCopiedRowsAsText(rows)
+    plainText: rows.map((row) => row.join("\t")).join("\n")
   };
 }
 
-export function serializeCopiedRowsAsHtml(rows: CopiedRow[]): string {
-  const headRows = rows.filter((row) => row.section === "head");
-  const bodyRows = rows.filter((row) => row.section === "body");
-  const head = headRows.length > 0 ? `<thead>${headRows.map(serializeRowAsHtml).join("")}</thead>` : "";
-  const body = bodyRows.length > 0 ? `<tbody>${bodyRows.map(serializeRowAsHtml).join("")}</tbody>` : "";
-  return `<table>${head}${body}</table>`;
-}
-
-export function serializeCopiedRowsAsText(rows: CopiedRow[]): string {
-  return rows.map((row) => row.cells.map((cell) => cell.text).join("\t")).join("\n");
-}
-
-function getActiveSheetTable(document: Document, activeSheetName?: string): HTMLTableElement | null {
-  if (activeSheetName) {
-    const activeSheet = Array.from(document.querySelectorAll(".cello-sheet")).find((sheet) => sheet.getAttribute("data-sheet") === activeSheetName);
-    const table = activeSheet?.querySelector("table");
-    if (table instanceof HTMLTableElement) {
-      return table;
-    }
-  }
-
-  const activeTable = document.querySelector(".cello-sheet.active table");
-  return activeTable instanceof HTMLTableElement ? activeTable : null;
-}
-
 function serializeTableAsClipboardHtml(table: HTMLTableElement): string {
-  const clone = table.cloneNode(true);
-  if (!(clone instanceof HTMLTableElement)) {
-    return wrapClipboardHtmlDocument(serializeCopiedRowsAsHtml(extractCopiedRows(table)));
-  }
-
+  // cloneNode preserves the tag and the iframe's realm; the parent window's constructor need not match.
+  const clone = table.cloneNode(true) as HTMLTableElement;
   inlineClipboardStyles(table, clone);
   stripPresentationChrome(clone);
   return wrapClipboardHtmlDocument(clone.outerHTML);
@@ -113,20 +60,19 @@ function wrapClipboardHtmlDocument(fragment: string): string {
 }
 
 function inlineClipboardStyles(originalRoot: Element, cloneRoot: Element): void {
+  const view = originalRoot.ownerDocument.defaultView;
+  if (!view) return;
   const originalElements = [originalRoot, ...Array.from(originalRoot.querySelectorAll("*"))];
   const cloneElements = [cloneRoot, ...Array.from(cloneRoot.querySelectorAll("*"))];
 
   for (let index = 0; index < originalElements.length; index += 1) {
     const original = originalElements[index];
     const clone = cloneElements[index];
-    if (!(original instanceof HTMLElement) || !(clone instanceof HTMLElement)) {
+    if (!(original instanceof view.HTMLElement) || !(clone instanceof view.HTMLElement)) {
       continue;
     }
 
-    const computed = original.ownerDocument.defaultView?.getComputedStyle(original);
-    if (!computed) {
-      continue;
-    }
+    const computed = view.getComputedStyle(original);
 
     for (const property of clipboardStyleProperties) {
       const value = computed.getPropertyValue(property);
@@ -164,38 +110,15 @@ function stripPresentationChrome(table: HTMLTableElement): void {
   }
 }
 
-function extractCopiedRows(table: HTMLTableElement): CopiedRow[] {
+function extractCopiedRows(table: HTMLTableElement): string[][] {
   return Array.from(table.tBodies.item(0)?.rows ?? [])
     .filter((row) => !row.hidden)
-    .map((row) => {
-      const cells = Array.from(row.cells)
+    .map((row) =>
+      Array.from(row.cells)
         .filter((cell) => !cell.classList.contains("cello-row-index"))
-        .map((cell): CopiedCell => ({
-          colspan: cell.colSpan,
-          rowspan: cell.rowSpan,
-          tagName: cell.tagName.toLowerCase() === "th" ? "th" : "td",
-          text: normalizeCellText(cell.textContent)
-        }));
-
-      if (cells.length === 0) {
-        return null;
-      }
-
-      return {
-        cells,
-        section: cells.every((cell) => cell.tagName === "th") ? "head" : "body"
-      } satisfies CopiedRow;
-    })
-    .filter((row): row is CopiedRow => row !== null);
-}
-
-function serializeRowAsHtml(row: CopiedRow): string {
-  return `<tr>${row.cells
-    .map((cell) => {
-      const attrs = [cell.colspan > 1 ? ` colspan="${cell.colspan}"` : "", cell.rowspan > 1 ? ` rowspan="${cell.rowspan}"` : ""].join("");
-      return `<${cell.tagName}${attrs}>${escapeHtml(cell.text)}</${cell.tagName}>`;
-    })
-    .join("")}</tr>`;
+        .map((cell) => normalizeCellText(cell.textContent))
+    )
+    .filter((row) => row.length > 0);
 }
 
 function normalizeCellText(text: string): string {
@@ -203,8 +126,4 @@ function normalizeCellText(text: string): string {
     .replace(/\r\n/g, "\n")
     .replace(/\u00a0/g, " ")
     .trim();
-}
-
-function escapeHtml(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
