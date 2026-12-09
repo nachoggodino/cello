@@ -18,12 +18,6 @@ supported deep imports.
   `pretty` source layout.
 - `DIAGNOSTIC_CODES` — the stable registry of machine-readable diagnostic
   identifiers.
-- `canonicalizeViewColumns(rules)` — remove trailing empty column rules.
-- `findDefaultView(views)` — find the default sheet view.
-- `hasVerticalMerges(sheet)` — detect vertical merges that constrain views.
-- `parseViewFilter(source)` — parse a table view filter expression.
-- `matchesViewFilter(cell, source)` — test a cell against a filter.
-- `projectTableView(rows, rules)` — compute visible row indices and hidden row counts.
 
 The entry point also exports the AST, option, source-map, validation, and
 diagnostic TypeScript types used by these functions. It does not export the
@@ -53,7 +47,8 @@ built-ins or read files implicitly.
 
 ## Editor core
 
-`@nachoggodino/cello/editor-core` exposes the supported document/session boundary and table view helpers:
+`@nachoggodino/cello/editor-core` exposes only the supported document/session
+boundary:
 
 - `createEditorDocument`
 - `executeEditorCommand`
@@ -61,17 +56,13 @@ built-ins or read files implicitly.
 - `EDITOR_COMMAND_SCHEMA_VERSION`
 - `createPersistedEditorCommand`
 - `parsePersistedEditorCommand`
-- `cloneTableViewState` — copy view state and its column rules.
-- `getInitialSheetTableViewState` — initialize state from the default saved view.
-- `reconcileSheetTableViewState` — reconcile view state with updated saved views.
-- `hasEditorVerticalMerges` — detect vertical merges in an editor sheet.
-- `projectEditorSheetView` — project rows using editor cell values and view rules.
-- `findDefaultView` and `parseViewFilter` — re-export the corresponding core helpers.
 
 Its exported TypeScript types describe documents, sessions, commands, results,
 history, ranges, and editor model values. Low-level reducers, source emitters,
 selectors used by the bundled React implementation, blank-model builders, and
-layout constants are internal.
+layout constants and table view projection helpers are internal. The public view
+state and declaration types remain available, and sessions expose
+`setSheetTableViewState` for transient filtering and sorting.
 
 An `EditorDocumentCommand` is an in-memory discriminated union.
 `executeEditorCommand` validates it against the current document and either

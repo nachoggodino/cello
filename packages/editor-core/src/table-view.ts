@@ -1,5 +1,5 @@
-import { projectTableView } from "../../core/src/index.js";
-import type { TableViewCellValue, TableViewRow, ViewColumnRule } from "../../core/src/index.js";
+import { projectTableView } from "../../core/src/internal.js";
+import type { TableViewCellValue, TableViewRow, ViewColumnRule } from "../../core/src/internal.js";
 import type { ComputedCellValues, EditorCell, EditorSheet, EditorWorkbook } from "./model.js";
 import { getCellAddressKey } from "./evaluation.js";
 import { getCellFormattedDisplayText, getVisibleColumnCount } from "./selectors.js";
@@ -11,10 +11,11 @@ export function projectEditorSheetView(
   computedValues: ComputedCellValues,
   workbook: Pick<EditorWorkbook, "aliases">
 ) {
+  const columnCount = getVisibleColumnCount(sheet);
   const rows: TableViewRow[] = sheet.rows.map((row, rowIndex) => ({
     rowIndex,
     header: row.kind === "header",
-    cells: Array.from({ length: getVisibleColumnCount(sheet) }, (_, colIndex) => {
+    cells: Array.from({ length: columnCount }, (_, colIndex) => {
       const cell = row.cells[colIndex] ?? { raw: "", modifiers: [] };
       const computed = computedValues[getCellAddressKey({ sheetIndex, rowIndex, colIndex })];
       return toTableViewValue(cell, getCellFormattedDisplayText(sheet, rowIndex, colIndex, computed, workbook), computed);

@@ -1,5 +1,5 @@
-import { findDefaultView } from "../../core/src/index.js";
-import type { SheetView } from "../../core/src/index.js";
+import { findDefaultView } from "../../core/src/internal.js";
+import type { SheetView } from "../../core/src/internal.js";
 import type { SheetTableViewState } from "./model.js";
 
 export function getInitialSheetTableViewState(views: readonly SheetView[]): SheetTableViewState {

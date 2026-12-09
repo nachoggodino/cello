@@ -5,35 +5,14 @@ import * as editorReact from "../../../packages/editor-react/src/index.js";
 
 describe("public API", () => {
   it("matches the exact supported runtime export contract", () => {
-    expect(Object.keys(cello).sort()).toEqual([
-      "DIAGNOSTIC_CODES",
-      "canonicalizeViewColumns",
-      "evaluate",
-      "findDefaultView",
-      "formatSource",
-      "hasVerticalMerges",
-      "matchesViewFilter",
-      "parse",
-      "parseDocument",
-      "parseViewFilter",
-      "projectTableView",
-      "render",
-      "validate"
-    ]);
+    expect(Object.keys(cello).sort()).toEqual(["DIAGNOSTIC_CODES", "evaluate", "formatSource", "parse", "parseDocument", "render", "validate"]);
     expect(Object.keys(editorCore).sort()).toEqual([
       "EDITOR_COMMAND_SCHEMA_VERSION",
-      "cloneTableViewState",
       "createEditorDocument",
       "createEditorSession",
       "createPersistedEditorCommand",
       "executeEditorCommand",
-      "findDefaultView",
-      "getInitialSheetTableViewState",
-      "hasEditorVerticalMerges",
-      "parsePersistedEditorCommand",
-      "parseViewFilter",
-      "projectEditorSheetView",
-      "reconcileSheetTableViewState"
+      "parsePersistedEditorCommand"
     ]);
     expect(Object.keys(editorReact).sort()).toEqual(["CelloHtmlPreview", "CelloSourceEditor", "CelloVisualEditor", "CelloWorkbench", "useEditorSession"]);
   });

@@ -147,12 +147,12 @@ function renderTabs(workbook: WorkbookAst): string {
 
 function renderSheets(workbook: WorkbookAst, interactive: boolean): string {
   return workbook.sheets
-    .map(
-      (sheet, idx) =>
-        `<section class="cello-sheet ${idx === 0 ? "active" : ""}" data-sheet="${escapeHtml(sheet.name)}">${interactive ? renderViewBar(sheet) : ""}<table>${renderColGroup(workbook, sheet)}${renderTableHead(workbook, sheet, interactive)}<tbody>${sheet.rows
-          .map((row) => renderRow(row, sheet, workbook))
-          .join("")}</tbody></table></section>`
-    )
+    .map((sheet, idx) => {
+      const columnCount = getSheetColumnCount(sheet);
+      return `<section class="cello-sheet ${idx === 0 ? "active" : ""}" data-sheet="${escapeHtml(sheet.name)}">${interactive ? renderViewBar(sheet) : ""}<table>${renderColGroup(workbook, sheet)}${renderTableHead(workbook, sheet, interactive)}<tbody>${sheet.rows
+        .map((row) => renderRow(row, sheet, workbook, columnCount))
+        .join("")}</tbody></table></section>`;
+    })
     .join("");
 }
 
@@ -211,14 +211,14 @@ interface FitMeasureCell {
   modifiers: Modifier[];
 }
 
-function renderRow(row: RowNode, sheet: SheetNode, workbook: WorkbookAst): string {
+function renderRow(row: RowNode, sheet: SheetNode, workbook: WorkbookAst, columnCount: number): string {
   const header = row.kind === "header";
   const rowLayout = resolveRowLayout(workbook, sheet, row.modifiers);
   const cells = row.cells
     .filter(isRenderableCell)
     .map((cell) => renderCell(cell, header, collectModifiers(cell, row, sheet, workbook), rowLayout))
     .join("");
-  return `<tr data-source-row="${row.index}" data-header="${header}" data-cello-values="${escapeHtml(serializeRowValues(row, sheet, workbook))}"><th class="cello-row-index" scope="row">${row.index}</th>${cells}</tr>`;
+  return `<tr data-source-row="${row.index}" data-header="${header}" data-cello-values="${escapeHtml(serializeRowValues(row, sheet, workbook, columnCount))}"><th class="cello-row-index" scope="row">${row.index}</th>${cells}</tr>`;
 }
 
 function renderViewBar(sheet: SheetNode): string {
@@ -230,8 +230,8 @@ function renderViewBar(sheet: SheetNode): string {
         `<option value="${escapeHtml(view.name)}" data-rules="${escapeHtml(JSON.stringify(view.columns))}"${view === defaultView ? " selected" : ""}>${escapeHtml(view.name)}</option>`
     )
   ].join("");
-  const warning = hasVerticalMerges(sheet) ? `<span class="cello-view-warning">Filters unavailable: vertical merges</span>` : "";
   const disabled = hasVerticalMerges(sheet);
+  const warning = disabled ? `<span class="cello-view-warning">Filters unavailable: vertical merges</span>` : "";
   return `<div class="cello-viewbar"><button type="button" class="cello-view-button${defaultView && !disabled ? " active" : ""}" aria-pressed="${Boolean(defaultView && !disabled)}"${disabled ? " disabled" : ""}>Filter &amp; sort</button>${sheet.views.length ? `<select class="cello-view-select" aria-label="Saved view"${disabled ? " disabled" : ""}>${options}</select>` : ""}${warning}<span class="cello-view-count"></span></div>${disabled ? "" : renderFilterPopover()}`;
 }
 
@@ -244,8 +244,8 @@ function renderFilterPopover(): string {
   return `<div class="cello-filter-popover" role="dialog" aria-label="Filter and sort column" hidden><label><span class="cello-filter-label">Filter</span><input type="text" placeholder="Contains, *wildcard*, >100"></label><span class="cello-filter-error" role="status" hidden>Enter a number after a comparison operator.</span><span class="cello-filter-actions" role="group" aria-label="Sort direction"><button type="button" data-sort="">No sort</button><button type="button" data-sort="asc">A–Z</button><button type="button" data-sort="desc">Z–A</button></span></div>`;
 }
 
-function serializeRowValues(row: RowNode, sheet: SheetNode, workbook: WorkbookAst): string {
-  const values = Array.from({ length: getSheetColumnCount(sheet) }, () => ({ text: "", type: "empty", value: null as string | number | boolean | null }));
+function serializeRowValues(row: RowNode, sheet: SheetNode, workbook: WorkbookAst, columnCount: number): string {
+  const values = Array.from({ length: columnCount }, () => ({ text: "", type: "empty", value: null as string | number | boolean | null }));
   for (const cell of row.cells) {
     if (!isRenderableCell(cell)) continue;
     const value = renderCellValue(cell);

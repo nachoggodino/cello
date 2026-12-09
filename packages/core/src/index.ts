@@ -44,6 +44,4 @@ export type {
   ViewSortDirection,
   WorkbookAst
 } from "./shared/types.js";
-export { canonicalizeViewColumns, findDefaultView, hasVerticalMerges, matchesViewFilter, parseViewFilter, projectTableView } from "./shared/table-view.js";
-export type { ParsedViewFilter, TableViewCellValue, TableViewProjection, TableViewRow } from "./shared/table-view.js";
 export type { ValidateOptions, ValidateResult } from "./validator/validate.js";

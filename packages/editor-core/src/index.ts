@@ -47,7 +47,4 @@ export { createEditorDocument } from "./document.js";
 export { executeEditorCommand } from "./execute-command.js";
 export { createEditorSession } from "./session.js";
 export { EDITOR_COMMAND_SCHEMA_VERSION, createPersistedEditorCommand, parsePersistedEditorCommand } from "./persisted-command.js";
-export { hasEditorVerticalMerges, projectEditorSheetView } from "./table-view.js";
-export { cloneTableViewState, getInitialSheetTableViewState, reconcileSheetTableViewState } from "./table-view-state.js";
-export { findDefaultView, parseViewFilter } from "../../core/src/index.js";
 export type { SheetView, ViewColumnRule, ViewSortDirection } from "../../core/src/index.js";

@@ -1,8 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { createPortal } from "react-dom";
-import { parseViewFilter } from "@nachoggodino/cello/editor-core";
-import type { SheetView, ViewColumnRule } from "@nachoggodino/cello/editor-core";
+import { parseViewFilter } from "../../../editor-core/src/internal.js";
+import type { SheetView, ViewColumnRule } from "../../../editor-core/src/internal.js";
 import { EditorIcon } from "../icons.js";
 import type { CelloVisualEditorLabels } from "../types.js";
 

@@ -24,3 +24,6 @@ export {
   SHEET_ROWS_MODES,
   WIDTH_PRESET_NAMES
 } from "../../core/src/internal.js";
+export { hasEditorVerticalMerges, projectEditorSheetView } from "./table-view.js";
+export { cloneTableViewState, getInitialSheetTableViewState, reconcileSheetTableViewState } from "./table-view-state.js";
+export { findDefaultView, parseViewFilter } from "../../core/src/internal.js";
