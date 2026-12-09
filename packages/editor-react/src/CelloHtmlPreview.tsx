@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { EditorSession } from "../../editor-core/src/internal.js";
 import { render } from "../../core/src/renderer/render.js";
+import { initializeWorkbookTableViews } from "../../core/src/renderer/table-view-dom.js";
 import type { RenderOptions } from "../../core/src/shared/types.js";
 import { synchronizePreviewSheet } from "./previewDom.js";
 import { useEditorSession } from "./useEditorSession.js";
@@ -90,6 +91,8 @@ export function CelloHtmlPreview({
   const synchronizeSheet = useCallback(() => {
     const document = frameRef.current?.contentDocument;
     if (document) {
+      const root = document.querySelector<HTMLElement>(".cello-workbook");
+      if (root) initializeWorkbookTableViews(root);
       synchronizePreviewSheet(document, snapshot.activeSheetName, (sheetName) => {
         session.setActiveSheetName(sheetName);
       });
