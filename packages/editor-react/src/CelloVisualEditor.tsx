@@ -446,7 +446,8 @@ function ControlledCelloVisualEditor({
     onActiveSheetChange?.(sheet.name);
   };
 
-  const controlsDisabled = selectedDefaultCol !== null;
+  const selectionUnavailable = isUnavailableViewSelection(tableViewEnabled, displayedRowIndices, selected.rowIndex, selectedDefaultCol);
+  const controlsDisabled = selectedDefaultCol !== null || selectionUnavailable;
 
   const getCommandTarget = (): EditorCommandTarget => {
     if (modifierScope === "cell") {
@@ -466,7 +467,7 @@ function ControlledCelloVisualEditor({
   };
 
   const commitScopedCommand = (createCommand: (target: EditorCommandTarget) => EditorDocumentCommand) => {
-    if (selectedDefaultCol !== null) {
+    if (controlsDisabled) {
       return;
     }
     const addsHeader = modifierScope === "column" && !activeSheet.rows.some((row) => row.kind === "header");
@@ -488,6 +489,7 @@ function ControlledCelloVisualEditor({
   };
 
   const handleContentChange = (value: string) => {
+    if (selectionUnavailable) return;
     commit(
       selectedDefaultCol === null
         ? { type: "update-cell", address: selected, source: value, mode: "content" }
@@ -501,6 +503,7 @@ function ControlledCelloVisualEditor({
   };
 
   const handleModifierSourceChange = (value: string) => {
+    if (selectionUnavailable) return;
     if (selectedDefaultCol !== null) {
       commit({
         type: "update-default",
@@ -549,13 +552,13 @@ function ControlledCelloVisualEditor({
   };
 
   const handleApplyPrefix = (prefix: string) => {
-    if (selectedDefaultCol === null) {
+    if (!controlsDisabled) {
       commit({ type: "update-cell", address: selected, source: setHeadingPrefix(selectedContentText, prefix), mode: "raw" });
     }
   };
 
   const handleToggleInlineStrike = () => {
-    if (selectedDefaultCol === null) {
+    if (!controlsDisabled) {
       commit({ type: "update-cell", address: selected, source: toggleWrappedText(selectedContentText, inlineStrikeMarker), mode: "raw" });
     }
   };
@@ -572,6 +575,7 @@ function ControlledCelloVisualEditor({
   };
 
   const enterEditMode = (address: CellAddress, entry: EditingDraft["entry"], value?: string) => {
+    if (selectionUnavailable) return;
     const cell = getCellAt(workbook.sheets[address.sheetIndex], address.rowIndex, address.colIndex);
     const original = getCellContentText(cell);
     completedEditRef.current = null;
@@ -591,7 +595,7 @@ function ControlledCelloVisualEditor({
     const draft = editingDraft;
     completedEditRef.current = getCellAddressKey(draft.address);
     setEditingDraft(null);
-    if (draft.value === draft.original) {
+    if (selectionUnavailable || draft.value === draft.original) {
       return true;
     }
     return commit({ type: "update-cell", address: draft.address, source: draft.value, mode: "content" });
@@ -679,6 +683,7 @@ function ControlledCelloVisualEditor({
   };
 
   const pasteTextAtSelection = (text: string) => {
+    if (selectionUnavailable) return;
     const matrix = parseClipboardMatrix(text);
     if (matrix.length === 0) {
       return;
@@ -761,6 +766,7 @@ function ControlledCelloVisualEditor({
     modifiersMixed,
     inheritedGroups,
     controlsDisabled,
+    selectionUnavailable,
     boldActive: hasScopedModifier(activeSheet, selected, modifierScope, "bold"),
     italicActive: hasScopedModifier(activeSheet, selected, modifierScope, "italic"),
     strikeActive: hasScopedModifier(activeSheet, selected, modifierScope, "strike"),
@@ -971,4 +977,8 @@ function ControlledCelloVisualEditor({
       </section>
     </main>
   );
+}
+
+function isUnavailableViewSelection(enabled: boolean, rows: readonly number[], rowIndex: number, defaultColumn: number | null): boolean {
+  return enabled && defaultColumn === null && !rows.includes(rowIndex);
 }

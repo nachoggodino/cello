@@ -17,7 +17,7 @@ function initializeSheetTableView(sheet: HTMLElement): void {
   if (!table || !tbody || !toggle || !win) return;
   if (toggle.disabled) {
     const count = sheet.querySelector(".cello-view-count");
-    if (count) count.textContent = Array.from(tbody.rows).filter((row) => row.dataset.header !== "true").length + " rows";
+    if (count) count.textContent = `${Array.from(tbody.rows).filter((row) => row.dataset.header !== "true").length} rows`;
     return;
   }
   new SheetViewController(sheet, table, tbody, toggle, win).initialize();

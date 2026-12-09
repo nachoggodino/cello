@@ -23,6 +23,7 @@ export interface EditorToolbarModel {
   modifiersMixed: boolean;
   inheritedGroups: InheritedGroup[];
   controlsDisabled: boolean;
+  selectionUnavailable: boolean;
   boldActive: boolean;
   italicActive: boolean;
   strikeActive: boolean;
@@ -69,16 +70,17 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
     <>
       <div className="celloVisualToolbarRow celloVisualToolbarTopRow">
         <div className="celloVisualToolbarGroup celloVisualToolbarIdentity">
-          <span className="celloVisualCellAddress">{model.selectedLabel}</span>
+          <span className="celloVisualCellAddress">{model.selectionUnavailable ? "—" : model.selectedLabel}</span>
           <div className="celloVisualFormulaEditor">
             <div className="celloVisualFormulaHighlight" aria-hidden="true">
-              {renderFormulaHighlight(model.selectedContentText)}
+              {renderFormulaHighlight(model.selectionUnavailable ? "" : model.selectedContentText)}
             </div>
             <textarea
               className={["celloVisualFormulaInput", "celloVisualFormulaArea", model.selectedContentText.startsWith("=") ? "hasHighlight" : ""].filter(Boolean).join(" ")}
               aria-label={labels.selectedCellSource}
               rows={1}
-              value={model.selectedContentText}
+              value={model.selectionUnavailable ? "" : model.selectedContentText}
+              disabled={model.selectionUnavailable}
               onChange={(event) => {
                 actions.changeContent(event.target.value);
               }}
@@ -90,7 +92,8 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
           <span>{labels.modifiers}</span>
           <input
             aria-label={labels.modifiers}
-            value={model.selectedModifierText}
+            value={model.selectionUnavailable ? "" : model.selectedModifierText}
+            disabled={model.selectionUnavailable}
             placeholder={model.modifiersMixed ? "Mixed" : undefined}
             onChange={(event) => {
               actions.changeModifiers(event.target.value);

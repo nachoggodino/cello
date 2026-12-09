@@ -22,7 +22,7 @@ interface TableViewOptions {
 export function useTableView(options: TableViewOptions) {
   const { activeSheet, activeSheetIndex, computedValues, workbookContext, visibleRowCount, selection, providedTableViewState } = options;
   const [localTableViews, setLocalTableViews] = useState<Record<string, SheetTableViewState>>({});
-  const storedTableViewState = providedTableViewState ?? localTableViews[activeSheet.name];
+  const storedTableViewState = providedTableViewState ?? (Object.hasOwn(localTableViews, activeSheet.name) ? localTableViews[activeSheet.name] : undefined);
   const tableViewState = useMemo(() => reconcileSheetTableViewState(activeSheet.views, storedTableViewState), [activeSheet.views, storedTableViewState]);
   const tableViewDisabled = hasEditorVerticalMerges(activeSheet);
   const tableViewEnabled = tableViewState.enabled && !tableViewDisabled;

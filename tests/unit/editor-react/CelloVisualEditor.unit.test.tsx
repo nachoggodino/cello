@@ -817,7 +817,10 @@ describe("CelloVisualEditor", () => {
     expect(filterInput).toBeTruthy();
     changeInput(filterInput!, "nomatch");
     pressKey(document.querySelector('[role="grid"]')!, "Delete");
+    pressKey(document.querySelector('[role="grid"]')!, "x");
 
+    expect(document.querySelector<HTMLTextAreaElement>('[aria-label="Selected cell source"]')?.disabled).toBe(true);
+    expect(document.querySelector<HTMLInputElement>('[aria-label="Modifiers"]')?.disabled).toBe(true);
     expect(document.querySelector('[role="grid"]')?.hasAttribute("aria-activedescendant")).toBe(false);
     expect(onSourceChange).not.toHaveBeenCalled();
   });

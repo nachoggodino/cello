@@ -250,6 +250,16 @@ describe("editor session", () => {
     });
   });
 
+  it("initializes views for sheets whose names match object prototype properties", () => {
+    const session = createEditorSession({ source: "@sheet Sales\n| Madrid |" });
+    expect(session.setSource("@sheet Sales\n| Madrid |\n@sheet constructor\n@view All [default] | @sort asc |\n| Bilbao |").ok).toBe(true);
+    expect(session.getSnapshot().tableViews["constructor"]).toEqual({
+      enabled: true,
+      selectedSavedView: "All",
+      columns: [{ sort: "asc" }]
+    });
+  });
+
   it("preserves ad-hoc table rules across unrelated source edits", () => {
     const session = createEditorSession({ source: "@sheet Sales\n| Madrid |" });
     session.setSheetTableViewState("Sales", { enabled: true, columns: [{ filter: "mad" }] });

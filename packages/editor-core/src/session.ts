@@ -267,7 +267,7 @@ function createInitialTableViews(document: EditorDocument): Record<string, Sheet
 }
 
 function reconcileTableViews(document: EditorDocument, current: Record<string, SheetTableViewState>): Record<string, SheetTableViewState> {
-  return Object.fromEntries(document.workbook.sheets.map((sheet) => [sheet.name, reconcileSheetTableViewState(sheet.views, current[sheet.name])]));
+  return Object.fromEntries(document.workbook.sheets.map((sheet) => [sheet.name, reconcileSheetTableViewState(sheet.views, Object.hasOwn(current, sheet.name) ? current[sheet.name] : undefined)]));
 }
 
 function cloneTableViews(states: Record<string, SheetTableViewState>): Record<string, SheetTableViewState> {
