@@ -75,6 +75,8 @@
     "format:check": "prettier --check .",
     "docs:check": "node scripts/verify-docs.mjs",
     "docs:sync": "node scripts/verify-docs.mjs --write",
+    "table-view:sync": "node scripts/generate-table-view-engine.mjs",
+    "table-view:check": "node scripts/generate-table-view-engine.mjs --check",
     "test:browser": "playwright test --project=chromium",
     "test:browser:release": "playwright test",
     "test:vscode": "npm run test --workspace=cello-vscode && npm run compile --workspace=cello-vscode",

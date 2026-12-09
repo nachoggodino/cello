@@ -27,6 +27,7 @@
    - `docs/COMPLIANCE.md`
    - Any relevant `docs/*.md`
    - Run `npm run docs:sync` after changing `BYLAWS.md`, then review both packaged skill references.
+   - Run `npm run table-view:sync` after changing the shared table view engine; CI checks the generated standalone HTML asset.
 4. Update release metadata when published behavior changes:
    - `CHANGELOG.md`
    - `package.json`

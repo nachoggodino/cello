@@ -1,3 +1,5 @@
+import { TABLE_VIEW_ENGINE_SCRIPT } from "./table-view-engine.generated.js";
+
 export const TABLE_VIEW_STYLES = `    .cello-viewbar { display:flex; align-items:center; gap:8px; min-height:36px; margin-bottom:8px; color:#6b7280; font-size:12px; }
     .cello-view-button, .cello-view-select, .cello-column-filter, .cello-filter-popover button, .cello-filter-popover input { font:inherit; }
     .cello-view-button, .cello-view-select, .cello-column-filter, .cello-filter-popover button { border:1px solid #d1d5db; border-radius:4px; color:#374151; background:#fff; cursor:pointer; }
@@ -43,59 +45,7 @@ export const WORKBOOK_SCRIPT = `    (() => {
       });
     });
     activateSheet(tabs.find((tab) => tab.classList.contains("active"))?.getAttribute("data-sheet"));
-    function wildcardMatch(value, pattern) {
-      const parts = pattern.split("*");
-      let offset = 0;
-      if (!pattern.startsWith("*") && !value.startsWith(parts[0] || "")) return false;
-      for (const part of parts) {
-        if (!part) continue;
-        const found = value.indexOf(part, offset);
-        if (found < 0) return false;
-        offset = found + part.length;
-      }
-      return pattern.endsWith("*") || value.endsWith(parts[parts.length - 1] || "");
-    }
-    function parseFilter(source) {
-      const query = source.trim();
-      if (!query) return null;
-      const lower = query.toLowerCase();
-      if (lower === "is:blank" || lower === "is:notblank") return { kind:lower };
-      const comparison = query.match(/^(>=|<=|>|<)\\s*(.*)$/);
-      if (comparison) {
-        const sourceOperand = (comparison[2] || "").trim();
-        const operand = Number(sourceOperand);
-        return sourceOperand && Number.isFinite(operand) ? { kind:"compare", operator:comparison[1], operand } : { kind:"invalid" };
-      }
-      if (query.startsWith("=")) return { kind:"exact", operand:query.slice(1).trim().toLowerCase() };
-      return { kind:query.includes("*") ? "wildcard" : "contains", operand:lower };
-    }
-    function matches(cell, filter) {
-      if (filter.kind === "invalid") return false;
-      const text = String(cell?.text ?? "").trim();
-      if (filter.kind === "is:blank") return text === "" || cell?.value === null;
-      if (filter.kind === "is:notblank") return text !== "" && cell?.value !== null;
-      if (filter.kind === "compare") {
-        if (cell?.type !== "number" || typeof cell.value !== "number") return false;
-        const value = cell.value;
-        if (!Number.isFinite(value)) return false;
-        if (filter.operator === ">") return value > filter.operand;
-        if (filter.operator === ">=") return value >= filter.operand;
-        if (filter.operator === "<") return value < filter.operand;
-        return value <= filter.operand;
-      }
-      const normalized = text.toLowerCase();
-      if (filter.kind === "exact") return normalized === filter.operand;
-      if (filter.kind === "contains") return normalized.includes(filter.operand);
-      return wildcardMatch(normalized, filter.operand);
-    }
-    function isBlank(cell) {
-      return cell?.value === null || String(cell?.text ?? "").trim() === "";
-    }
-    function compareCells(a, b) {
-      if (typeof a?.value === "number" && typeof b?.value === "number") return a.value - b.value;
-      if (typeof a?.value === "boolean" && typeof b?.value === "boolean") return Number(a.value) - Number(b.value);
-      return String(a?.text ?? "").localeCompare(String(b?.text ?? ""), "en", { numeric:true, sensitivity:"base" });
-    }
+    ${TABLE_VIEW_ENGINE_SCRIPT}
     root.querySelectorAll(".cello-sheet").forEach((sheet) => {
       const table = sheet.querySelector("table");
       const tbody = table?.tBodies[0];
@@ -110,39 +60,31 @@ export const WORKBOOK_SCRIPT = `    (() => {
       }
       let enabled = toggle.classList.contains("active");
       let rules = [];
-      const valuesByRow = new Map(originalRows.map((row) => [row, JSON.parse(row.dataset.celloValues || "[]")]));
-      const readValues = (row) => valuesByRow.get(row) || [];
+      const viewRows = originalRows.map((row) => ({
+        rowIndex: Number(row.dataset.sourceRow),
+        header: row.dataset.header === "true",
+        cells: JSON.parse(row.dataset.celloValues || "[]")
+      }));
+      const rowByIndex = new Map(viewRows.map((row, index) => [row.rowIndex, originalRows[index]]));
+      const total = viewRows.filter((row) => !row.header).length;
       const apply = () => {
         table.classList.toggle("cello-view-enabled", enabled);
-        const filters = rules.flatMap((rule, colIndex) => {
-          const filter = rule?.filter ? parseFilter(rule.filter) : null;
-          return filter && filter.kind !== "invalid" ? [{ colIndex, filter }] : [];
+        const projection = projectTableView(viewRows, enabled ? rules : []);
+        const visible = new Set(projection.visibleRowIndices);
+        const fragment = document.createDocumentFragment();
+        projection.visibleRowIndices.forEach((index) => {
+          const row = rowByIndex.get(index);
+          row.hidden = false;
+          fragment.append(row);
         });
-        const sort = rules.flatMap((rule, colIndex) => rule?.sort ? [{ colIndex, direction:rule.sort }] : [])[0];
-        let shown = 0;
-        let total = 0;
-        let section = [];
-        const flush = () => {
-          const matching = section.filter((row) => !enabled || filters.every(({ colIndex, filter }) => matches(readValues(row)[colIndex], filter)));
-          total += section.length;
-          shown += matching.length;
-           if (enabled && sort) matching.sort((a, b) => {
-             const aCell = readValues(a)[sort.colIndex];
-             const bCell = readValues(b)[sort.colIndex];
-             if (isBlank(aCell) !== isBlank(bCell)) return isBlank(aCell) ? 1 : -1;
-             const compared = compareCells(aCell, bCell);
-            return (sort.direction === "asc" ? compared : -compared) || Number(a.dataset.sourceRow) - Number(b.dataset.sourceRow);
-          });
-          matching.forEach((row) => { row.hidden = false; tbody.append(row); });
-          section.filter((row) => !matching.includes(row)).forEach((row) => { row.hidden = true; tbody.append(row); });
-          section = [];
-        };
-        originalRows.forEach((row) => {
-          if (row.dataset.header === "true") { flush(); row.hidden = false; tbody.append(row); }
-          else section.push(row);
+        viewRows.forEach((value) => {
+          if (visible.has(value.rowIndex)) return;
+          const row = rowByIndex.get(value.rowIndex);
+          row.hidden = true;
+          fragment.append(row);
         });
-        flush();
-        if (count) count.textContent = enabled ? shown + " of " + total + " rows" : total + " rows";
+        tbody.append(fragment);
+        if (count) count.textContent = enabled ? (total - projection.hiddenRowCount) + " of " + total + " rows" : total + " rows";
         toggle.classList.toggle("active", enabled);
         toggle.setAttribute("aria-pressed", String(enabled));
         table.querySelectorAll(".cello-column-filter").forEach((button) => {
@@ -213,8 +155,7 @@ export const WORKBOOK_SCRIPT = `    (() => {
       input?.addEventListener("input", () => {
         if (activeColumn < 0) return;
         const source = input.value.trim();
-        const filter = parseFilter(source);
-        const invalid = filter?.kind === "invalid";
+        const invalid = Boolean(source && !parseViewFilter(source));
         if (filterError instanceof HTMLElement) filterError.hidden = !invalid;
         input.setAttribute("aria-invalid", String(invalid));
         rules[activeColumn] = { ...(rules[activeColumn] || {}), ...(source ? { filter:source } : {}) };

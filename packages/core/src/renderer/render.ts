@@ -245,12 +245,12 @@ function renderFilterPopover(): string {
 }
 
 function serializeRowValues(row: RowNode, sheet: SheetNode, workbook: WorkbookAst, columnCount: number): string {
-  const values = Array.from({ length: columnCount }, () => ({ text: "", type: "empty", value: null as string | number | boolean | null }));
+  const values = Array.from({ length: columnCount }, () => ({ display: "", type: "empty", value: null as string | number | boolean | null }));
   for (const cell of row.cells) {
     if (!isRenderableCell(cell)) continue;
     const value = renderCellValue(cell);
     const text = formatDisplayValue(value, collectModifiers(cell, row, sheet, workbook));
-    values[cell.col - 1] = { text, type: inferRenderedValueType(value), value };
+    values[cell.col - 1] = { display: text, type: inferRenderedValueType(value), value };
   }
   return JSON.stringify(values);
 }

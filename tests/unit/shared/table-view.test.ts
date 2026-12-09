@@ -38,6 +38,13 @@ describe("table views", () => {
     expect(matchesViewFilter(text("axb"), "a.*")).toBe(false);
   });
 
+  it("matches wildcard segments without regex backtracking or overlapping anchors", () => {
+    expect(matchesViewFilter(text("abc"), "ab*bc")).toBe(false);
+    expect(matchesViewFilter(text("abbc"), "ab*bc")).toBe(true);
+    expect(matchesViewFilter(text("a\nb"), "a*b")).toBe(false);
+    expect(matchesViewFilter(text("a".repeat(512)), "a*".repeat(100) + "z")).toBe(false);
+  });
+
   it("canonicalizes semantically empty trailing view columns", () => {
     expect(canonicalizeViewColumns([{ filter: "mad" }, {}, {}])).toEqual([{ filter: "mad" }]);
     expect(canonicalizeViewColumns([{}, { sort: "asc" }, {}])).toEqual([{}, { sort: "asc" }]);

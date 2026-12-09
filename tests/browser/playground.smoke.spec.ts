@@ -111,6 +111,17 @@ test("resizes the preview iframe for the mobile panel", async ({ page }) => {
     .toBeGreaterThan(100);
 });
 
+test("applies saved table views in the rendered browser preview", async ({ page }) => {
+  await page.goto("/");
+  await sourceEditor(page).fill("@sheet Sales\n@view Large [default] | | @where >100 @sort desc |\n@header | City | Amount |\n| Madrid | 120 |\n| Bilbao | 80 |\n| Madrid | 300 |");
+  const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]');
+  await expect(preview.locator(".cello-view-count")).toHaveText("2 of 3 rows");
+  await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "4", "2"]);
+  await preview.getByRole("combobox", { name: "Saved view" }).selectOption("");
+  await expect(preview.locator(".cello-view-count")).toHaveText("3 rows");
+  await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "2", "3", "4"]);
+});
+
 function sourceEditor(page: import("@playwright/test").Page) {
   return page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
 }
