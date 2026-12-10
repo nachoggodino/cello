@@ -54,6 +54,7 @@ const commandTypeChecklist: Record<CommandType, true> = {
   "toggle-row-wrap": true,
   "set-row-height": true,
   "merge-cell": true,
+  "save-view": true,
   "add-row": true,
   "add-column": true,
   "add-sheet": true,
@@ -215,6 +216,11 @@ const successCases: readonly SuccessCase[] = [
       expect(content(workbook, 1, 0)).toBe("Batched");
       expect(sheet(workbook, 0).layout?.columns).toBe("fit");
     }
+  },
+  {
+    name: "saves table rules as a named view",
+    command: { type: "save-view", sheetIndex: 0, name: "Large", columns: [{}, {}, { filter: ">4", sort: "desc" }] },
+    verify: (workbook) => expect(sheet(workbook, 0).views).toEqual([{ name: "Large", default: false, columns: [{}, {}, { filter: ">4", sort: "desc" }] }])
   }
 ];
 

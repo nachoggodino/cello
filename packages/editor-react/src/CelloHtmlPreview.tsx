@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { EditorSession } from "../../editor-core/src/internal.js";
-import { render } from "../../core/src/renderer/render.js";
 import type { RenderOptions } from "../../core/src/shared/types.js";
 import { synchronizePreviewSheet } from "./previewDom.js";
 import { useEditorSession } from "./useEditorSession.js";
+
+const PreviewToolbar = lazy(async () => ({ default: (await import("./components/previewToolbar.js")).PreviewToolbar }));
 
 export type CelloPreviewStatus = "idle" | "rendering" | "ready" | "error";
 
@@ -47,6 +48,9 @@ export function CelloHtmlPreview({
   const snapshot = useEditorSession(session);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [state, setState] = useState<CelloPreviewState>(initialState);
+  const [frameDocument, setFrameDocument] = useState<Document | null>(null);
+  const embedScript = sandbox.split(/\s+/).includes("allow-scripts");
+  const hostControls = !embedScript && !renderSource;
 
   useEffect(() => {
     let cancelled = false;
@@ -57,7 +61,7 @@ export function CelloHtmlPreview({
         html: current.html,
         status: "rendering"
       }));
-      const renderPromise = renderSource ? renderSource(snapshot.source) : renderDefaultPreview(session, snapshot.source, renderOptions);
+      const renderPromise = renderSource ? renderSource(snapshot.source) : renderDefaultPreview(session, snapshot.source, renderOptions, embedScript);
       void renderPromise.then(
         (html) => {
           if (!cancelled && session.isCurrentRevision(revision)) {
@@ -81,7 +85,7 @@ export function CelloHtmlPreview({
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [debounceMs, renderOptions, renderSource, session, snapshot.revision, snapshot.source]);
+  }, [debounceMs, embedScript, renderOptions, renderSource, session, snapshot.revision, snapshot.source]);
 
   useEffect(() => {
     onStateChange?.(state);
@@ -96,16 +100,21 @@ export function CelloHtmlPreview({
     }
   }, [session, snapshot.activeSheetName]);
   const handleFrameLoad = useCallback(() => {
-    synchronizeSheet();
     const frame = frameRef.current;
     if (frame) {
+      if (hostControls) {
+        setFrameDocument(frame.contentDocument);
+      } else {
+        synchronizeSheet();
+        if (!embedScript && renderSource) initializeCustomControls(frame);
+      }
       onFrameLoad?.(frame);
     }
-  }, [onFrameLoad, synchronizeSheet]);
+  }, [embedScript, hostControls, onFrameLoad, renderSource, synchronizeSheet]);
 
   useEffect(() => {
-    synchronizeSheet();
-  }, [state.html, synchronizeSheet]);
+    if (!hostControls) synchronizeSheet();
+  }, [hostControls, state.html, synchronizeSheet]);
 
   const shellClassName = ["celloHtmlPreview", className].filter(Boolean).join(" ");
   return (
@@ -115,18 +124,42 @@ export function CelloHtmlPreview({
           {state.error}
         </div>
       ) : null}
+      {hostControls && frameDocument ? (
+        <Suspense fallback={null}>
+          <PreviewToolbar
+            document={frameDocument}
+            activeSheet={snapshot.activeSheetName}
+            onSheetChange={(name) => {
+              session.setActiveSheetName(name);
+            }}
+          />
+        </Suspense>
+      ) : null}
       <iframe className="celloPreviewFrame" onLoad={handleFrameLoad} ref={frameRef} sandbox={sandbox} srcDoc={state.html} title={iframeTitle} />
     </section>
   );
 }
 
-function renderDefaultPreview(session: EditorSession, source: string, renderOptions: RenderOptions | undefined): Promise<string> {
+function initializeCustomControls(frame: HTMLIFrameElement): void {
+  const root = frame.contentDocument?.querySelector<HTMLElement>(".cello-workbook");
+  if (root)
+    void import("../../core/src/renderer/table-view-dom.js").then(({ initializeWorkbookTableViews }) => {
+      initializeWorkbookTableViews(root);
+    });
+}
+
+async function renderDefaultPreview(session: EditorSession, source: string, renderOptions: RenderOptions | undefined, embedScript: boolean): Promise<string> {
+  const { renderWorkbookHtml } = await import("../../core/src/renderer/render.js");
   const sessionOptions = session.getDocumentOptions();
-  return render(source, {
-    ...(sessionOptions.baseDir === undefined ? {} : { baseDir: sessionOptions.baseDir }),
-    ...(sessionOptions.readExternalSource === undefined ? {} : { readExternalSource: sessionOptions.readExternalSource }),
-    ...(sessionOptions.strict === undefined ? {} : { strict: sessionOptions.strict }),
-    ...renderOptions,
-    interactive: true
-  });
+  return renderWorkbookHtml(
+    source,
+    {
+      ...(sessionOptions.baseDir === undefined ? {} : { baseDir: sessionOptions.baseDir }),
+      ...(sessionOptions.readExternalSource === undefined ? {} : { readExternalSource: sessionOptions.readExternalSource }),
+      ...(sessionOptions.strict === undefined ? {} : { strict: sessionOptions.strict }),
+      ...renderOptions,
+      interactive: true
+    },
+    embedScript
+  );
 }

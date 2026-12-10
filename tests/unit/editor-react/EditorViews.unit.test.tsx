@@ -160,9 +160,10 @@ describe("session-backed editor views", () => {
     });
 
     await renderView(<CelloHtmlPreview session={session} />);
-    await flushTimer();
-
-    expect(getPreviewFrame().getAttribute("srcdoc")).toContain("Ada");
+    await vi.waitFor(async () => {
+      await flushTimer();
+      expect(getPreviewFrame().getAttribute("srcdoc")).toContain("Ada");
+    });
     expect(readExternalSource).toHaveBeenCalledWith("data.csv", expect.objectContaining({ resolvedPath: expect.stringContaining("data.csv") }));
   });
 

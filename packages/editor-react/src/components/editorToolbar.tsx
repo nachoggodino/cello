@@ -23,6 +23,7 @@ export interface EditorToolbarModel {
   modifiersMixed: boolean;
   inheritedGroups: InheritedGroup[];
   controlsDisabled: boolean;
+  selectionUnavailable: boolean;
   boldActive: boolean;
   italicActive: boolean;
   strikeActive: boolean;
@@ -33,6 +34,7 @@ export interface EditorToolbarModel {
   columnsMode: "normal" | "fit";
   rowsMode: "wrap" | "ellipsis";
   canAddColumn: boolean;
+  structureDisabled: boolean;
   selectedColumnResolvedFit: boolean;
   selectedWidthDisplay: string;
   selectedColumnWidth: string | undefined;
@@ -67,52 +69,7 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
 
   return (
     <>
-      <div className="celloVisualToolbarRow celloVisualToolbarTopRow">
-        <div className="celloVisualToolbarGroup celloVisualToolbarIdentity">
-          <span className="celloVisualCellAddress">{model.selectedLabel}</span>
-          <div className="celloVisualFormulaEditor">
-            <div className="celloVisualFormulaHighlight" aria-hidden="true">
-              {renderFormulaHighlight(model.selectedContentText)}
-            </div>
-            <textarea
-              className={["celloVisualFormulaInput", "celloVisualFormulaArea", model.selectedContentText.startsWith("=") ? "hasHighlight" : ""].filter(Boolean).join(" ")}
-              aria-label={labels.selectedCellSource}
-              rows={1}
-              value={model.selectedContentText}
-              onChange={(event) => {
-                actions.changeContent(event.target.value);
-              }}
-            />
-          </div>
-        </div>
-
-        <label className="celloVisualModifiersPanel">
-          <span>{labels.modifiers}</span>
-          <input
-            aria-label={labels.modifiers}
-            value={model.selectedModifierText}
-            placeholder={model.modifiersMixed ? "Mixed" : undefined}
-            onChange={(event) => {
-              actions.changeModifiers(event.target.value);
-            }}
-          />
-        </label>
-
-        <div className="celloVisualInheritedPanel" aria-label={labels.inherited}>
-          <span>{labels.inherited}</span>
-          <div>
-            {model.inheritedGroups.length > 0 ? (
-              model.inheritedGroups.map((group) => (
-                <span key={group.scope} className={`celloVisualInheritedToken ${group.scope}`}>
-                  {group.scope}: {group.modifiers.map(formatInheritedModifier).join("")}
-                </span>
-              ))
-            ) : (
-              <span className="celloVisualInheritedEmpty">{labels.noInheritedModifiers}</span>
-            )}
-          </div>
-        </div>
-      </div>
+      <EditorToolbarIdentity actions={actions} model={model} />
 
       <div className="celloVisualToolbarRow celloVisualToolbarFormatRow">
         <div className="celloVisualToolbarGroup celloVisualLabeledGroup">
@@ -226,9 +183,9 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
               actions.setRowsMode(value as "wrap" | "ellipsis");
             }}
           />
-          <IconButton label={labels.mergeLeft} icon="mergeLeft" disabled={model.controlsDisabled} onClick={actions.mergeLeft} />
-          <IconButton label={labels.mergeUp} icon="mergeUp" disabled={model.controlsDisabled} onClick={actions.mergeUp} />
-          <IconButton label={labels.newRow} icon="row" onClick={actions.addRow} />
+          <IconButton label={labels.mergeLeft} icon="mergeLeft" disabled={model.controlsDisabled || model.structureDisabled} onClick={actions.mergeLeft} />
+          <IconButton label={labels.mergeUp} icon="mergeUp" disabled={model.controlsDisabled || model.structureDisabled} onClick={actions.mergeUp} />
+          <IconButton label={labels.newRow} icon="row" disabled={model.structureDisabled} onClick={actions.addRow} />
           <IconButton label={labels.newColumn} icon="column" disabled={!model.canAddColumn} onClick={actions.addColumn} />
         </div>
 
@@ -300,6 +257,60 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
         ) : null}
       </div>
     </>
+  );
+}
+
+function EditorToolbarIdentity({ actions, model }: { actions: EditorToolbarActions; model: EditorToolbarModel }) {
+  const { labels } = model;
+  return (
+    <div className="celloVisualToolbarRow celloVisualToolbarTopRow">
+      <div className="celloVisualToolbarGroup celloVisualToolbarIdentity">
+        <span className="celloVisualCellAddress">{model.selectionUnavailable ? "—" : model.selectedLabel}</span>
+        <div className="celloVisualFormulaEditor">
+          <div className="celloVisualFormulaHighlight" aria-hidden="true">
+            {renderFormulaHighlight(model.selectionUnavailable ? "" : model.selectedContentText)}
+          </div>
+          <textarea
+            className={["celloVisualFormulaInput", "celloVisualFormulaArea", model.selectedContentText.startsWith("=") ? "hasHighlight" : ""].filter(Boolean).join(" ")}
+            aria-label={labels.selectedCellSource}
+            rows={1}
+            value={model.selectionUnavailable ? "" : model.selectedContentText}
+            disabled={model.selectionUnavailable}
+            onChange={(event) => {
+              actions.changeContent(event.target.value);
+            }}
+          />
+        </div>
+      </div>
+
+      <label className="celloVisualModifiersPanel">
+        <span>{labels.modifiers}</span>
+        <input
+          aria-label={labels.modifiers}
+          value={model.selectionUnavailable ? "" : model.selectedModifierText}
+          disabled={model.selectionUnavailable}
+          placeholder={model.modifiersMixed ? "Mixed" : undefined}
+          onChange={(event) => {
+            actions.changeModifiers(event.target.value);
+          }}
+        />
+      </label>
+
+      <div className="celloVisualInheritedPanel" aria-label={labels.inherited}>
+        <span>{labels.inherited}</span>
+        <div>
+          {model.inheritedGroups.length > 0 ? (
+            model.inheritedGroups.map((group) => (
+              <span key={group.scope} className={`celloVisualInheritedToken ${group.scope}`}>
+                {group.scope}: {group.modifiers.map(formatInheritedModifier).join("")}
+              </span>
+            ))
+          ) : (
+            <span className="celloVisualInheritedEmpty">{labels.noInheritedModifiers}</span>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 

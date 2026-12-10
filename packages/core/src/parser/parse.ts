@@ -14,6 +14,7 @@ import type {
 import { columnLetter, inferType, isCellModifier, isKnownModifier, isSheetFormatModifier, parseSheetFormat, parseTrailingModifiers, splitDelimitedLine } from "../shared/utils.js";
 import { isSheetColumnsMode, isSheetRowsMode } from "../shared/layout.js";
 import { assertExternalDeclaration, assertForeignTableLimits, getJsonErrorLocation, loadExternalSourceText } from "./external-source.js";
+import { tryHandleViewDirective } from "./view-directive.js";
 import { CelloSourceMapBuilder, splitCelloSourceLines } from "./source-map.js";
 import type { CelloSourceLine } from "./source-map.js";
 import { resolveWorkbookIdentity } from "../shared/identity.js";
@@ -135,11 +136,7 @@ export function parseDocument(text: string, options: ParseOptions = {}): ParsedC
       continue;
     }
 
-    if (sheet.format.kind === "cello" && tryHandleHeaderDirective(runtime, sheet, rawLine, trimmed, lineNumber)) {
-      continue;
-    }
-
-    if (sheet.format.kind === "cello" && tryHandleDefaultsDirective(runtime, sheet, rawLine, trimmed, lineNumber)) {
+    if (sheet.format.kind === "cello" && tryHandleNativeDirective(runtime, sheet, rawLine, trimmed, lineNumber)) {
       continue;
     }
 
@@ -195,6 +192,14 @@ export function parseDocument(text: string, options: ParseOptions = {}): ParsedC
     sourceMap,
     dependencies: runtime.dependencies
   };
+}
+
+function tryHandleNativeDirective(runtime: ParseRuntime, sheet: SheetNode, rawLine: string, trimmed: string, lineNumber: number): boolean {
+  return (
+    tryHandleHeaderDirective(runtime, sheet, rawLine, trimmed, lineNumber) ||
+    tryHandleDefaultsDirective(runtime, sheet, rawLine, trimmed, lineNumber) ||
+    tryHandleViewDirective(runtime, sheet, rawLine, trimmed, lineNumber)
+  );
 }
 
 function ensureSheet(workbook: WorkbookAst, state: MutableParseState, options: ParseOptions): SheetNode {
@@ -418,7 +423,8 @@ function createSheet(name: string, modifiers: Modifier[] = []): SheetNode {
     format: parseSheetFormat(formatModifier?.raw),
     layout: parseSheetLayout(modifiers),
     rows: [],
-    columns: []
+    columns: [],
+    views: []
   };
 }
 

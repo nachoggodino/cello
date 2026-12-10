@@ -185,4 +185,90 @@ describe("editor session", () => {
     });
     expect(listener).toHaveBeenCalledOnce();
   });
+
+  it("stores transient table view state without editing source or history", () => {
+    const source = "@sheet Sales\n@view Madrid [default] | @where mad | @sort desc |\n| Madrid | 2 |\n| Bilbao | 1 |";
+    const session = createEditorSession({ source });
+    const initial = session.getSnapshot();
+
+    expect(initial.tableViews.Sales).toEqual({
+      enabled: true,
+      selectedSavedView: "Madrid",
+      columns: [{ filter: "mad" }, { sort: "desc" }]
+    });
+    expect(
+      session.setSheetTableViewState("Sales", {
+        enabled: true,
+        columns: [{ filter: "bil" }, { sort: "asc" }]
+      })
+    ).toBe(true);
+
+    expect(session.getSnapshot()).toMatchObject({ revision: 0, source });
+    expect(session.getSnapshot().histories).toEqual(initial.histories);
+    expect(session.getSnapshot().tableViews.Sales).toEqual({
+      enabled: true,
+      columns: [{ filter: "bil" }, { sort: "asc" }]
+    });
+  });
+
+  it("refreshes a selected saved view from source edits and undo", () => {
+    const initial = "@sheet Sales\n@view Madrid [default] | @where mad |\n| Madrid |";
+    const changed = "@sheet Sales\n@view Madrid [default] | @where bil |\n| Bilbao |";
+    const session = createEditorSession({ source: initial });
+
+    session.setSource(changed);
+    expect(session.getSnapshot().tableViews.Sales).toEqual({
+      enabled: true,
+      selectedSavedView: "Madrid",
+      columns: [{ filter: "bil" }]
+    });
+
+    expect(session.undo("source")).toBe(true);
+    expect(session.getSnapshot().tableViews.Sales).toEqual({
+      enabled: true,
+      selectedSavedView: "Madrid",
+      columns: [{ filter: "mad" }]
+    });
+  });
+
+  it("falls back to the current default when a selected saved view is removed", () => {
+    const session = createEditorSession({
+      source: "@sheet Sales\n@view Madrid [default] | @where mad |\n@view Bilbao | @where bil |\n| Madrid |"
+    });
+    session.setSheetTableViewState("Sales", {
+      enabled: true,
+      selectedSavedView: "Bilbao",
+      columns: [{ filter: "bil" }]
+    });
+
+    session.setSource("@sheet Sales\n@view Madrid [default] | @where mad |\n| Madrid |");
+
+    expect(session.getSnapshot().tableViews.Sales).toEqual({
+      enabled: true,
+      selectedSavedView: "Madrid",
+      columns: [{ filter: "mad" }]
+    });
+  });
+
+  it("initializes views for sheets whose names match object prototype properties", () => {
+    const session = createEditorSession({ source: "@sheet Sales\n| Madrid |" });
+    expect(session.setSource("@sheet Sales\n| Madrid |\n@sheet constructor\n@view All [default] | @sort asc |\n| Bilbao |").ok).toBe(true);
+    expect(session.getSnapshot().tableViews["constructor"]).toEqual({
+      enabled: true,
+      selectedSavedView: "All",
+      columns: [{ sort: "asc" }]
+    });
+  });
+
+  it("preserves ad-hoc table rules across unrelated source edits", () => {
+    const session = createEditorSession({ source: "@sheet Sales\n| Madrid |" });
+    session.setSheetTableViewState("Sales", { enabled: true, columns: [{ filter: "mad" }] });
+
+    session.setSource("@sheet Sales\n| Madrid | 1 |");
+
+    expect(session.getSnapshot().tableViews.Sales).toEqual({
+      enabled: true,
+      columns: [{ filter: "mad" }]
+    });
+  });
 });

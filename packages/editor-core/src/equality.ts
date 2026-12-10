@@ -1,4 +1,5 @@
-import type { AliasDeclaration, Modifier, SheetFormat, SheetLayout } from "../../core/src/internal.js";
+import { canonicalizeViewColumns } from "../../core/src/internal.js";
+import type { AliasDeclaration, Modifier, SheetFormat, SheetLayout, SheetView } from "../../core/src/internal.js";
 import type { EditorCell, EditorRow, EditorSheet, EditorWorkbook } from "./model.js";
 
 export function sheetsEqual(left: EditorSheet[], right: EditorSheet[]): boolean {
@@ -19,6 +20,7 @@ function persistedSheetEqual(left: EditorSheet, right: EditorSheet | undefined):
     left.name === right.name &&
     sheetFormatsEqual(left.format, right.format) &&
     sheetLayoutsEqual(left.layout, right.layout) &&
+    viewsEqual(left.views, right.views) &&
     persistedRowsEqual(left.rows, right.rows) &&
     persistedCellsEqual(trimTrailingBlankCells(left.defaults), trimTrailingBlankCells(right.defaults))
   );
@@ -63,8 +65,27 @@ export function sheetEqual(left: EditorSheet | undefined, right: EditorSheet | u
     left.name === right.name &&
     sheetFormatsEqual(left.format, right.format) &&
     sheetLayoutsEqual(left.layout, right.layout) &&
+    viewsEqual(left.views, right.views) &&
     rowsEqual(left.rows, right.rows) &&
     cellsEqual(left.defaults, right.defaults)
+  );
+}
+
+export function viewsEqual(left: readonly SheetView[], right: readonly SheetView[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((view, index) => {
+      const candidate = right[index];
+      const columns = canonicalizeViewColumns(view.columns);
+      const candidateColumns = canonicalizeViewColumns(candidate?.columns ?? []);
+      return Boolean(
+        candidate &&
+        view.name === candidate.name &&
+        view.default === candidate.default &&
+        columns.length === candidateColumns.length &&
+        columns.every((rule, colIndex) => rule.filter === candidateColumns[colIndex]?.filter && rule.sort === candidateColumns[colIndex]?.sort)
+      );
+    })
   );
 }
 

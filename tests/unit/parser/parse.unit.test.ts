@@ -20,6 +20,77 @@ describe("parse (unit-focused edge cases)", () => {
     expect(ast.diagnostics).toEqual([]);
   });
 
+  it("parses saved table views without consuming row numbers", () => {
+    const document = parseDocument(
+      [
+        "@sheet Sales",
+        "@view Madrid sales | @where *mad* | @where >100 @sort desc | |",
+        "@view Small orders [default] | | @where <50 | |",
+        "@header | City | Amount | Owner |",
+        "| Madrid | 120 | Ana |"
+      ].join("\n")
+    );
+
+    expect(document.workbook.sheets[0]?.views).toEqual([
+      {
+        name: "Madrid sales",
+        default: false,
+        columns: [{ filter: "*mad*" }, { filter: ">100", sort: "desc" }, {}]
+      },
+      {
+        name: "Small orders",
+        default: true,
+        columns: [{}, { filter: "<50" }, {}]
+      }
+    ]);
+    expect(document.workbook.sheets[0]?.rows.map((row) => row.index)).toEqual([1, 2]);
+    expect(document.sourceMap.sheets[0]?.views).toHaveLength(2);
+  });
+
+  it("parses and maps quoted filters without interpreting their punctuation as syntax", () => {
+    const filter = String.raw`C:\work | "@where" @sort desc`;
+    const first = `@whereq ${JSON.stringify(filter)} @sort asc`;
+    const second = String.raw`@where C:\legacy`;
+    const source = `@sheet Report
+@view Literals | ${first} | ${second} |
+| A | B |`;
+    const document = parseDocument(source);
+    expect(document.workbook.diagnostics).toEqual([]);
+    expect(document.workbook.sheets[0]?.views[0]?.columns).toEqual([{ filter, sort: "asc" }, { filter: String.raw`C:\legacy` }]);
+    const cells = document.sourceMap.sheets[0]?.views[0]?.cells;
+    expect(cells?.map(({ span }) => source.slice(span.start, span.end))).toEqual([first, second]);
+  });
+
+  it("diagnoses malformed quoted filters without dropping a neighboring rule", () => {
+    const workbook = parseDocument(String.raw`@view Invalid | @whereq "bad\q | literal" | @where good |`).workbook;
+    expect(workbook.sheets[0]?.views[0]?.columns).toEqual([{}, { filter: "good" }]);
+    expect(workbook.diagnostics).toEqual([expect.objectContaining({ code: "invalid-view-directive" })]);
+  });
+
+  it("diagnoses invalid and ambiguous saved view declarations deterministically", () => {
+    const source = ["@sheet Sales", "@view First [default] | @where >large @sort asc | @sort desc |", "@view Second [default] | @where | |", "@view first | @where ok | |"].join(
+      "\n"
+    );
+    const document = parseDocument(source);
+    const ast = document.workbook;
+
+    expect(ast.sheets[0]?.views).toEqual([
+      { name: "First", default: true, columns: [{ sort: "asc" }, {}] },
+      { name: "Second", default: false, columns: [{}, {}] }
+    ]);
+    expect(ast.diagnostics.map((diagnostic) => diagnostic.message)).toEqual(
+      expect.arrayContaining([
+        "Invalid @where expression in column A: >large.",
+        "Only one @sort is allowed per @view; ignoring the sort in column B.",
+        'Only one @view can be [default]; "Second" will remain selectable.',
+        "@where in column A requires an expression.",
+        "Duplicate @view name: first."
+      ])
+    );
+    expect(document.sourceMap.sheets[0]?.views.map((view) => view.name)).toEqual(["First", "Second"]);
+    expect(document.sourceMap.sheets[0]?.sheetSpan.end).toBe(source.length);
+  });
+
   it("builds source locations from the same decisions as tolerant parsing", () => {
     const source = "@sheet One\n| A |\n@sheet\n| B |\n@sheet Two\n| C |";
     const document = parseDocument(source);
@@ -40,6 +111,26 @@ describe("parse (unit-focused edge cases)", () => {
     expect(source.slice(sheet?.declaration?.lineSpan.start, sheet?.declaration?.lineSpan.end)).toBe("@sheet Report");
     expect(source.slice(row?.lineSpan.start, row?.lineSpan.end)).toBe("| Ada | 5 |");
     expect(row?.cells.map((cell) => source.slice(cell.span.start, cell.span.end))).toEqual(["Ada", "5"]);
+  });
+
+  it("maps CRLF saved-view spans and diagnoses repeated rules and modifiers", () => {
+    const source = "@sheet Report\r\n@view Recent [default:value] | @where old @where new @sort asc @sort desc |\r\n| new |\r\n";
+    const document = parseDocument(source);
+    const location = document.sourceMap.sheets[0]?.views[0];
+
+    expect(document.workbook.sheets[0]?.views[0]).toEqual({
+      name: "Recent",
+      default: false,
+      columns: [{ filter: "new", sort: "desc" }]
+    });
+    expect(source.slice(location?.lineSpan.start, location?.lineSpan.end)).toBe("@view Recent [default:value] | @where old @where new @sort asc @sort desc |");
+    expect(document.workbook.diagnostics.map((diagnostic) => diagnostic.message)).toEqual(
+      expect.arrayContaining([
+        "Unknown @view modifier: [default:value].",
+        "Only one @where is allowed in column A; the last valid value wins.",
+        "Only one @sort is allowed in column A; the last valid value wins."
+      ])
+    );
   });
 
   it("preserves anonymous-sheet mapping around comments and aliases", () => {

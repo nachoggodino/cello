@@ -1,27 +1,25 @@
 import { useCallback, useEffect, useRef } from "react";
-import { buildActiveSheetClipboardPayload, buildActiveSheetClipboardPayloadFromHtml } from "./previewClipboard";
+import { buildActiveSheetClipboardPayload } from "./previewClipboard";
 import { mobileBreakpointPx } from "./playgroundConfig";
 
 interface UsePreviewFrameOptions {
-  activeSheetName: string;
   html: string;
   mobileVisible: boolean;
   onCopyPayload: (payload: { html: string; plainText: string }, label: string) => void;
   setActionMessage: (message: string) => void;
 }
 
-export function usePreviewFrame({ activeSheetName, html, mobileVisible, onCopyPayload, setActionMessage }: UsePreviewFrameOptions) {
+export function usePreviewFrame({ html, mobileVisible, onCopyPayload, setActionMessage }: UsePreviewFrameOptions) {
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const copyVisibleTable = useCallback(() => {
     const liveDocument = frameRef.current?.contentDocument;
-    const payload = liveDocument ? buildActiveSheetClipboardPayload(liveDocument, activeSheetName) : null;
-    const fallbackPayload = payload ?? buildActiveSheetClipboardPayloadFromHtml(html, activeSheetName);
-    if (!fallbackPayload) {
-      setActionMessage("Copy failed: preview table is not ready yet.");
+    const payload = liveDocument ? buildActiveSheetClipboardPayload(liveDocument) : null;
+    if (!payload) {
+      setActionMessage("No visible preview rows to copy.");
       return;
     }
-    onCopyPayload(fallbackPayload, "Table");
-  }, [activeSheetName, html, onCopyPayload, setActionMessage]);
+    onCopyPayload(payload, "Table");
+  }, [onCopyPayload, setActionMessage]);
   const resize = useCallback(() => {
     const frame = frameRef.current;
     if (!frame) {

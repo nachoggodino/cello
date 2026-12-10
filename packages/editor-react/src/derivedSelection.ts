@@ -1,18 +1,24 @@
 import { getCellAt, getCellModifierSourceText } from "../../editor-core/src/internal.js";
 import type { CellRange, EditorSheet } from "../../editor-core/src/internal.js";
-import { getRangeAddresses } from "./selection.js";
 
 export type ModifierScope = "cell" | "row" | "column";
 
-export function getSelectionModifierSources(sheet: EditorSheet, range: CellRange, scope: ModifierScope): string[] {
+export function getSelectionModifierSources(
+  sheet: EditorSheet,
+  range: CellRange,
+  scope: ModifierScope,
+  rowIndices: readonly number[] = Array.from({ length: range.endRow - range.startRow + 1 }, (_, offset) => range.startRow + offset)
+): string[] {
   if (scope === "row") {
-    return Array.from({ length: range.endRow - range.startRow + 1 }, (_, offset) => formatModifierSource(sheet.rows[range.startRow + offset]?.modifiers ?? []));
+    return rowIndices.map((rowIndex) => formatModifierSource(sheet.rows[rowIndex]?.modifiers ?? []));
   }
   if (scope === "column") {
     const header = sheet.rows.find((row) => row.kind === "header");
     return Array.from({ length: range.endCol - range.startCol + 1 }, (_, offset) => formatModifierSource(header?.cells[range.startCol + offset]?.modifiers ?? []));
   }
-  return getRangeAddresses(range).map((address) => getCellModifierSourceText(getCellAt(sheet, address.rowIndex, address.colIndex)));
+  return rowIndices.flatMap((rowIndex) =>
+    Array.from({ length: range.endCol - range.startCol + 1 }, (_, offset) => getCellModifierSourceText(getCellAt(sheet, rowIndex, range.startCol + offset)))
+  );
 }
 
 export function getCommonValue(values: string[]): string | undefined {

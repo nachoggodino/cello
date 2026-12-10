@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
+import { render } from "@cello/core";
 import type { Diagnostic } from "@cello/core";
 import { createEditorSession } from "@cello/editor-core";
 import type { EditorSession } from "@cello/editor-core";
@@ -48,6 +49,7 @@ export function App() {
   const [syntaxOpen, setSyntaxOpen] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>("editor");
   const { actionMessage, copiedTarget, copyPayload, copyText, setActionMessage } = useClipboardStatus();
+  const { canDownload, downloadHtml } = useDownloadWorkbook(session, snapshot.revision, previewState, setActionMessage);
   const { editorBasis, onDividerKeyDown, onDividerPointerDown, onDividerPointerMove, splitPane, stopDrag } = useResizableSplit();
 
   useEffect(() => {
@@ -99,24 +101,6 @@ export function App() {
     } else {
       setActionMessage(`Format failed: ${result.message}`);
     }
-  };
-
-  const downloadHtml = () => {
-    if (!previewState.html) {
-      return;
-    }
-    const blob = new Blob([previewState.html], { type: "text/html" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = previewDownloadFileName;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => {
-      URL.revokeObjectURL(url);
-    }, 0);
-    setActionMessage("HTML download started.");
   };
 
   const navigateToPage = (nextPage: PlaygroundPage) => {
@@ -180,9 +164,9 @@ export function App() {
                 mobileVisible={mobilePanel === "preview"}
                 previewState={previewState}
                 session={session}
-                activeSheetName={snapshot.activeSheetName}
                 onCopyPayload={(payload, label) => void copyPayload(payload, label)}
-                onDownload={downloadHtml}
+                canDownload={canDownload}
+                onDownload={() => void downloadHtml()}
                 onPreviewStateChange={setPreviewState}
                 setActionMessage={setActionMessage}
               />
@@ -426,13 +410,55 @@ function EditorPane({
   );
 }
 
+function useDownloadWorkbook(session: EditorSession, sourceRevision: number, previewState: CelloPreviewState, setActionMessage: (message: string) => void) {
+  const [downloading, setDownloading] = useState(false);
+  const canDownload = !downloading && previewState.status === "ready" && previewState.revision === sourceRevision;
+  const downloadHtml = async () => {
+    if (!canDownload) {
+      return;
+    }
+    const { source, revision } = session.getSnapshot();
+    if (revision !== sourceRevision) return;
+    setDownloading(true);
+    try {
+      // The script-free iframe is hosted by React; a downloaded workbook needs its own controls.
+      const { strict, baseDir, readExternalSource } = session.getDocumentOptions();
+      const html = await render(source, {
+        ...(strict === undefined ? {} : { strict }),
+        ...(baseDir === undefined ? {} : { baseDir }),
+        ...(readExternalSource === undefined ? {} : { readExternalSource })
+      });
+      if (!session.isCurrentRevision(revision)) {
+        return;
+      }
+      const blob = new Blob([html], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = previewDownloadFileName;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 0);
+      setActionMessage("HTML download started.");
+    } catch {
+      setActionMessage("Download failed: could not render the workbook.");
+    } finally {
+      setDownloading(false);
+    }
+  };
+  return { canDownload, downloadHtml };
+}
+
 function PreviewPane({
   copiedTarget,
   mobileVisible,
   previewState,
   session,
-  activeSheetName,
   onCopyPayload,
+  canDownload,
   onDownload,
   onPreviewStateChange,
   setActionMessage
@@ -441,15 +467,14 @@ function PreviewPane({
   mobileVisible: boolean;
   previewState: CelloPreviewState;
   session: EditorSession;
-  activeSheetName: string;
   onCopyPayload: (payload: { html: string; plainText: string }, label: string) => void;
+  canDownload: boolean;
   onDownload: () => void;
   onPreviewStateChange: (state: CelloPreviewState) => void;
   setActionMessage: (message: string) => void;
 }) {
   const previewTitle = previewState.status === "rendering" ? "Rendering" : previewState.status === "error" ? "Last good render" : "Live render";
   const { copyVisibleTable, onFrameLoad } = usePreviewFrame({
-    activeSheetName,
     html: previewState.html,
     mobileVisible,
     onCopyPayload,
@@ -466,14 +491,7 @@ function PreviewPane({
           </div>
           <div className="paneActions">
             <CopyButton label="Table" copiedTarget={copiedTarget} disabled={!previewState.html} onCopy={copyVisibleTable} />
-            <button
-              type="button"
-              className="glassButton iconButton exportAction"
-              aria-label="Download HTML"
-              title="Download HTML"
-              onClick={onDownload}
-              disabled={!previewState.html}
-            >
+            <button type="button" className="glassButton iconButton exportAction" aria-label="Download HTML" title="Download HTML" onClick={onDownload} disabled={!canDownload}>
               <ToolbarIcon name="download" />
             </button>
           </div>

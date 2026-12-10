@@ -2,24 +2,18 @@ import {
   addColumn,
   addRow,
   addSheet,
+  changeScopedModifiers,
   ensureColumnHeaderRow,
   mergeCell,
   removeSheet,
   renameSheet,
-  setCellColorModifier,
-  setCellToneModifier,
-  setColumnColorModifier,
-  setColumnToneModifier,
   setColumnWidth,
-  setRowColorModifier,
+  setModifierValue,
   setRowHeight,
-  setRowToneModifier,
   setSheetColumnsMode,
   setSheetRowsMode,
-  toggleCellModifier,
   toggleColumnFit,
-  toggleColumnModifier,
-  toggleRowModifier,
+  toggleModifier,
   toggleRowWrap,
   updateCellContentSource,
   updateCellRaw,
@@ -59,23 +53,10 @@ export function reduceEditorDocumentCommand(workbook: EditorWorkbook, command: E
     case "update-modifiers":
       return updateTargetModifiers(workbook, command.target, command.source);
     case "toggle-modifier":
-      return updateTarget(workbook, command.target, {
-        cell: (current, address) => toggleCellModifier(current, address, command.key),
-        row: (current, address) => toggleRowModifier(current, address, command.key),
-        column: (current, address) => toggleColumnModifier(current, address.sheetIndex, address.rowIndex, address.colIndex, command.key)
-      });
+      return applyScopedModifierChange(workbook, command.target, (modifiers) => toggleModifier(modifiers, command.key));
     case "set-color":
-      return updateTarget(workbook, command.target, {
-        cell: (current, address) => setCellColorModifier(current, address, command.key, command.value),
-        row: (current, address) => setRowColorModifier(current, address, command.key, command.value),
-        column: (current, address) => setColumnColorModifier(current, address.sheetIndex, address.rowIndex, address.colIndex, command.key, command.value)
-      });
     case "set-tone":
-      return updateTarget(workbook, command.target, {
-        cell: (current, address) => setCellToneModifier(current, address, command.value),
-        row: (current, address) => setRowToneModifier(current, address, command.value),
-        column: (current, address) => setColumnToneModifier(current, address.sheetIndex, address.rowIndex, address.colIndex, command.value)
-      });
+      return applyScopedModifierChange(workbook, command.target, (modifiers) => setModifierValue(modifiers, command.type === "set-tone" ? "tone" : command.key, command.value));
     case "set-sheet-columns":
       return setSheetColumnsMode(workbook, command.sheetIndex, command.mode);
     case "set-sheet-rows":
@@ -94,6 +75,8 @@ export function reduceEditorDocumentCommand(workbook: EditorWorkbook, command: E
       return setRowHeight(workbook, command.address, command.value);
     case "merge-cell":
       return mergeCell(workbook, command.address, command.direction);
+    case "save-view":
+      return saveView(workbook, command);
     case "add-row":
       return addRow(workbook, command.sheetIndex, command.afterRowIndex);
     case "add-column":
@@ -113,6 +96,14 @@ export function reduceEditorDocumentCommand(workbook: EditorWorkbook, command: E
     case "batch":
       return command.commands.reduce(reduceEditorDocumentCommand, workbook);
   }
+}
+
+function saveView(workbook: EditorWorkbook, command: Extract<EditorDocumentCommand, { type: "save-view" }>): EditorWorkbook {
+  const view = { name: command.name.trim(), default: false, columns: command.columns };
+  return {
+    ...workbook,
+    sheets: workbook.sheets.map((sheet, index) => (index === command.sheetIndex ? { ...sheet, views: [...sheet.views, view] } : sheet))
+  };
 }
 
 function reduceCellUpdate(workbook: EditorWorkbook, command: Extract<EditorDocumentCommand, { type: "update-cell" }>): EditorWorkbook {
@@ -143,6 +134,14 @@ function updateTarget(workbook: EditorWorkbook, target: EditorCommandTarget, red
       }),
     resolution.workbook
   );
+}
+
+function applyScopedModifierChange(workbook: EditorWorkbook, target: EditorCommandTarget, transform: Parameters<typeof changeScopedModifiers>[3]): EditorWorkbook {
+  return updateTarget(workbook, target, {
+    cell: (current, address) => changeScopedModifiers(current, "cell", address, transform),
+    row: (current, address) => changeScopedModifiers(current, "row", address, transform),
+    column: (current, address) => changeScopedModifiers(current, "column", address, transform)
+  });
 }
 
 function updateTargetModifiers(workbook: EditorWorkbook, target: EditorCommandTarget, source: string): EditorWorkbook {

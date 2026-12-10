@@ -14,6 +14,7 @@ export function createImplicitSheetLocation(): EditorSheetSourceLocation {
   return {
     sheetSpan: { start: 0, end: 0 },
     rows: [],
+    views: [],
     externalSources: [],
     editable: true,
     format: { kind: "cello" }

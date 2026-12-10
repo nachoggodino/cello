@@ -60,7 +60,9 @@ boundary:
 Its exported TypeScript types describe documents, sessions, commands, results,
 history, ranges, and editor model values. Low-level reducers, source emitters,
 selectors used by the bundled React implementation, blank-model builders, and
-layout constants are internal.
+layout constants and table view projection helpers are internal. The public view
+state and declaration types remain available, and sessions expose
+`setSheetTableViewState` for transient filtering and sorting.
 
 An `EditorDocumentCommand` is an in-memory discriminated union.
 `executeEditorCommand` validates it against the current document and either

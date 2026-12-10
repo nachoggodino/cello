@@ -26,7 +26,8 @@ export function sheet(options: { name: string; format?: SheetFormat; columns?: s
       modifiers: [],
       hidden: false
     })),
-    rows
+    rows,
+    views: []
   };
 }
 

@@ -46,6 +46,24 @@ export interface CelloVisualEditorLabels {
   width: string;
   wrap: string;
   height: string;
+  filterAndSort: string;
+  allRows: string;
+  clearView: string;
+  savedView: string;
+  saveAsView: string;
+  viewName: string;
+  saveView: string;
+  cancelSaveView: string;
+  filterColumn: string;
+  noSort: string;
+  sortAscending: string;
+  sortDescending: string;
+  sortDirection: string;
+  activeFilter: string;
+  filterPlaceholder: string;
+  invalidNumberFilter: string;
+  rows: string;
+  verticalMergeViewWarning: string;
 }
 
 interface CelloVisualEditorBaseProps {

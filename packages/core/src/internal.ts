@@ -55,3 +55,5 @@ export {
 export type { PresentationStyle } from "./shared/presentation.js";
 export { sheetLayoutToModifiers, sheetLayoutToToken, stringifyModifiers } from "./shared/serialization.js";
 export { isCellModifier, isKnownModifier, isSheetFormatModifier, parseModifier, parseSheetFormat, parseTrailingModifiers } from "./shared/utils.js";
+export { canonicalizeViewColumns, findDefaultView, hasVerticalMerges, matchesViewFilter, parseViewFilter, projectTableView } from "./shared/table-view.js";
+export type { ParsedViewFilter, TableViewCellValue, TableViewProjection, TableViewRow } from "./shared/table-view.js";

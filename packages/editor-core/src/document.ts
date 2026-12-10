@@ -3,7 +3,8 @@ import type { EditorCommandResult, EditorDiagnostic, EditorDocument, EditorSheet
 import { rejectExternalSource } from "./options.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
 import { createEditorWorkbookFromAst } from "./workbook.js";
-import { aliasesEqual, persistedWorkbooksEqual, sheetEqual } from "./equality.js";
+import { aliasesEqual, persistedWorkbooksEqual, sheetEqual, viewsEqual } from "./equality.js";
+import { emitEditorView } from "./syntax-emitter.js";
 import { formatChangedSource } from "./layout-scope.js";
 import { planDefaultsPatches, planNativeRowPatches } from "./patch-planner/native.js";
 import { applySourcePatches, getSourceLineEnding } from "./patch-planner/source.js";
@@ -160,9 +161,40 @@ function planNativeSheetPatches(source: string, sourceSheet: EditorSheetSourceLo
   if (!Array.isArray(defaults)) {
     return defaults;
   }
+  const views = planViewPatches(source, sourceSheet, current, next);
+  if (!Array.isArray(views)) {
+    return views;
+  }
   const rows = planNativeRowPatches(source, sourceSheet, current, next);
   if (!Array.isArray(rows)) {
     return rows;
   }
-  return [...patches, ...defaults, ...rows];
+  return [...patches, ...defaults, ...views, ...rows];
+}
+
+function planViewPatches(source: string, sourceSheet: EditorSheetSourceLocation, current: EditorSheet, next: EditorSheet): PatchPlan {
+  if (viewsEqual(current.views, next.views)) return [];
+  if (current.views.length === next.views.length && sourceSheet.views.length === current.views.length) {
+    return planExistingViewPatches(sourceSheet, current, next);
+  }
+  if (next.views.length > current.views.length && viewsEqual(current.views, next.views.slice(0, current.views.length))) {
+    const anchor = sourceSheet.views.at(-1) ?? sourceSheet.declaration;
+    const lineEnding = getSourceLineEnding(source);
+    const emitted = next.views.slice(current.views.length).map(emitEditorView).join(lineEnding);
+    if (anchor) return [{ span: { start: anchor.lineSpan.end, end: anchor.lineSpan.end }, text: `${lineEnding}${emitted}` }];
+    const start = sourceSheet.sheetSpan.start;
+    return [{ span: { start, end: start }, text: `${emitted}${lineEnding}` }];
+  }
+  return { reason: "unsupported-source-region", message: "This saved-view change cannot be source-preserved yet." };
+}
+
+function planExistingViewPatches(sourceSheet: EditorSheetSourceLocation, current: EditorSheet, next: EditorSheet): SourcePatch[] {
+  const patches: SourcePatch[] = [];
+  for (const [index, view] of next.views.entries()) {
+    const currentView = current.views[index];
+    const sourceView = sourceSheet.views[index];
+    if (!currentView || !sourceView || viewsEqual([currentView], [view])) continue;
+    patches.push({ span: sourceView.lineSpan, text: emitEditorView(view) });
+  }
+  return patches;
 }

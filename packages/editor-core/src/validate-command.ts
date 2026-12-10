@@ -1,3 +1,4 @@
+import { parseViewFilter } from "../../core/src/shared/table-view-engine.js";
 import type { EditorDocumentCommand, EditorCommandTarget } from "./document-command-model.js";
 import { reduceEditorDocumentCommand } from "./document-command-reducer.js";
 import { TEXT_TONES } from "./model.js";
@@ -9,6 +10,8 @@ import { getVisibleColumnCount } from "./selectors.js";
 // eslint-disable-next-line complexity
 export function validateEditorDocumentCommand(workbook: EditorWorkbook, command: EditorDocumentCommand): string | undefined {
   switch (command.type) {
+    case "save-view":
+      return validateSheet(workbook, command.sheetIndex) ?? validateSavedView(workbook.sheets[command.sheetIndex], command);
     case "batch":
       return validateBatch(workbook, command.commands);
     case "update-cell":
@@ -185,4 +188,14 @@ function isIndex(value: number): boolean {
 
 function addressKey(address: CellAddress): string {
   return `${address.sheetIndex}:${address.rowIndex}:${address.colIndex}`;
+}
+
+function validateSavedView(sheet: EditorWorkbook["sheets"][number] | undefined, command: Extract<EditorDocumentCommand, { type: "save-view" }>): string | undefined {
+  const name = command.name.trim();
+  if (sheet?.format.kind !== "cello" || sheet.externalSource) return "Saved views require an editable native Cello sheet.";
+  if (!name || /[|[\]\r\n]/u.test(name)) return "Enter a view name without pipes, brackets, or line breaks.";
+  if (sheet.views.some((view) => view.name.toLowerCase() === name.toLowerCase())) return "A saved view with that name already exists.";
+  if (command.columns.some((rule) => rule.filter && !parseViewFilter(rule.filter))) return "Correct the invalid filter before saving the view.";
+  if (command.columns.filter((rule) => rule.sort).length > 1) return "A saved view can sort by only one column.";
+  return undefined;
 }

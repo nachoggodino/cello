@@ -10,8 +10,7 @@ import {
   getDefaultCellAt,
   getVisualCellContentStyle,
   getVisualCellSpan,
-  getVisualCellStyle,
-  isAddressInRange
+  getVisualCellStyle
 } from "../../../editor-core/src/internal.js";
 import type { CellAddress, CellRange, ComputedCellValues, EditorDocumentCommand, EditorSheet, EditorWorkbook } from "../../../editor-core/src/internal.js";
 import type { ModifierScope } from "../derivedSelection.js";
@@ -86,6 +85,7 @@ export function VisualConfigurationScaffold({
 export function VisualDataRows({
   activeSheet,
   activeSheetIndex,
+  ariaRowIndex,
   aliases,
   computedValues,
   commitCommand,
@@ -104,6 +104,9 @@ export function VisualDataRows({
   setEditingDraft,
   selected,
   selectedRange,
+  selectedRowIndexes,
+  rangeStartRow,
+  rangeEndRow,
   selectedDefaultCol,
   gridMode,
   handleGridKeyDown,
@@ -112,6 +115,7 @@ export function VisualDataRows({
 }: {
   activeSheet: EditorSheet;
   activeSheetIndex: number;
+  ariaRowIndex: number;
   aliases: EditorWorkbook["aliases"];
   computedValues: ComputedCellValues;
   commitCommand: (command: EditorDocumentCommand) => boolean;
@@ -133,18 +137,21 @@ export function VisualDataRows({
   setEditingDraft: Dispatch<SetStateAction<EditingDraft | null>>;
   selected: CellAddress;
   selectedRange: CellRange;
+  selectedRowIndexes: ReadonlySet<number>;
+  rangeStartRow: number;
+  rangeEndRow: number;
   selectedDefaultCol: number | null;
   visibleColumnCount: number;
 }) {
   const rows = [
-    <tr key={rowIndex} role="row" aria-rowindex={rowIndex + 1} className={activeSheet.rows[rowIndex]?.kind === "header" ? "celloVisualHeaderRow" : undefined}>
+    <tr key={rowIndex} role="row" aria-rowindex={ariaRowIndex} className={activeSheet.rows[rowIndex]?.kind === "header" ? "celloVisualHeaderRow" : undefined}>
       <th
         role="rowheader"
-        aria-rowindex={rowIndex + 1}
-        aria-selected={modifierScope === "row" && rowIndex >= selectedRange.startRow && rowIndex <= selectedRange.endRow}
+        aria-rowindex={ariaRowIndex}
+        aria-selected={modifierScope === "row" && selectedRowIndexes.has(rowIndex)}
         className={[
           "celloVisualRowHeader",
-          modifierScope === "row" && rowIndex >= selectedRange.startRow && rowIndex <= selectedRange.endRow ? "selectedHeader" : "",
+          modifierScope === "row" && selectedRowIndexes.has(rowIndex) ? "selectedHeader" : "",
           modifierScope !== "column" && selected.rowIndex === rowIndex ? "activeHeader" : "",
           modifierScope === "row" && selectedDefaultCol === null && selected.rowIndex === rowIndex ? "selectedRow" : ""
         ]
@@ -163,9 +170,9 @@ export function VisualDataRows({
           return null;
         }
         const cell = getCellAt(activeSheet, rowIndex, colIndex);
-        const isSelected = selected.sheetIndex === activeSheetIndex && selectedDefaultCol === null && selected.rowIndex === rowIndex && selected.colIndex === colIndex;
+        const isSelected = isSelectedCell(selected, activeSheetIndex, selectedDefaultCol, rowIndex, colIndex);
         const address = { sheetIndex: activeSheetIndex, rowIndex, colIndex };
-        const isInRange = isAddressInRange(address, selectedRange);
+        const isInRange = selectedRowIndexes.has(rowIndex) && colIndex >= selectedRange.startCol && colIndex <= selectedRange.endCol;
         const cellKey = getCellAddressKey(address);
         const workbookContext = aliases ? { aliases } : {};
         const toneClass = getCellToneClass(activeSheet, rowIndex, colIndex, workbookContext);
@@ -187,14 +194,14 @@ export function VisualDataRows({
             id={getGridCellId(address)}
             aria-label={`${getColumnName(colIndex)}${rowIndex + 1}`}
             aria-colindex={colIndex + 1}
-            aria-rowindex={rowIndex + 1}
+            aria-rowindex={ariaRowIndex}
             aria-selected={isInRange}
             data-cell-address={cellKey}
             className={[
               isSelected ? "selected activeCell" : "",
               isInRange && !isSelected ? "rangeSelected" : "",
-              isInRange && rowIndex === selectedRange.startRow ? "rangeTop" : "",
-              isInRange && rowIndex + span.rowspan - 1 === selectedRange.endRow ? "rangeBottom" : "",
+              isInRange && rowIndex === rangeStartRow ? "rangeTop" : "",
+              isInRange && rowIndex + span.rowspan - 1 === rangeEndRow ? "rangeBottom" : "",
               isInRange && colIndex === selectedRange.startCol ? "rangeLeft" : "",
               isInRange && colIndex + span.colspan - 1 === selectedRange.endCol ? "rangeRight" : "",
               selectionKind === "cells" && selected.rowIndex === rowIndex ? "activeRowGuide" : "",
@@ -326,4 +333,8 @@ function blurOnEnter(event: ReactKeyboardEvent<HTMLInputElement>): void {
     event.preventDefault();
     event.currentTarget.blur();
   }
+}
+
+function isSelectedCell(selected: CellAddress, sheetIndex: number, defaultCol: number | null, rowIndex: number, colIndex: number): boolean {
+  return selected.sheetIndex === sheetIndex && defaultCol === null && selected.rowIndex === rowIndex && selected.colIndex === colIndex;
 }

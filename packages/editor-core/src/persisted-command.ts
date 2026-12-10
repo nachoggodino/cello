@@ -1,4 +1,5 @@
 import type { EditorDocumentCommand } from "./document-command-model.js";
+import type { CellRange } from "./ranges.js";
 
 /** Current schema version for commands persisted or sent across automation boundaries. */
 export const EDITOR_COMMAND_SCHEMA_VERSION = 1 as const;
@@ -36,145 +37,92 @@ function failure(code: PersistedEditorCommandErrorCode, message: string): Persis
   return { ok: false, error: { code, message } };
 }
 
-// Exhaustive schema validation intentionally mirrors the persisted command union.
-// eslint-disable-next-line complexity, max-lines-per-function
-function isCommand(value: unknown, ancestors: Set<object>): value is EditorDocumentCommand {
-  if (!isRecord(value) || typeof value.type !== "string" || ancestors.has(value)) {
-    return false;
-  }
-  const nextAncestors = new Set(ancestors).add(value);
-  switch (value.type) {
-    case "update-cell":
-      return exact(value, ["type", "address", "source", "mode"]) && isAddress(value.address) && typeof value.source === "string" && oneOf(value.mode, ["source", "content", "raw"]);
-    case "update-default":
-      return (
-        exact(value, ["type", "sheetIndex", "colIndex", "source", "ensureHeader"]) &&
-        isIndex(value.sheetIndex) &&
-        isIndex(value.colIndex) &&
-        typeof value.source === "string" &&
-        optionalBoolean(value.ensureHeader)
-      );
-    case "update-header":
-      return exact(value, ["type", "sheetIndex", "colIndex", "source"]) && isIndex(value.sheetIndex) && isIndex(value.colIndex) && typeof value.source === "string";
-    case "update-modifiers":
-      return exact(value, ["type", "target", "source"]) && isTarget(value.target) && typeof value.source === "string";
-    case "toggle-modifier":
-      return exact(value, ["type", "target", "key"]) && isTarget(value.target) && oneOf(value.key, ["bold", "italic", "strike"]);
-    case "set-color":
-      return exact(value, ["type", "target", "key", "value"]) && isTarget(value.target) && oneOf(value.key, ["bg", "color"]) && typeof value.value === "string";
-    case "set-tone":
-      return exact(value, ["type", "target", "value"]) && isTarget(value.target) && oneOf(value.value, ["default", "muted", "primary", "success", "warning", "danger", "info"]);
-    case "set-sheet-columns":
-      return exact(value, ["type", "sheetIndex", "mode"]) && isIndex(value.sheetIndex) && optionalOneOf(value.mode, ["normal", "fit"]);
-    case "set-sheet-rows":
-      return exact(value, ["type", "sheetIndex", "mode"]) && isIndex(value.sheetIndex) && optionalOneOf(value.mode, ["wrap", "ellipsis"]);
-    case "toggle-column-fit":
-      return exact(value, ["type", "sheetIndex", "colIndex"]) && isIndex(value.sheetIndex) && isIndex(value.colIndex);
-    case "set-column-width":
-      return exact(value, ["type", "sheetIndex", "colIndex", "value"]) && isIndex(value.sheetIndex) && isIndex(value.colIndex) && optionalString(value.value);
-    case "toggle-row-wrap":
-      return exact(value, ["type", "address"]) && isAddress(value.address);
-    case "set-row-height":
-      return exact(value, ["type", "address", "value"]) && isAddress(value.address) && optionalString(value.value);
-    case "merge-cell":
-      return exact(value, ["type", "address", "direction"]) && isAddress(value.address) && oneOf(value.direction, ["left", "up"]);
-    case "add-row":
-      return exact(value, ["type", "sheetIndex", "afterRowIndex"]) && isIndex(value.sheetIndex) && optionalIndex(value.afterRowIndex);
-    case "add-column":
-      return exact(value, ["type", "sheetIndex", "afterColIndex"]) && isIndex(value.sheetIndex) && optionalIndex(value.afterColIndex);
-    case "add-sheet":
-      return exact(value, ["type"]);
-    case "remove-sheet":
-      return exact(value, ["type", "sheetIndex"]) && isIndex(value.sheetIndex);
-    case "rename-sheet":
-      return exact(value, ["type", "sheetIndex", "name"]) && isIndex(value.sheetIndex) && typeof value.name === "string";
-    case "clear-range":
-      return exact(value, ["type", "range", "includeModifiers"]) && isRange(value.range) && typeof value.includeModifiers === "boolean";
-    case "fill-range":
-      return exact(value, ["type", "range", "source"]) && isRange(value.range) && typeof value.source === "string";
-    case "paste-matrix":
-      return exact(value, ["type", "start", "matrix"]) && isAddress(value.start) && isStringMatrix(value.matrix);
-    case "batch":
-      return (
-        exact(value, ["type", "commands"]) && Array.isArray(value.commands) && value.commands.length > 0 && value.commands.every((command) => isCommand(command, nextAncestors))
-      );
-    default:
-      return false;
-  }
+type Validator = (value: unknown, ancestors: ReadonlySet<object>) => boolean;
+type Shape = Record<string, Validator>;
+
+function isCommand(value: unknown, ancestors: ReadonlySet<object>): value is EditorDocumentCommand {
+  if (!isRecord(value) || typeof value.type !== "string" || ancestors.has(value)) return false;
+  const type = value.type as EditorDocumentCommand["type"];
+  const shapes = (commandShapes ??= buildCommandShapes());
+  if (!Object.hasOwn(shapes, type)) return false;
+  return matchesShape(value, shapes[type], new Set(ancestors).add(value), "type");
 }
 
-function isTarget(value: unknown): boolean {
-  if (!isRecord(value)) return false;
-  if (value.scope === "column") {
-    return exact(value, ["scope", "sheetIndex", "colIndexes"]) && isIndex(value.sheetIndex) && isIndexArray(value.colIndexes);
-  }
-  return (
-    (value.scope === "cell" || value.scope === "row") &&
-    exact(value, ["scope", "addresses"]) &&
-    Array.isArray(value.addresses) &&
-    value.addresses.length > 0 &&
-    value.addresses.every(isAddress)
-  );
+function matchesShape(value: Record<string, unknown>, shape: Shape, ancestors: ReadonlySet<object>, discriminant?: string): boolean {
+  return Object.keys(value).every((key) => key === discriminant || Object.hasOwn(shape, key)) && Object.entries(shape).every(([key, check]) => check(value[key], ancestors));
 }
 
-function isAddress(value: unknown): boolean {
-  return isRecord(value) && exact(value, ["sheetIndex", "rowIndex", "colIndex"]) && isIndex(value.sheetIndex) && isIndex(value.rowIndex) && isIndex(value.colIndex);
+function object(shape: Shape): Validator {
+  return (value, ancestors) => isRecord(value) && matchesShape(value, shape, ancestors);
 }
 
-function isRange(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    exact(value, ["sheetIndex", "startRow", "endRow", "startCol", "endCol"]) &&
-    isIndex(value.sheetIndex) &&
-    isIndex(value.startRow) &&
-    isIndex(value.endRow) &&
-    isIndex(value.startCol) &&
-    isIndex(value.endCol) &&
-    value.startRow <= value.endRow &&
-    value.startCol <= value.endCol
-  );
+function arrayOf(check: Validator, minimum = 0): Validator {
+  return (value, ancestors) => Array.isArray(value) && value.length >= minimum && value.every((item: unknown) => check(item, ancestors));
 }
 
-function isStringMatrix(value: unknown): boolean {
-  return Array.isArray(value) && value.length > 0 && value.every((row) => Array.isArray(row) && row.length > 0 && row.every((cell) => typeof cell === "string"));
+function optional(check: Validator): Validator {
+  return (value, ancestors) => value === undefined || check(value, ancestors);
 }
 
-function isIndexArray(value: unknown): boolean {
-  return Array.isArray(value) && value.length > 0 && value.every(isIndex);
+function oneOf(...options: string[]): Validator {
+  return (value) => typeof value === "string" && options.includes(value);
 }
 
-function isIndex(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0;
-}
-
-function optionalIndex(value: unknown): boolean {
-  return value === undefined || isIndex(value);
-}
-
-function optionalString(value: unknown): boolean {
-  return value === undefined || typeof value === "string";
-}
-
-function optionalBoolean(value: unknown): boolean {
-  return value === undefined || typeof value === "boolean";
-}
-
-function oneOf(value: unknown, options: readonly unknown[]): boolean {
-  return options.includes(value);
-}
-
-function optionalOneOf(value: unknown, options: readonly unknown[]): boolean {
-  return value === undefined || oneOf(value, options);
-}
-
-function exact(value: Record<string, unknown>, keys: readonly string[]): boolean {
-  return hasOnlyKeys(value, keys) && keys.filter((key) => key !== "ensureHeader" && key !== "mode" && key !== "value" && !key.startsWith("after")).every((key) => key in value);
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
   return Object.keys(value).every((key) => keys.includes(key));
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+type CommandShapes = Record<EditorDocumentCommand["type"], Shape>;
+let commandShapes: CommandShapes | undefined;
+
+const string: Validator = (value) => typeof value === "string";
+const boolean: Validator = (value) => typeof value === "boolean";
+const index: Validator = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+function hasOrderedBounds(value: CellRange): boolean {
+  return value.startRow <= value.endRow && value.startCol <= value.endCol;
+}
+
+function buildCommandShapes(): CommandShapes {
+  const sheet = { sheetIndex: index };
+  const column = { ...sheet, colIndex: index };
+  const address = object({ ...column, rowIndex: index });
+  const rangeBounds = object({ ...sheet, startRow: index, endRow: index, startCol: index, endCol: index });
+  const range: Validator = (value, ancestors) => rangeBounds(value, ancestors) && hasOrderedBounds(value as CellRange);
+  const addressTarget = object({ scope: oneOf("cell", "row"), addresses: arrayOf(address, 1) });
+  const columnTarget = object({ scope: oneOf("column"), ...sheet, colIndexes: arrayOf(index, 1) });
+  const target: Validator = (value, ancestors) => addressTarget(value, ancestors) || columnTarget(value, ancestors);
+  const viewRule = object({ filter: optional(string), sort: optional(oneOf("asc", "desc")) });
+
+  // Keep the persisted shape exhaustive against the public command union.
+  return {
+    "update-cell": { address, source: string, mode: oneOf("source", "content", "raw") },
+    "update-default": { ...column, source: string, ensureHeader: optional(boolean) },
+    "update-header": { ...column, source: string },
+    "update-modifiers": { target, source: string },
+    "toggle-modifier": { target, key: oneOf("bold", "italic", "strike") },
+    "set-color": { target, key: oneOf("bg", "color"), value: string },
+    "set-tone": { target, value: oneOf("default", "muted", "primary", "success", "warning", "danger", "info") },
+    "set-sheet-columns": { ...sheet, mode: optional(oneOf("normal", "fit")) },
+    "set-sheet-rows": { ...sheet, mode: optional(oneOf("wrap", "ellipsis")) },
+    "toggle-column-fit": column,
+    "set-column-width": { ...column, value: optional(string) },
+    "toggle-row-wrap": { address },
+    "set-row-height": { address, value: optional(string) },
+    "merge-cell": { address, direction: oneOf("left", "up") },
+    "save-view": { ...sheet, name: string, columns: arrayOf(viewRule) },
+    "add-row": { ...sheet, afterRowIndex: optional(index) },
+    "add-column": { ...sheet, afterColIndex: optional(index) },
+    "add-sheet": {},
+    "remove-sheet": sheet,
+    "rename-sheet": { ...sheet, name: string },
+    "clear-range": { range, includeModifiers: boolean },
+    "fill-range": { range, source: string },
+    "paste-matrix": { start: address, matrix: arrayOf(arrayOf(string, 1), 1) },
+    batch: { commands: arrayOf(isCommand, 1) }
+  };
 }

@@ -103,6 +103,8 @@ view-specific options through `sourceEditorProps`, `visualEditorProps`, and
 `htmlPreviewProps`. Active view remains UI state and never enters the document session,
 so switching tabs cannot alter source or undo history.
 
+The shared session also owns transient filter and sort state per sheet. Toggling or selecting a saved `@view` publishes a snapshot without changing the source revision or either undo history. A selected saved view is refreshed from source after edits, undo, and redo; if it is removed, state falls back to the sheet's current default or to all rows. Ad-hoc transient rules remain intact across unrelated source edits. The visual editor keeps original source addresses while navigating and operating on the projected visible row order.
+
 `CelloSourceEditor` provides Cello syntax highlighting, line numbers, search, bracket
 matching and closing, indentation, active-line and selection-match highlighting, grouped
 typing undo, and Compact and Pretty commands. Its CodeMirror history is disabled:
@@ -179,3 +181,14 @@ source-preserving changes.
 ## Styles
 
 `@nachoggodino/cello/editor-react/styles.css` is a separate export so React hosts can choose where to load it. The npm package smoke test verifies that this stylesheet is included in the published tarball.
+
+### Saving table views
+
+In the visual editor, turn on **Filter & sort**, set the column rules, then choose
+**Save as view** and give the view a name. This adds an `@view` to the native
+Cello source without changing the table. The preview has its own active filters.
+The built-in preview keeps its sheet and filter controls outside the script-disabled
+iframe. Standalone HTML still has its own controls.
+CSV, TSV and JSON columns can be filtered interactively without changing the
+underlying data; saving a named view is available only in native Cello sheets.
+Turn off the active view before inserting a row or column or merging cells.

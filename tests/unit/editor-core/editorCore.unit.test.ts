@@ -140,7 +140,7 @@ describe("editor core", () => {
   });
 
   it("creates a blank sheet for empty source", () => {
-    expect(createEditorWorkbook("").sheets).toEqual([{ name: "Sheet1", format: { kind: "cello" }, layout: {}, rows: [], defaults: [] }]);
+    expect(createEditorWorkbook("").sheets).toEqual([{ name: "Sheet1", format: { kind: "cello" }, layout: {}, rows: [], defaults: [], views: [] }]);
   });
 
   it("uses host-provided parse options for anonymous sheets and external sources", () => {
@@ -292,7 +292,7 @@ describe("editor core", () => {
     const renamed = renameSheet(workbook, 0, "  New[Name] ");
     const unchanged = renameSheet(workbook, 0, "   ");
     const invalidName: EditorWorkbook = {
-      sheets: [{ name: "[]", format: { kind: "cello" }, rows: [], defaults: [] }]
+      sheets: [{ name: "[]", format: { kind: "cello" }, rows: [], defaults: [], views: [] }]
     };
 
     expect(renamed.sheets[0]?.name).toBe("New[Name]");
@@ -365,7 +365,8 @@ describe("editor core", () => {
               ]
             }
           ],
-          defaults: []
+          defaults: [],
+          views: []
         },
         0,
         0
@@ -386,7 +387,8 @@ describe("editor core", () => {
               ]
             }
           ],
-          defaults: []
+          defaults: [],
+          views: []
         },
         0,
         1
@@ -645,6 +647,42 @@ describe("editor core", () => {
 
     expect(result.ok).toBe(true);
     expect(result.ok ? result.source : "").toBe("| Ada |\r\n|  |\r\n| Bob |\r\n");
+  });
+
+  it("keeps saved view rules aligned when inserting a column", () => {
+    const source = "@sheet Sales\n@view Madrid | @where mad | @sort asc |\n| Madrid | 120 |";
+    const result = executeEditorCommand(createEditorDocument(source), {
+      type: "add-column",
+      sheetIndex: 0,
+      afterColIndex: 0
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.ok ? result.source : "").toBe("@sheet Sales\n@view Madrid | @where mad |  | @sort asc |\n| Madrid |  | 120 |");
+  });
+
+  it("appends a column without failing on a canonical trailing empty view rule", () => {
+    const source = "@sheet Sales\n@view Madrid | @where mad |\n| Madrid |";
+    const result = executeEditorCommand(createEditorDocument(source), {
+      type: "add-column",
+      sheetIndex: 0,
+      afterColIndex: 0
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.ok ? result.source : "").toBe("@sheet Sales\n@view Madrid | @where mad |\n| Madrid |  |");
+  });
+
+  it("can structurally edit a document that diagnoses a duplicate saved view", () => {
+    const source = "@sheet Sales\n@view Madrid | @where mad |\n@view madrid | @where bil |\n| Madrid |";
+    const result = executeEditorCommand(createEditorDocument(source), {
+      type: "add-column",
+      sheetIndex: 0,
+      afterColIndex: 0
+    });
+
+    expect(result.ok).toBe(true);
+    expect(result.ok ? result.source : "").toBe("@sheet Sales\n@view Madrid | @where mad |\n@view madrid | @where bil |\n| Madrid |  |");
   });
 
   it("preserves anonymous source when adding a sheet", () => {
@@ -938,5 +976,45 @@ describe("editor core", () => {
     });
 
     expect(values["1:1:1"]).toBe(5);
+  });
+});
+
+describe("saving a view from the editor", () => {
+  it("reports invalid filter syntax before modifying source", () => {
+    const source = "@sheet Sales\n| Apple |";
+    const document = createEditorDocument(source);
+    expect(executeEditorCommand(document, { type: "save-view", sheetIndex: 0, name: "Invalid", columns: [{ filter: ">not a number" }] })).toEqual({
+      ok: false,
+      reason: "invalid-command",
+      message: "Correct the invalid filter before saving the view.",
+      document
+    });
+  });
+
+  it.each(["  Madrid  ", "Madrid | Bilbao", '@where "@sort" @whereq', String.raw`C:\work\ | @sort`, "one\ntwo"])(
+    "round-trips an unambiguous filter containing source syntax: %j",
+    (filter) => {
+      const source = "@sheet Sales\r\n@header | Item | Amount |\r\n| Apple | 12 |";
+      const result = executeEditorCommand(createEditorDocument(source), { type: "save-view", sheetIndex: 0, name: "Literal", columns: [{ filter, sort: "asc" }] });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.source).toContain(`@view Literal | @whereq ${JSON.stringify(filter)} @sort asc |\r\n`);
+      expect(result.document.workbook.sheets[0]?.views[0]?.columns).toEqual([{ filter, sort: "asc" }]);
+    }
+  );
+
+  it.each([
+    ["@header | Item | Amount |\r\n| Apple | 12 |", "@view Big |  | @where >10 |\r\n@header"],
+    ["@sheet Sales\n@view Existing | @sort asc |\n// preserve me\n| Apple | 12 |", "@view Existing | @sort asc |\n@view Big |  | @where >10 |\n// preserve me"]
+  ])("inserts a separate declaration without rewriting the sheet", (source, expected) => {
+    const result = executeEditorCommand(createEditorDocument(source), { type: "save-view", sheetIndex: 0, name: " Big ", columns: [{}, { filter: ">10" }] });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.source).toContain(expected);
+    expect(result.document.workbook.sheets[0]?.views.at(-1)).toEqual({ name: "Big", default: false, columns: [{}, { filter: ">10" }] });
+    expect(executeEditorCommand(result.document, { type: "save-view", sheetIndex: 0, name: "big", columns: [{ sort: "asc" }] })).toMatchObject({
+      ok: false,
+      reason: "invalid-command"
+    });
   });
 });

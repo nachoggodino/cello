@@ -1,4 +1,4 @@
-<!-- cello-bylaws-sha256: ae8d0dee084990f69113d039cba021c8b0ac58bd47f03fdaec4086d4fa4c7fb6 -->
+<!-- cello-bylaws-sha256: 138ba87782d181b0f520fb0d5edf32ad402f86e048061e5739252ed24286812b -->
 
 # Cello Authoring Reference
 
@@ -56,6 +56,19 @@ Leading and trailing pipes are optional but recommended. Blank lines do not cons
 ```
 
 Headers apply from the next data row downward. A later `@header` replaces active column names from that point. Column letters are still available.
+
+## Saved Views
+
+Use column-aligned `@view` declarations for reusable filters and sorting:
+
+```cel
+@view Madrid sales | @where *mad* | @sort asc | |
+@view Large orders [default] | | @where >100 @sort desc | |
+```
+
+Filters across columns combine with AND. Text matching is case-insensitive and supports `*`; numeric comparisons use `>`, `>=`, `<`, or `<=`; exact matches use `=value`; blank checks use `is:blank` or `is:notblank`. A view may sort one column with `@sort asc` or `@sort desc`. Views do not consume data row numbers.
+
+Use `@whereq "expression"` with a JSON string when the expression contains a literal pipe or rule keyword. For example, `@whereq "Madrid | Bilbao"` stays in a single rule cell. Ordinary `@where` filters continue to treat backslashes as literal characters.
 
 ## Defaults
 
@@ -151,4 +164,4 @@ Inline formatting:
 
 Comments start with `//` and are valid outside rows only.
 
-Reserved tokens: `@sheet`, `[format]`, `->`, `|`, `@header`, `@defaults`, `=`, `!`, `!!`, `[n:m]`, `[*]`, `<`, `^`, `//`, and `"..."`.
+Reserved tokens: `@sheet`, `[format]`, `->`, `|`, `@header`, `@defaults`, `@view`, `@where`, `@whereq`, `@sort`, `=`, `!`, `!!`, `[n:m]`, `[*]`, `<`, `^`, `//`, and `"..."`.

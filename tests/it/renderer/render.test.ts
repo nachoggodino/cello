@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { JSDOM } from "jsdom";
+import { parse } from "../../../packages/core/src/parser/parse.js";
 import { render } from "../../../packages/core/src/renderer/render.js";
 
 describe("render", () => {
@@ -185,18 +187,17 @@ describe("render", () => {
 
   it("renders spreadsheet coordinate chrome around sheets", async () => {
     const html = await render("@sheet S\n@header | Name | Amount |\n| Ada | 5 |");
-    expect(html).toContain('<thead><tr><th class="cello-corner-index"></th><th class="cello-column-index">A</th><th class="cello-column-index">B</th></tr></thead>');
-    expect(html).toContain(
-      '<tr><th class="cello-row-index" scope="row">1</th><th class="cello-wrap"><span class="cello-cell-content">Name</span></th><th class="cello-wrap"><span class="cello-cell-content">Amount</span></th></tr>'
-    );
-    expect(html).toContain(
-      '<tr><th class="cello-row-index" scope="row">2</th><td class="cello-wrap"><span class="cello-cell-content">Ada</span></td><td class="cello-wrap"><span class="cello-cell-content">5</span></td></tr>'
-    );
+    expect(html).toContain('<thead><tr><th class="cello-corner-index"></th><th class="cello-column-index"><span class="cello-column-index-inner"><span>A</span>');
+    expect(html).toContain('<span class="cello-column-index-inner"><span>B</span>');
+    expect(html).toContain('<th class="cello-row-index" scope="row">1</th>');
+    expect(html).toContain('<th class="cello-wrap"><span class="cello-cell-content">Name</span></th>');
+    expect(html).toContain('<th class="cello-row-index" scope="row">2</th>');
+    expect(html).toContain('<td class="cello-wrap"><span class="cello-cell-content">Ada</span></td>');
   });
 
   it("extends column letters to rendered row width", async () => {
     const html = await render("@sheet S\n| A | B | C |");
-    expect(html).toContain('<th class="cello-column-index">C</th>');
+    expect(html).toContain('<span class="cello-column-index-inner"><span>C</span>');
   });
 
   it("renders merge spans as table attributes", async () => {
@@ -213,9 +214,121 @@ describe("render", () => {
   });
 
   it("can render a non-interactive document without scripts", async () => {
-    const html = await render("@sheet One\n| A |\n@sheet Two\n| B |", { interactive: false });
+    const html = await render("@sheet One\n| 12 |\n@sheet Two\n| B |", { interactive: false });
 
     expect(html).toContain('<div class="cello-tabs">');
-    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("<script");
+    expect(html).not.toContain("data-v");
+    expect(html).not.toContain("cello-viewbar");
+  });
+
+  it("accepts a legacy workbook AST with no views field", async () => {
+    const ast = parse("@sheet Legacy\n| 2 | =A1+1 |");
+    const legacy = { ...ast, sheets: ast.sheets.map(({ name, format, layout, rows, columns }) => ({ name, format, layout, rows, columns })) };
+    const html = await render(legacy);
+    expect(html).toContain('data-sheet="Legacy"');
+    expect(html).toContain(">3</span>");
+    expect(html).not.toContain('class="cello-view-select"');
+  });
+
+  it("filters rendered plain text and compares original numbers after horizontal spans", async () => {
+    const html = await render(
+      '@sheet Sales\n@view Match [default] | @where =Madrid | | @where >0.5 |\n| *Madrid* | < | 0.75[%] |\n| Madrid | < | 0.25[%] |\n| Madrid | < | "0.75" |'
+    );
+    expect(html).not.toContain("data-cello-values");
+    const dom = new JSDOM(html, { runScripts: "dangerously" });
+    const rows = Array.from(dom.window.document.querySelectorAll<HTMLTableRowElement>("tbody tr"));
+    expect(rows.map((row) => row.hidden)).toEqual([false, true, true]);
+    expect(rows[0]?.cells[2]?.textContent).toBe("75%");
+    dom.window.close();
+  });
+
+  it("renders saved views and interactive column controls without rendering declarations as rows", async () => {
+    const html = await render(
+      ["@sheet Sales", "@view Madrid [default] | @where mad | @sort desc |", "@header | City | Amount |", "| Madrid | 120 |", "| Bilbao | 80 |"].join("\n")
+    );
+
+    expect(html).toContain('class="cello-view-button active"');
+    expect(html).toContain('<option value="Madrid" data-rules=');
+    expect(html).toContain('class="cello-column-filter" data-col="0"');
+    expect(html).toContain('<th class="cello-row-index" scope="row">1</th>');
+    expect(html).toContain('<th class="cello-row-index" scope="row">3</th>');
+    expect(html).not.toContain('<td class="cello-wrap"><span class="cello-cell-content">@view');
+  });
+
+  it("disables interactive table views when a vertical merge is present", async () => {
+    const html = await render("@sheet Sales\n@view All [default] | @where nomatch |\n| Madrid | 1 |\n| ^ | 2 |");
+
+    expect(html).toContain('class="cello-view-button" aria-pressed="false" disabled');
+    expect(html).toContain('class="cello-view-select" aria-label="Saved view" disabled');
+    expect(html).toContain("Filters unavailable: vertical merges");
+    const dom = new JSDOM(html, { runScripts: "dangerously" });
+    expect(Array.from(dom.window.document.querySelectorAll<HTMLTableRowElement>("tbody tr")).every((row) => !row.hidden)).toBe(true);
+    expect(dom.window.document.querySelector(".cello-view-count")?.textContent).toBe("2 rows");
+    dom.window.close();
+  });
+
+  it("runs saved filters and sorting in the self-contained HTML", async () => {
+    const html = await render(
+      [
+        "@sheet Sales",
+        "@view Madrid [default] | @where mad | @sort desc |",
+        "@header | City | Amount |",
+        "| Madrid | 100 |",
+        "| Madrid | 200 |",
+        "| Madrid | |",
+        "| Bilbao | 300 |"
+      ].join("\n")
+    );
+    const dom = new JSDOM(html, { runScripts: "dangerously" });
+    const rows = Array.from(dom.window.document.querySelectorAll<HTMLTableRowElement>("tbody tr"));
+
+    expect(rows.filter((row) => !row.hidden).map((row) => row.cells[0]?.textContent)).toEqual(["1", "3", "2", "4"]);
+    expect(rows.find((row) => row.cells[0]?.textContent === "5")?.hidden).toBe(true);
+    expect(dom.window.document.querySelector(".cello-view-count")?.textContent).toBe("3 of 4 rows");
+
+    const selector = dom.window.document.querySelector<HTMLSelectElement>(".cello-view-select");
+    expect(selector).toBeTruthy();
+    selector!.value = "";
+    selector!.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
+    expect(rows.every((row) => !row.hidden)).toBe(true);
+    expect(dom.window.document.querySelector(".cello-view-count")?.textContent).toBe("4 rows");
+    dom.window.close();
+  });
+
+  it("updates the HTML filter while typing without modifying table cells", async () => {
+    const html = await render("@sheet Sales\n| Madrid | 2 |\n| Bilbao | 3 |");
+    const dom = new JSDOM(html, { runScripts: "dangerously" });
+    const document = dom.window.document;
+    const trigger = document.querySelector<HTMLButtonElement>('.cello-column-filter[data-col="0"]');
+    const input = document.querySelector<HTMLInputElement>(".cello-filter-popover input");
+    const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>("tbody tr"));
+
+    expect(document.querySelectorAll(".cello-filter-popover")).toHaveLength(1);
+    trigger?.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+    expect(input).toBeTruthy();
+    input!.value = "mad";
+    input!.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+
+    expect(rows.map((row) => row.cells[1]?.textContent)).toEqual(["Madrid", "Bilbao"]);
+    expect(rows.map((row) => row.hidden)).toEqual([false, true]);
+    expect(document.querySelector(".cello-view-count")?.textContent).toBe("1 of 2 rows");
+
+    input!.value = ">";
+    input!.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    expect(input!.getAttribute("aria-invalid")).toBe("true");
+    expect(document.querySelector<HTMLElement>(".cello-filter-error")?.hidden).toBe(false);
+    expect(rows.map((row) => row.hidden)).toEqual([false, false]);
+    dom.window.close();
+  });
+
+  it("compares only actual numeric cells in the HTML runtime", async () => {
+    const html = await render(["@sheet Values", "@view Positive [default] | @where >0 |", "| |", '| "1" |', "| TRUE |", "| 2 |"].join("\n"));
+    const dom = new JSDOM(html, { runScripts: "dangerously" });
+    const rows = Array.from(dom.window.document.querySelectorAll<HTMLTableRowElement>("tbody tr"));
+
+    expect(rows.filter((row) => !row.hidden).map((row) => row.cells[0]?.textContent)).toEqual(["4"]);
+    expect(dom.window.document.querySelector(".cello-view-count")?.textContent).toBe("1 of 4 rows");
+    dom.window.close();
   });
 });

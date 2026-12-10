@@ -10,7 +10,6 @@ import {
 } from "react";
 import {
   composeCellSource,
-  copyRangeAsTsv,
   createEditorDocument,
   DEFAULT_SHEET_NAME,
   getCellAddressKey,
@@ -18,7 +17,6 @@ import {
   getCellContentText,
   getCellHeadingPrefix,
   getCellModifierSourceText,
-  getCellRangeSize,
   getColumnWidthValue,
   getColumnName,
   getDefaultCellAt,
@@ -30,7 +28,6 @@ import {
   getVisibleColumnCount,
   getVisibleRowCount,
   getVisualCellSpan,
-  getVisualColumnStyle,
   hasScopedModifier,
   isColumnFit,
   isRowWrap,
@@ -45,6 +42,7 @@ import type {
   EditorDocument,
   EditorDocumentCommand,
   EditorSheet,
+  SheetTableViewState,
   TextTone,
   ToggleModifierKey
 } from "../../editor-core/src/internal.js";
@@ -53,29 +51,44 @@ import type { EditorToolbarActions, EditorToolbarModel } from "./components/edit
 import { VisualConfigurationScaffold, VisualDataRows } from "./components/gridRows.js";
 import type { EditingDraft } from "./components/gridRows.js";
 import { SheetTabs } from "./components/sheetTabs.js";
+import { TableViewBar } from "./components/tableViews.js";
+import { VisualColumnHeaders, VisualEmptySheet, VisualFitMeasure } from "./components/visualColumnHeaders.js";
 import { getCommonValue, getSelectionModifierSources } from "./derivedSelection.js";
-import { formatMeasuredWidth, getFitMeasureEntries, useMeasuredFitColumnWidths, withMeasuredFitWidth } from "./fitColumns.js";
+import { formatMeasuredWidth, getFitMeasureEntries, useMeasuredFitColumnWidths } from "./fitColumns.js";
 import { useComputedValues } from "./hooks/useComputedValues.js";
 import { useVisualCommandController } from "./hooks/useVisualCommandController.js";
 import type { VisualHistoryController } from "./hooks/useVisualCommandController.js";
 import { useEditorSession } from "./useEditorSession.js";
-import { clampAddress, getGridCellId, moveAddress, scrollSelectionNearEdge } from "./interactions/grid.js";
+import { clampAddress, moveAddress, scrollSelectionNearEdge } from "./interactions/grid.js";
 import type { MoveDirection } from "./interactions/grid.js";
 import { handleGridKeyDown as handleGridKeyboardEvent } from "./interactions/keyboard.js";
 import {
+  addressesContainMergedCells,
   createCellSelection,
   expandRangeForMergedCells,
   formatSelectionLabel,
   getMergeOwnerAddress,
-  getRangeAddresses,
   getSelectionRange,
   isPasteCompatibleWithMergedCells,
-  rangeContainsMergedCells,
   resolveModifierScope,
   shiftSelectionRows
 } from "./selection.js";
 import type { GridSelection } from "./selection.js";
 import { defaultLabels } from "./labels.js";
+import { setHeadingPrefix, toggleWrappedText } from "./inline-formatting.js";
+import { useTableView } from "./hooks/useTableView.js";
+import {
+  getSelectedViewRowIndices,
+  getActiveGridCellId,
+  getViewRangeAddresses,
+  copyViewRangeAsTsv,
+  createVisibleClearCommand,
+  createVisiblePasteCommand,
+  isVisiblePasteCompatibleWithMergedCells,
+  visiblePasteFits,
+  getViewCommandTarget,
+  getViewSelectionAvailability
+} from "./table-view-selection.js";
 import type { CelloVisualEditorProps, ControlledCelloVisualEditorProps, SessionCelloVisualEditorProps } from "./types.js";
 
 export type { CelloVisualEditorLabels, CelloVisualEditorProps, ControlledCelloVisualEditorProps, SessionCelloVisualEditorProps } from "./types.js";
@@ -83,7 +96,7 @@ export type { CelloVisualEditorLabels, CelloVisualEditorProps, ControlledCelloVi
 const defaultTextColor = "#1f1e1b";
 const defaultFillColor = "#fffaf4";
 const defaultColumnWidthPlaceholder = "normal";
-const fallbackSheet: EditorSheet = { name: DEFAULT_SHEET_NAME, format: { kind: "cello" }, layout: {}, rows: [], defaults: [] };
+const fallbackSheet: EditorSheet = { name: DEFAULT_SHEET_NAME, format: { kind: "cello" }, layout: {}, rows: [], defaults: [], views: [] };
 const inlineStrikeMarker = "~~";
 
 type GridMode = "navigate" | "edit";
@@ -91,6 +104,8 @@ interface InternalCelloVisualEditorProps extends ControlledCelloVisualEditorProp
   document?: EditorDocument;
   executeCommand?: (command: EditorDocumentCommand) => EditorCommandResult;
   historyController?: VisualHistoryController;
+  tableViewState?: SheetTableViewState;
+  onTableViewStateChange?: (state: SheetTableViewState) => void;
 }
 
 const ignoreSourceChange = () => undefined;
@@ -134,6 +149,10 @@ function SessionCelloVisualEditor({
           session.redo("visual");
         }
       }}
+      tableViewState={snapshot.tableViews[snapshot.activeSheetName] ?? { enabled: false, columns: [] }}
+      onTableViewStateChange={(state) => {
+        session.setSheetTableViewState(snapshot.activeSheetName, state);
+      }}
       {...((baseDir ?? sessionOptions.baseDir) === undefined ? {} : { baseDir: baseDir ?? sessionOptions.baseDir })}
       {...(className === undefined ? {} : { className })}
       {...(labels === undefined ? {} : { labels })}
@@ -162,7 +181,9 @@ function ControlledCelloVisualEditor({
   strict,
   document: providedDocument,
   executeCommand,
-  historyController
+  historyController,
+  tableViewState: providedTableViewState,
+  onTableViewStateChange
 }: InternalCelloVisualEditorProps) {
   const labels = useMemo(() => ({ ...defaultLabels, ...labelOverrides }), [labelOverrides]);
   const workbookOptions = useMemo<CreateEditorWorkbookOptions>(
@@ -185,9 +206,8 @@ function ControlledCelloVisualEditor({
   const [initialDocument] = useState(() => providedDocument ?? createEditorDocument(source, workbookOptions));
   const [activeSheetIndex, setActiveSheetIndex] = useState(0);
   const [selection, setSelection] = useState<GridSelection>(() => createCellSelection({ sheetIndex: 0, rowIndex: 0, colIndex: 0 }));
-  const computedValues = useComputedValues(source, parseOptions);
   const [editingDraft, setEditingDraft] = useState<EditingDraft | null>(null);
-  const { commandError, commit, editorDocument, liveMessage, redo, replaceDocument, runCommand, setCommandError, setLiveMessage, undo } = useVisualCommandController({
+  const { commandError, commandsForView, editorDocument, liveMessage, redo, replaceDocument, setCommandError, setLiveMessage, undo } = useVisualCommandController({
     initialDocument,
     workbookOptions,
     ...(executeCommand === undefined ? {} : { executeCommand }),
@@ -198,6 +218,7 @@ function ControlledCelloVisualEditor({
     },
     onSourceChange
   });
+  const computedValues = useComputedValues(editorDocument.source, parseOptions);
   const gridRef = useRef<HTMLDivElement>(null);
   const draggingSelectionRef = useRef(false);
   const completedEditRef = useRef<string | null>(null);
@@ -248,27 +269,56 @@ function ControlledCelloVisualEditor({
 
   const workbook = editorDocument.workbook;
   const activeSheet = workbook.sheets[activeSheetIndex] ?? workbook.sheets[0] ?? fallbackSheet;
-  const selected = selection.active;
-  const selectedDefaultCol = selection.kind === "default" ? selected.colIndex : null;
-  const gridMode: GridMode = editingDraft ? "edit" : "navigate";
-  const workbookContext = useMemo(() => (workbook.aliases ? { aliases: workbook.aliases } : {}), [workbook.aliases]);
-  const selectedCell = selectedDefaultCol === null ? getSelectedCell(workbook, selected) : getDefaultCellAt(activeSheet, selectedDefaultCol);
-  const selectedHeadingPrefix = getCellHeadingPrefix(selectedCell);
   const visibleRowCount = getVisibleRowCount(activeSheet);
   const visibleColumnCount = getVisibleColumnCount(activeSheet);
+  const workbookContext = useMemo(() => (workbook.aliases ? { aliases: workbook.aliases } : {}), [workbook.aliases]);
+  const {
+    tableViewState,
+    tableViewDisabled,
+    tableViewEnabled,
+    tableProjection,
+    displayedRowIndices,
+    resolvedSelection,
+    updateTableViewState,
+    updateColumnViewRule,
+    selectSavedView
+  } = useTableView({
+    activeSheet,
+    activeSheetIndex,
+    computedValues,
+    visibleRowCount,
+    selection,
+    providedTableViewState,
+    onTableViewStateChange,
+    setSelection,
+    clearEditingDraft: () => {
+      setEditingDraft(null);
+    }
+  });
+  const { commit, runCommand } = commandsForView(activeSheetIndex, tableViewEnabled);
+  const selected = resolvedSelection.active;
+  const selectedDefaultCol = resolvedSelection.kind === "default" ? selected.colIndex : null;
+  const gridMode: GridMode = editingDraft ? "edit" : "navigate";
+  const selectedCell = selectedDefaultCol === null ? getSelectedCell(workbook, selected) : getDefaultCellAt(activeSheet, selectedDefaultCol);
+  const selectedHeadingPrefix = getCellHeadingPrefix(selectedCell);
   const renderedColumnCount = activeSheet.format.kind === "cello" ? Math.max(1, visibleColumnCount) : visibleColumnCount;
   const selectedContentText = getCellContentText(selectedCell);
   const inheritedGroups = selectedDefaultCol === null ? getInheritedModifierGroups(activeSheet, selected.rowIndex, selected.colIndex) : [];
   const selectedColumnFit = isColumnFit(activeSheet, selected.rowIndex, selected.colIndex);
   const selectedColumnWidth = getColumnWidthValue(activeSheet, selected.rowIndex, selected.colIndex);
-  const logicalSelectedRange = getSelectionRange(selection, visibleRowCount, visibleColumnCount);
-  const selectedRange = selection.kind === "cells" ? expandRangeForMergedCells(activeSheet, logicalSelectedRange) : logicalSelectedRange;
-  const modifierScope = resolveModifierScope(selection, logicalSelectedRange, activeSheet, visibleRowCount, visibleColumnCount);
+  const logicalSelectedRange = getSelectionRange(resolvedSelection, visibleRowCount, visibleColumnCount);
+  const selectedRange = resolvedSelection.kind === "cells" ? expandRangeForMergedCells(activeSheet, logicalSelectedRange) : logicalSelectedRange;
+  const selectedViewRowIndices = tableViewEnabled
+    ? getSelectedViewRowIndices(resolvedSelection, displayedRowIndices)
+    : Array.from({ length: selectedRange.endRow - selectedRange.startRow + 1 }, (_, offset) => selectedRange.startRow + offset);
+  const selectedViewRowSet = new Set(selectedViewRowIndices);
+  const modifierScope = resolveModifierScope(resolvedSelection, logicalSelectedRange, activeSheet, displayedRowIndices.length, visibleColumnCount, selectedViewRowIndices);
   const selectedTextColor = getScopedColorValue(activeSheet, selected, modifierScope, "color", defaultTextColor);
   const selectedFillColor = getScopedColorValue(activeSheet, selected, modifierScope, "bg", defaultFillColor);
   const selectedTone = getScopedToneValue(activeSheet, selected, modifierScope);
-  const selectedLabel = formatSelectionLabel(activeSheet.name, selection, selectedRange);
-  const modifierSources = selectedDefaultCol === null ? getSelectionModifierSources(activeSheet, selectedRange, modifierScope) : [getCellModifierSourceText(selectedCell)];
+  const selectedLabel = formatSelectionLabel(activeSheet.name, resolvedSelection, selectedRange);
+  const modifierSources =
+    selectedDefaultCol === null ? getSelectionModifierSources(activeSheet, selectedRange, modifierScope, selectedViewRowIndices) : [getCellModifierSourceText(selectedCell)];
   const selectedModifierText = getCommonValue(modifierSources) ?? "";
   const modifiersMixed = new Set(modifierSources).size > 1;
   const draftCell = editingDraft ? { key: getCellAddressKey(editingDraft.address), value: editingDraft.value } : null;
@@ -314,7 +364,7 @@ function ControlledCelloVisualEditor({
   }, [editingDraft, selected]);
 
   useEffect(() => {
-    if (editingDraft || selection.kind === "default") {
+    if (editingDraft || resolvedSelection.kind === "default") {
       return;
     }
     const activeCell = gridRef.current?.querySelector<HTMLElement>(`[data-cell-address="${getCellAddressKey(selected)}"]`);
@@ -322,7 +372,7 @@ function ControlledCelloVisualEditor({
     if (activeCell && typeof scrollIntoView === "function") {
       Reflect.apply(scrollIntoView, activeCell, [{ block: "nearest", inline: "nearest" }]);
     }
-  }, [editingDraft, selected, selection.kind]);
+  }, [editingDraft, resolvedSelection.kind, selected]);
 
   const selectCell = (rowIndex: number, colIndex: number, extendRange = false) => {
     const next = { sheetIndex: activeSheetIndex, rowIndex, colIndex };
@@ -399,31 +449,14 @@ function ControlledCelloVisualEditor({
     onActiveSheetChange?.(sheet.name);
   };
 
-  const controlsDisabled = selectedDefaultCol !== null;
-
-  const getCommandTarget = (): EditorCommandTarget => {
-    if (modifierScope === "cell") {
-      return { scope: "cell", addresses: getRangeAddresses(selectedRange) };
-    }
-    if (modifierScope === "row") {
-      return {
-        scope: "row",
-        addresses: Array.from({ length: selectedRange.endRow - selectedRange.startRow + 1 }, (_, offset) => ({ ...selected, rowIndex: selectedRange.startRow + offset }))
-      };
-    }
-    return {
-      scope: "column",
-      sheetIndex: activeSheetIndex,
-      colIndexes: Array.from({ length: selectedRange.endCol - selectedRange.startCol + 1 }, (_, offset) => selectedRange.startCol + offset)
-    };
-  };
+  const { selectionUnavailable, controlsDisabled } = getViewSelectionAvailability(tableViewEnabled, displayedRowIndices, selected.rowIndex, selectedDefaultCol);
 
   const commitScopedCommand = (createCommand: (target: EditorCommandTarget) => EditorDocumentCommand) => {
-    if (selectedDefaultCol !== null) {
+    if (controlsDisabled) {
       return;
     }
     const addsHeader = modifierScope === "column" && !activeSheet.rows.some((row) => row.kind === "header");
-    if (commit(createCommand(getCommandTarget())) && addsHeader) {
+    if (commit(createCommand(getViewCommandTarget(modifierScope, selected, selectedRange, selectedViewRowIndices, activeSheetIndex))) && addsHeader) {
       setSelection((currentSelection) => shiftSelectionRows(currentSelection, 1));
     }
   };
@@ -441,6 +474,7 @@ function ControlledCelloVisualEditor({
   };
 
   const handleContentChange = (value: string) => {
+    if (selectionUnavailable) return;
     commit(
       selectedDefaultCol === null
         ? { type: "update-cell", address: selected, source: value, mode: "content" }
@@ -454,6 +488,7 @@ function ControlledCelloVisualEditor({
   };
 
   const handleModifierSourceChange = (value: string) => {
+    if (selectionUnavailable) return;
     if (selectedDefaultCol !== null) {
       commit({
         type: "update-default",
@@ -502,13 +537,13 @@ function ControlledCelloVisualEditor({
   };
 
   const handleApplyPrefix = (prefix: string) => {
-    if (selectedDefaultCol === null) {
+    if (!controlsDisabled) {
       commit({ type: "update-cell", address: selected, source: setHeadingPrefix(selectedContentText, prefix), mode: "raw" });
     }
   };
 
   const handleToggleInlineStrike = () => {
-    if (selectedDefaultCol === null) {
+    if (!controlsDisabled) {
       commit({ type: "update-cell", address: selected, source: toggleWrappedText(selectedContentText, inlineStrikeMarker), mode: "raw" });
     }
   };
@@ -525,6 +560,7 @@ function ControlledCelloVisualEditor({
   };
 
   const enterEditMode = (address: CellAddress, entry: EditingDraft["entry"], value?: string) => {
+    if (selectionUnavailable) return;
     const cell = getCellAt(workbook.sheets[address.sheetIndex], address.rowIndex, address.colIndex);
     const original = getCellContentText(cell);
     completedEditRef.current = null;
@@ -544,7 +580,7 @@ function ControlledCelloVisualEditor({
     const draft = editingDraft;
     completedEditRef.current = getCellAddressKey(draft.address);
     setEditingDraft(null);
-    if (draft.value === draft.original) {
+    if (selectionUnavailable || draft.value === draft.original) {
       return true;
     }
     return commit({ type: "update-cell", address: draft.address, source: draft.value, mode: "content" });
@@ -559,14 +595,22 @@ function ControlledCelloVisualEditor({
   };
 
   const moveActiveCell = (direction: MoveDirection, extendRange: boolean) => {
+    if (tableViewEnabled && displayedRowIndices.length === 0) return;
     const owner = getMergeOwnerAddress(activeSheet, selected);
     const ownerSpan = getVisualCellSpan(activeSheet, owner.rowIndex, owner.colIndex);
+    const verticalPosition = displayedRowIndices.indexOf(owner.rowIndex);
+    const verticalRowIndex =
+      tableViewEnabled && (direction === "up" || direction === "down")
+        ? displayedRowIndices[Math.max(0, Math.min(displayedRowIndices.length - 1, verticalPosition + (direction === "up" ? -1 : 1)))]
+        : undefined;
     const adjacent =
-      direction === "right"
-        ? { ...owner, colIndex: owner.colIndex + ownerSpan.colspan }
-        : direction === "down"
-          ? { ...owner, rowIndex: owner.rowIndex + ownerSpan.rowspan }
-          : moveAddress(owner, direction);
+      verticalRowIndex !== undefined
+        ? { ...owner, rowIndex: verticalRowIndex }
+        : direction === "right"
+          ? { ...owner, colIndex: owner.colIndex + ownerSpan.colspan }
+          : direction === "down"
+            ? { ...owner, rowIndex: owner.rowIndex + ownerSpan.rowspan }
+            : moveAddress(owner, direction);
     const next = getMergeOwnerAddress(activeSheet, clampAddress(adjacent, workbook));
     setSelection((current) => ({
       kind: "cells",
@@ -591,42 +635,64 @@ function ControlledCelloVisualEditor({
   };
 
   const copySelectedRange = () => {
-    const text = copyRangeAsTsv(workbook, selectedRange);
+    const text = copyViewRangeAsTsv(workbook, selectedRange, selectedViewRowIndices);
     writeClipboardText(text);
-    const size = getCellRangeSize(selectedRange);
+    const size = { cells: selectedViewRowIndices.length * (selectedRange.endCol - selectedRange.startCol + 1) };
     setLiveMessage(`Copied ${size.cells} ${size.cells === 1 ? "cell" : "cells"}`);
     return text;
   };
 
   const cutSelectedRange = () => {
     copySelectedRange();
-    if (commit({ type: "clear-range", range: selectedRange, includeModifiers: true })) {
-      const size = getCellRangeSize(selectedRange);
+    if (clearVisibleSelection(true)) {
+      const size = { cells: selectedViewRowIndices.length * (selectedRange.endCol - selectedRange.startCol + 1) };
       setLiveMessage(`Cut ${size.cells} ${size.cells === 1 ? "cell" : "cells"}`);
     }
   };
 
+  const clearVisibleSelection = (includeModifiers: boolean): boolean => {
+    if (!tableViewEnabled) return commit({ type: "clear-range", range: selectedRange, includeModifiers });
+    const command = createVisibleClearCommand(activeSheet, selectedRange, selectedViewRowIndices, includeModifiers);
+    return command !== undefined && commit(command);
+  };
+
   const pasteTextAtSelection = (text: string) => {
+    if (selectionUnavailable) return;
     const matrix = parseClipboardMatrix(text);
     if (matrix.length === 0) {
       return;
     }
+    if (tableViewEnabled && !visiblePasteFits(selected, displayedRowIndices, visibleColumnCount, matrix)) {
+      setCommandError("The paste does not fit in the active table view. Turn off the view to add rows or columns.");
+      return;
+    }
     const singleValue = matrix.length === 1 && matrix[0]?.length === 1 ? matrix[0][0] : undefined;
-    const fillsSelectedRange = singleValue !== undefined && getCellRangeSize(selectedRange).cells > 1;
-    if (!isPasteCompatibleWithMergedCells(activeSheet, selected, matrix) || (fillsSelectedRange && rangeContainsMergedCells(activeSheet, selectedRange))) {
+    const selectedCellCount = selectedViewRowIndices.length * (selectedRange.endCol - selectedRange.startCol + 1);
+    const fillsSelectedRange = singleValue !== undefined && selectedCellCount > 1;
+    const compatibleWithMerges = tableViewEnabled
+      ? isVisiblePasteCompatibleWithMergedCells(activeSheet, selected, displayedRowIndices, matrix)
+      : isPasteCompatibleWithMergedCells(activeSheet, selected, matrix);
+    if (!compatibleWithMerges || (fillsSelectedRange && addressesContainMergedCells(activeSheet, getViewRangeAddresses(selectedRange, selectedViewRowIndices)))) {
       setCommandError("Paste would split or replace part of a merged cell. Paste a range with the same merge layout.");
       return;
     }
-    const didCommit = fillsSelectedRange ? commit({ type: "fill-range", range: selectedRange, source: singleValue }) : commit({ type: "paste-matrix", start: selected, matrix });
+    const didCommit = tableViewEnabled
+      ? commit(createVisiblePasteCommand(selected, selectedRange, selectedViewRowIndices, displayedRowIndices, matrix, singleValue))
+      : fillsSelectedRange
+        ? commit({ type: "fill-range", range: selectedRange, source: singleValue })
+        : commit({ type: "paste-matrix", start: selected, matrix });
     if (didCommit) {
       const cellCount = matrix.reduce((total, row) => total + row.length, 0);
       setLiveMessage(`Pasted ${cellCount} ${cellCount === 1 ? "cell" : "cells"}`);
-      if (singleValue === undefined || getCellRangeSize(selectedRange).cells === 1) {
+      if (singleValue === undefined || selectedCellCount === 1) {
         const rowCount = matrix.length;
         const columnCount = Math.max(0, ...matrix.map((row) => row.length));
+        const startPosition = displayedRowIndices.indexOf(selected.rowIndex);
         const active = {
           sheetIndex: selected.sheetIndex,
-          rowIndex: selected.rowIndex + Math.max(0, rowCount - 1),
+          rowIndex: tableViewEnabled
+            ? (displayedRowIndices[Math.min(displayedRowIndices.length - 1, startPosition + Math.max(0, rowCount - 1))] ?? selected.rowIndex)
+            : selected.rowIndex + Math.max(0, rowCount - 1),
           colIndex: selected.colIndex + Math.max(0, columnCount - 1)
         };
         setSelection({ kind: "cells", anchor: selected, active });
@@ -642,7 +708,7 @@ function ControlledCelloVisualEditor({
       actions: {
         cancelEditing: cancelEditingDraft,
         clearSelection: () => {
-          if (commit({ type: "clear-range", range: selectedRange, includeModifiers: false })) {
+          if (clearVisibleSelection(false)) {
             setLiveMessage("Cleared selection");
           }
         },
@@ -678,6 +744,7 @@ function ControlledCelloVisualEditor({
     modifiersMixed,
     inheritedGroups,
     controlsDisabled,
+    selectionUnavailable,
     boldActive: hasScopedModifier(activeSheet, selected, modifierScope, "bold"),
     italicActive: hasScopedModifier(activeSheet, selected, modifierScope, "italic"),
     strikeActive: hasScopedModifier(activeSheet, selected, modifierScope, "strike"),
@@ -687,7 +754,8 @@ function ControlledCelloVisualEditor({
     selectedTone,
     columnsMode: activeSheet.layout?.columns ?? "normal",
     rowsMode: activeSheet.layout?.rows ?? "wrap",
-    canAddColumn: visibleRowCount > 0,
+    canAddColumn: visibleRowCount > 0 && !tableViewEnabled,
+    structureDisabled: tableViewEnabled,
     selectedColumnResolvedFit,
     selectedWidthDisplay,
     selectedColumnWidth,
@@ -777,6 +845,31 @@ function ControlledCelloVisualEditor({
       </section>
 
       <section className="celloVisualWorkbook" aria-label={labels.workbook}>
+        <TableViewBar
+          disabled={tableViewDisabled}
+          enabled={tableViewEnabled}
+          hiddenRowCount={tableProjection.hiddenRowCount}
+          labels={labels}
+          {...(tableViewState.selectedSavedView === undefined ? {} : { selectedSavedView: tableViewState.selectedSavedView })}
+          totalDataRows={activeSheet.rows.filter((row) => row.kind === "data").length}
+          views={activeSheet.views}
+          onClear={() => {
+            updateTableViewState({ enabled: true, columns: [] });
+          }}
+          {...(activeSheet.format.kind === "cello" && !activeSheet.externalSource && tableViewState.columns.some((rule) => rule.filter || rule.sort)
+            ? {
+                onSave: (name: string) => {
+                  if (!commit({ type: "save-view", sheetIndex: activeSheetIndex, name, columns: tableViewState.columns })) return false;
+                  updateTableViewState({ ...tableViewState, selectedSavedView: name.trim() });
+                  return true;
+                }
+              }
+            : {})}
+          onSelect={selectSavedView}
+          onToggle={() => {
+            updateTableViewState({ ...tableViewState, enabled: !tableViewState.enabled });
+          }}
+        />
         <div
           ref={gridRef}
           className="celloVisualGridWrap"
@@ -784,8 +877,8 @@ function ControlledCelloVisualEditor({
           tabIndex={0}
           aria-label={labels.workbook}
           aria-multiselectable="true"
-          aria-activedescendant={selectedDefaultCol === null && visibleRowCount > 0 && visibleColumnCount > 0 ? getGridCellId(selected) : undefined}
-          aria-rowcount={visibleRowCount}
+          aria-activedescendant={getActiveGridCellId(selected, selectedDefaultCol, displayedRowIndices, visibleColumnCount)}
+          aria-rowcount={displayedRowIndices.length}
           aria-colcount={renderedColumnCount}
           onKeyDown={handleGridKeyDown}
           onPaste={handleGridPaste}
@@ -797,55 +890,37 @@ function ControlledCelloVisualEditor({
           }}
         >
           {renderedColumnCount === 0 ? (
-            <div className="celloVisualEmptySheet">
-              <strong>Empty sheet</strong>
-              <span>Add a row to start this table.</span>
-              <button type="button" className="celloVisualButton celloVisualPrimaryAction" onClick={() => commit({ type: "add-row", sheetIndex: activeSheetIndex })}>
-                {labels.newRow}
-              </button>
-            </div>
+            <VisualEmptySheet labels={labels} onAddRow={() => commit({ type: "add-row", sheetIndex: activeSheetIndex })} />
           ) : (
             <table className="celloVisualGrid">
-              <thead>
-                <tr role="row">
-                  <th
-                    className={`celloVisualCorner ${selection.kind === "cells" && getCellRangeSize(selectedRange).cells === visibleRowCount * visibleColumnCount ? "selectedHeader" : ""}`}
-                    onClick={() => {
-                      const anchor = { sheetIndex: activeSheetIndex, rowIndex: 0, colIndex: 0 };
-                      const active = { sheetIndex: activeSheetIndex, rowIndex: visibleRowCount - 1, colIndex: visibleColumnCount - 1 };
-                      setSelection({ kind: "cells", anchor, active });
-                      setEditingDraft(null);
-                      focusGrid();
-                    }}
-                  />
-                  {Array.from({ length: renderedColumnCount }, (_, colIndex) => (
-                    <th
-                      key={colIndex}
-                      role="columnheader"
-                      aria-colindex={colIndex + 1}
-                      aria-selected={modifierScope === "column" && colIndex >= selectedRange.startCol && colIndex <= selectedRange.endCol}
-                      className={[
-                        "celloVisualColumnHeader",
-                        modifierScope === "column" && colIndex >= selectedRange.startCol && colIndex <= selectedRange.endCol ? "selectedHeader" : "",
-                        modifierScope !== "row" && selected.colIndex === colIndex ? "activeHeader" : ""
-                      ]
-                        .filter(Boolean)
-                        .join(" ")}
-                      style={withMeasuredFitWidth(getVisualColumnStyle(workbookContext, activeSheet, selected.rowIndex, colIndex), measuredFitColumnWidths[colIndex])}
-                      onClick={(event) => {
-                        selectColumn(colIndex, event.shiftKey);
-                      }}
-                    >
-                      {getColumnName(colIndex)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
+              <VisualColumnHeaders
+                sheet={activeSheet}
+                sheetIndex={activeSheetIndex}
+                workbookContext={workbookContext}
+                renderedColumnCount={renderedColumnCount}
+                visibleColumnCount={visibleColumnCount}
+                selection={resolvedSelection}
+                selectedRange={selectedRange}
+                selectedRowCount={selectedViewRowIndices.length}
+                displayedRowIndices={displayedRowIndices}
+                modifierScope={modifierScope}
+                measuredFitColumnWidths={measuredFitColumnWidths}
+                viewEnabled={tableViewEnabled}
+                rules={tableViewState.columns}
+                labels={labels}
+                onSelectColumn={selectColumn}
+                onUpdateRule={updateColumnViewRule}
+                onSelectAll={(next) => {
+                  setSelection(next);
+                  setEditingDraft(null);
+                  focusGrid();
+                }}
+              />
               <tbody>
                 {activeSheet.format.kind === "cello" && !activeSheet.rows.some((row) => row.kind === "header") ? (
                   <VisualConfigurationScaffold columnCount={renderedColumnCount} labels={labels} onDefaultCommit={materializeDefaultCell} onHeaderCommit={materializeHeaderCell} />
                 ) : null}
-                {Array.from({ length: visibleRowCount }, (_, rowIndex) => (
+                {displayedRowIndices.map((rowIndex, displayIndex) => (
                   <VisualDataRows
                     key={rowIndex}
                     activeSheet={activeSheet}
@@ -856,9 +931,13 @@ function ControlledCelloVisualEditor({
                     labels={labels}
                     modifierScope={modifierScope}
                     rowIndex={rowIndex}
-                    selectionKind={selection.kind}
+                    ariaRowIndex={displayIndex + 1}
+                    selectionKind={resolvedSelection.kind}
                     selected={selected}
                     selectedRange={selectedRange}
+                    selectedRowIndexes={selectedViewRowSet}
+                    rangeStartRow={selectedViewRowIndices[0] ?? selectedRange.startRow}
+                    rangeEndRow={selectedViewRowIndices.at(-1) ?? selectedRange.endRow}
                     selectedDefaultCol={selectedDefaultCol}
                     visibleColumnCount={visibleColumnCount}
                     commitCommand={commit}
@@ -881,24 +960,9 @@ function ControlledCelloVisualEditor({
           <span className="celloVisualLiveRegion" aria-live="polite">
             {liveMessage}
           </span>
-          <div ref={fitMeasureRef} className="celloVisualFitMeasure" aria-hidden="true">
-            {fitMeasureEntries.map((entry) => (
-              <span key={entry.id} className="celloVisualFitMeasureItem" data-cello-fit-column={entry.colIndex} style={entry.style}>
-                {entry.text}
-              </span>
-            ))}
-          </div>
+          <VisualFitMeasure measureRef={fitMeasureRef} entries={fitMeasureEntries} />
         </div>
       </section>
     </main>
   );
-}
-
-function setHeadingPrefix(source: string, prefix: string): string {
-  const stripped = source.replace(/^(#{1,3})\s+/, "");
-  return source.startsWith(prefix) ? stripped : `${prefix}${stripped}`;
-}
-
-function toggleWrappedText(source: string, marker: string): string {
-  return source.startsWith(marker) && source.endsWith(marker) && source.length > marker.length * 2 ? source.slice(marker.length, -marker.length) : `${marker}${source}${marker}`;
 }
