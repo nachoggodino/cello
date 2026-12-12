@@ -4,6 +4,17 @@ import { parse } from "../../../packages/core/src/parser/parse.js";
 import { render } from "../../../packages/core/src/renderer/render.js";
 
 describe("render", () => {
+  it("keeps the original owner across a rectangular merge and renders blanks as empty text", async () => {
+    const html = await render("| A | < | B |\n| ^ | < | C |\n| ^ | ^ | |");
+    const doc = new JSDOM(html).window.document;
+    expect(doc.querySelector('td[colspan="2"][rowspan="3"]')?.textContent).toBe("A");
+    expect(doc.querySelector("tbody tr:last-child td")?.textContent).toBe("");
+  });
+
+  it("renders more cells than the engine's function argument limit", async () => {
+    const source = ("|" + "1|".repeat(16) + "\n").repeat(8200);
+    expect(await render(source)).toContain('scope="row">8200</th>');
+  });
   it("renders full html document with tab controls", async () => {
     const html = await render("@sheet One\n| A |\n@sheet Two\n| B |", { title: "Workbook" });
     expect(html.startsWith("<!doctype html>")).toBe(true);

@@ -1,5 +1,5 @@
 import type { EditorRowSourceLocation, EditorSourceSpan } from "../model.js";
-import type { SourcePatch } from "./types.js";
+export { applySourcePatches } from "../../../core/src/shared/source-patches.js";
 
 export function getSourceLineEnding(source: string): "\n" | "\r\n" {
   return source.includes("\r\n") ? "\r\n" : "\n";
@@ -7,15 +7,6 @@ export function getSourceLineEnding(source: string): "\n" | "\r\n" {
 
 export function toLineEndings(source: string, lineEnding: string): string {
   return lineEnding === "\n" ? source : source.replaceAll("\n", lineEnding);
-}
-
-export function applySourcePatches(source: string, patches: SourcePatch[]): string {
-  const sorted = [...patches].sort((left, right) => right.span.start - left.span.start);
-  let next = source;
-  for (const patch of sorted) {
-    next = `${next.slice(0, patch.span.start)}${patch.text}${next.slice(patch.span.end)}`;
-  }
-  return next;
 }
 
 export function expandCellPatchSpan(source: string, sourceRow: EditorRowSourceLocation, span: EditorSourceSpan): EditorSourceSpan {

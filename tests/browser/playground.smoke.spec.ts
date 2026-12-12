@@ -71,7 +71,7 @@ test("copies the selected sheet in preview order without copying filtered-out ro
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
   await sourceEditor(page).fill(
-    "@sheet One\n| First |\n\n@sheet Two\n@view High [default] | | @where >10 @sort desc |\n@header | City | Amount |\n| Bilbao | 3 |\n| Madrid | 12 |\n| Cadiz | 30 |"
+    "@sheet One\n| First |\n\n@sheet Two [columns:fit]\n@view High [default] | | @where >10 @sort desc |\n@header | City | Amount |\n| Bilbao | 3 |\n| Madrid | 12 |\n| Cadiz | 30 |"
   );
 
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
@@ -85,6 +85,12 @@ test("copies the selected sheet in preview order without copying filtered-out ro
 
   await page.getByRole("button", { name: "Copy Table" }).click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe("City\tAmount\nCadiz\t30\nMadrid\t12");
+  const rich = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    return (await item!.getType("text/html")).text();
+  });
+  expect(rich).toContain("Madrid");
+  expect(rich).not.toMatch(/Bilbao|cello-fit-measure-row/);
 });
 
 test("edits the simplified foreign-format grid without normalizing its storage format", async ({ page }) => {

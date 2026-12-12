@@ -176,39 +176,37 @@ function renderTabs(workbook: WorkbookAst): string {
 function renderSheets(workbook: WorkbookAst, { interactive, hosted }: WorkbookControls): string {
   return workbook.sheets
     .map((sheet, idx) => {
+      const columnCount = getSheetColumnCount(sheet);
       const canFilter = interactive && !hasVerticalMerges(sheet);
       const viewAttrs = hosted && sheet.views.length ? ` data-views="${escapeHtml(JSON.stringify(sheet.views))}"` : "";
       const toolbar = interactive && !hosted ? renderViewBar(sheet, !canFilter) : "";
-      return `<section class="cello-sheet ${idx === 0 ? "active" : ""}" data-sheet="${escapeHtml(sheet.name)}"${viewAttrs}>${toolbar}<table>${renderColGroup(workbook, sheet)}${renderTableHead(workbook, sheet, canFilter && !hosted)}<tbody>${sheet.rows
+      return `<section class="cello-sheet ${idx === 0 ? "active" : ""}" data-sheet="${escapeHtml(sheet.name)}"${viewAttrs}>${toolbar}<table>${renderColGroup(workbook, sheet, columnCount)}${renderTableHead(workbook, sheet, columnCount, canFilter && !hosted)}<tbody>${sheet.rows
         .map((row) => renderRow(row, sheet, workbook, canFilter))
         .join("")}</tbody></table></section>`;
     })
     .join("");
 }
 
-function renderColGroup(workbook: WorkbookAst, sheet: SheetNode): string {
-  const cols = Array.from({ length: getSheetColumnCount(sheet) }, (_, idx) => {
+function renderColGroup(workbook: WorkbookAst, sheet: SheetNode, columnCount: number): string {
+  const cols = Array.from({ length: columnCount }, (_, idx) => {
     const width = resolveColumnWidth(workbook, sheet, idx);
     return `<col${width.kind === "fit" ? "" : ` style="${columnWidthToCss(width)}"`}>`;
   }).join("");
   return `<colgroup><col style="width:${RENDER_ROW_INDEX_WIDTH_PX}px">${cols}</colgroup>`;
 }
 
-function renderTableHead(workbook: WorkbookAst, sheet: SheetNode, interactive: boolean): string {
-  const columns = Array.from(
-    { length: getSheetColumnCount(sheet) },
-    (_, idx) => `<th class="cello-column-index">${interactive ? renderColumnFilter(idx) : columnLetter(idx + 1)}</th>`
-  ).join("");
-  return `<thead><tr><th class="cello-corner-index"></th>${columns}</tr>${renderFitMeasureRows(workbook, sheet)}</thead>`;
+function renderTableHead(workbook: WorkbookAst, sheet: SheetNode, columnCount: number, interactive: boolean): string {
+  const columns = Array.from({ length: columnCount }, (_, idx) => `<th class="cello-column-index">${interactive ? renderColumnFilter(idx) : columnLetter(idx + 1)}</th>`).join("");
+  return `<thead><tr><th class="cello-corner-index"></th>${columns}</tr>${renderFitMeasureRows(workbook, sheet, columnCount)}</thead>`;
 }
 
-function renderFitMeasureRows(workbook: WorkbookAst, sheet: SheetNode): string {
-  const columnCount = getSheetColumnCount(sheet);
+function renderFitMeasureRows(workbook: WorkbookAst, sheet: SheetNode, columnCount: number): string {
   const columns = Array.from({ length: columnCount }, (_, colIndex) => ({
     fit: resolveColumnWidth(workbook, sheet, colIndex).kind === "fit",
     candidates: [] as FitMeasureCell[]
   }));
 
+  if (!columns.some((column) => column.fit)) return "";
   for (const row of sheet.rows) {
     for (const cell of row.cells) {
       const colIndex = cell.col - 1;
@@ -225,7 +223,7 @@ function renderFitMeasureRows(workbook: WorkbookAst, sheet: SheetNode): string {
     }
   }
 
-  const rowCount = Math.max(0, ...columns.map((column) => column.candidates.length));
+  const rowCount = columns.reduce((count, column) => Math.max(count, column.candidates.length), 0);
   if (rowCount === 0) {
     return "";
   }
@@ -357,8 +355,13 @@ function isRenderableCell(cell: CellNode): boolean {
 }
 
 function getSheetColumnCount(sheet: SheetNode): number {
-  const maxRenderedColumn = Math.max(0, ...sheet.rows.flatMap((row) => row.cells.filter(isRenderableCell).map((cell) => cell.col + Math.max(cell.colspan, 1) - 1)));
-  return Math.max(sheet.columns.length, maxRenderedColumn);
+  let count = sheet.columns.length;
+  for (const row of sheet.rows) {
+    for (const cell of row.cells) {
+      if (isRenderableCell(cell)) count = Math.max(count, cell.col + Math.max(cell.colspan, 1) - 1);
+    }
+  }
+  return count;
 }
 
 function columnWidthToCss(width: ResolvedWidth): string {

@@ -403,15 +403,7 @@ function finalizeJsonSheets(runtime: ParseRuntime): void {
           : {}),
         message: `JSON parse failed. Falling back to single text row: ${message}`
       });
-      const row = parseDataCells([raw], {
-        rowIndex: sheet.rows.length + 1,
-        lineNumber: 0,
-        rowModifiers: [],
-        previousRowByColumn: new Map<number, CellNode>(),
-        currentHeaders: []
-      });
-      sheet.rows.push(row);
-      registerColumns(sheet, row.cells, []);
+      appendLiteralDataRow(sheet, [raw], 0, []);
     }
   }
 }
@@ -480,6 +472,7 @@ function parseHeadersFromLine(line: string): HeaderDef[] {
 }
 
 function applyHeaders(state: MutableParseState, sheet: SheetNode, headers: HeaderDef[], lineNumber: number): void {
+  resetRowTracking(state);
   pushHeaderRow(sheet, headers, lineNumber);
   state.currentHeaders = headers;
   applyHeadersToColumns(sheet, headers);
@@ -619,7 +612,7 @@ function handleDelimitedLine(
     return;
   }
 
-  state.previousRowByColumn = appendLiteralDataRow(sheet, parts, lineNumber, state.currentHeaders);
+  appendLiteralDataRow(sheet, parts, lineNumber, state.currentHeaders);
 }
 
 function handleMarkdownLine(state: MutableParseState, sheet: SheetNode, trimmed: string, lineNumber: number): void {
@@ -633,77 +626,7 @@ function handleMarkdownLine(state: MutableParseState, sheet: SheetNode, trimmed:
     return;
   }
 
-  state.previousRowByColumn = appendLiteralDataRow(sheet, parts, lineNumber, state.currentHeaders);
-}
-
-function parseDataCells(
-  cells: string[],
-  context: {
-    rowIndex: number;
-    lineNumber: number;
-    rowModifiers: Modifier[];
-    previousRowByColumn: Map<number, CellNode>;
-    currentHeaders: HeaderDef[];
-    pushDiagnostic?: (diagnostic: Diagnostic) => void;
-    sheetName?: string;
-  }
-): RowNode {
-  const parsedCells: CellNode[] = [];
-  const currentByColumn = new Map<number, CellNode>();
-  const maxColumn = Math.max(cells.length, getLastDefaultColumnIndex(context.currentHeaders));
-
-  for (let idx = 0; idx < maxColumn; idx += 1) {
-    const col = idx + 1;
-    const token = cells[idx]?.trim() ?? "";
-    const defaultToken = getColumnDefaultToken(context.currentHeaders[idx]);
-
-    if (token === "<") {
-      const left = currentByColumn.get(col - 1);
-      if (left) {
-        left.colspan += 1;
-      }
-      parsedCells.push(createMergeCell(context.rowIndex, col, "merge-left"));
-      if (left) {
-        currentByColumn.set(col, left);
-      }
-      continue;
-    }
-
-    if (token === "^") {
-      const above = context.previousRowByColumn.get(col);
-      if (above) {
-        above.rowspan += 1;
-      }
-      parsedCells.push(createMergeCell(context.rowIndex, col, "merge-up"));
-      if (above) {
-        currentByColumn.set(col, above);
-      }
-      continue;
-    }
-
-    if (token.length === 0 && defaultToken) {
-      const cell = createCellFromDefault(context.rowIndex, col, defaultToken, context);
-      parsedCells.push(cell);
-      currentByColumn.set(col, cell);
-      continue;
-    }
-
-    if (token.startsWith("=")) {
-      const formulaCell = createFormulaCellFromToken(context.rowIndex, col, token, context);
-      parsedCells.push(formulaCell);
-      currentByColumn.set(col, formulaCell);
-      continue;
-    }
-
-    const extracted = parseTrailingModifiers(token);
-    const inferred = inferType(extracted.base);
-    const cell = createValueCell(context.rowIndex, col, inferred.parsed, extracted.modifiers, inferred.inferredType, token);
-
-    parsedCells.push(cell);
-    currentByColumn.set(col, cell);
-  }
-
-  return createDataRow(context.rowIndex, context.lineNumber, parsedCells, context.rowModifiers);
+  appendLiteralDataRow(sheet, parts, lineNumber, state.currentHeaders);
 }
 
 function appendDataRow(
@@ -712,24 +635,68 @@ function appendDataRow(
   lineNumber: number,
   previousRowByColumn: Map<number, CellNode>,
   currentHeaders: HeaderDef[],
-  rowModifiers: Modifier[] = [],
-  pushDiagnostic?: (diagnostic: Diagnostic) => void
+  rowModifiers: Modifier[],
+  pushDiagnostic: (diagnostic: Diagnostic) => void
 ): Map<number, CellNode> {
-  const row = parseDataCells(cells, {
-    rowIndex: sheet.rows.length + 1,
-    lineNumber,
-    rowModifiers,
-    previousRowByColumn,
-    currentHeaders,
-    sheetName: sheet.name,
-    ...(pushDiagnostic ? { pushDiagnostic } : {})
-  });
-  sheet.rows.push(row);
-  registerColumns(sheet, row.cells, currentHeaders);
-  return mapLatestVisibleCells(row);
+  const rowIndex = sheet.rows.length + 1;
+  const context = { rowIndex, lineNumber, currentHeaders, sheetName: sheet.name, pushDiagnostic };
+  const parsedCells: CellNode[] = [];
+  const currentByColumn = new Map<number, CellNode>();
+  const maxColumn = Math.max(cells.length, getLastDefaultColumnIndex(currentHeaders));
+
+  for (let idx = 0; idx < maxColumn; idx += 1) {
+    const col = idx + 1;
+    const token = cells[idx]?.trim() ?? "";
+    const defaultToken = getColumnDefaultToken(currentHeaders[idx]);
+
+    if (token === "<") {
+      const left = currentByColumn.get(col - 1);
+      if (left) {
+        left.colspan = Math.max(left.colspan, col - left.col + 1);
+        currentByColumn.set(col, left);
+      }
+      parsedCells.push(createMergeCell(rowIndex, col, "merge-left"));
+      continue;
+    }
+
+    if (token === "^") {
+      const above = previousRowByColumn.get(col);
+      if (above) {
+        above.rowspan = rowIndex - above.row + 1;
+        currentByColumn.set(col, above);
+      }
+      parsedCells.push(createMergeCell(rowIndex, col, "merge-up"));
+      continue;
+    }
+
+    if (token.length === 0 && defaultToken) {
+      const cell = createCellFromDefault(rowIndex, col, defaultToken, context);
+      parsedCells.push(cell);
+      currentByColumn.set(col, cell);
+      continue;
+    }
+
+    if (token.startsWith("=")) {
+      const formulaCell = createFormulaCellFromToken(rowIndex, col, token, context);
+      parsedCells.push(formulaCell);
+      currentByColumn.set(col, formulaCell);
+      continue;
+    }
+
+    const extracted = parseTrailingModifiers(token);
+    const inferred = inferType(extracted.base);
+    const cell = createValueCell(rowIndex, col, inferred.parsed, extracted.modifiers, inferred.inferredType, token);
+
+    parsedCells.push(cell);
+    currentByColumn.set(col, cell);
+  }
+
+  sheet.rows.push(createDataRow(rowIndex, lineNumber, parsedCells, rowModifiers));
+  registerColumns(sheet, parsedCells, currentHeaders);
+  return currentByColumn;
 }
 
-function appendLiteralDataRow(sheet: SheetNode, values: string[], lineNumber: number, currentHeaders: HeaderDef[]): Map<number, CellNode> {
+function appendLiteralDataRow(sheet: SheetNode, values: string[], lineNumber: number, currentHeaders: HeaderDef[]): void {
   const rowIndex = sheet.rows.length + 1;
   const cells = values.map((raw, index) => {
     const inferred = inferType(raw);
@@ -738,7 +705,6 @@ function appendLiteralDataRow(sheet: SheetNode, values: string[], lineNumber: nu
   const row = createDataRow(rowIndex, lineNumber, cells, []);
   sheet.rows.push(row);
   registerColumns(sheet, cells, currentHeaders);
-  return mapLatestVisibleCells(row);
 }
 
 function registerColumns(sheet: SheetNode, cells: CellNode[], currentHeaders: Array<{ name: string; modifiers: Modifier[] }>): void {
@@ -760,17 +726,6 @@ function applyHeadersToColumns(sheet: SheetNode, headers: Array<{ name: string; 
     }
     sheet.columns[i] = createColumnNode(i + 1, header);
   }
-}
-
-function mapLatestVisibleCells(row: RowNode): Map<number, CellNode> {
-  const map = new Map<number, CellNode>();
-  for (const cell of row.cells) {
-    if (cell.kind === "merge-left" || cell.kind === "merge-up") {
-      continue;
-    }
-    map.set(cell.col, cell);
-  }
-  return map;
 }
 
 function isMarkdownSeparator(trimmed: string): boolean {
