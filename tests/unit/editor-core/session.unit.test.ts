@@ -2,6 +2,21 @@ import { describe, expect, it, vi } from "vitest";
 import { createEditorSession } from "../../../packages/editor-core/src/session.js";
 
 describe("editor session", () => {
+  it("protects the structure of every active view, including batches and range edits", () => {
+    const source = "@sheet One\n| ok |\n@sheet Two\n@view Small [default] | @where <5 |\n| 8 | B |\n| 2 | C |";
+    const session = createEditorSession({ source });
+    const address = { sheetIndex: 1, rowIndex: 0, colIndex: 1 };
+    const range = { sheetIndex: 1, startRow: 0, endRow: 0, startCol: 1, endCol: 1 };
+    expect(session.execute({ type: "batch", commands: [{ type: "add-row", sheetIndex: 1 }] }).ok).toBe(false);
+    expect(session.execute({ type: "add-column", sheetIndex: 1 }).ok).toBe(false);
+    expect(session.execute({ type: "merge-cell", address, direction: "left" }).ok).toBe(false);
+    expect(session.execute({ type: "paste-matrix", start: address, matrix: [["A", "B"]] }).ok).toBe(false);
+    expect(session.execute({ type: "fill-range", range, source: "<" }).ok).toBe(false);
+    expect(session.getSnapshot()).toMatchObject({ source, revision: 0 });
+    expect(session.execute({ type: "update-cell", address, mode: "content", source: "new" }).ok).toBe(true);
+    session.setSheetTableViewState("Two", { enabled: false, columns: [] });
+    expect(session.execute({ type: "add-column", sheetIndex: 1 }).ok).toBe(true);
+  });
   it("publishes immutable revision snapshots to subscribers", () => {
     const session = createEditorSession({ source: "@sheet Report\n| A |" });
     const initial = session.getSnapshot();

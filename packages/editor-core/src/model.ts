@@ -15,6 +15,8 @@ import type {
 } from "../../core/src/internal.js";
 
 export interface EditorCell {
+  /** Typed value from a foreign table. Its raw text never carries Cello syntax. */
+  literalValue?: string | number | boolean | null;
   raw: string;
   modifiers: Modifier[];
 }

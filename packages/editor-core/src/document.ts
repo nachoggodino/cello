@@ -139,10 +139,10 @@ function planChangedSheets(document: EditorDocument, nextWorkbook: EditorWorkboo
     if (!sourceSheet.editable) {
       return readonlySheetFailure(currentSheet, sourceSheet);
     }
-    if (currentSheet.format.kind !== "cello") {
-      return planForeignSheet(document, sourceSheet, currentSheet, nextSheet, lineEnding);
-    }
-    const sheetPlan = planNativeSheetPatches(document.source, sourceSheet, currentSheet, nextSheet);
+    const sheetPlan =
+      currentSheet.format.kind === "cello"
+        ? planNativeSheetPatches(document.source, sourceSheet, currentSheet, nextSheet)
+        : planForeignSheet(document, sourceSheet, currentSheet, nextSheet, lineEnding);
     if (!Array.isArray(sheetPlan)) {
       return sheetPlan;
     }

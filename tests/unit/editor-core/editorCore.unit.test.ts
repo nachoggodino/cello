@@ -7,7 +7,6 @@ import {
   applyWorkbookPatch,
   composeCellSource,
   createEditorDocument,
-  createEditorWorkbook,
   DEFAULT_SHEET_NAME,
   ensureColumnHeaderRow,
   evaluateEditorWorkbookSource,
@@ -16,7 +15,6 @@ import {
   getCellAddressKey,
   getCellAt,
   getCellContentText,
-  getCellDisplayText,
   getCellFormattedDisplayText,
   getCellModifierSourceText,
   getCellSourceText,
@@ -63,11 +61,7 @@ import {
   updateCellRaw,
   updateCellSource
 } from "@cello/editor-core";
-import { emitEditorSheet } from "../../../packages/editor-core/src/syntax-emitter.js";
-
-function emitWorkbookForTest(workbook: EditorWorkbook): string {
-  return workbook.sheets.map(emitEditorSheet).join("\n\n");
-}
+import { createEditorWorkbook, emitWorkbookForTest } from "./workbook.js";
 
 describe("editor core", () => {
   it("loads native Cello sheets and updates editable cells", () => {
@@ -192,7 +186,7 @@ describe("editor core", () => {
     expect(getCellContentText(selected)).toBe('"123"');
     expect(getCellModifierSourceText(selected)).toBe("[bold][color:#123456]");
     expect(composeCellSource(getCellContentText(selected), getCellModifierSourceText(selected))).toBe('"123"[bold][color:#123456]');
-    expect(getCellDisplayText(selected)).toBe('"123"');
+    expect(getCellFormattedDisplayText(workbook.sheets[0], 0, 0)).toBe('"123"');
   });
 
   it("moves recognized trailing content modifiers into reusable cell metadata", () => {
@@ -347,9 +341,9 @@ describe("editor core", () => {
     const workbook = createEditorWorkbook("@tone notes [tone:accent]\n@sheet Report\n@header | Name[tone:notes] | State |\n[tone:muted] | ## Total[strike] | ok[tone:ok] |");
     const sheet = workbook.sheets[0];
 
-    expect(getCellDisplayText(getCellAt(sheet, 1, 0))).toBe("Total");
+    expect(getCellFormattedDisplayText(sheet, 1, 0)).toBe("Total");
     expect(getCellStyle(sheet, 1, 0)).toEqual({ fontSize: "1.25rem", fontWeight: 700, textDecoration: "line-through" });
-    expect(getCellDisplayText({ raw: "_Italic_", modifiers: [] })).toBe("Italic");
+    expect(getCellFormattedDisplayText(createEditorWorkbook("| _Italic_ |").sheets[0], 0, 0)).toBe("Italic");
     expect(
       getCellStyle(
         {
@@ -396,7 +390,7 @@ describe("editor core", () => {
     ).toEqual({ fontWeight: 700 });
     expect(getCellToneClass(sheet, 1, 0, workbook)).toBe("celloVisualTone-accent celloVisualTone-muted");
     expect(getCellToneClass(sheet, 1, 1, workbook)).toBe("celloVisualTone-muted celloVisualTone-ok");
-    expect(getCellDisplayText({ raw: "~~Done~~", modifiers: [] })).toBe("Done");
+    expect(getCellFormattedDisplayText(createEditorWorkbook("| ~~Done~~ |").sheets[0], 0, 0)).toBe("Done");
 
     const tonedCell = setCellToneModifier(workbook, { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, "warn");
     const untonedCell = setCellToneModifier(tonedCell, { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, "warn");
@@ -459,7 +453,7 @@ describe("editor core", () => {
     expect(getCellStyle(undefined, 0, 0)).toEqual({});
     expect(hasScopedModifier(undefined, address, "column", "italic")).toBe(false);
     expect(hasScopedModifier(workbook.sheets[0], address, "column", "italic")).toBe(false);
-    expect(getCellDisplayText({ raw: "<", modifiers: [] })).toBe("");
+    expect(getCellFormattedDisplayText(createEditorWorkbook("| A | < |").sheets[0], 0, 1)).toBe("");
   });
 
   it("materializes the addressed rectangular table area", () => {
@@ -953,13 +947,15 @@ describe("editor core", () => {
   });
 
   it("evaluates formula display values with stable cell address keys", async () => {
-    const values = await evaluateEditorWorkbookSource("@sheet Report\n@header | Amount |\n| 5 |\n| 7 |\n| =SUM(Amount) |");
+    const source = "@sheet Report\n@header | Amount |\n| 5 |\n| 7 |\n| =SUM(Amount) |";
+    const values = await evaluateEditorWorkbookSource(source);
+    const sheet = createEditorWorkbook(source).sheets[0];
     const totalAddress = { sheetIndex: 0, rowIndex: 3, colIndex: 0 };
 
     expect(getCellAddressKey(totalAddress)).toBe("0:3:0");
     expect(values[getCellAddressKey(totalAddress)]).toBe(12);
-    expect(getCellDisplayText({ raw: "=SUM(Amount)", modifiers: [] }, values[getCellAddressKey(totalAddress)])).toBe("12");
-    expect(getCellDisplayText({ raw: "=SUM(Amount)", modifiers: [] })).toBe("=SUM(Amount)");
+    expect(getCellFormattedDisplayText(sheet, 3, 0, values[getCellAddressKey(totalAddress)])).toBe("12");
+    expect(getCellFormattedDisplayText(sheet, 3, 0)).toBe("=SUM(Amount)");
   });
 
   it("keeps spreadsheet error values as computed display values", async () => {

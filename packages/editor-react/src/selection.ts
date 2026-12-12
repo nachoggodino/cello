@@ -62,6 +62,7 @@ export function resolveModifierScope(
 }
 
 export function expandRangeForMergedCells(sheet: EditorSheet, initial: CellRange): CellRange {
+  if (sheet.format.kind !== "cello") return initial;
   const range = { ...initial };
   let changed = true;
   while (changed) {
@@ -96,10 +97,13 @@ export function getRangeAddresses(range: CellRange): CellAddress[] {
 }
 
 export function addressesContainMergedCells(sheet: EditorSheet, addresses: readonly CellAddress[]): boolean {
-  return addresses.some(({ rowIndex, colIndex }) => {
-    const cell = sheet.rows[rowIndex]?.cells[colIndex];
-    return cell?.raw === "<" || cell?.raw === "^";
-  });
+  return (
+    sheet.format.kind === "cello" &&
+    addresses.some(({ rowIndex, colIndex }) => {
+      const cell = sheet.rows[rowIndex]?.cells[colIndex];
+      return cell?.raw === "<" || cell?.raw === "^";
+    })
+  );
 }
 
 export function getMergeOwnerAddress(sheet: EditorSheet, address: CellAddress): CellAddress {
@@ -123,9 +127,10 @@ export function getMergeOwnerAddress(sheet: EditorSheet, address: CellAddress): 
 }
 
 export function isPasteCompatibleWithMergedCells(sheet: EditorSheet, start: CellAddress, matrix: string[][]): boolean {
+  if (sheet.format.kind !== "cello") return true;
   const rowCount = matrix.length;
   const columnCount = Math.max(0, ...matrix.map((row) => row.length));
-  if (rowCount === 0 || columnCount === 0) {
+  if (columnCount === 0) {
     return true;
   }
   const target: CellRange = {
@@ -168,8 +173,9 @@ export function shiftSelectionRows(selection: GridSelection, offset: number): Gr
 
 function expandIntersectingMerges(sheet: EditorSheet, range: CellRange): boolean {
   let changed = false;
+  const columnCount = getVisibleColumnCount(sheet);
   for (let rowIndex = 0; rowIndex < sheet.rows.length; rowIndex += 1) {
-    for (let colIndex = 0; colIndex < getVisibleColumnCount(sheet); colIndex += 1) {
+    for (let colIndex = 0; colIndex < columnCount; colIndex += 1) {
       const span = getVisualCellSpan(sheet, rowIndex, colIndex);
       if (span.hidden || (span.colspan === 1 && span.rowspan === 1)) {
         continue;

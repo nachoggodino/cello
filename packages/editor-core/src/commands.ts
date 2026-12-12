@@ -26,11 +26,13 @@ export function updateCellRaw(workbook: EditorWorkbook, address: CellAddress, ra
 }
 
 export function updateCellSource(workbook: EditorWorkbook, address: CellAddress, source: string): EditorWorkbook {
+  if (workbook.sheets[address.sheetIndex]?.format.kind !== "cello") return updateCellRaw(workbook, address, source);
   const parsed = parseCellSource(source);
   return updateCell(workbook, address, () => parsed);
 }
 
 export function updateCellContentSource(workbook: EditorWorkbook, address: CellAddress, source: string): EditorWorkbook {
+  if (workbook.sheets[address.sheetIndex]?.format.kind !== "cello") return updateCellRaw(workbook, address, source);
   return updateCell(workbook, address, (cell) => {
     const parsed = parseCellSource(source);
     if (parsed.modifiers.length === 0) {

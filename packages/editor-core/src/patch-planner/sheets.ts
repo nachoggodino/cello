@@ -1,7 +1,7 @@
 import type { SheetFormat } from "../../../core/src/internal.js";
-import type { EditorDocument, EditorSheet, EditorSheetSourceLocation, EditorWorkbook } from "../model.js";
-import { sheetEqual, sheetFormatsEqual, sheetLayoutsEqual, sheetsEqual } from "../equality.js";
-import { emitEditorSheet, emitEditorSheetDeclaration, emitEditorSheetName, emitForeignEditorSheet } from "../syntax-emitter.js";
+import type { EditorCell, EditorDocument, EditorSheet, EditorSheetSourceLocation, EditorWorkbook } from "../model.js";
+import { rowEqual, sheetEqual, sheetFormatsEqual, sheetLayoutsEqual, sheetsEqual } from "../equality.js";
+import { emitDelimitedRow, emitEditorSheet, emitEditorSheetDeclaration, emitEditorSheetName, emitForeignEditorSheet } from "../syntax-emitter.js";
 import { expandRemovedSheetSpan, getSourceLineEnding, toLineEndings } from "./source.js";
 import type { PatchPlan, SourcePatch } from "./types.js";
 
@@ -70,16 +70,34 @@ export function planForeignSheet(document: EditorDocument, sourceSheet: EditorSh
   if (!sheetFormatsEqual(current.format, next.format)) {
     return {
       reason: "unsupported-source-region",
-      message: "Foreign-format edits must retain the sheet's declared storage format."
+      message: "Keep the declared sheet format when editing."
     };
   }
   if (hasNativeOnlyFeatures(next)) {
     return {
       reason: "unsupported-source-region",
-      message: `${formatLabel(current.format)} sheets support literal grid values only; Cello modifiers and defaults are unavailable.`
+      message: `${formatLabel(current.format)} sheets accept literal values only.`
     };
   }
+  if (current.format.kind === "json") return planJsonEdits(document.source, sourceSheet, current, next);
+  if (current.format.kind === "delimited") {
+    if (next.rows.some((row) => row.cells.some((cell) => /[\r\n]/.test(cell.raw))))
+      return { reason: "unsupported-source-region", message: "Multiline delimited fields are unsupported." };
+    if (current.rows.length === next.rows.length) return planDelimitedRows(document.source, sourceSheet, current, next, current.format.delimiter);
+  }
   return [{ span: sourceSheet.sheetSpan, text: toLineEndings(emitForeignEditorSheet(next), lineEnding) }];
+}
+
+function planDelimitedRows(source: string, location: EditorSheetSourceLocation, current: EditorSheet, next: EditorSheet, delimiter: string): PatchPlan {
+  const declaration = planSheetDeclaration(source, location, current, next);
+  const patches: SourcePatch[] = declaration ? [declaration] : [];
+  for (const [index, row] of next.rows.entries()) {
+    if (rowEqual(row, current.rows[index])) continue;
+    const span = location.rows[index]?.lineSpan;
+    if (!span) return { reason: "stale-source-map", message: "Missing delimited row." };
+    patches.push({ span, text: emitDelimitedRow(row, delimiter) });
+  }
+  return patches;
 }
 
 export function readonlySheetFailure(current: EditorSheet, sourceSheet: EditorSheetSourceLocation): PatchPlan {
@@ -163,11 +181,58 @@ function hasNativeOnlyFeatures(sheet: EditorSheet): boolean {
 }
 
 function buildReadonlySheetMessage(name: string, format: SheetFormat, external: boolean): string {
-  const label = formatLabel(format);
-  const detail = external ? `${label} sheets loaded from external sources are read-only in visual mode for now.` : `${label} sheets are read-only in visual mode for now.`;
-  return `Sheet "${name}" is a ${label} sheet, so visual edits are blocked. ${detail} ${label} rows do not support source-preserved Cello cell modifiers like [bold]; switch to source mode or convert this sheet to native Cello syntax to edit formatting.`;
+  const action = external ? "Edit the external file" : "Edit the source";
+  return `Sheet "${name}" (${formatLabel(format)}) is read-only. ${action} or convert it to native Cello syntax.`;
 }
 
 function formatLabel(format: SheetFormat): string {
   return format.kind === "delimited" ? (format.alias ?? "delimited").toUpperCase() : format.kind.toUpperCase();
+}
+
+// The parser already validated a flat array. Locate just its scalar tokens so edits
+// leave unprojected keys, missing fields, comments and numeric precision intact.
+function planJsonEdits(source: string, location: EditorSheetSourceLocation, current: EditorSheet, next: EditorSheet): PatchPlan {
+  const declaration = planSheetDeclaration(source, location, current, next);
+  const patches: SourcePatch[] = declaration ? [declaration] : [];
+  const header = current.rows[0];
+  if (!location.declaration || !header || !sameJsonStructure(current, next)) {
+    return { reason: "source-provenance-required", message: "Edit the JSON structure in source mode to preserve the original records." };
+  }
+  const columns = new Map(header.cells.map((cell, index) => [cell.raw, index]));
+  const start = location.declaration.lineSpan.end;
+  const body = source.slice(start, location.sheetSpan.end);
+  for (const { rowIndex, column, span } of jsonFields(body, start, columns)) {
+    const text = changedScalar(current.rows[rowIndex]?.cells[column], next.rows[rowIndex]?.cells[column]?.raw);
+    if (text !== undefined) patches.push({ span, text });
+  }
+  return patches;
+}
+
+function* jsonFields(body: string, start: number, columns: Map<string, number>) {
+  let rowIndex = 0;
+  const tokens = /\/\/[^\n]*|\{|("(?:[^"\\]|\\.)*")\s*:\s*("(?:[^"\\]|\\.)*"|[^\s,}]+)/g;
+  for (const token of body.matchAll(tokens)) {
+    if (token[0] === "{") rowIndex++;
+    const [, key, scalar] = token;
+    if (!key || !scalar) continue;
+    const end = start + token.index + token[0].length;
+    const column = columns.get(JSON.parse(key) as string);
+    if (column !== undefined) yield { rowIndex, column, span: { start: end - scalar.length, end } };
+  }
+}
+
+function changedScalar(cell: EditorCell | undefined, raw: string | undefined): string | undefined {
+  if (!cell || raw === undefined || raw === cell.raw) return;
+  return emitJsonScalar(cell.literalValue, raw);
+}
+
+function emitJsonScalar(previous: unknown, raw: string): string {
+  if (typeof previous === "number" && Number.isFinite(Number(raw)) && String(Number(raw)) === raw) return raw;
+  if (typeof previous === "boolean" && (raw === "true" || raw === "false")) return raw;
+  if (raw === "" && typeof previous !== "string") return "null";
+  return JSON.stringify(raw);
+}
+
+function sameJsonStructure(current: EditorSheet, next: EditorSheet): boolean {
+  return current.rows.length === next.rows.length && current.rows[0]?.kind === "header" && rowEqual(current.rows[0], next.rows[0]);
 }

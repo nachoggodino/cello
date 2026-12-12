@@ -21,7 +21,7 @@ function persistedSheetEqual(left: EditorSheet, right: EditorSheet | undefined):
     sheetFormatsEqual(left.format, right.format) &&
     sheetLayoutsEqual(left.layout, right.layout) &&
     viewsEqual(left.views, right.views) &&
-    persistedRowsEqual(left.rows, right.rows) &&
+    (left.format.kind === "cello" ? persistedRowsEqual(left.rows, right.rows) : rowsEqual(left.rows, right.rows)) &&
     persistedCellsEqual(trimTrailingBlankCells(left.defaults), trimTrailingBlankCells(right.defaults))
   );
 }

@@ -12,6 +12,7 @@ export function projectEditorSheetView(sheet: EditorSheet, sheetIndex: number, r
       rowIndex,
       header: row.kind === "header",
       cells: row.cells.map((cell, colIndex) => {
+        if (cell.literalValue !== undefined) return viewCell(cell.literalValue, sheet.format.kind === "markdown" ? plainCellText(cell.raw) : String(cell.literalValue ?? ""));
         const raw = cell.raw;
         const computed = raw.startsWith("=") ? computedValues[getCellAddressKey({ sheetIndex, rowIndex, colIndex })] : undefined;
         const value = computed !== undefined ? computed : isMergeToken(raw) ? null : inferType(raw).parsed;
@@ -23,5 +24,5 @@ export function projectEditorSheetView(sheet: EditorSheet, sheetIndex: number, r
 }
 
 export function hasEditorVerticalMerges(sheet: EditorSheet): boolean {
-  return sheet.rows.some((row) => row.cells.some((cell) => cell.raw === "^"));
+  return sheet.format.kind === "cello" && sheet.rows.some((row) => row.cells.some((cell) => cell.raw === "^"));
 }

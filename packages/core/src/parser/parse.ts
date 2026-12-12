@@ -141,8 +141,8 @@ export function parseDocument(text: string, options: ParseOptions = {}): ParsedC
     }
 
     if (sheet.format.kind === "delimited") {
-      runtime.sourceMapBuilder.touchSheet(sheetIndex, sheet.format, sourceLine);
-      handleDelimitedLine(runtime.state, sheet as SheetNode & { format: Extract<SheetNode["format"], { kind: "delimited" }> }, rawLine, lineNumber);
+      handleDelimitedLine(runtime, sheet as SheetNode & { format: Extract<SheetNode["format"], { kind: "delimited" }> }, rawLine, lineNumber);
+      runtime.sourceMapBuilder.addDelimitedRow(sheetIndex, sheet, sourceLine);
       continue;
     }
 
@@ -299,7 +299,10 @@ function tryHandleExternalSource(runtime: ParseRuntime, sheet: SheetNode, trimme
     assertExternalDeclaration(sheet, rawPath, runtime.state.externalSheets.has(sheet), Boolean(runtime.options.readExternalSource));
     runtime.state.externalSheets.add(sheet);
     const source = loadExternalSourceText(runtime.options, rawPath);
-    loadExternalTable(runtime, sheet, source.text);
+    const imported = { ...sheet, rows: [], columns: [] };
+    loadExternalTable(runtime, imported, source.text);
+    sheet.rows = imported.rows;
+    sheet.columns = imported.columns;
     runtime.dependencies.push({ sheet: sheet.name, path: rawPath, resolvedPath: source.resolvedPath, sourceLine: lineNumber });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -332,18 +335,20 @@ function loadExternalTable(runtime: ParseRuntime, sheet: SheetNode, text: string
   if (lines.at(-1) === "") {
     lines.pop();
   }
-  const maxRows = runtime.options.externalLimits?.maxRows ?? 100_000;
-  if (lines.length > maxRows) {
-    throw new Error(`External source exceeds the ${maxRows}-row limit.`);
-  }
+  assertForeignTableLimits(runtime.options, lines.length, 0, 0);
+  let cells = 0;
   for (const [index, line] of lines.entries()) {
+    const previousRows = sheet.rows.length;
     if (sheet.format.kind === "delimited") {
-      handleDelimitedLine(runtime.state, sheet as SheetNode & { format: Extract<SheetNode["format"], { kind: "delimited" }> }, line, index + 1);
+      handleDelimitedLine(runtime, sheet as SheetNode & { format: Extract<SheetNode["format"], { kind: "delimited" }> }, line, index + 1);
     } else {
       handleMarkdownLine(runtime.state, sheet, line.trim(), index + 1);
     }
+    if (sheet.rows.length === previousRows) continue;
+    const width = sheet.rows.at(-1)?.cells.length ?? 0;
+    cells += width;
+    assertForeignTableLimits(runtime.options, sheet.rows.length, width, cells);
   }
-  assertForeignTableLimits(sheet, runtime.options);
 }
 
 function bufferJsonLine(state: MutableParseState, sheetName: string, rawLine: string): void {
@@ -375,14 +380,19 @@ function finalizeJsonSheets(runtime: ParseRuntime): void {
         }
       }
       const headers = Object.keys(first ?? {}).map((name) => ({ name, modifiers: [] as Modifier[] }));
+      const rows = parsed.length + Number(headers.length > 0);
+      assertForeignTableLimits(runtime.options, rows, headers.length, rows * headers.length);
       if (headers.length > 0) {
         applyHeaders(runtime.state, sheet, headers, 0);
       }
-      for (const obj of parsed as Array<Record<string, unknown>>) {
-        const cells = headers.map((h) => stringifyJsonValue(obj[h.name]));
-        appendLiteralDataRow(sheet, cells, 0, headers);
+      for (const obj of parsed as Array<Record<string, CellNode["value"]>>) {
+        const rowIndex = sheet.rows.length + 1;
+        const cells = headers.map(({ name }, index) => {
+          const value = Object.hasOwn(obj, name) ? (obj[name] ?? null) : null;
+          return createValueCell(rowIndex, index + 1, value, [], value === null ? "empty" : typeof value === "number" ? "number" : typeof value === "boolean" ? "boolean" : "text");
+        });
+        sheet.rows.push(createDataRow(rowIndex, 0, cells, []));
       }
-      assertForeignTableLimits(sheet, runtime.options);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       const dependency = runtime.dependencies.find((candidate) => candidate.sheet === sheet.name);
@@ -597,13 +607,20 @@ function handleNativeLine(runtime: ParseRuntime, sheet: SheetNode, rawLine: stri
   );
 }
 
-function handleDelimitedLine(
-  state: MutableParseState,
-  sheet: SheetNode & { format: Extract<SheetNode["format"], { kind: "delimited" }> },
-  rawLine: string,
-  lineNumber: number
-): void {
-  const parts = splitDelimitedLine(rawLine, sheet.format.delimiter).map((v) => v.trim());
+function handleDelimitedLine(runtime: ParseRuntime, sheet: SheetNode & { format: Extract<SheetNode["format"], { kind: "delimited" }> }, rawLine: string, lineNumber: number): void {
+  const { state } = runtime;
+  const parts = splitDelimitedLine(rawLine, sheet.format.delimiter, () => {
+    runtime.pushDiagnostic({
+      level: "error",
+      severity: "error",
+      stage: "parse",
+      category: "format",
+      code: "foreign-format-error",
+      sheet: sheet.name,
+      line: lineNumber,
+      message: "Unclosed quoted field. Multiline delimited fields are unsupported."
+    });
+  }).map((v) => v.trim());
   const headerConsumedKey = sheet.name;
 
   if (!sheet.format.noHeader && !state.consumedDelimitedHeaderBySheet.has(headerConsumedKey)) {
@@ -813,11 +830,11 @@ function createCellFromDefault(row: number, col: number, token: string, context?
 }
 
 function createFormulaCellFromToken(row: number, col: number, token: string, context?: FormulaParseContext): CellNode {
-  const extracted = parseTrailingModifiers(token);
-  if (extracted.modifiers.length > 0 && extracted.modifiers.every(isCellModifier)) {
+  const extracted = parseTrailingModifiers(token, isCellModifier);
+  if (extracted.modifiers.length > 0) {
     return createFormulaCell(row, col, extracted.base, extracted.modifiers, token, context?.currentHeaders);
   }
-  const wrongScope = extracted.modifiers.find((modifier) => isKnownModifier(modifier) && !isCellModifier(modifier));
+  const wrongScope = token.endsWith("]") && parseTrailingModifiers(token).modifiers.find((modifier) => isKnownModifier(modifier) && !isCellModifier(modifier));
   if (wrongScope) {
     context?.pushDiagnostic?.({
       level: "warning",
@@ -873,17 +890,4 @@ function isFlatJsonRecord(value: unknown): value is Record<string, string | numb
     !Array.isArray(value) &&
     Object.values(value).every((item) => item === null || typeof item === "string" || typeof item === "number" || typeof item === "boolean")
   );
-}
-
-function stringifyJsonValue(value: unknown): string {
-  if (value === null || value === undefined) {
-    return "";
-  }
-  if (typeof value === "string") {
-    return value;
-  }
-  if (typeof value === "number" || typeof value === "boolean") {
-    return String(value);
-  }
-  return JSON.stringify(value);
 }
