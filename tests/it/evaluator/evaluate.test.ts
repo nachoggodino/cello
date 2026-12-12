@@ -3,6 +3,30 @@ import { evaluate } from "../../../packages/core/src/evaluator/evaluate.js";
 import { parse } from "../../../packages/core/src/parser/parse.js";
 
 describe("evaluate", () => {
+  it.each([
+    ["csv", "id,value\nABC,=2+3"],
+    ["tsv", "id\tvalue\nABC\t=2+3"],
+    ["json", '[{"id":"ABC","value":"=2+3"}]']
+  ])("keeps %s text literal across sheet references", async (format, body) => {
+    const out = await evaluate(parse("@sheet Data [" + format + "]\n" + body + "\n@sheet Report\n| =Data!B2 |"));
+    expect(out.sheets[1].rows[0].cells[0].computed).toBe("=2+3");
+  });
+
+  it("preserves forced text and quoted formula fragments", async () => {
+    const out = await evaluate(parse('@header | Price | Type | Length | Label |\n| "00123" | =ISTEXT(A2) | =LEN(A2) | ="Net Price AVG( !!Price" |'));
+    expect(out.sheets[0].rows[1].cells.slice(1).map((cell) => cell.computed)).toEqual([true, 5, "Net Price AVG( !!Price"]);
+  });
+
+  it("uses only previous rows in every bare aggregate argument", async () => {
+    const out = await evaluate(
+      parse("@header | Price | Running | Count | Full |\n| 10 | =SUM(Price) | =COUNTA(Price) | =SUM(Price[*]) |\n| 20 | =SUM(1,Price) | =COUNT(Price) | =SUM(Price[*]) |")
+    );
+    expect(out.sheets[0].rows.slice(1).map((row) => row.cells.slice(1).map((cell) => cell.computed))).toEqual([
+      [0, 0, 30],
+      [11, 1, 30]
+    ]);
+  });
+
   it("keeps each formula bound to the headers active at its source position", async () => {
     const ast = parse(["@sheet S", "@header | Old | Total |", "| 2 | =Old |", "@header | New | Total |", "| 3 | =New |"].join("\n"));
 
@@ -32,7 +56,7 @@ describe("evaluate", () => {
   it("supports named column ranges on current sheet", async () => {
     const ast = parse("@sheet S\n@header | Price | Qty | Total |\n| 2 | 3 | =SUM(Price) |\n| 4 | 5 | =SUM(Price[2:3]) |");
     const out = await evaluate(ast);
-    expect(out.sheets[0].rows[1].cells[2].computed).toBe(6);
+    expect(out.sheets[0].rows[1].cells[2].computed).toBe(0);
     expect(out.sheets[0].rows[2].cells[2].computed).toBe(6);
   });
 

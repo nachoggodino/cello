@@ -122,7 +122,8 @@ function toHyperFormulaValue(cell: CellNode, sheetName: string, refIndex: Return
   if (cell.kind === "formula" && cell.formula) {
     return translateFormulaForEngine(cell.formula, sheetName, refIndex, output.diagnostics, cell.row, buildHeaderIndex(cell.formulaHeaders));
   }
-  return cell.value;
+  // HyperFormula otherwise parses text again, including leading "=" and numeric identifiers.
+  return cell.inferredType === "text" && typeof cell.value === "string" ? "'" + cell.value : cell.value;
 }
 
 function buildHeaderIndex(headers: string[] | undefined): ReadonlyMap<string, number> | undefined {
