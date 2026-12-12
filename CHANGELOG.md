@@ -6,6 +6,15 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+- Fixed filtered table copies with fitted columns, chained and rectangular merges,
+  empty cell display, and HTML rendering for large sheets.
+- Preserved literal imports and quoted text during evaluation. Bare aggregate
+  arguments now use only preceding data rows, including on the first row.
+- Protected active table views in editor sessions. Visual edits preserve untouched
+  JSON fields and types, and report unsupported multiline CSV and TSV fields.
+- Reduced repeated work when editing large tables and surfaced current formula
+  errors in the Playground and VS Code.
+
 - Added saved and transient table filters and sorting, with named views in native
   Cello source and independent filter state in the visual editor and preview.
   Applying a view never rewrites table data.

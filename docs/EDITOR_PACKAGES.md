@@ -111,7 +111,8 @@ typing undo, and Compact and Pretty commands. Its CodeMirror history is disabled
 keyboard and toolbar undo/redo always use the session's source history, so a visual edit
 still invalidates source undo exactly once at the shared model boundary.
 `CelloHtmlPreview` is read-only, shares the active sheet, and never commits HTML from
-a stale revision. `CelloVisualEditor` accepts the same session and uses its visual
+a stale revision. The built-in renderer reports evaluation diagnostics in the ready
+preview state for that revision. `CelloVisualEditor` accepts the same session and uses its visual
 history. Parse options such as `baseDir`, `strict`, and `readExternalSource` are
 configured once on the session and reused by both visual evaluation and preview
 rendering.
@@ -192,3 +193,13 @@ iframe. Standalone HTML still has its own controls.
 CSV, TSV and JSON columns can be filtered interactively without changing the
 underlying data; saving a named view is available only in native Cello sheets.
 Turn off the active view before inserting a row or column or merging cells.
+The session also checks this restriction for batches and range edits.
+
+### Editing imported data
+
+CSV and TSV cell edits preserve other rows, comments and line endings. Quoted
+fields spanning multiple lines produce a diagnostic and block visual rewrites.
+JSON cell edits patch existing scalar values in place. Unrelated fields retain
+their types, spelling and order, including properties outside the first record's
+columns. Use source mode to change the JSON structure or add missing properties.
+External files remain read-only in the visual editor.

@@ -171,7 +171,7 @@ The separator row (`|---|---|`) is ignored. First row is treated as headers. Thi
 ```
 
 - Only flat arrays of objects are supported in v1.0; nested arrays and objects are diagnosed as errors.
-- First object's keys become column headers. Strings remain strings; numbers and booleans use their textual scalar form; `null` becomes an empty cell.
+- The first object's keys become column headers. Strings, numbers and booleans retain their JSON types. Missing fields and `null` display as empty cells.
 - Foreign-format values are always literal data even when they resemble formulas, directives, modifiers, merges, or aliases.
 - For complex nested JSON, flatten externally first and paste the result.
 - JSONPath selection is planned for v1.1: `[json:$.items]`
@@ -331,7 +331,7 @@ Both **named references** and **coordinate references** are valid and can be mix
 Same-sheet named column references are context-sensitive:
 
 - In scalar context, `Precio` resolves to the current row cell in that column.
-- In aggregate/range context on the same sheet, `Precio` resolves from the first data row up to the row before the formula row. This prevents footer totals like `=SUM(Precio)` from including themselves.
+- In aggregate/range context on the same sheet, `Precio` resolves from the first data row up to the row before the formula row. On the first data row this range is empty. The same rule applies to each bare column argument, including in `SUM(1, Precio)`. Quoted strings are preserved. This prevents footer totals like `=SUM(Precio)` from including themselves.
 - `Precio[*]` forces the full data span of the column, including rows below the formula row.
 
 ### 9.2 Cross-sheet references

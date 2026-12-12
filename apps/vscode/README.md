@@ -7,6 +7,7 @@ Cello is a readable text format for spreadsheets with sheets, formulas, referenc
 ## Features
 
 - Syntax highlighting for Cello sheet declarations, table rows, formulas, references, modifiers, comments, imported data, and inline formatting.
+- Live syntax and formula diagnostics in the Problems panel.
 - Live rendered preview with sheet tabs, formulas, merges, colors, tones, defaults, and coordinate chrome.
 - Side-by-side preview command for Markdown-style editing workflows.
 - Dark and light theme-aware preview styling inside VS Code webviews.
@@ -31,7 +32,7 @@ Preview rendering supports workspace-relative external sources:
 -> ./data/sales.csv
 ```
 
-External files are resolved from the containing workspace folder. Reads outside that preview root are blocked.
+External files are resolved from the containing workspace folder. Reads outside that preview root are blocked. The CLI resolves relative imports from the workbook directory, so check the base directory when opening a nested workbook.
 
 ## Settings
 
