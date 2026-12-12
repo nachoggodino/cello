@@ -225,9 +225,14 @@ for (const [format, body] of [
   ["json", '[{"name":"Ada[42]","amount":11},{"name":"^","amount":3}]']
 ] as const) {
   test(`filters a ${format} sheet without changing the source`, async ({ page }) => {
-    await page.goto("/");
     const source = `@sheet Data [${format}]\n${body}`;
-    await sourceEditor(page).fill(source);
+    // Start from an exact saved document, independent of contenteditable paste behavior.
+    await page.addInitScript((text) => {
+      if (window === window.top) localStorage.setItem("cello-playground:v1", JSON.stringify({ source: text }));
+    }, source);
+    await page.goto("/");
+    const lines = sourceEditor(page).locator(".cm-line");
+    await expect(lines).toHaveText(source.split("\n"));
     await page.getByRole("button", { name: "Visual editor", exact: true }).click();
     await page.getByRole("button", { name: "Filter & sort", exact: true }).click();
     await page.getByRole("button", { name: "Filter column B", exact: true }).click();
@@ -237,7 +242,7 @@ for (const [format, body] of [
     await expect(grid).not.toContainText("^");
     await expect(page.getByRole("button", { name: "Save as view", exact: true })).toHaveCount(0);
     await navigationButton(page, "Source").click();
-    await expect(sourceEditor(page).locator(".cm-line")).toHaveText(source.split("\n"));
+    await expect(lines).toHaveText(source.split("\n"));
   });
 }
 
