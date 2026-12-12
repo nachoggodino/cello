@@ -28,11 +28,11 @@ type RenderWorkbook = Omit<WorkbookAst, "sheets"> & {
 
 /** Renders Cello source or a workbook AST as a safe HTML document or fragment. */
 export async function render(input: string | RenderWorkbook, options: RenderOptions = {}): Promise<string> {
-  return renderWorkbookHtml(input, options, true);
+  return (await renderWorkbookHtml(input, options, true)).html;
 }
 
 /** The iframe host can bind interactive controls without embedding a script. */
-export async function renderWorkbookHtml(input: string | RenderWorkbook, options: RenderOptions, embedScript: boolean): Promise<string> {
+export async function renderWorkbookHtml(input: string | RenderWorkbook, options: RenderOptions, embedScript: boolean) {
   const parseOptions = getRenderParseOptions(options);
   const parsed = typeof input === "string" ? parse(input, parseOptions) : normalizeRenderWorkbook(input);
   const shouldEvaluate = options.evaluate !== false && workbookHasFormulas(parsed);
@@ -48,11 +48,13 @@ export async function renderWorkbookHtml(input: string | RenderWorkbook, options
 
   const styles = renderStyles(interactive && !hosted);
   const script = interactive && embedScript ? await renderScript(nonce) : "";
-  return options.format === "fragment"
-    ? `${styles}
+  const html =
+    options.format === "fragment"
+      ? `${styles}
   ${workbookHtml}
   ${script}`
-    : renderDocument(options.title ?? "Cello Workbook", workbookHtml, styles, script, nonce);
+      : renderDocument(options.title ?? "Cello Workbook", workbookHtml, styles, script, nonce);
+  return { html, diagnostics: evaluated.diagnostics.filter((diagnostic) => diagnostic.stage === "evaluate") };
 }
 
 function getRenderParseOptions(options: RenderOptions) {
@@ -251,7 +253,7 @@ function renderRow(row: RowNode, sheet: SheetNode, workbook: WorkbookAst, canFil
       const value = renderCellValue(cell);
       const display = formatDisplayValue(value, modifiers);
       if (canFilter && !header) types.push(encodeViewType(value, display, originalNumbers));
-      return renderCell(cell, header, modifiers, rowLayout, display);
+      return renderCell(cell, header, modifiers, rowLayout, sheet.format.kind === "cello" || sheet.format.kind === "markdown" ? formatInline(display) : escapeHtml(display));
     })
     .join("");
   const typed = types.some((type) => type !== ".") ? ` data-v="${[types.join(""), ...originalNumbers].join(" ")}"` : "";
@@ -291,10 +293,10 @@ function renderFilterPopover(): string {
   return `<div class="cello-filter-popover" role="dialog" aria-label="Filter and sort column" hidden><label><span class="cello-filter-label">Filter</span><input type="text" placeholder="Contains, *wildcard*, >100"></label><span class="cello-filter-error" role="status" hidden>Enter a number after a comparison operator.</span><span class="cello-filter-actions" role="group" aria-label="Sort direction"><button type="button" data-sort="">No sort</button><button type="button" data-sort="asc">A–Z</button><button type="button" data-sort="desc">Z–A</button></span></div>`;
 }
 
-function renderCell(cell: CellNode, header: boolean, modifiers: Modifier[], rowLayout: ResolvedRowLayout, display: string): string {
+function renderCell(cell: CellNode, header: boolean, modifiers: Modifier[], rowLayout: ResolvedRowLayout, contentHtml: string): string {
   const tag = header ? "th" : "td";
   const attrs = buildCellAttributes(cell, modifiers, rowLayout);
-  return `<${tag} ${attrs}><span class="cello-cell-content">${formatInline(display)}</span></${tag}>`;
+  return `<${tag} ${attrs}><span class="cello-cell-content">${contentHtml}</span></${tag}>`;
 }
 
 function renderFitMeasureCell(candidate: FitMeasureCell | undefined): string {

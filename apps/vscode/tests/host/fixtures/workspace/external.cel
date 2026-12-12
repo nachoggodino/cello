@@ -1,2 +1,2 @@
-@sheet External
--> data/imported.cel
+@sheet External [csv]
+-> data/imported.csv

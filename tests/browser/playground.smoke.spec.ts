@@ -220,9 +220,9 @@ test("saves visual rules using effective values without activating the preview v
 });
 
 for (const [format, body] of [
-  ["csv", "name,amount\nAda,11\nGrace,3"],
-  ["tsv", "name\tamount\nAda\t11\nGrace\t3"],
-  ["json", '[{"name":"Ada","amount":11},{"name":"Grace","amount":3}]']
+  ["csv", "name,amount\nAda[42],11\n^,3"],
+  ["tsv", "name\tamount\nAda[42]\t11\n^\t3"],
+  ["json", '[{"name":"Ada[42]","amount":11},{"name":"^","amount":3}]']
 ] as const) {
   test(`filters a ${format} sheet without changing the source`, async ({ page }) => {
     await page.goto("/");
@@ -233,8 +233,8 @@ for (const [format, body] of [
     await page.getByRole("button", { name: "Filter column B", exact: true }).click();
     await page.locator(".celloVisualFilterPopover input").fill(">10");
     const grid = page.getByRole("grid");
-    await expect(grid).toContainText("Ada");
-    await expect(grid).not.toContainText("Grace");
+    await expect(grid).toContainText("Ada[42]");
+    await expect(grid).not.toContainText("^");
     await expect(page.getByRole("button", { name: "Save as view", exact: true })).toHaveCount(0);
     await navigationButton(page, "Source").click();
     await expect(sourceEditor(page).locator(".cm-line")).toHaveText(source.split("\n"));
@@ -271,4 +271,15 @@ test("saves the literal pipe from a visual filter without changing its rule", as
   await expect(page.getByRole("combobox", { name: "Saved view" })).toHaveValue("Pipe");
   await navigationButton(page, "Source").click();
   await expect(sourceEditor(page)).toContainText('@whereq "Madrid | Bilbao"');
+});
+
+test("reports only current formula errors alongside parse diagnostics", async ({ page }) => {
+  await page.goto("/");
+  await sourceEditor(page).fill("@sheet Sales\n| =1/0 | =Missing | =1+ |");
+  const items = page.locator(".diagnosticList li");
+  await expect(items).toHaveCount(3);
+  await expect(items.first()).toContainText("#DIV/0!");
+  await sourceEditor(page).fill("@sheet Sales\n| =3+1 |");
+  await expect(page.frameLocator('iframe[title="Rendered Cello workbook"]').locator("td.cello-wrap .cello-cell-content")).toHaveText(["4"]);
+  await expect(page.locator(".diagnosticSummary strong")).toHaveText("No issues");
 });

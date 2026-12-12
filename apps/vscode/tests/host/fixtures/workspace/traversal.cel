@@ -1,2 +1,2 @@
-@sheet Traversal
--> ../outside.cel
+@sheet Traversal [csv]
+-> ../outside.csv

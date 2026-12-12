@@ -64,17 +64,21 @@ describe("preview html helpers", () => {
     mkdirSync(join(tempRoot, "data"), { recursive: true });
     writeFileSync(join(tempRoot, "data", "sales.csv"), "Name,Amount\nAda,10\n", "utf8");
 
-    const html = await renderDocumentPreview(
-      {
-        fileName: join(tempRoot, "report.cel"),
-        uri: { scheme: "file", fsPath: join(tempRoot, "report.cel") },
-        getText: () => "@sheet Sales [csv]\n-> ./data/sales.csv"
-      },
-      [{ uri: { fsPath: tempRoot } }]
-    );
-
-    expect(html).toContain("Ada");
-    expect(html).toContain("Amount");
+    const preview = () =>
+      renderDocumentPreview(
+        {
+          fileName: join(tempRoot, "report.cel"),
+          uri: { scheme: "file", fsPath: join(tempRoot, "report.cel") },
+          getText: () => "@sheet Sales [csv]\n-> ./data/sales.csv"
+        },
+        [{ uri: { fsPath: tempRoot } }]
+      );
+    expect(await preview()).toContain("Ada");
+    writeFileSync(join(tempRoot, "data", "sales.csv"), "Name,Amount\nGrace,20\n", "utf8");
+    const updated = await preview();
+    expect(updated).toContain("Grace");
+    expect(updated).not.toContain("Ada");
+    expect(updated).toContain("Amount");
   });
 
   it("escapes preview errors before injecting them into fallback html", () => {
