@@ -54,7 +54,7 @@ import { SheetTabs } from "./components/sheetTabs.js";
 import { TableViewBar } from "./components/tableViews.js";
 import { VisualColumnHeaders, VisualEmptySheet, VisualFitMeasure } from "./components/visualColumnHeaders.js";
 import { getCommonValue, getSelectionModifierSources } from "./derivedSelection.js";
-import { formatMeasuredWidth, getFitMeasureEntries, useMeasuredFitColumnWidths } from "./fitColumns.js";
+import { formatMeasuredWidth, useFitMeasureEntries, useMeasuredFitColumnWidths } from "./fitColumns.js";
 import { useComputedValues } from "./hooks/useComputedValues.js";
 import { useVisualCommandController } from "./hooks/useVisualCommandController.js";
 import type { VisualHistoryController } from "./hooks/useVisualCommandController.js";
@@ -232,11 +232,11 @@ function ControlledCelloVisualEditor({
         const requestedIndex = activeSheetName ? nextDocument.workbook.sheets.findIndex((sheet) => sheet.name === activeSheetName) : -1;
         return requestedIndex >= 0 ? requestedIndex : Math.min(index, nextDocument.workbook.sheets.length - 1);
       });
-      setSelection((current) => ({
-        ...current,
-        anchor: clampAddress(current.anchor, nextDocument.workbook),
-        active: clampAddress(current.active, nextDocument.workbook)
-      }));
+      setSelection((current) => {
+        const anchor = clampAddress(current.anchor, nextDocument.workbook);
+        const active = clampAddress(current.active, nextDocument.workbook);
+        return anchor === current.anchor && active === current.active ? current : { ...current, anchor, active };
+      });
       setEditingDraft(null);
     });
   }, [activeSheetName, providedDocument, replaceDocument, source, workbookOptions]);
@@ -323,7 +323,7 @@ function ControlledCelloVisualEditor({
   const modifiersMixed = new Set(modifierSources).size > 1;
   const draftCell = editingDraft ? { key: getCellAddressKey(editingDraft.address), value: editingDraft.value } : null;
   const fitMeasureRef = useRef<HTMLDivElement>(null);
-  const fitMeasureEntries = getFitMeasureEntries(workbookContext, activeSheet, activeSheetIndex, selected.rowIndex, visibleColumnCount, computedValues);
+  const fitMeasureEntries = useFitMeasureEntries(workbookContext, activeSheet, activeSheetIndex, selected.rowIndex, visibleColumnCount, computedValues);
   const measuredFitColumnWidths = useMeasuredFitColumnWidths(fitMeasureRef, fitMeasureEntries);
   const selectedColumnResolvedFit = selectedColumnFit || (!selectedColumnWidth && activeSheet.layout?.columns === "fit");
   const selectedMeasuredFitWidth = measuredFitColumnWidths[selected.colIndex];

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
 import { CELL_LAYOUT_METRICS, getCellAddressKey, getCellFitMeasureText, getCellStyle, getColumnWidthValue, isColumnFit } from "../../editor-core/src/internal.js";
 import type { ComputedCellValues, EditorSheet, EditorWorkbook } from "../../editor-core/src/internal.js";
@@ -42,6 +42,20 @@ export function useMeasuredFitColumnWidths(measureRef: RefObject<HTMLDivElement 
   }, [entries, measureRef]);
 
   return widths;
+}
+
+export function useFitMeasureEntries(
+  workbook: Pick<EditorWorkbook, "aliases">,
+  sheet: EditorSheet,
+  sheetIndex: number,
+  rowIndex: number,
+  columnCount: number,
+  computedValues: ComputedCellValues
+) {
+  return useMemo(
+    () => getFitMeasureEntries(workbook, sheet, sheetIndex, rowIndex, columnCount, computedValues),
+    [workbook, sheet, sheetIndex, rowIndex, columnCount, computedValues]
+  );
 }
 
 export function getFitMeasureEntries(

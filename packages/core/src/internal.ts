@@ -29,6 +29,7 @@ export {
   parseWidthValue,
   literalFitValue,
   resolveColumnWidth,
+  resolveColumnModifiers,
   resolveRowLayout,
   widthContentToCss,
   widthOuterToCss
