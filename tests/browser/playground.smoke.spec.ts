@@ -69,8 +69,8 @@ test("rejects stale preview work and exposes invalid source in source and visual
 test("copies the selected sheet in preview order without copying filtered-out rows", async ({ browserName, page }) => {
   test.skip(browserName !== "chromium", "Clipboard permission coverage is required in Chromium.");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto("/");
-  await sourceEditor(page).fill(
+  await openWorkbook(
+    page,
     "@sheet One\n| First |\n\n@sheet Two [columns:fit]\n@view High [default] | | @where >10 @sort desc |\n@header | City | Amount |\n| Bilbao | 3 |\n| Madrid | 12 |\n| Cadiz | 30 |"
   );
 
@@ -94,8 +94,7 @@ test("copies the selected sheet in preview order without copying filtered-out ro
 });
 
 test("edits the simplified foreign-format grid without normalizing its storage format", async ({ page }) => {
-  await page.goto("/");
-  await sourceEditor(page).fill("@sheet Raw [csv]\nname,amount\nAda,5");
+  await openWorkbook(page, "@sheet Raw [csv]\nname,amount\nAda,5");
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
 
   const cell = page.getByRole("gridcell", { name: "A2" });
@@ -125,8 +124,7 @@ test("resizes the preview iframe for the mobile panel", async ({ page }) => {
 });
 
 test("applies saved table views in the rendered browser preview", async ({ page }) => {
-  await page.goto("/");
-  await sourceEditor(page).fill("@sheet Sales\n@view Large [default] | | @where >100 @sort desc |\n@header | City | Amount |\n| Madrid | 120 |\n| Bilbao | 80 |\n| Madrid | 300 |");
+  await openWorkbook(page, "@sheet Sales\n@view Large [default] | | @where >100 @sort desc |\n@header | City | Amount |\n| Madrid | 120 |\n| Bilbao | 80 |\n| Madrid | 300 |");
   const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]').locator('.cello-sheet[data-sheet="Sales"]');
   await expect(page.getByRole("group", { name: "Preview controls" }).locator(".cello-view-count")).toHaveText("2 of 3 rows");
   await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "4", "2"]);
@@ -141,8 +139,7 @@ test("applies saved table views in the rendered browser preview", async ({ page 
 });
 
 test("downloads a standalone HTML workbook with its default view and working controls", async ({ page }) => {
-  await page.goto("/");
-  await sourceEditor(page).fill("@sheet Sales\n@view High [default] | | @where >10 @sort desc |\n@header | City | Amount |\n| Bilbao | 3 |\n| Madrid | 12 |\n| Cadiz | 30 |");
+  await openWorkbook(page, "@sheet Sales\n@view High [default] | | @where >10 @sort desc |\n@header | City | Amount |\n| Bilbao | 3 |\n| Madrid | 12 |\n| Cadiz | 30 |");
   const iframe = page.locator('iframe[title="Rendered Cello workbook"]');
   await expect(iframe).toHaveAttribute("sandbox", "allow-same-origin");
   const controls = page.getByRole("group", { name: "Preview controls" });
@@ -169,8 +166,7 @@ test("downloads a standalone HTML workbook with its default view and working con
 });
 
 test("selects the sheet from the preview toolbar without scripting the iframe", async ({ page }) => {
-  await page.goto("/");
-  await sourceEditor(page).fill("@sheet One\n| First |\n@sheet Two\n| Second |");
+  await openWorkbook(page, "@sheet One\n| First |\n@sheet Two\n| Second |");
   const frame = page.frameLocator('iframe[title="Rendered Cello workbook"]');
   const selector = page.getByRole("combobox", { name: "Preview sheet" });
   await expect(selector).toHaveValue("One");
@@ -178,6 +174,15 @@ test("selects the sheet from the preview toolbar without scripting the iframe", 
   await expect(frame.locator(".cello-sheet.active")).toContainText("Second");
   await expect(frame.locator("script")).toHaveCount(0);
 });
+
+// Start from an exact saved document, independent of contenteditable paste behavior.
+async function openWorkbook(page: import("@playwright/test").Page, source: string) {
+  await page.addInitScript((text) => {
+    if (window === window.top) localStorage.setItem("cello-playground:v1", JSON.stringify({ source: text }));
+  }, source);
+  await page.goto("/");
+  await expect(sourceEditor(page).locator(".cm-line")).toHaveText(source.split("\n"));
+}
 
 function sourceEditor(page: import("@playwright/test").Page) {
   return page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
@@ -188,8 +193,7 @@ function navigationButton(page: import("@playwright/test").Page, name: string) {
 }
 
 test("saves visual rules using effective values without activating the preview view", async ({ page }) => {
-  await page.goto("/");
-  await sourceEditor(page).fill("@sheet Sales\n@header | Item | Amount |\n@defaults | | 11 |\n| Inherited | |\n| Formula | =6+7 |\n| Small | 2 |");
+  await openWorkbook(page, "@sheet Sales\n@header | Item | Amount |\n@defaults | | 11 |\n| Inherited | |\n| Formula | =6+7 |\n| Small | 2 |");
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
   await page.getByRole("button", { name: "Filter & sort", exact: true }).click();
   await page.getByRole("button", { name: "Filter column B", exact: true }).click();
@@ -226,13 +230,7 @@ for (const [format, body] of [
 ] as const) {
   test(`filters a ${format} sheet without changing the source`, async ({ page }) => {
     const source = `@sheet Data [${format}]\n${body}`;
-    // Start from an exact saved document, independent of contenteditable paste behavior.
-    await page.addInitScript((text) => {
-      if (window === window.top) localStorage.setItem("cello-playground:v1", JSON.stringify({ source: text }));
-    }, source);
-    await page.goto("/");
-    const lines = sourceEditor(page).locator(".cm-line");
-    await expect(lines).toHaveText(source.split("\n"));
+    await openWorkbook(page, source);
     await page.getByRole("button", { name: "Visual editor", exact: true }).click();
     await page.getByRole("button", { name: "Filter & sort", exact: true }).click();
     await page.getByRole("button", { name: "Filter column B", exact: true }).click();
@@ -242,13 +240,12 @@ for (const [format, body] of [
     await expect(grid).not.toContainText("^");
     await expect(page.getByRole("button", { name: "Save as view", exact: true })).toHaveCount(0);
     await navigationButton(page, "Source").click();
-    await expect(lines).toHaveText(source.split("\n"));
+    await expect(sourceEditor(page).locator(".cm-line")).toHaveText(source.split("\n"));
   });
 }
 
 test("uses visible text for exact matching and rejects merge markers in the visual editor", async ({ page }) => {
-  await page.goto("/");
-  await sourceEditor(page).fill("@sheet Sales\n@view Exact [default] | @where =Madrid | |\n@header | City | Amount |\n| *Madrid* | 120 |\n| Madrid | 90 |\n| Bilbao | 80 |");
+  await openWorkbook(page, "@sheet Sales\n@view Exact [default] | @where =Madrid | |\n@header | City | Amount |\n| *Madrid* | 120 |\n| Madrid | 90 |\n| Bilbao | 80 |");
   const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]').locator('.cello-sheet[data-sheet="Sales"]');
   await expect(page.getByRole("group", { name: "Preview controls" }).locator(".cello-view-count")).toHaveText("2 of 3 rows");
   await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "2", "3"]);
@@ -262,8 +259,7 @@ test("uses visible text for exact matching and rejects merge markers in the visu
 });
 
 test("saves the literal pipe from a visual filter without changing its rule", async ({ page }) => {
-  await page.goto("/");
-  await sourceEditor(page).fill("@sheet Sales\n@header | City |\n| Madrid |\n| Bilbao |");
+  await openWorkbook(page, "@sheet Sales\n@header | City |\n| Madrid |\n| Bilbao |");
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
   await page.getByRole("button", { name: "Filter & sort", exact: true }).click();
   await page.getByRole("button", { name: "Filter column A", exact: true }).click();
@@ -279,8 +275,7 @@ test("saves the literal pipe from a visual filter without changing its rule", as
 });
 
 test("reports only current formula errors alongside parse diagnostics", async ({ page }) => {
-  await page.goto("/");
-  await sourceEditor(page).fill("@sheet Sales\n| =1/0 | =Missing | =1+ |");
+  await openWorkbook(page, "@sheet Sales\n| =1/0 | =Missing | =1+ |");
   const items = page.locator(".diagnosticList li");
   await expect(items).toHaveCount(3);
   await expect(items.first()).toContainText("#DIV/0!");
