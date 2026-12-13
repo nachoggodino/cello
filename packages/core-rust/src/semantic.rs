@@ -152,21 +152,20 @@ fn value(raw: &str) -> Result<(&'static str, Value<'_>), &'static str> {
     if b.len() == 10 && b[4] == b'-' && b[7] == b'-' && b.iter().enumerate().all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit()) {
         return Ok(("date", Value::Text(Cow::Borrowed(raw))));
     }
+    if let Some(n)=finite_number(raw){return Ok(("number",Value::Number(n)));}
+    Ok(("text", Value::Text(Cow::Borrowed(raw))))
+}
+
+/// Shared ECMAScript finite numeric grammar for values and view operands.
+pub(crate) fn finite_number(raw:&str)->Option<f64>{
+    if raw.is_empty(){return None;}
     if let Some(radix)=match raw.as_bytes().get(..2){
         Some(b"0x"|b"0X")=>Some(16),
         Some(b"0o"|b"0O")=>Some(8),
         Some(b"0b"|b"0B")=>Some(2),
         _=>None,
-    }{
-        // Every radix is a power of two. Retain the leading 53 significant
-        // bits and round once, ties-to-even, as ECMAScript Number does.
-        if let Some(number)=radix_number(&raw[2..],radix){return Ok(("number",Value::Number(number)));}
-        return Ok(("text",Value::Text(Cow::Borrowed(raw))));
-    }
-    if let Ok(n) = raw.parse::<f64>() {
-        if n.is_finite() { return Ok(("number", Value::Number(n))); }
-    }
-    Ok(("text", Value::Text(Cow::Borrowed(raw))))
+    }{return radix_number(&raw[2..],radix);}
+    raw.parse::<f64>().ok().filter(|n|n.is_finite())
 }
 
 fn literal<'a>(raw: &'a str, base: &'a str, modifiers: Vec<Modifier>, header: bool) -> Result<Cell<'a>, &'static str> {
@@ -814,25 +813,10 @@ impl Workbook<'_> {
     }
 
     pub(crate) fn projection_with_values(&self, sheet_index: usize, rules: &[crate::projection::Rule], ranks: Option<&std::collections::BTreeMap<String,usize>>, computed: Option<&crate::computed::ComputedValues>) -> Result<String, &'static str> {
-        use crate::projection::{project,Scalar};
+        use crate::projection::project;
         let sheet = self.sheets.get(sheet_index).ok_or("sheet address")?;
         if sheet.rows.iter().any(|r| r.cells.iter().any(|c| c.kind == "merge-up")) { return Err("vertical merge view unsupported"); }
-        let value = |row:usize,col:usize| {
-            let Some(cell)=sheet.rows[row].cells.get(col) else { return Ok(Scalar::Blank); };
-            if cell.kind=="formula" {
-                return computed.and_then(|values|values.get(&(sheet_index,row,col))).map(crate::computed::scalar).ok_or("formula evaluation requires host");
-            }
-            Ok(match &cell.value {
-                Value::Null=>Scalar::Blank,
-                Value::Number(n)=>Scalar::Number(*n),
-                Value::Boolean(b)=>Scalar::Boolean(*b),
-                Value::Text(s)=>{
-                    // Inline rendered markup is not raw semantic text.
-                    if s.contains(['*','_','~']) || s.starts_with("# ") || s.starts_with("## ") || s.starts_with("### ") { return Err("styled text requires host"); }
-                    Scalar::Text(s)
-                }
-            })
-        };
+        let value=|row,col|projection_scalar(sheet,sheet_index,row,col,computed);
         let (visible,hidden)=project(sheet.rows.len(),|i|sheet.rows[i].header,value,rules,ranks)?;
         Ok(format!(r#"{{"visibleRowIndices":{},"hiddenRowCount":{hidden}}}"#,serde_json::to_string(&visible).map_err(|_|"projection serialization")?))
     }
@@ -844,19 +828,37 @@ impl Workbook<'_> {
     }
 }
 
+fn projection_scalar<'a>(sheet:&'a Sheet<'_>,sheet_index:usize,row:usize,col:usize,computed:Option<&'a crate::computed::ComputedValues>)->Result<crate::projection::Scalar<'a>,&'static str>{
+    use crate::projection::Scalar;
+    let Some(cell)=sheet.rows[row].cells.get(col) else{return Ok(Scalar::Blank);};
+    if cell.kind=="formula"{
+        let value=computed.and_then(|values|values.get(&(sheet_index,row,col))).ok_or("formula evaluation requires host")?;
+        return Ok(match crate::computed::scalar(value){
+            Scalar::Text(_)=>Scalar::Text(crate::render::plain_text(value.as_str().ok_or("invalid text value")?)),
+            other=>other
+        });
+    }
+    Ok(match &cell.value{
+        Value::Null=>Scalar::Blank,
+        Value::Number(n)=>Scalar::Number(*n),
+        Value::Boolean(b)=>Scalar::Boolean(*b),
+        Value::Text(s)=>Scalar::Text(match sheet.format{
+            Format::Native=>crate::render::plain_text(s),
+            Format::Markdown=>crate::render::plain_text(&cell.raw),
+            _=>Cow::Borrowed(s)
+        })
+    })
+}
+
 impl Workbook<'_> {
     /// Transfer only unique text keys in the active sort column, not rows/AST.
-    pub fn sort_keys_json(&self,sheet:usize,col:usize)->Result<String,&'static str>{
-        let sheet=self.sheets.get(sheet).ok_or("sheet address")?;
+    pub fn sort_keys_json(&self,sheet_index:usize,col:usize,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{
+        let sheet=self.sheets.get(sheet_index).ok_or("sheet address")?;
         let mut keys=std::collections::BTreeSet::new();
-        for row in &sheet.rows {
-            if row.header {continue;}
-            if let Some(cell)=row.cells.get(col) {
-                if cell.kind=="formula" {return Err("formula evaluation requires host");}
-                if let Value::Text(value)=&cell.value {
-                    if value.contains(['*','_','~']) || value.starts_with("# ") || value.starts_with("## ") || value.starts_with("### ") {return Err("styled text requires host");}
-                    if !value.trim_matches(ws).is_empty(){keys.insert(value.as_ref());}
-                }
+        for (index,row) in sheet.rows.iter().enumerate(){
+            if row.header{continue;}
+            if let crate::projection::Scalar::Text(value)=projection_scalar(sheet,sheet_index,index,col,computed)?{
+                if !value.trim_matches(ws).is_empty(){keys.insert(value);}
             }
         }
         serde_json::to_string(&keys).map_err(|_|"sort keys serialization")
@@ -1047,7 +1049,7 @@ impl Workbook<'_>{
                             Value::Null=>crate::projection::Scalar::Blank,
                             Value::Number(n)=>crate::projection::Scalar::Number(*n),
                             Value::Boolean(b)=>crate::projection::Scalar::Boolean(*b),
-                            Value::Text(t)=>crate::projection::Scalar::Text(t),
+                            Value::Text(t)=>crate::projection::Scalar::Text(Cow::Borrowed(t)),
                         })
                     };
                     let html=if matches!(sheet.format,Format::Native|Format::Markdown){crate::render::inline(&value)}else{crate::render::escape(&value)};

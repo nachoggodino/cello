@@ -384,30 +384,36 @@ mod delta_tests {
 impl Session {
 
     pub fn projection_with_ranks(&mut self,sheet:usize,rules:&[crate::projection::Rule],ranks:&std::collections::BTreeMap<String,usize>)->Result<String,&'static str>{self.ensure_full()?;self.document.full()?.projection_with_ranks(sheet,rules,ranks)}
-    pub fn sort_keys_json(&mut self,sheet:usize,col:usize)->Result<String,&'static str>{self.ensure_full()?;self.document.full()?.sort_keys_json(sheet,col)}
+    pub fn sort_keys_json(&mut self,sheet:usize,col:usize,evaluated:bool)->Result<String,&'static str>{
+        self.ensure_full()?;
+        let computed=if evaluated{Some(self.computed.as_ref().ok_or("computed snapshot not supplied")?)}else{None};
+        self.document.full()?.sort_keys_json(sheet,col,computed)
+    }
     pub fn saved_rules_json(&mut self,sheet:usize,view:usize)->Result<String,&'static str>{self.ensure_full()?;self.document.full()?.saved_rules_json(sheet,view)}
 }
 
 struct CollationCache {
     sheet: usize,
     col: usize,
+    evaluated:bool,
     ranks: std::collections::BTreeMap<String,usize>,
 }
 
 impl Session {
     /// Retain the active sort column's host-computed ranks for this revision.
     /// A failed projection never publishes a replacement cache.
-    pub fn project_cached(&mut self,expected:u32,sheet:usize,rules:&[crate::projection::Rule],ranks:Option<std::collections::BTreeMap<String,usize>>)->Result<String,&'static str>{
+    pub fn project_cached(&mut self,expected:u32,sheet:usize,rules:&[crate::projection::Rule],ranks:Option<std::collections::BTreeMap<String,usize>>,evaluated:bool)->Result<String,&'static str>{
         if expected!=self.revision{return Err("stale revision");}
         self.ensure_full()?;
         let col=rules.iter().position(|r|r.sort.is_some()).ok_or("missing sort")?;
+        let computed=if evaluated{Some(self.computed.as_ref().ok_or("computed snapshot not supplied")?)}else{None};
         if let Some(ranks)=ranks{
-            let result=self.projection_with_ranks(sheet,rules,&ranks)?;
-            self.collation=Some(CollationCache{sheet,col,ranks});
+            let result=self.document.full()?.project_with_values(sheet,rules,Some(&ranks),computed)?;
+            self.collation=Some(CollationCache{sheet,col,evaluated,ranks});
             return Ok(result);
         }
-        let cached=self.collation.as_ref().filter(|c|c.sheet==sheet&&c.col==col).ok_or("sort ranks not cached")?;
-        self.document.full()?.projection_with_ranks(sheet,rules,&cached.ranks)
+        let cached=self.collation.as_ref().filter(|c|c.sheet==sheet&&c.col==col&&c.evaluated==evaluated).ok_or("sort ranks not cached")?;
+        self.document.full()?.project_with_values(sheet,rules,Some(&cached.ranks),computed)
     }
 }
 
@@ -420,15 +426,15 @@ mod collation_cache_tests {
         let mut s=Session::open("@sheet S\n| b | 2 |\n| a | 1 |".into()).unwrap();
         let rules=[Rule{sort:Some("asc".into()),filter:None}];
         let ranks=[("a".to_owned(),0),("b".to_owned(),1)].into_iter().collect();
-        let result=s.project_cached(0,0,&rules,Some(ranks)).unwrap();
-        assert_eq!(s.project_cached(0,0,&rules,None).unwrap(),result);
+        let result=s.project_cached(0,0,&rules,Some(ranks),false).unwrap();
+        assert_eq!(s.project_cached(0,0,&rules,None,false).unwrap(),result);
         let other=[Rule{sort:None,filter:None},Rule{sort:Some("asc".into()),filter:None}];
-        assert!(s.project_cached(0,0,&other,None).is_err());
+        assert!(s.project_cached(0,0,&other,None,false).is_err());
         s.edit(0,0,0,0,"c",Layout::Compact).unwrap();
-        assert!(s.project_cached(0,0,&rules,None).is_err());
-        assert!(s.project_cached(1,0,&rules,None).is_err());
+        assert!(s.project_cached(0,0,&rules,None,false).is_err());
+        assert!(s.project_cached(1,0,&rules,None,false).is_err());
         assert!(s.undo(1).unwrap());
-        assert!(s.project_cached(2,0,&rules,None).is_err());
+        assert!(s.project_cached(2,0,&rules,None,false).is_err());
     }
 }
 
@@ -445,6 +451,7 @@ impl Session{
         self.ensure_full()?;
         self.document.full()?.validate_computed(&values)?;
         self.computed=Some(values);
+        self.collation=None;
         Ok(())
     }
 

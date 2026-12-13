@@ -8,7 +8,7 @@ pub fn scalar(v:&serde_json::Value)->Scalar<'_>{
     match v{
         serde_json::Value::Number(n)=>Scalar::Number(n.as_f64().unwrap()),
         serde_json::Value::Bool(b)=>Scalar::Boolean(*b),
-        serde_json::Value::String(s)=>Scalar::Text(s),
+        serde_json::Value::String(s)=>Scalar::Text(std::borrow::Cow::Borrowed(s)),
         _=>Scalar::Blank,
     }
 }

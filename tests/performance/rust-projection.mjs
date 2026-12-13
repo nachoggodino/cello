@@ -23,11 +23,28 @@ try{
     assert.deepEqual(session.project(0,rules),projectTableView(expectedRows,rules),JSON.stringify(rules));
   }
   assert.throws(()=>session.project(0,[{sort:"asc"}]));
-  assert.throws(()=>session.project(0,[{filter:">0x10"}]));
+  for(const filter of [">0x10",">0b1",">0o2",">not-a-number",">"]){
+    const rules=[{}, {filter}];
+    assert.deepEqual(session.project(0,rules),projectTableView(expectedRows,rules));
+  }
   assert.equal(session.revision,0);
 }finally{session.close();}
 const formula=host.open("@sheet S\n| =1+1 |");
 try{assert.throws(()=>formula.project(0,[{sort:"asc"}]));}finally{formula.close();}
+// Same text preparation is used for filters and host collation keys,
+// including HyperFormula results and literal inline markup.
+const styled=host.open("@sheet S\n@header | Text |\n| *Madrid* |\n| =A2 |\n| # Zürich |\n| _Berlin_ |\n| ~~Oslo~~ |");
+try{
+  assert.throws(()=>styled.projectCollated(0,[{filter:"=Madrid"}]));
+  assert.equal(styled.setComputed(0,[{sheet:0,row:2,col:0,value:"*Madrid*"}]),true);
+  assert.deepEqual(styled.projectCollated(0,[{filter:"=Madrid"}],true),{visibleRowIndices:[0,1,2],hiddenRowCount:3});
+  const rules=[{sort:"asc"}];
+  const expected=projectTableView(["Text","Madrid","Madrid","Zürich","Berlin","Oslo"].map((value,rowIndex)=>({rowIndex,header:rowIndex===0,cells:[viewCell(value,value)]})),rules);
+  assert.deepEqual(styled.projectCollated(0,rules,true),expected);
+  assert.deepEqual(styled.projectCollated(0,rules,true),expected);
+  assert.equal(styled.setComputed(0,[{sheet:0,row:2,col:0,value:"Aachen"}]),true);
+  assert.deepEqual(styled.projectCollated(0,rules,true),{visibleRowIndices:[0,2,4,1,5,3],hiddenRowCount:0});
+}finally{styled.close();}
 const bundled=await build({stdin:{contents:'export {parseDocument} from "./packages/core/src/parser/parse.ts"; export {projectTableView,viewCell} from "./packages/core/src/shared/table-view-engine.ts";',resolveDir:process.cwd()},bundle:true,format:"iife",globalName:"CelloProjection",platform:"browser",write:false,minify:true});
 const browser=await chromium.launch({headless:true});
 let results;

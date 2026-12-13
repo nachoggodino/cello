@@ -515,7 +515,8 @@ impl Document<'_> {
 impl Document<'_> {
 
     pub fn projection_with_ranks(&self,sheet:usize,rules:&[crate::projection::Rule],ranks:&std::collections::BTreeMap<String,usize>)->Result<String,&'static str>{self.workbook.projection_with_ranks(sheet,rules,Some(ranks))}
-    pub fn sort_keys_json(&self,sheet:usize,col:usize)->Result<String,&'static str>{self.workbook.sort_keys_json(sheet,col)}
+    pub fn sort_keys_json(&self,sheet:usize,col:usize,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{self.workbook.sort_keys_json(sheet,col,computed)}
+    pub(crate) fn project_with_values(&self,sheet:usize,rules:&[crate::projection::Rule],ranks:Option<&std::collections::BTreeMap<String,usize>>,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{self.workbook.projection_with_values(sheet,rules,ranks,computed)}
     pub fn saved_rules_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{self.workbook.saved_rules_json(sheet,view)}
 }
 

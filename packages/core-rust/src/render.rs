@@ -1,5 +1,6 @@
 //! Safe static HTML body emission. No scripting, network or filesystem authority.
 use crate::projection::Scalar;
+use std::borrow::Cow;
 pub(crate) fn escape(value:&str)->String{
     let mut out=String::with_capacity(value.len());
     for c in value.chars(){
@@ -12,7 +13,7 @@ pub(crate) fn scalar_text(value:Scalar<'_>)->String{
         Scalar::Blank=>String::new(),
         Scalar::Number(n)=>ryu_js::Buffer::new().format(n).to_owned(),
         Scalar::Boolean(b)=>b.to_string(),
-        Scalar::Text(s)=>s.to_owned(),
+        Scalar::Text(s)=>s.into_owned(),
     }
 }
 /// Match the existing ordered inline markup rules over already escaped text.
@@ -34,6 +35,17 @@ fn replace_wrapped(source:&str,marker:&str,open:&str,close:&str)->String{
         out.push_str(&rest[start..start+1]);rest=&rest[start+1..];
     }
     out.push_str(rest);out
+}
+/// Plain text and HTML share the same ordered inline marker scanner.
+pub(crate) fn plain_text(raw:&str)->Cow<'_,str>{
+    for prefix in ["## ","# ","### "]{
+        if let Some(rest)=raw.strip_prefix(prefix){return Cow::Borrowed(rest);}
+    }
+    let mut text=Cow::Borrowed(raw);
+    for marker in ["*","_","~~"]{
+        if text.contains(marker){text=Cow::Owned(replace_wrapped(&text,marker,"",""));}
+    }
+    text
 }
 pub(crate) fn inline(raw:&str)->String{
     for (prefix,class) in [("## ","cello-h1"),("# ","cello-h2"),("### ","cello-h3")]{

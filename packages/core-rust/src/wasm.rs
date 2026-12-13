@@ -207,8 +207,9 @@ pub extern "C" fn document_history_bytes(id:u32)->u64 {
 }
 
 #[no_mangle]
-pub extern "C" fn document_sort_keys(id:u32,sheet:usize,col:usize)->u64{
-    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).and_then(|s|s.sort_keys_json(sheet,col).ok()).map_or(0,packed_string))
+pub extern "C" fn document_sort_keys(id:u32,sheet:usize,col:usize,evaluated:u32)->u64{
+    if evaluated>1{return 0;}
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).and_then(|s|s.sort_keys_json(sheet,col,evaluated==1).ok()).map_or(0,packed_string))
 }
 #[no_mangle]
 pub extern "C" fn document_saved_rules(id:u32,sheet:usize,view:usize)->u64{
@@ -233,7 +234,8 @@ pub unsafe extern "C" fn document_project_collated(id:u32,sheet:usize,expected:u
         }
         _=>return 0,
     };
-    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).and_then(|s|s.project_cached(expected,sheet,&rules,map).ok()).map_or(0,packed_string))
+    let evaluated=match payload.get("evaluated"){None=>false,Some(v)=>match v.as_bool(){Some(b)=>b,None=>return 0}};
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).and_then(|s|s.project_cached(expected,sheet,&rules,map,evaluated).ok()).map_or(0,packed_string))
 }
 
 #[no_mangle]

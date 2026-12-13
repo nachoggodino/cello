@@ -1,12 +1,12 @@
 //! Projection over scalar semantic values. Text ordering is intentionally delegated
 //! to a host implementing the Cello Intl.Collator contract; do not approximate it.
-use crate::semantic::ws;
+use crate::semantic::{ws,finite_number};
 use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-#[derive(Clone, Copy, Debug)]
-pub enum Scalar<'a> { Blank, Number(f64), Boolean(bool), Text(&'a str) }
+#[derive(Clone, Debug)]
+pub enum Scalar<'a> { Blank, Number(f64), Boolean(bool), Text(Cow<'a,str>) }
 
 pub struct Rule { pub filter: Option<String>, pub sort: Option<String> }
 
@@ -22,11 +22,9 @@ fn parse_filter(s: &str) -> Result<Option<Filter>, &'static str> {
     if lower == "is:notblank" { return Ok(Some(Filter::NotBlank)); }
     for op in [">=", "<=", ">", "<"] {
         if let Some(value) = q.strip_prefix(op) {
-            // JS Number also accepts radix notation. Reject rather than approximate it.
-            let value = trim(value);
-            let n = value.parse::<f64>().map_err(|_| "unsupported numeric filter")?;
-            if !n.is_finite() { return Err("unsupported numeric filter"); }
-            return Ok(Some(Filter::Compare(op, n)));
+            let value=trim(value);
+            if value.contains(['\r','\n','\u{2028}','\u{2029}']){break;}
+            return Ok(finite_number(value).map(|n|Filter::Compare(op,n)));
         }
     }
     // Rust lowercasing and ECMAScript contextual Greek sigma are not assumed equal.
@@ -42,11 +40,11 @@ fn display(value: Scalar<'_>) -> Cow<'_, str> {
         Scalar::Number(n) => Cow::Owned(ryu_js::Buffer::new().format(n).to_owned()),
         Scalar::Boolean(true) => Cow::Borrowed("true"),
         Scalar::Boolean(false) => Cow::Borrowed("false"),
-        Scalar::Text(s) => Cow::Borrowed(s),
+        Scalar::Text(s) => s,
     }
 }
 
-fn blank(v: Scalar<'_>) -> bool { matches!(v, Scalar::Blank) || matches!(v, Scalar::Text(s) if trim(s).is_empty()) }
+fn blank(v: &Scalar<'_>) -> bool { matches!(v, Scalar::Blank) || matches!(v, Scalar::Text(s) if trim(s).is_empty()) }
 
 fn wildcard_part(value: &str, pattern: &str) -> bool {
     let parts: Vec<_> = pattern.split('*').collect();
@@ -71,8 +69,8 @@ fn wildcard(value: &str, pattern: &str) -> bool {
 
 fn matches(value: Scalar<'_>, filter: &Filter) -> Result<bool, &'static str> {
     match filter {
-        Filter::Blank => return Ok(blank(value)),
-        Filter::NotBlank => return Ok(!blank(value)),
+        Filter::Blank => return Ok(blank(&value)),
+        Filter::NotBlank => return Ok(!blank(&value)),
         Filter::Compare(op, operand) => return Ok(match value {
             Scalar::Number(n) => match *op { ">" => n>*operand, ">=" => n>=*operand, "<" => n<*operand, _ => n<=*operand },
             _ => false,
@@ -94,12 +92,12 @@ fn matches(value: Scalar<'_>, filter: &Filter) -> Result<bool, &'static str> {
 enum SortKey { Blank, Number(f64), Boolean(bool), Text(usize) }
 impl SortKey {
     fn new(value:Scalar<'_>,ranks:Option<&BTreeMap<String,usize>>)->Result<Self,&'static str>{
-        if blank(value){return Ok(Self::Blank);}
+        if blank(&value){return Ok(Self::Blank);}
         Ok(match value{
             Scalar::Blank=>Self::Blank,
             Scalar::Number(n)=>Self::Number(n),
             Scalar::Boolean(b)=>Self::Boolean(b),
-            Scalar::Text(s)=>Self::Text(*ranks.and_then(|r|r.get(s)).ok_or("text collation requires host")?),
+            Scalar::Text(s)=>Self::Text(*ranks.and_then(|r|r.get(s.as_ref())).ok_or("text collation requires host")?),
         })
     }
     fn compare(self,other:Self,desc:bool)->Ordering{

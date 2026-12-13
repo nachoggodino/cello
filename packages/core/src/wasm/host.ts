@@ -106,15 +106,17 @@ export async function createWasmHost(bytes: BufferSource) {
       live(); requireIndexes(sheet);
       return json(input(JSON.stringify(rules), (ptr, len) => e.document_project(id, sheet, ptr, len)));
     }
-    function projectCollated(sheet: number, rules: readonly ViewColumnRule[]): TableViewProjection {
+    function projectCollated(sheet: number, rules: readonly ViewColumnRule[], evaluated = false): TableViewProjection {
       live(); requireIndexes(sheet);
       const col = rules.findIndex(rule => rule.sort);
-      if (col < 0) return project(sheet, rules);
+      if (col < 0) return evaluated
+        ? json(input(JSON.stringify(rules), (ptr, len) => e.document_project_evaluated(id, sheet, ptr, len)))
+        : project(sheet, rules);
       const rev = revision();
-      const key = rev + ":" + sheet + ":" + col;
+      const key = rev + ":" + sheet + ":" + col + ":" + evaluated;
       let ranks: Record<string, number> | null = null;
       if (cachedSort !== key) {
-        const keys = json<string[]>(e.document_sort_keys(id, sheet, col));
+        const keys = json<string[]>(e.document_sort_keys(id, sheet, col, Number(evaluated)));
         keys.sort(collator.compare);
         ranks = Object.create(null) as Record<string, number>;
         let rank = 0;
@@ -124,7 +126,7 @@ export async function createWasmHost(bytes: BufferSource) {
           ranks[value] = rank;
         }
       }
-      const result = json<TableViewProjection>(input(JSON.stringify({ rules, ranks }), (ptr, len) =>
+      const result = json<TableViewProjection>(input(JSON.stringify({ rules, ranks, evaluated }), (ptr, len) =>
         e.document_project_collated(id, sheet, rev, ptr, len)));
       cachedSort = key;
       return result;
@@ -197,7 +199,9 @@ export async function createWasmHost(bytes: BufferSource) {
       undo(expected: number, mode: HistoryMode = "visual") { return mutate(e.document_undo, expected, historyMode(mode)); },
       redo(expected: number, mode: HistoryMode = "visual") { return mutate(e.document_redo, expected, historyMode(mode)); },
       setComputed(expected: number, values: readonly WasmComputedCell[]) {
-        return mutateText(e.document_set_computed, JSON.stringify(values), [expected]);
+        const accepted = mutateText(e.document_set_computed, JSON.stringify(values), [expected]);
+        if (accepted) cachedSort = "";
+        return accepted;
       },
       project,
       projectCollated,
