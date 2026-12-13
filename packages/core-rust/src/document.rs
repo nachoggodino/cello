@@ -98,6 +98,10 @@ pub fn parse_document_with_external<'a>(source: &'a str, external: &[ExternalInp
             sheets.push(SheetLocation { span: Span { start: 0, end: 0 }, declaration: None, rows: Vec::new(), defaults: None, views: Vec::new(), format: Format::Native, name: "Sheet1".into(), external: None });
         }
         let sheet = sheets.last_mut().unwrap();
+        // Malformed native header/default directives produce a warning but
+        // do not touch the sheet's mapped region, just like TypeScript.
+        if sheet.format==Format::Native && !trimmed.contains('|') &&
+            ["@header","@defaults"].iter().any(|marker|trimmed.strip_prefix(marker).is_some_and(|tail|tail.is_empty()||tail.starts_with(ws))){continue;}
         sheet.span.end = end;
         if let Some(path) = external_path(trimmed) {
             let input = external_text(sheet.format, path, external)?;

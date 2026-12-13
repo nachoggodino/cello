@@ -150,3 +150,7 @@ HyperFormula remains the single authoritative formula evaluator. The experimenta
 ## Phase 28
 
 Extend the source-preserving Rust editor with clear/replace of explicitly empty scalar cells, sheet renaming and rectangular native column insertion. All commands retain exact semantic postconditions, atomic revisions and undo/redo. Column insertion intentionally rejects ragged rows, formulas, defaults, merges, saved views and styled cells for now. Formula rewriting remains the existing host contract, not a second evaluator. Differential tests compare command source and history with TypeScript in both layouts.
+
+## Phase 29
+
+Match JavaScript Number inference for binary, octal and hexadecimal literals, including ties-to-even rounding for large integers and text fallback for invalid/overflowing literals. Recover malformed @header/@defaults directives without pipes using the same structured warning and source-map behavior as the tolerant TypeScript parser. Other malformed syntax and NFC identity handling remain work items. Differential tests compare complete documents, including source maps and diagnostics.

@@ -144,9 +144,16 @@ fn value(raw: &str) -> Result<(&'static str, Value<'_>), &'static str> {
     if b.len() == 10 && b[4] == b'-' && b[7] == b'-' && b.iter().enumerate().all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit()) {
         return Ok(("date", Value::Text(Cow::Borrowed(raw))));
     }
-    // Radix-prefixed JS numbers have additional rounding rules, not covered here.
-    if ["0x", "0X", "0b", "0B", "0o", "0O"].iter().any(|p| raw.starts_with(p)) {
-        return Err("radix number");
+    if let Some(radix)=match raw.as_bytes().get(..2){
+        Some(b"0x"|b"0X")=>Some(16),
+        Some(b"0o"|b"0O")=>Some(8),
+        Some(b"0b"|b"0B")=>Some(2),
+        _=>None,
+    }{
+        // Every radix is a power of two. Retain the leading 53 significant
+        // bits and round once, ties-to-even, as ECMAScript Number does.
+        if let Some(number)=radix_number(&raw[2..],radix){return Ok(("number",Value::Number(number)));}
+        return Ok(("text",Value::Text(Cow::Borrowed(raw))));
     }
     if let Ok(n) = raw.parse::<f64>() {
         if n.is_finite() { return Ok(("number", Value::Number(n))); }
@@ -393,6 +400,11 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
             continue;
         }
         let Some(pipe) = line.find('|') else {
+            if ["@header","@defaults"].iter().any(|marker|line.strip_prefix(marker).is_some_and(|tail|tail.is_empty()||tail.starts_with(ws))){
+                let (code,message)=if line.starts_with("@header"){("invalid-header-directive","@header must be followed by a pipe-separated row.")}else{("invalid-defaults-directive","@defaults must be followed by a pipe-separated row.")};
+                book.diagnostics.push(Diagnostic{code,message:message.into(),sheet:sheet.name,line:line_index+1,prefix:None});
+                continue;
+            }
             if unsupported_directive(line) { return Err("unsupported directive"); }
             book.diagnostics.push(Diagnostic {
                 code: "skipped-non-row-line", message: format!("Skipped non-row line: {line}"),
@@ -820,4 +832,29 @@ impl<'a> Workbook<'a>{
         }
         Ok(())
     }
+}
+
+fn radix_number(digits:&str,radix:u32)->Option<f64>{
+    if digits.is_empty(){return None;}
+    let width=radix.trailing_zeros();
+    let mut leading=0u64;
+    let mut bits=0usize;
+    let mut round=false;
+    let mut sticky=false;
+    for ch in digits.chars(){
+        let d=ch.to_digit(radix)?;
+        for i in (0..width).rev(){
+            let bit=(d>>i)&1;
+            if bits==0&&bit==0{continue;}
+            bits+=1;
+            if bits<=53{leading=leading*2+u64::from(bit);}
+            else if bits==54{round=bit!=0;}
+            else if bit!=0{sticky=true;}
+        }
+    }
+    if bits<=53{return Some(leading as f64);}
+    if round&&(sticky||leading&1!=0){leading+=1;}
+    if bits>1024{return None;}
+    let number=leading as f64*2f64.powi((bits-53) as i32);
+    number.is_finite().then_some(number)
 }
