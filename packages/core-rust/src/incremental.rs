@@ -67,6 +67,7 @@ impl SheetStorage {
         match self{Self::Whole(_)=>0,Self::Blocks(blocks)=>blocks.block_count()}
     }
 }
+#[derive(Clone)]
 pub struct IncrementalDocument {
     sheets:Vec<Rc<SheetStorage>>,
     revision:u32,

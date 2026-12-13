@@ -1,9 +1,51 @@
 //! Retained document and optimistic revision contract. Owns source and borrowed
 //! semantic data without copying every token or exposing internal pointers.
-use crate::{document::{OwnedDocument, ScalarEdit}, Layout};
+use crate::{document::{Document, OwnedDocument, ScalarEdit}, incremental::IncrementalDocument, Layout};
+use std::borrow::Cow;
 
+/// Exactly one live semantic representation. Incremental storage is an
+/// optimization of the same session, not a second editor or shadow workbook.
+enum Storage {
+    Full(OwnedDocument),
+    Partitioned(IncrementalDocument),
+}
+impl Storage {
+    fn parse(source:String,prefer_incremental:bool,previous:Option<&Self>)->Result<Self,&'static str>{
+        if prefer_incremental {
+            let incremental=match previous {
+                Some(Self::Partitioned(document))=>{
+                    let mut candidate=document.clone();
+                    candidate.replace(candidate.revision(),&source).map(|_|candidate)
+                }
+                _=>IncrementalDocument::open(&source),
+            };
+            if let Ok(document)=incremental{return Ok(Self::Partitioned(document));}
+        }
+        Ok(Self::Full(OwnedDocument::parse(source)?))
+    }
+    fn source(&self)->Cow<'_,str>{
+        match self{
+            Self::Full(document)=>Cow::Borrowed(document.borrow_owner().as_str()),
+            Self::Partitioned(document)=>Cow::Owned(document.source()),
+        }
+    }
+    fn full(&self)->Result<&Document<'_>,&'static str>{
+        match self{Self::Full(document)=>Ok(document.borrow_dependent()),_=>Err("full document required")}
+    }
+    fn window(&self,sheet:usize,start:usize,count:usize)->Option<String>{
+        match self{
+            Self::Full(document)=>document.borrow_dependent().window_json(sheet,start,count),
+            Self::Partitioned(document)=>document.window(sheet,start,count),
+        }
+    }
+    fn parsed_blocks(&self)->usize{
+        match self{Self::Partitioned(document)=>document.parsed_blocks(),Self::Full(_)=>0}
+    }
+}
 pub struct Session {
-    document: OwnedDocument,
+    document: Storage,
+    prefer_incremental:bool,
+    last_parsed_blocks:usize,
     revision: u32,
     past: std::collections::VecDeque<Change>,
     future: Vec<Change>,
@@ -12,9 +54,15 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn open(source: String) -> Result<Self, &'static str> {
+    pub fn open(source:String)->Result<Self,&'static str>{Self::open_mode(source,false)}
+    pub fn open_incremental(source:String)->Result<Self,&'static str>{Self::open_mode(source,true)}
+    fn open_mode(source:String,prefer_incremental:bool)->Result<Self,&'static str>{
+        let document=Storage::parse(source,prefer_incremental,None)?;
+        let last_parsed_blocks=document.parsed_blocks();
         Ok(Self {
-            document: OwnedDocument::parse(source)?,
+            document,
+            prefer_incremental,
+            last_parsed_blocks,
             revision: 0,
             past: std::collections::VecDeque::new(),
             future: Vec::new(),
@@ -23,23 +71,35 @@ impl Session {
         })
     }
 
-    pub fn source(&self) -> &str { self.document.borrow_owner() }
-    pub fn revision(&self) -> u32 { self.revision }
-
-    pub fn window(&self, sheet: usize, start: usize, count: usize) -> Option<String> {
-        self.document.borrow_dependent().window_json(sheet, start, count)
+    pub fn source(&self)->Cow<'_,str>{self.document.source()}
+    pub fn revision(&self)->u32{self.revision}
+    pub fn parsed_blocks(&self)->usize{self.last_parsed_blocks}
+    pub fn window(&self,sheet:usize,start:usize,count:usize)->Option<String>{
+        self.document.window(sheet,start,count)
+    }
+    // Commands and global semantic queries use the canonical full model
+    // until the partitioned storage supports their exact postconditions.
+    // Promotion discards partitions without changing semantic revision.
+    fn ensure_full(&mut self)->Result<(),&'static str>{
+        if matches!(&self.document,Storage::Partitioned(_)){
+            let full=OwnedDocument::parse(self.source().into_owned())?;
+            self.document=Storage::Full(full);
+            self.last_parsed_blocks=0;
+        }
+        Ok(())
     }
 
-    fn prepare(&self, expected: u32, source: String) -> Result<Option<(OwnedDocument, u32)>, &'static str> {
+    fn prepare(&self, expected:u32,source:String)->Result<Option<(Storage,u32)>,&'static str>{
         if expected != self.revision { return Err("stale revision"); }
-        if self.source() == source { return Ok(None); }
+        if self.source().as_ref()==source.as_str(){return Ok(None);}
         let revision = self.revision.checked_add(1).ok_or("revision exhausted")?;
-        let document = OwnedDocument::parse(source)?;
-        Ok(Some((document, revision)))
+        let document=Storage::parse(source,self.prefer_incremental,Some(&self.document))?;
+        Ok(Some((document,revision)))
     }
 
-    fn install(&mut self, document: OwnedDocument, revision: u32) {
-        self.document = document;
+    fn install(&mut self,document:Storage,revision:u32){
+        self.last_parsed_blocks=document.parsed_blocks();
+        self.document=document;
         self.revision = revision;
         self.collation = None;
         self.computed = None;
@@ -61,7 +121,7 @@ impl Session {
             self.install(document, revision);
             self.past.clear();
             self.future.clear();
-        }
+        }else{self.last_parsed_blocks=0;}
         Ok(())
     }
 
@@ -81,16 +141,13 @@ impl Session {
 
     fn edit_batch_kind(&mut self, expected: u32, edits: &[ScalarEdit<'_>], layout: Layout, token:bool) -> Result<(), &'static str> {
         if expected != self.revision { return Err("stale revision"); }
-        let before=self.document.borrow_dependent();
+        self.ensure_full()?;
+        let before=self.document.full()?;
         let next=before.edit_source(edits,layout,token)?;
         if let Some(next)=next{
             let document=OwnedDocument::parse(next)?;
             if !document.borrow_dependent().matches_edit_update(before,edits,token)?{return Err("semantic postcondition failed");}
-            if document.borrow_owner() == self.source() { return Ok(()); }
-            let revision = self.revision.checked_add(1).ok_or("revision exhausted")?;
-            self.push_past(Change::between(self.source(), document.borrow_owner()));
-            self.future.clear();
-            self.install(document, revision);
+            self.commit_visual(document)?;
         }
         Ok(())
     }
@@ -98,7 +155,7 @@ impl Session {
     pub fn undo(&mut self, expected: u32) -> Result<bool, &'static str> {
         if expected != self.revision { return Err("stale revision"); }
         let Some(change) = self.past.back() else { return Ok(false); };
-        let source = change.apply(self.source(), false)?;
+        let source = change.apply(self.source().as_ref(), false)?;
         let Some((document, revision)) = self.prepare(expected, source)? else { return Ok(false); };
         self.future.push(self.past.pop_back().unwrap());
         self.install(document, revision);
@@ -108,7 +165,7 @@ impl Session {
     pub fn redo(&mut self, expected: u32) -> Result<bool, &'static str> {
         if expected != self.revision { return Err("stale revision"); }
         let Some(change) = self.future.last() else { return Ok(false); };
-        let source = change.apply(self.source(), true)?;
+        let source = change.apply(self.source().as_ref(), true)?;
         let Some((document, revision)) = self.prepare(expected, source)? else { return Ok(false); };
         let change = self.future.pop().unwrap();
         self.push_past(change);
@@ -150,7 +207,7 @@ mod batch_tests {
             ScalarEdit { sheet: 0, row: 2, col: 1, replacement: "9" },
         ];
         session.edit_batch(0, &edits, Layout::Compact).unwrap();
-        let edited = session.source().to_owned();
+        let edited = session.source().into_owned();
         assert_eq!(session.revision(), 1);
         assert!(edited.contains("// preserve\r\n"));
         assert!(session.edit_batch(1, &[edits[0], edits[0]], Layout::Compact).is_err());
@@ -166,8 +223,8 @@ mod batch_tests {
 }
 
 impl Session {
-    pub fn projection_json(&self,sheet:usize,rules:&[crate::projection::Rule])->Result<String,&'static str>{self.document.borrow_dependent().projection_json(sheet,rules)}
-    pub fn saved_projection_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{self.document.borrow_dependent().saved_projection_json(sheet,view)}
+    pub fn projection_json(&mut self,sheet:usize,rules:&[crate::projection::Rule])->Result<String,&'static str>{self.ensure_full()?;self.document.full()?.projection_json(sheet,rules)}
+    pub fn saved_projection_json(&mut self,sheet:usize,view:usize)->Result<String,&'static str>{self.ensure_full()?;self.document.full()?.saved_projection_json(sheet,view)}
 }
 
 /// Reversible source delta, bounded to UTF-8 scalar boundaries. The source remains
@@ -227,9 +284,9 @@ mod delta_tests {
 
 impl Session {
 
-    pub fn projection_with_ranks(&self,sheet:usize,rules:&[crate::projection::Rule],ranks:&std::collections::BTreeMap<String,usize>)->Result<String,&'static str>{self.document.borrow_dependent().projection_with_ranks(sheet,rules,ranks)}
-    pub fn sort_keys_json(&self,sheet:usize,col:usize)->Result<String,&'static str>{self.document.borrow_dependent().sort_keys_json(sheet,col)}
-    pub fn saved_rules_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{self.document.borrow_dependent().saved_rules_json(sheet,view)}
+    pub fn projection_with_ranks(&mut self,sheet:usize,rules:&[crate::projection::Rule],ranks:&std::collections::BTreeMap<String,usize>)->Result<String,&'static str>{self.ensure_full()?;self.document.full()?.projection_with_ranks(sheet,rules,ranks)}
+    pub fn sort_keys_json(&mut self,sheet:usize,col:usize)->Result<String,&'static str>{self.ensure_full()?;self.document.full()?.sort_keys_json(sheet,col)}
+    pub fn saved_rules_json(&mut self,sheet:usize,view:usize)->Result<String,&'static str>{self.ensure_full()?;self.document.full()?.saved_rules_json(sheet,view)}
 }
 
 struct CollationCache {
@@ -243,6 +300,7 @@ impl Session {
     /// A failed projection never publishes a replacement cache.
     pub fn project_cached(&mut self,expected:u32,sheet:usize,rules:&[crate::projection::Rule],ranks:Option<std::collections::BTreeMap<String,usize>>)->Result<String,&'static str>{
         if expected!=self.revision{return Err("stale revision");}
+        self.ensure_full()?;
         let col=rules.iter().position(|r|r.sort.is_some()).ok_or("missing sort")?;
         if let Some(ranks)=ranks{
             let result=self.projection_with_ranks(sheet,rules,&ranks)?;
@@ -250,7 +308,7 @@ impl Session {
             return Ok(result);
         }
         let cached=self.collation.as_ref().filter(|c|c.sheet==sheet&&c.col==col).ok_or("sort ranks not cached")?;
-        self.projection_with_ranks(sheet,rules,&cached.ranks)
+        self.document.full()?.projection_with_ranks(sheet,rules,&cached.ranks)
     }
 }
 
@@ -277,16 +335,7 @@ mod collation_cache_tests {
 
 impl Session {
     pub fn insert_row(&mut self,expected:u32,sheet:usize,after:Option<usize>,layout:Layout)->Result<(),&'static str>{
-        if expected!=self.revision{return Err("stale revision");}
-        let document=crate::document::with_insert_row(self.source(),sheet,after,layout,|next,expected_workbook|{
-            let document=OwnedDocument::parse(next)?;
-            if !document.borrow_dependent().matches_workbook(expected_workbook){return Err("structural postcondition failed");}
-            Ok(document)
-        })?;
-        let revision=self.revision.checked_add(1).ok_or("revision exhausted")?;
-        self.push_past(Change::between(self.source(),document.borrow_owner()));
-        self.future.clear();self.install(document,revision);
-        Ok(())
+        self.apply_structure(expected,|source|crate::document::with_insert_row(source,sheet,after,layout,verified_document))
     }
 }
 
@@ -294,25 +343,30 @@ impl Session {
 impl Session{
     pub fn set_computed(&mut self,expected:u32,values:crate::computed::ComputedValues)->Result<(),&'static str>{
         if expected!=self.revision{return Err("stale revision");}
-        self.document.borrow_dependent().validate_computed(&values)?;
+        self.ensure_full()?;
+        self.document.full()?.validate_computed(&values)?;
         self.computed=Some(values);
         Ok(())
     }
 
-    pub fn project_evaluated(&self,sheet:usize,rules:&[crate::projection::Rule])->Result<String,&'static str>{
+    pub fn project_evaluated(&mut self,sheet:usize,rules:&[crate::projection::Rule])->Result<String,&'static str>{
+        self.ensure_full()?;
         let values=self.computed.as_ref().ok_or("computed snapshot not supplied")?;
-        self.document.borrow_dependent().project_evaluated(sheet,rules,values)
+        self.document.full()?.project_evaluated(sheet,rules,values)
     }
 }
 
 impl Session{
     fn apply_structure(&mut self,expected:u32,build:impl FnOnce(&str)->Result<OwnedDocument,&'static str>)->Result<(),&'static str>{
         if expected!=self.revision{return Err("stale revision");}
-        let document=build(self.source())?;
-        if document.borrow_owner()==self.source(){return Ok(());}
+        let document=build(self.source().as_ref())?;
+        self.commit_visual(document)
+    }
+    fn commit_visual(&mut self,document:OwnedDocument)->Result<(),&'static str>{
+        if document.borrow_owner().as_str()==self.source().as_ref(){return Ok(());}
         let revision=self.revision.checked_add(1).ok_or("revision exhausted")?;
-        self.push_past(Change::between(self.source(),document.borrow_owner()));
-        self.future.clear();self.install(document,revision);
+        self.push_past(Change::between(self.source().as_ref(),document.borrow_owner()));
+        self.future.clear();self.install(Storage::Full(document),revision);
         Ok(())
     }
     pub fn rename_sheet(&mut self,expected:u32,sheet:usize,name:&str)->Result<(),&'static str>{
@@ -339,8 +393,47 @@ impl Session{
 }
 
 impl Session{
-    pub fn render_static_body(&self,evaluated:bool)->Result<String,&'static str>{
+    pub fn render_static_body(&mut self,evaluated:bool)->Result<String,&'static str>{
+        self.ensure_full()?;
         let values=if evaluated{Some(self.computed.as_ref().ok_or("computed snapshot not supplied")?)}else{None};
-        self.document.borrow_dependent().render_static_body(values)
+        self.document.full()?.render_static_body(values)
+    }
+}
+
+#[cfg(test)]
+mod storage_tests{
+    use super::*;
+    #[test]
+    fn one_session_across_incremental_fallback_and_commands(){
+        let source=format!("@sheet S\n@header | A | B |\n{}",(0..300).map(|i|format!("|{i}|2|")).collect::<Vec<_>>().join("\n"));
+        let mut session=Session::open_incremental(source.clone()).unwrap();
+        assert_eq!(session.parsed_blocks(),3);
+        let next=source.replace("|150|2|","|9001|2|");
+        session.replace(0,next.clone()).unwrap();
+        assert_eq!(session.parsed_blocks(),1);
+        assert!(session.window(0,151,1).unwrap().contains("9001"));
+        assert_eq!(session.source(),next);
+        assert!(session.replace(0,source.clone()).is_err());
+        assert_eq!(session.revision(),1);
+        // Visual command promotes to the full canonical model, retaining
+        // exactly the same revision and undo semantics.
+        session.edit(1,0,151,0,"9002",Layout::Compact).unwrap();
+        assert_eq!(session.parsed_blocks(),0);
+        assert_eq!(session.revision(),2);
+        let edited=session.source().into_owned();
+        assert!(edited.contains("9002"));
+        assert!(session.undo(2).unwrap());
+        assert_eq!(session.source(),next);
+        assert!(session.redo(3).unwrap());
+        assert_eq!(session.source(),edited);
+        // Global aliases are valid but not independently partitionable.
+        let fallback=format!("@tone important [bold]\n{source}");
+        session.replace(4,fallback.clone()).unwrap();
+        assert_eq!(session.source(),fallback);
+        assert_eq!(session.parsed_blocks(),0);
+        assert!(!session.undo(5).unwrap());
+        session.replace(5,source.clone()).unwrap();
+        assert_eq!(session.parsed_blocks(),3);
+        assert_eq!(session.source(),source);
     }
 }

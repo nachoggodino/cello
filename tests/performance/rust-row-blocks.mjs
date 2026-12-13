@@ -14,7 +14,7 @@ for(const rows of [250,1500,6250]){
   const data=JSON.parse(r.stdout);
   assert.equal(data.blocks,Math.ceil(rows/128));
   assert.equal(data.averageParsedBlocks,1);
-  const full=host.open(source),incremental=host.openIncremental(source);
+  const full=host.open(source),incremental=host.open(source,true);
   try{
     for(const start of [0,126,127,128,255,rows-1,rows,rows+1].filter(n=>n<=rows+1)){
       assert.deepEqual(incremental.window(0,start,40),full.window(0,start,40));
@@ -37,6 +37,21 @@ for(const rows of [250,1500,6250]){
     }
     samples.sort((a,b)=>a-b);
     results.push({...data,rows,wasmUpdateWindowMs:samples[14]});
+    // Both storage modes expose the same session, mutation and history ABI.
+    const before=incremental.source();
+    const rev=incremental.revision;
+    assert.equal(incremental.edit(rev,0,1,0,"777"),true);
+    assert.equal(incremental.parsedBlocks,0);
+    assert.equal(incremental.undo(rev+1),true);
+    assert.equal(incremental.source(),before);
+    assert.equal(incremental.redo(rev+2),true);
+    assert(incremental.window(0,1,1)[0].cells[0].raw==="777");
+    const fallback="@tone important [bold]\n"+source;
+    assert.equal(incremental.replace(incremental.revision,fallback),true);
+    assert.equal(incremental.parsedBlocks,0);
+    assert.equal(incremental.source(),fallback);
+    assert.equal(incremental.replace(incremental.revision,source),true);
+    assert.equal(incremental.parsedBlocks,data.blocks);
   }finally{incremental.close();full.close();}
   assert.throws(()=>incremental.window(0,0,1));
 }

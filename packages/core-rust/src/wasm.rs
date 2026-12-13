@@ -39,6 +39,15 @@ fn packed_string(output: String) -> u64 {
 pub unsafe extern "C" fn open_document(ptr: *const u8, len: usize) -> u32 {
     let Ok(source) = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) else { return 0; };
     let Ok(session) = Session::open(source.to_owned()) else { return 0; };
+    register(session)
+}
+#[no_mangle]
+pub unsafe extern "C" fn open_document_incremental(ptr:*const u8,len:usize)->u32{
+    let Ok(source)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
+    let Ok(session)=Session::open_incremental(source.to_owned())else{return 0;};
+    register(session)
+}
+fn register(session:Session)->u32{
     NEXT_HANDLE.with(|next| {
         let id = next.get();
         let Some(following) = id.checked_add(1) else { return 0; };
@@ -60,7 +69,7 @@ pub extern "C" fn document_revision(id: u32) -> u64 {
 
 #[no_mangle]
 pub extern "C" fn document_source(id: u32) -> u64 {
-    SESSIONS.with(|sessions| sessions.borrow().get(&id).map_or(0, |session| packed_string(session.source().to_owned())))
+    SESSIONS.with(|sessions| sessions.borrow().get(&id).map_or(0, |session| packed_string(session.source().into_owned())))
 }
 
 #[no_mangle]
@@ -136,7 +145,7 @@ fn projection_rules(bytes:&[u8])->Option<Vec<crate::projection::Rule>>{
 #[no_mangle]
 pub unsafe extern "C" fn document_project(id:u32,sheet:usize,ptr:*const u8,len:usize)->u64{
     let Some(rules)=projection_rules(std::slice::from_raw_parts(ptr,len))else{return 0;};
-    SESSIONS.with(|sessions|sessions.borrow().get(&id).and_then(|s|s.projection_json(sheet,&rules).ok()).map_or(0,packed_string))
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).and_then(|s|s.projection_json(sheet,&rules).ok()).map_or(0,packed_string))
 }
 
 #[no_mangle]
@@ -147,7 +156,7 @@ pub unsafe extern "C" fn document_project_evaluated(id:u32,sheet:usize,ptr:*cons
 
 #[no_mangle]
 pub extern "C" fn document_project_saved(id:u32,sheet:usize,view:usize)->u64{
-    SESSIONS.with(|sessions|sessions.borrow().get(&id).and_then(|s|s.saved_projection_json(sheet,view).ok()).map_or(0,packed_string))
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).and_then(|s|s.saved_projection_json(sheet,view).ok()).map_or(0,packed_string))
 }
 
 #[no_mangle]
@@ -157,11 +166,11 @@ pub extern "C" fn document_history_bytes(id:u32)->u64 {
 
 #[no_mangle]
 pub extern "C" fn document_sort_keys(id:u32,sheet:usize,col:usize)->u64{
-    SESSIONS.with(|sessions|sessions.borrow().get(&id).and_then(|s|s.sort_keys_json(sheet,col).ok()).map_or(0,packed_string))
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).and_then(|s|s.sort_keys_json(sheet,col).ok()).map_or(0,packed_string))
 }
 #[no_mangle]
 pub extern "C" fn document_saved_rules(id:u32,sheet:usize,view:usize)->u64{
-    SESSIONS.with(|sessions|sessions.borrow().get(&id).and_then(|s|s.saved_rules_json(sheet,view).ok()).map_or(0,packed_string))
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).and_then(|s|s.saved_rules_json(sheet,view).ok()).map_or(0,packed_string))
 }
 #[no_mangle]
 pub unsafe extern "C" fn document_project_collated(id:u32,sheet:usize,expected:u32,ptr:*const u8,len:usize)->u64{
@@ -247,44 +256,17 @@ pub extern "C" fn document_remove_sheet(id:u32,expected:u32,sheet:usize,pretty:u
 #[no_mangle]
 pub extern "C" fn document_render_body(id:u32,evaluated:u32)->u64{
     if evaluated>1{return 0;}
-    SESSIONS.with(|sessions|sessions.borrow().get(&id).and_then(|s|s.render_static_body(evaluated==1).ok()).map_or(0,packed_string))
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).and_then(|s|s.render_static_body(evaluated==1).ok()).map_or(0,packed_string))
 }
 
 
-thread_local!{
-    static INCREMENTAL:RefCell<BTreeMap<u32,crate::incremental::IncrementalDocument>>=RefCell::new(BTreeMap::new());
-    static NEXT_INCREMENTAL:Cell<u32>=const{Cell::new(1)};
-}
+
 #[no_mangle]
-pub unsafe extern "C" fn incremental_open(ptr:*const u8,len:usize)->u32{
+pub unsafe extern "C" fn document_replace(id:u32,expected:u32,ptr:*const u8,len:usize)->u32{
     let Ok(source)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
-    let Ok(document)=crate::incremental::IncrementalDocument::open(source)else{return 0;};
-    NEXT_INCREMENTAL.with(|counter|{
-        let id=counter.get();
-        let Some(next)=id.checked_add(1)else{return 0;};
-        INCREMENTAL.with(|docs|docs.borrow_mut().insert(id,document));
-        counter.set(next);
-        id
-    })
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.replace(expected,source.to_owned()).is_ok())))
 }
 #[no_mangle]
-pub extern "C" fn incremental_close(id:u32)->u32{
-    INCREMENTAL.with(|docs|u32::from(docs.borrow_mut().remove(&id).is_some()))
-}
-#[no_mangle]
-pub extern "C" fn incremental_revision(id:u32)->u64{
-    INCREMENTAL.with(|docs|docs.borrow().get(&id).map_or(u64::MAX,|d|u64::from(d.revision())))
-}
-#[no_mangle]
-pub unsafe extern "C" fn incremental_replace(id:u32,expected:u32,ptr:*const u8,len:usize)->u32{
-    let Ok(source)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
-    INCREMENTAL.with(|docs|docs.borrow_mut().get_mut(&id).map_or(0,|d|u32::from(d.replace(expected,source).is_ok())))
-}
-#[no_mangle]
-pub extern "C" fn incremental_window(id:u32,sheet:usize,start:usize,count:usize)->u64{
-    INCREMENTAL.with(|docs|docs.borrow().get(&id).and_then(|d|d.window(sheet,start,count)).map_or(0,packed_string))
-}
-#[no_mangle]
-pub extern "C" fn incremental_parsed_blocks(id:u32)->u64{
-    INCREMENTAL.with(|docs|docs.borrow().get(&id).map_or(u64::MAX,|d|d.parsed_blocks() as u64))
+pub extern "C" fn document_parsed_blocks(id:u32)->u64{
+    SESSIONS.with(|sessions|sessions.borrow().get(&id).map_or(u64::MAX,|s|s.parsed_blocks() as u64))
 }

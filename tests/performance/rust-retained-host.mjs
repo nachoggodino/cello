@@ -22,8 +22,8 @@ export async function makeRetainedHost(bytes) {
     } finally { e.release(ptr, len); }
   }
   const collator = new Intl.Collator("en", {numeric:true,sensitivity:"base"});
-  function open(source) {
-    const id = input(source, e.open_document);
+  function open(source, incremental = false) {
+    const id = input(source, incremental ? e.open_document_incremental : e.open_document);
     if (!id) throw new Error("unsupported source");
     let closed = false;
     function live() { if (closed) throw new Error("closed document"); }
@@ -50,6 +50,8 @@ export async function makeRetainedHost(bytes) {
       return result;
     }
     return {
+      get parsedBlocks(){live();return Number(e.document_parsed_blocks(id));},
+      replace(expected,source){live();return Boolean(input(source,(ptr,len)=>e.document_replace(id,expected,ptr,len)));},
       projectCollated,
       projectSavedCollated(sheet,view){live();return projectCollated(sheet,JSON.parse(output(e.document_saved_rules(id,sheet,view))));},
       projectEvaluated(sheet,rules){live();return JSON.parse(output(input(JSON.stringify(rules),(ptr,len)=>e.document_project_evaluated(id,sheet,ptr,len))));},
@@ -91,18 +93,5 @@ export async function makeRetainedHost(bytes) {
     };
   }
 
-  function openIncremental(source){
-    const id=input(source,e.incremental_open);
-    if(!id)throw new Error("unsupported row-block document");
-    let closed=false;
-    const live=()=>{if(closed)throw new Error("closed row-block document");};
-    return {
-      get revision(){live();return Number(e.incremental_revision(id));},
-      get parsedBlocks(){live();return Number(e.incremental_parsed_blocks(id));},
-      replace(expected,source){live();return Boolean(input(source,(ptr,len)=>e.incremental_replace(id,expected,ptr,len)));},
-      window(sheet,start,count){live();return JSON.parse(output(e.incremental_window(id,sheet,start,count)));},
-      close(){if(!closed){e.incremental_close(id);closed=true;}}
-    };
-  }
-  return { openIncremental, open, initializationMs, memoryBytes: () => e.memory.buffer.byteLength };
+  return { open, initializationMs, memoryBytes: () => e.memory.buffer.byteLength };
 }
