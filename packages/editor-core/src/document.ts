@@ -1,4 +1,4 @@
-import { parseDocument } from "../../core/src/internal.js";
+import { diagnosticSeverity, parseDocument } from "../../core/src/internal.js";
 import type { EditorCommandResult, EditorDiagnostic, EditorDocument, EditorSheet, EditorSheetSourceLocation, EditorWorkbook } from "./model.js";
 import { rejectExternalSource } from "./options.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
@@ -47,8 +47,7 @@ function collectEditorDiagnostics(
 
 function createUnsupportedExternalDiagnostic(externalSource: EditorSheetSourceLocation["externalSources"][number]): EditorDiagnostic {
   return {
-    level: "warning",
-    severity: "warning",
+    ...diagnosticSeverity("warning"),
     line: externalSource.line,
     code: "external-source-unsupported",
     stage: "parse",

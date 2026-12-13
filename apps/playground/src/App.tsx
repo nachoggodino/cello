@@ -569,6 +569,8 @@ function SyntaxBlock({ title, code, onCopy, copiedTarget }: { title: string; cod
   );
 }
 
+type DisplayDiagnostic = Pick<Diagnostic, "severity" | "sheet" | "line" | "message">;
+
 function DiagnosticsBar({
   actionMessage,
   diagnostics,
@@ -576,7 +578,7 @@ function DiagnosticsBar({
   issueCount
 }: {
   actionMessage: string;
-  diagnostics: readonly Diagnostic[];
+  diagnostics: readonly DisplayDiagnostic[];
   hasErrors: boolean;
   issueCount: number;
 }) {
@@ -597,14 +599,14 @@ function DiagnosticsBar({
   );
 }
 
-function getPlaygroundDiagnostics(diagnostics: readonly Diagnostic[], previewState: CelloPreviewState): readonly Diagnostic[] {
+function getPlaygroundDiagnostics(diagnostics: readonly DisplayDiagnostic[], previewState: CelloPreviewState): readonly DisplayDiagnostic[] {
   if (!previewState.error) {
     return [...diagnostics, ...(previewState.diagnostics ?? [])];
   }
-  return [...diagnostics, { level: "error", severity: "error", code: "render-error", stage: "render", category: "runtime", message: `Render failed: ${previewState.error}` }];
+  return [...diagnostics, { severity: "error", message: `Render failed: ${previewState.error}` }];
 }
 
-function formatDiagnostic(diagnostic: Diagnostic): string {
+function formatDiagnostic(diagnostic: DisplayDiagnostic): string {
   const location = [diagnostic.sheet, diagnostic.line ? `line ${diagnostic.line}` : ""].filter(Boolean).join(", ");
   return `${diagnostic.severity.toUpperCase()}${location ? ` (${location})` : ""}: ${diagnostic.message}`;
 }

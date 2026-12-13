@@ -1,3 +1,4 @@
+import { diagnosticSeverity } from "../shared/types.js";
 import type {
   CellNode,
   ColumnNode,
@@ -155,8 +156,7 @@ export function parseDocument(text: string, options: ParseOptions = {}): ParsedC
     if (!rawLine.includes("|")) {
       runtime.sourceMapBuilder.touchSheet(sheetIndex, sheet.format, sourceLine);
       runtime.pushDiagnostic({
-        level: "warning",
-        severity: "warning",
+        ...diagnosticSeverity("warning"),
         code: "skipped-non-row-line",
         stage: "parse",
         category: "syntax",
@@ -237,8 +237,7 @@ function tryHandleSheetDeclaration(runtime: ParseRuntime, trimmed: string, lineN
   const rawName = parsed.base;
   if (!rawName) {
     runtime.pushDiagnostic({
-      level: "warning",
-      severity: "warning",
+      ...diagnosticSeverity("warning"),
       code: "invalid-sheet-declaration",
       stage: "parse",
       category: "syntax",
@@ -268,8 +267,7 @@ function tryHandleAliasDeclaration(runtime: ParseRuntime, trimmed: string, lineN
   const name = parsed.base.trim();
   if (!name || parsed.modifiers.length === 0) {
     runtime.pushDiagnostic({
-      level: "warning",
-      severity: "warning",
+      ...diagnosticSeverity("warning"),
       code: "invalid-alias-declaration",
       stage: "parse",
       category: "syntax",
@@ -307,8 +305,7 @@ function tryHandleExternalSource(runtime: ParseRuntime, sheet: SheetNode, trimme
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     runtime.pushDiagnostic({
-      level: "error",
-      severity: "error",
+      ...diagnosticSeverity("error"),
       code: "external-source-error",
       stage: "parse",
       category: "external",
@@ -397,8 +394,7 @@ function finalizeJsonSheets(runtime: ParseRuntime): void {
       const message = err instanceof Error ? err.message : String(err);
       const dependency = runtime.dependencies.find((candidate) => candidate.sheet === sheet.name);
       runtime.workbook.diagnostics.push({
-        level: "error",
-        severity: "error",
+        ...diagnosticSeverity("error"),
         code: "foreign-format-error",
         stage: "parse",
         category: "format",
@@ -452,8 +448,7 @@ function tryHandleHeaderDirective(runtime: ParseRuntime, sheet: SheetNode, rawLi
   const body = rawLine.slice(markerStart + "@header".length).trim();
   if (!body.includes("|")) {
     runtime.pushDiagnostic({
-      level: "warning",
-      severity: "warning",
+      ...diagnosticSeverity("warning"),
       code: "invalid-header-directive",
       stage: "parse",
       category: "syntax",
@@ -497,8 +492,7 @@ function tryHandleDefaultsDirective(runtime: ParseRuntime, sheet: SheetNode, raw
   const body = rawLine.slice(markerStart + "@defaults".length).trim();
   if (!body.includes("|")) {
     runtime.pushDiagnostic({
-      level: "warning",
-      severity: "warning",
+      ...diagnosticSeverity("warning"),
       code: "invalid-defaults-directive",
       stage: "parse",
       category: "syntax",
@@ -584,8 +578,7 @@ function handleNativeLine(runtime: ParseRuntime, sheet: SheetNode, rawLine: stri
   const { rowModifiers, unsupportedPrefix, cells } = splitNativeRow(rawLine);
   if (unsupportedPrefix) {
     runtime.pushDiagnostic({
-      level: "warning",
-      severity: "warning",
+      ...diagnosticSeverity("warning"),
       code: "unsupported-row-prefix",
       stage: "parse",
       category: "syntax",
@@ -611,8 +604,7 @@ function handleDelimitedLine(runtime: ParseRuntime, sheet: SheetNode & { format:
   const { state } = runtime;
   const parts = splitDelimitedLine(rawLine, sheet.format.delimiter, () => {
     runtime.pushDiagnostic({
-      level: "error",
-      severity: "error",
+      ...diagnosticSeverity("error"),
       stage: "parse",
       category: "format",
       code: "foreign-format-error",
@@ -837,8 +829,7 @@ function createFormulaCellFromToken(row: number, col: number, token: string, con
   const wrongScope = token.endsWith("]") && parseTrailingModifiers(token).modifiers.find((modifier) => isKnownModifier(modifier) && !isCellModifier(modifier));
   if (wrongScope) {
     context?.pushDiagnostic?.({
-      level: "warning",
-      severity: "warning",
+      ...diagnosticSeverity("warning"),
       code: "invalid-formula-modifier-scope",
       stage: "parse",
       category: "syntax",
