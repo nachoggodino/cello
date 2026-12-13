@@ -31,7 +31,11 @@ struct SheetLocation {
     declaration: Option<Declaration>,
     rows: Vec<RowLocation>,
     defaults: Option<RowLocation>,
+    views: Vec<ViewLocation>,
 }
+
+#[derive(Debug)]
+struct ViewLocation { name: String, name_span: Span, row: RowLocation }
 
 #[derive(Debug)]
 pub struct Document<'a> {
@@ -73,17 +77,33 @@ pub fn parse_document(source: &str) -> Result<Document<'_>, &'static str> {
             let name_start = start + width(line) - width(line.trim_start_matches(ws)) + width(trimmed) - width(body) + width(raw_name) - width(raw_name.trim_start_matches(ws));
             sheets.push(SheetLocation {
                 span, declaration: Some(Declaration { line: index + 1, span, name: Span { start: name_start, end: name_start + width(name) } }),
-                rows: Vec::new(), defaults: None,
+                rows: Vec::new(), defaults: None, views: Vec::new(),
             });
             defaults.clear();
             continue;
         }
         if semantic::alias_declaration(trimmed).is_some() { continue; }
         if sheets.is_empty() {
-            sheets.push(SheetLocation { span: Span { start: 0, end: 0 }, declaration: None, rows: Vec::new(), defaults: None });
+            sheets.push(SheetLocation { span: Span { start: 0, end: 0 }, declaration: None, rows: Vec::new(), defaults: None, views: Vec::new() });
         }
         let sheet = sheets.last_mut().unwrap();
         sheet.span.end = end;
+        if let Some(view) = crate::views::parse_view(line)? {
+            let mut cells = Vec::new();
+            for pair in view.pipes.windows(2) {
+                let left = pair[0] + 1;
+                let right = pair[1];
+                cells.push(location(&line[left..right], start + width(&line[..left]), start + width(&line[..right]), false, None));
+            }
+            let point = start + width(&line[..*view.pipes.last().ok_or("missing view pipe")?]);
+            while cells.len() < view.columns.len() {
+                let span = Span { start: point, end: point };
+                cells.push(CellLocation { span, token: span, kind: "omitted", origin: "absent", default: None });
+            }
+            let name_start = start + width(&line[..view.name_offset]);
+            sheet.views.push(ViewLocation { name: view.name.to_owned(), name_span: Span { start: name_start, end: name_start + width(view.name) }, row: RowLocation { line: index + 1, span, kind: "row", cells } });
+            continue;
+        }
         let Some(first) = line.find('|') else { continue; };
         let prefix = line[..first].trim_matches(ws);
         let kind = match prefix { "@header" => "header", "@defaults" => "defaults", _ => "row" };
@@ -129,8 +149,14 @@ fn span_json(out: &mut String, span: Span) { write!(out, r#"{{"start":{},"end":{
 fn row_json(out: &mut String, row: &RowLocation) {
     write!(out, r#"{{"line":{},"sourceKind":"{}","lineSpan":"#, row.line, row.kind).unwrap();
     span_json(out, row.span);
-    out.push_str(r#","cells":["#);
-    for (i, cell) in row.cells.iter().enumerate() {
+    out.push_str(r#","cells":"#);
+    cells_json(out, &row.cells);
+    out.push('}');
+}
+
+fn cells_json(out: &mut String, cells: &[CellLocation]) {
+    out.push('[');
+    for (i, cell) in cells.iter().enumerate() {
         if i > 0 { out.push(','); }
         out.push_str(r#"{"span":"#); span_json(out, cell.span);
         out.push_str(r#","tokenSpan":"#); span_json(out, cell.token);
@@ -138,7 +164,7 @@ fn row_json(out: &mut String, row: &RowLocation) {
         if let Some(span) = cell.default { out.push_str(r#","defaultSpan":"#); span_json(out, span); }
         out.push('}');
     }
-    out.push_str("]}");
+    out.push(']');
 }
 
 impl Document<'_> {
@@ -151,7 +177,17 @@ impl Document<'_> {
         for (i, sheet) in self.sheets.iter().enumerate() {
             if i > 0 { out.push(','); }
             out.push_str(r#"{"sheetSpan":"#); span_json(&mut out, sheet.span);
-            out.push_str(r#","editable":true,"format":{"kind":"cello"},"views":[],"externalSources":[],"rows":["#);
+            out.push_str(r#","editable":true,"format":{"kind":"cello"},"views":["#);
+            for (j, view) in sheet.views.iter().enumerate() {
+                if j > 0 { out.push(','); }
+                out.push_str(r#"{"name":"#); string(&mut out, &view.name);
+                write!(out, r#","line":{},"lineSpan":"#, view.row.line).unwrap();
+                span_json(&mut out, view.row.span);
+                out.push_str(r#","nameSpan":"#); span_json(&mut out, view.name_span);
+                out.push_str(r#","cells":"#); cells_json(&mut out, &view.row.cells);
+                out.push('}');
+            }
+            out.push_str(r#"],"externalSources":[],"rows":["#);
             for (j, row) in sheet.rows.iter().enumerate() {
                 if j > 0 { out.push(','); }
                 row_json(&mut out, row);

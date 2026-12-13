@@ -52,6 +52,7 @@ struct Sheet<'a> {
     columns: Vec<Header<'a>>,
     layout_columns: Option<&'static str>,
     layout_rows: Option<&'static str>,
+    views: Vec<crate::views::View<'a>>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -175,7 +176,7 @@ fn merge(raw: &str) -> Cell<'_> {
 }
 
 fn new_sheet(name: &str) -> Sheet<'_> {
-    Sheet { name, rows: vec![], columns: vec![], layout_columns: None, layout_rows: None }
+    Sheet { name, rows: vec![], columns: vec![], layout_columns: None, layout_rows: None, views: Vec::new() }
 }
 
 fn update_columns<'a>(sheet: &mut Sheet<'a>, headers: &[Header<'a>]) {
@@ -257,6 +258,13 @@ pub fn parse(source: &str) -> Result<Workbook<'_>, &'static str> {
         }
         if book.sheets.is_empty() { book.sheets.push(new_sheet("Sheet1")); }
         let sheet = book.sheets.last_mut().unwrap();
+        if let Some(view) = crate::views::parse_view(raw_line)? {
+            if sheet.views.iter().any(|v| v.name.to_lowercase() == view.name.to_lowercase() || (v.default && view.default)) {
+                return Err("duplicate view name or default");
+            }
+            sheet.views.push(view);
+            continue;
+        }
         let Some(pipe) = line.find('|') else {
             if unsupported_directive(line) { return Err("unsupported directive"); }
             book.diagnostics.push(Diagnostic {
@@ -405,7 +413,9 @@ impl Workbook<'_> {
                 if sheet.layout_columns.is_some() { out.push(','); }
                 out.push_str(r#""rows":"#); string(out, rows);
             }
-            out.push_str(r#"},"views":[],"columns":"#);
+            out.push_str(r#"},"views":"#);
+            array(out, &sheet.views, |out, _, view| view.write_json(out));
+            out.push_str(r#","columns":"#);
             array(out, &sheet.columns, |out, i, h| {
                 write!(out, r#"{{"index":{},"letter":"#, i + 1).unwrap();
                 string(out, &letter(i + 1));
@@ -498,4 +508,12 @@ impl Workbook<'_> {
         });
         Some(out)
     }
+}
+
+pub(crate) fn view_name(source: &str) -> Result<(&str, bool), &'static str> {
+    let (name, modifiers) = trailing(source, false);
+    if name.is_empty() || modifiers.iter().any(|m| m.key != "default" || m.value.is_some()) {
+        return Err("unsupported view name or modifier");
+    }
+    Ok((name, !modifiers.is_empty()))
 }

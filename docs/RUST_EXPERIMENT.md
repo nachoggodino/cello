@@ -62,3 +62,7 @@ Native aliases and sheet layout declarations are accepted, with exact AST and so
 ## Phase 7
 
 The experimental retained document owns the source and borrows its semantic representation using the pinned self_cell crate (no per-cell string duplication or exposed Rust references). WASM uses opaque monotonic handles, explicit disposal, bounded viewport requests and revision-checked scalar edits. It rejects stale revisions and invalid edits atomically. The browser benchmark compares the same native parser workload against bundled TypeScript and full WASM JSON, then measures twenty viewport queries, scalar editing plus viewport refresh, bundle size and linear-memory capacity. Linear memory is a high-water allocation and cannot be equated to process RSS or a leak. The viewport projection is intentionally partial: raw content, kind and merge spans, without rendering, formula evaluation, styles or UI integration. The retained editor currently reparses on edits; incremental parsing is a later optimization.
+
+## Phase 8
+
+Valid saved view declarations now preserve filter and sort rules, defaults, quoted filters, UTF-16 name and rule spans, and original formatting. Invalid or duplicate rules fail closed rather than yet reproducing the tolerant diagnostic behavior. Projection/filter execution and locale collation are separate work. The native document, WASM adapter and formatter are checked against TypeScript.
