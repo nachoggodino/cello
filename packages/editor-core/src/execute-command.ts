@@ -1,4 +1,11 @@
-import { applyWorkbookPatch } from "./document.js";
+import { applyWorkbookPatch, createEditorDocument } from "./document.js";
+import { persistedWorkbooksEqual } from "./equality.js";
+import type { CelloSourceLayout } from "../../core/src/internal.js";
+
+export interface ExperimentalCommandBackend {
+  tryCommand(source: string, command: EditorDocumentCommand, layout: CelloSourceLayout): string | undefined;
+  onAccepted?(): void;
+}
 import { reduceEditorDocumentCommand } from "./document-command-reducer.js";
 import type { EditorDocumentCommand } from "./document-command-model.js";
 import { getVisibleColumnCount } from "./selectors.js";
@@ -17,7 +24,8 @@ export function executeWithViewLocks(
   document: EditorDocument,
   command: EditorDocumentCommand,
   options: CreateEditorWorkbookOptions,
-  locked: (sheet: EditorSheet, index: number) => boolean
+  locked: (sheet: EditorSheet, index: number) => boolean,
+  experimentalBackend?: ExperimentalCommandBackend
 ): EditorCommandResult {
   const validationMessage = validateEditorDocumentCommand(document.workbook, command);
   if (validationMessage) {
@@ -33,6 +41,23 @@ export function executeWithViewLocks(
     const next = nextWorkbook.sheets[index];
     if (next && next !== sheet && locked(sheet, index) && structureChanged(sheet, next)) {
       return { ok: false, reason: "invalid-command", message: "Turn off the active table view before inserting rows or columns or changing merges.", document };
+    }
+  }
+  // Only trusted, explicitly enabled experimental backends may propose a patch.
+  // Normal command validation, view locks and semantic postconditions remain authoritative.
+  if (experimentalBackend && options.sourceLayout && document.diagnostics.length === 0 &&
+      document.sourceMap.sheets.every((sheet) => sheet.editable && sheet.format.kind === "cello" && sheet.externalSources.length === 0)) {
+    try {
+      const source = experimentalBackend.tryCommand(document.source, command, options.sourceLayout);
+      if (source !== undefined) {
+        const candidate = createEditorDocument(source, options);
+        if (candidate.diagnostics.length === 0 && persistedWorkbooksEqual(candidate.workbook, nextWorkbook)) {
+          experimentalBackend.onAccepted?.();
+          return { ok: true, source, document: candidate };
+        }
+      }
+    } catch {
+      // The reference backend remains the fallback for unsupported input or failed postconditions.
     }
   }
   return applyWorkbookPatch(document, nextWorkbook, options);

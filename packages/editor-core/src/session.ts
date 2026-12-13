@@ -2,6 +2,7 @@ import type { CelloSourceLayout } from "../../core/src/internal.js";
 import { createEditorDocument } from "./document.js";
 import { hasEditorVerticalMerges } from "./table-view.js";
 import { executeWithViewLocks } from "./execute-command.js";
+import type { ExperimentalCommandBackend } from "./execute-command.js";
 import { formatEditorDocument } from "./layout.js";
 import type { EditorDocumentCommand } from "./document-command-model.js";
 import type { EditorCommandResult, EditorDocument, SheetTableViewState } from "./model.js";
@@ -42,6 +43,7 @@ export function createEditorSession(options: CreateEditorSessionOptions): Editor
 class EditorSessionStore implements EditorSession {
   readonly #documentOptions: CreateEditorWorkbookOptions;
   readonly #historyLimit: number;
+  readonly #experimentalBackend: ExperimentalCommandBackend | undefined;
   readonly #listeners = new Set<() => void>();
   readonly #histories: Record<EditorSessionMode, History> = {
     source: { past: [], future: [] },
@@ -54,6 +56,7 @@ class EditorSessionStore implements EditorSession {
 
   constructor(options: CreateEditorSessionOptions) {
     this.#historyLimit = normalizeHistoryLimit(options.historyLimit);
+    this.#experimentalBackend = options.experimentalBackend;
     this.#documentOptions = {
       ...(options.anonymousSheetName === undefined ? {} : { anonymousSheetName: options.anonymousSheetName }),
       ...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
@@ -125,7 +128,8 @@ class EditorSessionStore implements EditorSession {
       this.#snapshot.document,
       command,
       this.#documentOptions,
-      (sheet) => Boolean(this.#tableViews[sheet.name]?.enabled) && !hasEditorVerticalMerges(sheet)
+      (sheet) => Boolean(this.#tableViews[sheet.name]?.enabled) && !hasEditorVerticalMerges(sheet),
+      this.#experimentalBackend
     );
     if (result.ok && result.source !== this.#snapshot.source) {
       this.#publish({ document: result.document, mode: "visual" });

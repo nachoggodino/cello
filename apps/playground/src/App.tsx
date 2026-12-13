@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { render } from "@cello/core";
 import type { Diagnostic } from "@cello/core";
 import { createEditorSession } from "@cello/editor-core";
 import type { EditorSession } from "@cello/editor-core";
+import type { RustCommandBackend } from "./rustFormatter";
 import { CelloHtmlPreview, CelloSourceEditor, CelloVisualEditor, useEditorSession } from "@cello/editor-react";
 import type { CelloPreviewState } from "@cello/editor-react";
 import "@cello/editor-react/styles.css";
@@ -34,15 +35,37 @@ const initialPreviewState: CelloPreviewState = {
 
 export function App() {
   const initialState = useMemo(() => loadStoredState(window.localStorage), []);
+  const rustBackend = useRef<RustCommandBackend | undefined>(undefined);
+  const [rustReady, setRustReady] = useState(false);
   const [session] = useState(() =>
     createEditorSession({
       source: initialState.source,
+      ...(new URLSearchParams(window.location.search).get("engine") === "rust"
+        ? { experimentalBackend: {
+            tryCommand: (source, command, layout) => rustBackend.current?.tryCommand(source, command, layout),
+            onAccepted: () => { window.dispatchEvent(new Event("cello:rust-command")); }
+          } }
+        : {}),
       readExternalSource(path) {
         throw new Error(`External file sources are not available in the browser playground: ${path}`);
       }
     })
   );
   const snapshot = useEditorSession(session);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("engine") !== "rust") return;
+    let cancelled = false;
+    void import("./rustFormatter").then(({ loadRustCommandBackend }) => loadRustCommandBackend()).then((backend) => {
+      if (cancelled) { backend?.dispose(); return; }
+      rustBackend.current = backend;
+      setRustReady(backend !== undefined);
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+      rustBackend.current?.dispose();
+      rustBackend.current = undefined;
+    };
+  }, []);
   const [page, setPage] = useState<PlaygroundPage>(() => getPageFromHash(window.location.hash));
   const [selectedExampleId, setSelectedExampleId] = useState(initialState.exampleId);
   const [previewState, setPreviewState] = useState<CelloPreviewState>(initialPreviewState);
@@ -139,7 +162,7 @@ export function App() {
   };
 
   return (
-    <div className="appShell">
+    <div className="appShell" data-rust-engine={rustReady ? "ready" : undefined}>
       <Topbar
         currentPage={page}
         syntaxOpen={syntaxOpen}

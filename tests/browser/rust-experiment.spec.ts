@@ -29,3 +29,34 @@ test("uses Rust formatting only when opted in, preserves undo and falls back on 
   await expect(page.getByText("Source formatted.", { exact: true })).toBeVisible();
   await expect(editor).toContainText("Métricas");
 });
+
+test("real visual scalar edits use Rust and fall back without losing source or history", async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      document.documentElement.dataset.rustCommands = "0";
+      window.addEventListener("cello:rust-command", () => {
+        document.documentElement.dataset.rustCommands = String(Number(document.documentElement.dataset.rustCommands) + 1);
+      });
+    });
+  });
+  await page.goto("/?engine=rust");
+  const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
+  await editor.fill("@sheet S\n@header | A | B |\n| 1 | 2 |\n// preserve");
+  await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
+  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("gridcell", { name: "A2", exact: true }).dblclick();
+  await page.getByRole("textbox", { name: "A2", exact: true }).fill("9");
+  await page.getByRole("textbox", { name: "A2", exact: true }).press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-rust-commands", "1");
+  await page.getByRole("button", { name: "Source", exact: true }).click();
+  await expect(editor).toContainText("// preserve");
+  await expect(editor).toContainText("|9|2|");
+  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("gridcell", { name: "A2", exact: true }).dblclick();
+  await page.getByRole("textbox", { name: "A2", exact: true }).fill("=1+2");
+  await page.getByRole("textbox", { name: "A2", exact: true }).press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-rust-commands", "1");
+  await page.getByRole("button", { name: "Source", exact: true }).click();
+  await expect(editor).toContainText("=1+2");
+  await expect(editor).toContainText("// preserve");
+});

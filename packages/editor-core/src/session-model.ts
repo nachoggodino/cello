@@ -1,5 +1,6 @@
 import type { CelloSourceLayout } from "../../core/src/internal.js";
 import type { EditorDocumentCommand } from "./document-command-model.js";
+import type { ExperimentalCommandBackend } from "./execute-command.js";
 import type { EditorCommandResult, EditorDocument } from "./model.js";
 import type { SheetTableViewState } from "./model.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
@@ -28,6 +29,8 @@ export interface CreateEditorSessionOptions extends CreateEditorWorkbookOptions 
   source: string;
   activeSheetName?: string;
   historyLimit?: number;
+  /** Internal opt-in migration seam; never used by the default engine. */
+  experimentalBackend?: ExperimentalCommandBackend;
 }
 
 export interface EditorSessionSourceOptions {
