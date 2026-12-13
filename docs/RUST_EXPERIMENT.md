@@ -130,3 +130,5 @@ Buffer native CLI stdout in 64 KiB chunks with explicit error-propagating flush.
 ## Phase 24
 
 Retain numeric computed results in the session for the current revision, including an explicit cached unsupported outcome. Every successful source change, undo and redo invalidates the cache. An evaluated view consumes the typed computed values directly inside Rust, without serializing them to JavaScript first. The existing unevaluated projection remains unchanged; text sorting in evaluated projections remains outside this slice. Tests compare against HyperFormula and the shared TypeScript view engine, check cache invalidation after edits/undo, and report cold versus warm projection costs. Formula output serialization writes compact numeric values directly rather than constructing a second dynamic JSON tree.
+
+The Phase 20 formula benchmark opens a fresh parsed Rust session outside each timed sample to preserve the original uncached evaluation workload after introducing the revision cache.

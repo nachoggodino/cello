@@ -31,8 +31,13 @@ for(const rows of [20,250,750,1500]){
     const times={ts:[],rust:[]};
     for(let i=0;i<8;i++){
       let t=performance.now();const expected=flatten(await evaluate(ast));times.ts.push(performance.now()-t);
-      t=performance.now();const actual=session.evaluateNumeric();times.rust.push(performance.now()-t);
-      assert.deepEqual(actual,expected);
+      // Fresh parsed session for every sample: do not compare a cached Rust
+      // calculation with a freshly constructed HyperFormula engine.
+      const fresh=host.open(source);
+      try{
+        t=performance.now();const actual=fresh.evaluateNumeric();times.rust.push(performance.now()-t);
+        assert.deepEqual(actual,expected);
+      }finally{fresh.close();}
     }
     const p50=a=>a.slice(2).sort((a,b)=>a-b)[2];
     results.push({rows,formulas:rows*2,ts:p50(times.ts),wasm:p50(times.rust)});
