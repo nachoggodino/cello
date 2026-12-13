@@ -2,24 +2,19 @@
 //! Reuse the canonical parser rather than introducing a second row grammar.
 //! Explicitly restricted to a single sheet, one header and rectangular rows,
 //! without inherited defaults, merges, aliases or other stateful directives.
-use crate::document::{Document,parse_document};
+use crate::document::OwnedDocument;
+#[cfg(test)]
+use crate::document::parse_document;
+use crate::incremental::{rebase_number as add,rebase_map as rebase};
 use std::rc::Rc;
-use self_cell::self_cell;
 use serde_json::Value;
 
 const BLOCK_ROWS:usize=128;
-self_cell!(
-    struct ParsedBlock {
-        owner:String,
-        #[covariant]
-        dependent:Document,
-    }
-);
 
 struct Block{
     prefix_len:usize,
     rows:usize,
-    parsed:ParsedBlock,
+    parsed:OwnedDocument,
 }
 impl Block{
     fn data(&self)->&str{&self.parsed.borrow_owner()[self.prefix_len..]}
@@ -65,7 +60,7 @@ fn split(source:&str)->Result<(&str,Vec<&str>),&'static str>{
 fn parse_block(prefix:&str,data:&str)->Result<Rc<Block>,&'static str>{
     let mut source=String::with_capacity(prefix.len()+data.len());
     source.push_str(prefix);source.push_str(data);
-    let parsed=ParsedBlock::try_new(source,|s|parse_document(s))?;
+    let parsed=OwnedDocument::parse(source)?;
     if parsed.borrow_dependent().independent_sheet_name().is_none(){return Err("unsupported block semantics");}
     Ok(Rc::new(Block{prefix_len:prefix.len(),rows:data.lines().count(),parsed}))
 }
@@ -167,26 +162,6 @@ impl RowBlocks{
         serde_json::to_string(&result).map_err(|_|"export")
     }
 }
-fn add(value:&mut Value,offset:usize)->Result<(),&'static str>{
-    let n=value.as_u64().ok_or("coordinate")?;
-    *value=Value::from(n.checked_add(offset as u64).ok_or("coordinate overflow")?);
-    Ok(())
-}
-fn rebase(value:&mut Value,offset:usize,lines:usize)->Result<(),&'static str>{
-    match value{
-        Value::Array(values)=>for v in values{rebase(v,offset,lines)?;},
-        Value::Object(obj)=>for (k,v) in obj{
-            match k.as_str(){
-                "start"|"end"=>add(v,offset)?,
-                "line"=>add(v,lines)?,
-                _=>rebase(v,offset,lines)?,
-            }
-        },
-        _=>{}
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests{
     use super::*;

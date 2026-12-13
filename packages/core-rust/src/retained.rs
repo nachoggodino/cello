@@ -1,16 +1,6 @@
 //! Retained document and optimistic revision contract. Owns source and borrowed
 //! semantic data without copying every token or exposing internal pointers.
-use crate::{document::{parse_document, ScalarEdit, Document}, Layout};
-use self_cell::self_cell;
-
-self_cell!(
-    struct OwnedDocument {
-        owner: String,
-
-        #[covariant]
-        dependent: Document,
-    }
-);
+use crate::{document::{OwnedDocument, ScalarEdit}, Layout};
 
 pub struct Session {
     document: OwnedDocument,
@@ -24,7 +14,7 @@ pub struct Session {
 impl Session {
     pub fn open(source: String) -> Result<Self, &'static str> {
         Ok(Self {
-            document: OwnedDocument::try_new(source, |source| parse_document(source))?,
+            document: OwnedDocument::parse(source)?,
             revision: 0,
             past: std::collections::VecDeque::new(),
             future: Vec::new(),
@@ -44,7 +34,7 @@ impl Session {
         if expected != self.revision { return Err("stale revision"); }
         if self.source() == source { return Ok(None); }
         let revision = self.revision.checked_add(1).ok_or("revision exhausted")?;
-        let document = OwnedDocument::try_new(source, |source| parse_document(source))?;
+        let document = OwnedDocument::parse(source)?;
         Ok(Some((document, revision)))
     }
 
@@ -94,7 +84,7 @@ impl Session {
         let before=self.document.borrow_dependent();
         let next=before.edit_source(edits,layout,token)?;
         if let Some(next)=next{
-            let document=OwnedDocument::try_new(next,|source|parse_document(source))?;
+            let document=OwnedDocument::parse(next)?;
             if !document.borrow_dependent().matches_edit_update(before,edits,token)?{return Err("semantic postcondition failed");}
             if document.borrow_owner() == self.source() { return Ok(()); }
             let revision = self.revision.checked_add(1).ok_or("revision exhausted")?;
@@ -289,7 +279,7 @@ impl Session {
     pub fn insert_row(&mut self,expected:u32,sheet:usize,after:Option<usize>,layout:Layout)->Result<(),&'static str>{
         if expected!=self.revision{return Err("stale revision");}
         let document=crate::document::with_insert_row(self.source(),sheet,after,layout,|next,expected_workbook|{
-            let document=OwnedDocument::try_new(next,|source|parse_document(source))?;
+            let document=OwnedDocument::parse(next)?;
             if !document.borrow_dependent().matches_workbook(expected_workbook){return Err("structural postcondition failed");}
             Ok(document)
         })?;
@@ -334,7 +324,7 @@ impl Session{
 }
 
 fn verified_document(next:String,expected:&crate::semantic::Workbook<'_>)->Result<OwnedDocument,&'static str>{
-    let doc=OwnedDocument::try_new(next,|s|parse_document(s))?;
+    let doc=OwnedDocument::parse(next)?;
     if !doc.borrow_dependent().matches_workbook(expected){return Err("structural postcondition failed");}
     Ok(doc)
 }

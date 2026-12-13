@@ -2,7 +2,7 @@ export async function makeFormatter(bytes) {
   const start = performance.now();
   const { instance } = await WebAssembly.instantiate(bytes);
   const initializationMs = performance.now() - start;
-  const { memory, allocate, release, format, parse_native_document } = instance.exports;
+  const { memory, allocate, release, format_semantic, parse_native_document } = instance.exports;
   const encoder = new TextEncoder();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   function invoke(source, operation) {
@@ -23,7 +23,7 @@ export async function makeFormatter(bytes) {
       release(ptr, input.length);
     }
   }
-  function formatSource(source, layout) { return invoke(source, (ptr, len) => format(ptr, len, layout === "pretty" ? 1 : 0)); }
+  function formatSource(source, layout) { return invoke(source, (ptr, len) => format_semantic(ptr, len, layout === "pretty" ? 1 : 0)); }
   function parseDocument(source) { return JSON.parse(invoke(source, parse_native_document)); }
   return { formatSource, parseDocument, initializationMs, memoryBytes: () => memory.buffer.byteLength };
 }

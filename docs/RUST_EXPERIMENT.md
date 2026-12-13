@@ -1,6 +1,6 @@
-# Rust core experiment
+# Rust core experiment — historical phases
 
-Branch-only research. No production entry point changes.
+Historical development log. Current scope and supported contracts are in [RUST_MIGRATION.md](RUST_MIGRATION.md). Phases 1 and 2 have been retired: their code and benchmarks remain available at the historical commits below. Do not use their restricted-grammar numbers as production performance claims.
 
 ## Decision policy
 

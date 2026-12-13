@@ -665,3 +665,17 @@ fn format_changed(previous:&str,next:&str,layout:Layout)->Result<String,&'static
     let suffix=old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a,b)|a==b).count();
     format_native(next,layout,Some((prefix,new.len()-suffix)))
 }
+
+self_cell::self_cell!(
+    pub(crate) struct OwnedDocument {
+        owner: String,
+        #[covariant]
+        dependent: Document,
+    }
+);
+
+impl OwnedDocument {
+    pub(crate) fn parse(source:String)->Result<Self,&'static str>{
+        Self::try_new(source,|source|parse_document(source))
+    }
+}

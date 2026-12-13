@@ -49,7 +49,10 @@ if (process.argv[2] === "--sample") {
   const host = await makeFormatter(wasmBytes);
   for (const { name, source } of corpus) {
     for (const mode of ["compact", "pretty"]) {
-      assert.equal(run(binary, ["format", mode], source), formatSource(source, { layout: mode }), name);
+      const expected = formatSource(source, { layout: mode });
+      assert.equal(run(binary, ["format", mode], source), expected, name);
+      assert.equal(host.formatSource(source, mode), expected, name + " WASM");
+      assert.equal(host.formatSource(expected, mode), expected, name + " idempotence");
     }
     assert.deepEqual(host.parseDocument(source), JSON.parse(JSON.stringify(parseDocument(source))), name);
   }

@@ -1,0 +1,53 @@
+# Cello Rust core migration
+
+## Decision and scope
+
+The eventual goal is **one Cello semantic core in Rust**, compiled natively for CLI consumers and to WebAssembly for JavaScript hosts. HyperFormula remains the single spreadsheet evaluator; JavaScript hosts retain filesystem/network capabilities, locale collation, formula evaluation and the UI. BYLAWS and the public TypeScript implementation are the compatibility oracle until cutover.
+
+This branch is a pre-integration migration, not a release. Default TypeScript behavior, main, npm and VS Code packaging are unchanged. The opt-in playground is a compatibility harness, not a second production engine. Do not merge until the release gates below are met.
+
+## Canonical implementation
+
+- `semantic.rs`: one semantic parser and typed workbook; `document.rs`: source map, canonical formatter, patch planning and owned parsed document.
+- `retained.rs`: authoritative session with atomic commands, revisions, delta history and revision-bound computed values/collation.
+- `foreign.rs`, `views.rs`, `projection.rs`, `render.rs`: core features, not independent engines.
+- `incremental.rs` and `row_blocks.rs`: candidate storage optimizations using the same canonical parser and ownership type. They are **not** alternate production engines. Before integration, choose one internal partition model and connect it to the retained session; do not retain parallel live representations or expose separate permanent public handles.
+- `wasm.rs`: private transport for the canonical core and incremental experiments. A single supported host contract is a cutover prerequisite.
+
+The first ASCII-only formatter, independent lexical scanner and equivalent JS prototype are retired. Their initial evidence is preserved in [historical run 49121619121](https://github.com/nachoggodino/cello/actions/runs/49121619121) and [run 49122536446](https://github.com/nachoggodino/cello/actions/runs/49122536446). Current tests use the semantic parser/formatter, including WASM output and idempotence. The last full green before consolidation was [49151283893](https://github.com/nachoggodino/cello/actions/runs/49151283893).
+
+## Remaining pre-integration work
+
+| Area | Remaining compatibility work |
+| --- | --- |
+| Editor | Merges, inherited/default cells, header edits, structural expansion of paste, row/column/sheet modifiers, saved-view edits, comments/CRLF for every structural change; source and visual history contract. |
+| Parser | Full tolerant recovery and diagnostic parity, NFC collision diagnostics, all external-source/foreign edge cases; no silent acceptance of invalid or unsupported source. |
+| Calculation boundary | HyperFormula stays. Preserve formula text, header translation and complete typed computed snapshot/diagnostic contracts, including formula errors and stale revisions. |
+| Incremental storage | One internal storage model with deterministic fallback and no duplicate retained workbook; benchmark real edit + viewport, not just parsing. |
+| Renderer / CLI | Exact style/layout/interactive HTML parity, complete CLI contract with explicit host delegation and release packaging later. |
+
+## Exit gates
+
+1. All repository fixtures and public command contracts pass against TypeScript, including malformed input, diagnostics, source maps, exact formatted source, undo/redo and external-source authority.
+2. One canonical session/storage model and one host binding; no unused prototype engines or unrelated performance experiments. HyperFormula remains authoritative.
+3. End-to-end representative native and Chromium workloads, including initial load, steady-state editing, formatting, view changes and transfer costs; compare peak RAM/CPU and artifacts. No claim based on a narrower grammar or a cached operation vs a fresh calculation.
+4. Existing application regression and Rust differential CI green; security review and multiplatform build/distribution checks before definitive integration.
+5. Present a reviewable diff and migration decision to the maintainer. Do not switch default backends or merge automatically.
+
+## Reproduce
+
+Run the branch [Rust experiment workflow](../.github/workflows/rust-experiment.yml), which records the reference baseline and canonical Rust tests/benchmarks. Locally use Node 24, stable Rust, the wasm32-unknown-unknown target and Chromium:
+
+```sh
+npm ci
+npm run build
+cargo test --locked --manifest-path packages/core-rust/Cargo.toml
+cargo build --release --locked --manifest-path packages/core-rust/Cargo.toml
+cargo build --release --locked --lib --target wasm32-unknown-unknown --manifest-path packages/core-rust/Cargo.toml
+mkdir -p rust-experiment-results
+node tests/performance/rust-semantic.mjs
+node tests/performance/rust-document.mjs
+node tests/performance/rust-editor.mjs
+```
+
+[Historical experiment log](RUST_EXPERIMENT.md) is evidence, not the current backlog.

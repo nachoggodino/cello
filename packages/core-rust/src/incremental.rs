@@ -1,22 +1,15 @@
 //! Sheet-granularity incremental parsing with explicit ownership boundaries.
 //! Global declarations and unsupported input fail closed. Unchanged sheets are
 //! shared, while UTF-16/line rebasing is deferred until a full export is requested.
-use crate::document::{Document,parse_document};
+use crate::document::OwnedDocument;
+#[cfg(test)]
+use crate::document::parse_document;
 use std::rc::Rc;
 use std::collections::{BTreeMap,BTreeSet};
-use self_cell::self_cell;
 use serde_json::Value;
 
-self_cell!(
-    struct ParsedSheet {
-        owner: String,
-        #[covariant]
-        dependent: Document,
-    }
-);
-
 pub struct IncrementalDocument {
-    sheets:Vec<Rc<ParsedSheet>>,
+    sheets:Vec<Rc<OwnedDocument>>,
     revision:u32,
     parsed_sheets:usize,
 }
@@ -37,7 +30,7 @@ fn partitions(source:&str)->Result<Vec<&str>,&'static str>{
     Ok(starts.windows(2).map(|p|&source[p[0]..p[1]]).collect())
 }
 
-fn build(source:&str,old:&[Rc<ParsedSheet>])->Result<(Vec<Rc<ParsedSheet>>,usize),&'static str>{
+fn build(source:&str,old:&[Rc<OwnedDocument>])->Result<(Vec<Rc<OwnedDocument>>,usize),&'static str>{
     let mut by_text=BTreeMap::new();
     for sheet in old{by_text.insert(sheet.borrow_owner().as_str(),Rc::clone(sheet));}
     let mut result=Vec::new();
@@ -47,7 +40,7 @@ fn build(source:&str,old:&[Rc<ParsedSheet>])->Result<(Vec<Rc<ParsedSheet>>,usize
         let sheet=if let Some(existing)=by_text.get(chunk){Rc::clone(existing)}
         else{
             parsed+=1;
-            Rc::new(ParsedSheet::try_new(chunk.to_owned(),|s|parse_document(s))?)
+            Rc::new(OwnedDocument::parse(chunk.to_owned())?)
         };
         let name=sheet.borrow_dependent().independent_sheet_name().ok_or("sheet is not independent native input")?;
         if !names.insert(crate::semantic::identity(name)){return Err("duplicate sheet identity");}
@@ -100,12 +93,12 @@ impl IncrementalDocument{
     }
 }
 
-fn rebase_number(value:&mut Value,offset:usize)->Result<(),&'static str>{
+pub(crate) fn rebase_number(value:&mut Value,offset:usize)->Result<(),&'static str>{
     let n=value.as_u64().ok_or("invalid coordinate")?;
     *value=Value::from(n.checked_add(offset as u64).ok_or("coordinate overflow")?);
     Ok(())
 }
-fn rebase_map(value:&mut Value,offset:usize,lines:usize)->Result<(),&'static str>{
+pub(crate) fn rebase_map(value:&mut Value,offset:usize,lines:usize)->Result<(),&'static str>{
     match value{
         Value::Array(values)=>for v in values{rebase_map(v,offset,lines)?;},
         Value::Object(obj)=>{
