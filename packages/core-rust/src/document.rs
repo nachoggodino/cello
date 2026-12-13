@@ -441,11 +441,7 @@ pub(crate) fn edit_source(&self, edits: &[ScalarEdit<'_>], layout: Layout, token
     if matches!(layout,Layout::Compact) && self.is_native_compact() {
         return Ok(Some(patched));
     }
-    let old: Vec<_> = source.encode_utf16().collect();
-    let new: Vec<_> = patched.encode_utf16().collect();
-    let prefix = old.iter().zip(&new).take_while(|(a,b)| a == b).count();
-    let suffix = old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a,b)| a == b).count();
-    let next = format_native(&patched, layout, Some((prefix, new.len() - suffix)))?;
+    let next = format_native(&patched, layout, Some(changed_utf16_range(source, &patched)))?;
     Ok(Some(next))
 }
 
@@ -605,11 +601,7 @@ pub(crate) fn with_insert_column<T>(source:&str,sheet_index:usize,after:Option<u
         next.push_str(&source[cursor..start]);next.push_str(&text);cursor=end;
     }
     next.push_str(&source[cursor..]);
-    let old:Vec<_>=source.encode_utf16().collect();
-    let new:Vec<_>=next.encode_utf16().collect();
-    let prefix=old.iter().zip(&new).take_while(|(a,b)|a==b).count();
-    let suffix=old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a,b)|a==b).count();
-    let formatted=format_native(&next,layout,Some((prefix,new.len()-suffix)))?;
+    let formatted=format_native(&next,layout,Some(changed_utf16_range(source,&next)))?;
     finish(formatted,&doc.workbook)
 }
 
@@ -657,13 +649,53 @@ impl Document<'_>{
     }
 }
 
+/// Return the changed range in the same UTF-16 coordinates as the source map.
+/// The old implementation allocated two entire UTF-16 copies of the document.
+/// Compare the code units in place, including the individual halves of surrogate pairs.
+fn changed_utf16_range(previous:&str,next:&str)->(usize,usize){
+    if previous.is_ascii() && next.is_ascii(){
+        let old=previous.as_bytes();
+        let new=next.as_bytes();
+        let prefix=old.iter().zip(new).take_while(|(a,b)|a==b).count();
+        let suffix=old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a,b)|a==b).count();
+        return (prefix,new.len()-suffix);
+    }
+    fn reversed_units(text:&str)->impl Iterator<Item=u16>+'_{
+        text.chars().rev().flat_map(|ch|{
+            let mut units=[0u16;2];
+            let len=ch.encode_utf16(&mut units).len();
+            units.into_iter().take(len).rev()
+        })
+    }
+    let old_len=previous.encode_utf16().count();
+    let new_len=next.encode_utf16().count();
+    let prefix=previous.encode_utf16().zip(next.encode_utf16()).take_while(|(a,b)|a==b).count();
+    let remaining=old_len.min(new_len)-prefix;
+    let suffix=reversed_units(previous).zip(reversed_units(next)).take(remaining).take_while(|(a,b)|a==b).count();
+    (prefix,new_len-suffix)
+}
+
 fn format_changed(previous:&str,next:&str,layout:Layout)->Result<String,&'static str>{
     if previous==next{return Ok(next.to_owned());}
-    let old:Vec<_>=previous.encode_utf16().collect();
-    let new:Vec<_>=next.encode_utf16().collect();
-    let prefix=old.iter().zip(&new).take_while(|(a,b)|a==b).count();
-    let suffix=old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a,b)|a==b).count();
-    format_native(next,layout,Some((prefix,new.len()-suffix)))
+    format_native(next,layout,Some(changed_utf16_range(previous,next)))
+}
+
+#[cfg(test)]
+mod changed_range_tests{
+    use super::*;
+    #[test]
+    fn streaming_diff_matches_utf16_reference(){
+        let samples=["","a","aa","aaa","a\r\nb","a\nb","é","e\u{301}","😀","😁","𐀀","𐐀","x😀y","x😁y","😀x😀","aé😀\r\nz","aé😁\r\nz"];
+        for previous in samples{
+            for next in samples{
+                let old:Vec<_>=previous.encode_utf16().collect();
+                let new:Vec<_>=next.encode_utf16().collect();
+                let prefix=old.iter().zip(&new).take_while(|(a,b)|a==b).count();
+                let suffix=old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a,b)|a==b).count();
+                assert_eq!(changed_utf16_range(previous,next),(prefix,new.len()-suffix),"{previous:?} -> {next:?}");
+            }
+        }
+    }
 }
 
 self_cell::self_cell!(
