@@ -752,6 +752,10 @@ impl Document<'_>{
     pub fn render_body(&self,computed:Option<&crate::computed::ComputedValues>,interactive:bool,hosted:bool)->Result<String,&'static str>{
         self.workbook.render_body(computed,interactive,hosted)
     }
+    pub(crate) fn render_row(&self,row:usize)->&semantic::Row<'_>{self.workbook.render_row(0,row)}
+    pub(crate) fn render_partition<'b>(&'b self,sheet:usize,count:usize,row_at:impl Fn(usize)->&'b semantic::Row<'b>,computed:Option<&crate::computed::ComputedValues>,interactive:bool,hosted:bool,tabs:&mut String,sections:&mut String)->Result<(),&'static str>{
+        self.workbook.render_sheet(0,sheet,count,row_at,computed,interactive,hosted,tabs,sections)
+    }
 }
 
 /// Return the changed range in the same UTF-16 coordinates as the source map.

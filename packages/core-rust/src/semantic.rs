@@ -43,7 +43,7 @@ struct Cell<'a> {
 }
 
 #[derive(Debug, PartialEq)]
-struct Row<'a> {
+pub(crate) struct Row<'a> {
     line: usize,
     header: bool,
     modifiers: Vec<Modifier>,
@@ -1086,143 +1086,153 @@ impl Workbook<'_>{
     /// Emit the complete static/hosted workbook body. UI chrome, document
     /// shell and nonce remain host responsibilities.
     pub fn render_body(&self,computed:Option<&crate::computed::ComputedValues>,interactive:bool,hosted:bool)->Result<String,&'static str>{
-        use crate::render::{escape,inline,display,style_rules,width_token,height_token};
-        use crate::projection::Scalar;
         if self.diagnostics.iter().any(|d|matches!(d.location,DiagnosticLocation::Identity{..})){return Err("ambiguous workbook identity");}
         if let Some(values)=computed{self.validate_computed(values)?;}
         let mut tabs=String::new();
         let mut sections=String::new();
         for (si,sheet) in self.sheets.iter().enumerate(){
-            let name=escape(sheet.name);
-            let active=if si==0{"active"}else{""};
-            if !hosted{write!(tabs,r#"<button class="cello-tab {active}" data-sheet="{name}">{name}</button>"#).unwrap();}
-            write!(sections,r#"<section class="cello-sheet {active}" data-sheet="{name}""#).unwrap();
-            if hosted&&!sheet.views.is_empty(){
-                let mut views=String::new();
-                array(&mut views,&sheet.views,|out,_,v|v.write_json(out));
-                write!(sections,r#" data-views="{}""#,escape(&views)).unwrap();
-            }
-            let can_filter=interactive&&!sheet.rows.iter().any(|r|r.cells.iter().any(|c|c.kind=="merge-up"));
-            sections.push('>');
-            if interactive&&!hosted{
-                let views:Vec<_>=sheet.views.iter().map(|v|{
-                    let rules=v.columns.iter().map(|r|crate::projection::Rule{filter:r.filter.clone(),sort:r.sort.map(str::to_owned)}).collect::<Vec<_>>();
-                    Ok((v.name,v.default,crate::projection::rules_json(&rules)?))
-                }).collect::<Result<_,&'static str>>()?;
-                sections.push_str(&crate::render::view_bar(&views,!can_filter));
-            }
-            sections.push_str(r#"<table><colgroup><col style="width:36px">"#);
-            let columns=sheet.columns.len().max(sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(0));
-            let mut widths=Vec::with_capacity(columns);
-            for ci in 0..columns{
-                let mods=sheet.columns.get(ci).map(|c|c.modifiers.as_slice()).unwrap_or(&[]);
-                let width=if mods.iter().any(|m|m.key=="fit"){None}else if let Some(v)=mods.iter().rev().find(|m|m.key=="width").and_then(|m|m.value.as_deref()).filter(|v|!v.is_empty()){
-                    width_token(self.alias_value("width",v))
-                }else if sheet.layout_columns==Some("fit"){None}else{Some("12ch".into())};
-                if let Some(ref width)=width{write!(sections,r#"<col style="width:calc({width} + 16px)">"#).unwrap();}
-                else{sections.push_str("<col>");}
-                widths.push(width);
-            }
-            sections.push_str(r#"</colgroup><thead><tr><th class="cello-corner-index"></th>"#);
-            for col in 1..=columns{
-                let label=letter(col);
-                let content=if can_filter&&!hosted{crate::render::column_filter(col-1,&label)}else{label};
-                write!(sections,r#"<th class="cello-column-index">{content}</th>"#).unwrap();
-            }
-            sections.push_str("</tr>");
-            if widths.iter().any(Option::is_none){
-                let mut candidates:Vec<Vec<String>>=(0..columns).map(|_|Vec::new()).collect();
-                for (ri,row) in sheet.rows.iter().enumerate(){
-                    for (ci,cell) in row.cells.iter().enumerate(){
-                        if widths.get(ci).is_none_or(Option::is_some)||cell.kind.starts_with("merge-")||cell.colspan!=1||cell.rowspan!=1{continue;}
-                        let modifiers=self.effective_modifiers(sheet,row,ci,cell);
-                        let text=if cell.formula.is_some(){
-                            if computed.is_none(){continue;}
-                            display(self.display_cell(cell,si,ri,ci,computed)?,&modifiers)?
-                        }else{
-                            let mut raw=cell.raw.trim_end_matches(ws);
-                            for m in cell.modifiers.iter().rev(){
-                                let suffix=format!("[{}]",m.raw);
-                                let Some(rest)=raw.strip_suffix(&suffix)else{break;};
-                                raw=rest.trim_end_matches(ws);
-                            }
-                            let mut text=raw.to_owned();
-                            for m in &cell.modifiers{
-                                if !cell_modifier(m)&&!matches!(m.key.as_str(),"fit"|"width"|"wrap"|"ellipsis"|"height"|"columns"|"rows"){
-                                    write!(text,"[{}]",m.raw).unwrap();
-                                }
-                            }
-                            if let Some(n)=finite_number(trim(&text)){display(Scalar::Number(n),&modifiers)?}else{text}
-                        };
-                        let mut styles=Vec::new();let mut classes=vec!["cello-ellipsis".to_owned()];
-                        for m in modifiers{style_rules(m,&mut styles,&mut classes);}
-                        let mut html=format!(r#"<th class="{}""#,classes.join(" "));
-                        if !styles.is_empty(){write!(html,r#" style="{}""#,styles.join(";")).unwrap();}
-                        write!(html,r#"><span class="cello-cell-content">{}</span></th>"#,inline(&text)).unwrap();
-                        candidates[ci].push(html);
-                    }
-                }
-                let count=candidates.iter().map(Vec::len).max().unwrap_or(0);
-                for i in 0..count{
-                    sections.push_str(r#"<tr class="cello-fit-measure-row"><th></th>"#);
-                    for col in &candidates{sections.push_str(col.get(i).map(String::as_str).unwrap_or("<th></th>"));}
-                    sections.push_str("</tr>");
-                }
-            }
-            sections.push_str("</thead><tbody>");
-            for (ri,row) in sheet.rows.iter().enumerate(){
-                let mode=row.modifiers.iter().rev().find_map(|m|match m.key.as_str(){"ellipsis"=>Some("cello-ellipsis"),"wrap"=>Some("cello-wrap"),_=>None})
-                    .unwrap_or(if sheet.layout_rows==Some("ellipsis"){"cello-ellipsis"}else{"cello-wrap"});
-                let height=row.modifiers.iter().rev().find(|m|m.key=="height").and_then(|m|m.value.as_deref()).filter(|v|!v.is_empty())
-                    .and_then(|v|height_token(self.alias_value("height",v)));
-                let mut rendered=String::new();
-                let mut types=String::new();
-                let mut numbers=Vec::new();
-                for (ci,cell) in row.cells.iter().enumerate(){
-                    if cell.kind.starts_with("merge-"){continue;}
-                    let modifiers=self.effective_modifiers(sheet,row,ci,cell);
-                    let mut classes=vec![mode.to_owned()];
-                    if let Some((_,lines))=&height{
-                        classes.push("cello-fixed-height".into());
-                        if mode=="cello-ellipsis"&&lines.is_some(){classes.push("cello-line-clamp".into());}
-                    }
-                    let mut styles=Vec::new();
-                    for m in &modifiers{style_rules(m,&mut styles,&mut classes);}
-                    if let Some((px,lines))=&height{
-                        styles.extend([format!("height:calc({px} + 16px)"),format!("max-height:calc({px} + 16px)"),format!("--cello-content-height:{px}")]);
-                        if let Some(lines)=lines{styles.push(format!("--cello-line-clamp:{lines}"));}
-                    }
-                    let value=self.display_cell(cell,si,ri,ci,computed)?;
-                    let text=display(value.clone(),&modifiers)?;
-                    if can_filter&&!row.header{
-                        types.push(match value{
-                            Scalar::Number(n)=>{
-                                if finite_number(trim(&text))==Some(n){'n'}else{numbers.push(ryu_js::Buffer::new().format(n).to_owned());'v'}
-                            },
-                            Scalar::Blank=>'0',Scalar::Boolean(true)=>'t',Scalar::Boolean(false)=>'f',Scalar::Text(_)=>'.'
-                        });
-                    }
-                    let html=if matches!(sheet.format,Format::Native|Format::Markdown){inline(&text)}else{escape(&text)};
-                    let tag=if row.header{"th"}else{"td"};
-                    write!(rendered,"<{tag}").unwrap();
-                    if cell.colspan>1{write!(rendered,r#" colspan="{}""#,cell.colspan).unwrap();}
-                    if cell.rowspan>1{write!(rendered,r#" rowspan="{}""#,cell.rowspan).unwrap();}
-                    write!(rendered,r#" class="{}""#,classes.join(" ")).unwrap();
-                    if !styles.is_empty(){write!(rendered,r#" style="{}""#,styles.join(";")).unwrap();}
-                    write!(rendered,r#"><span class="cello-cell-content">{html}</span></{tag}>"#).unwrap();
-                }
-                sections.push_str("<tr");
-                if types.bytes().any(|b|b!=b'.'){
-                    let mut typed=types;
-                    for number in numbers{typed.push(' ');typed.push_str(&number);}
-                    write!(sections,r#" data-v="{typed}""#).unwrap();
-                }
-                write!(sections,r#"><th class="cello-row-index" scope="row">{}</th>{rendered}</tr>"#,ri+1).unwrap();
-            }
-            sections.push_str("</tbody></table></section>");
+            self.render_sheet(si,si,sheet.rows.len(),|i|&sheet.rows[i],computed,interactive,hosted,&mut tabs,&mut sections)?;
         }
+        Ok(Self::render_envelope(tabs,sections,hosted))
+    }
+
+    pub(crate) fn render_row(&self,sheet:usize,row:usize)->&Row<'_>{&self.sheets[sheet].rows[row]}
+    pub(crate) fn render_sheet<'b>(&'b self,local:usize,si:usize,row_count:usize,row_at:impl Fn(usize)->&'b Row<'b>,computed:Option<&crate::computed::ComputedValues>,interactive:bool,hosted:bool,tabs:&mut String,sections:&mut String)->Result<(),&'static str>{
+        use crate::render::{escape,inline,display,style_rules,width_token,height_token};
+        use crate::projection::Scalar;
+        let sheet=self.sheets.get(local).ok_or("sheet address")?;
+        let name=escape(sheet.name);
+        let active=if si==0{"active"}else{""};
+        if !hosted{write!(tabs,r#"<button class="cello-tab {active}" data-sheet="{name}">{name}</button>"#).unwrap();}
+        write!(sections,r#"<section class="cello-sheet {active}" data-sheet="{name}""#).unwrap();
+        if hosted&&!sheet.views.is_empty(){
+            let mut views=String::new();
+            array(&mut views,&sheet.views,|out,_,v|v.write_json(out));
+            write!(sections,r#" data-views="{}""#,escape(&views)).unwrap();
+        }
+        let can_filter=interactive&&!(0..row_count).map(&row_at).any(|r|r.cells.iter().any(|c|c.kind=="merge-up"));
+        sections.push('>');
+        if interactive&&!hosted{
+            let views:Vec<_>=sheet.views.iter().map(|v|{
+                let rules=v.columns.iter().map(|r|crate::projection::Rule{filter:r.filter.clone(),sort:r.sort.map(str::to_owned)}).collect::<Vec<_>>();
+                Ok((v.name,v.default,crate::projection::rules_json(&rules)?))
+            }).collect::<Result<_,&'static str>>()?;
+            sections.push_str(&crate::render::view_bar(&views,!can_filter));
+        }
+        sections.push_str(r#"<table><colgroup><col style="width:36px">"#);
+        let columns=sheet.columns.len().max((0..row_count).map(&row_at).map(|r|r.cells.len()).max().unwrap_or(0));
+        let mut widths=Vec::with_capacity(columns);
+        for ci in 0..columns{
+            let mods=sheet.columns.get(ci).map(|c|c.modifiers.as_slice()).unwrap_or(&[]);
+            let width=if mods.iter().any(|m|m.key=="fit"){None}else if let Some(v)=mods.iter().rev().find(|m|m.key=="width").and_then(|m|m.value.as_deref()).filter(|v|!v.is_empty()){
+                width_token(self.alias_value("width",v))
+            }else if sheet.layout_columns==Some("fit"){None}else{Some("12ch".into())};
+            if let Some(ref width)=width{write!(sections,r#"<col style="width:calc({width} + 16px)">"#).unwrap();}
+            else{sections.push_str("<col>");}
+            widths.push(width);
+        }
+        sections.push_str(r#"</colgroup><thead><tr><th class="cello-corner-index"></th>"#);
+        for col in 1..=columns{
+            let label=letter(col);
+            let content=if can_filter&&!hosted{crate::render::column_filter(col-1,&label)}else{label};
+            write!(sections,r#"<th class="cello-column-index">{content}</th>"#).unwrap();
+        }
+        sections.push_str("</tr>");
+        if widths.iter().any(Option::is_none){
+            let mut candidates:Vec<Vec<String>>=(0..columns).map(|_|Vec::new()).collect();
+            for (ri,row) in (0..row_count).map(&row_at).enumerate(){
+                for (ci,cell) in row.cells.iter().enumerate(){
+                    if widths.get(ci).is_none_or(Option::is_some)||cell.kind.starts_with("merge-")||cell.colspan!=1||cell.rowspan!=1{continue;}
+                    let modifiers=self.effective_modifiers(sheet,row,ci,cell);
+                    let text=if cell.formula.is_some(){
+                        if computed.is_none(){continue;}
+                        display(self.display_cell(cell,si,ri,ci,computed)?,&modifiers)?
+                    }else{
+                        let mut raw=cell.raw.trim_end_matches(ws);
+                        for m in cell.modifiers.iter().rev(){
+                            let suffix=format!("[{}]",m.raw);
+                            let Some(rest)=raw.strip_suffix(&suffix)else{break;};
+                            raw=rest.trim_end_matches(ws);
+                        }
+                        let mut text=raw.to_owned();
+                        for m in &cell.modifiers{
+                            if !cell_modifier(m)&&!matches!(m.key.as_str(),"fit"|"width"|"wrap"|"ellipsis"|"height"|"columns"|"rows"){
+                                write!(text,"[{}]",m.raw).unwrap();
+                            }
+                        }
+                        if let Some(n)=finite_number(trim(&text)){display(Scalar::Number(n),&modifiers)?}else{text}
+                    };
+                    let mut styles=Vec::new();let mut classes=vec!["cello-ellipsis".to_owned()];
+                    for m in modifiers{style_rules(m,&mut styles,&mut classes);}
+                    let mut html=format!(r#"<th class="{}""#,classes.join(" "));
+                    if !styles.is_empty(){write!(html,r#" style="{}""#,styles.join(";")).unwrap();}
+                    write!(html,r#"><span class="cello-cell-content">{}</span></th>"#,inline(&text)).unwrap();
+                    candidates[ci].push(html);
+                }
+            }
+            let count=candidates.iter().map(Vec::len).max().unwrap_or(0);
+            for i in 0..count{
+                sections.push_str(r#"<tr class="cello-fit-measure-row"><th></th>"#);
+                for col in &candidates{sections.push_str(col.get(i).map(String::as_str).unwrap_or("<th></th>"));}
+                sections.push_str("</tr>");
+            }
+        }
+        sections.push_str("</thead><tbody>");
+        for (ri,row) in (0..row_count).map(&row_at).enumerate(){
+            let mode=row.modifiers.iter().rev().find_map(|m|match m.key.as_str(){"ellipsis"=>Some("cello-ellipsis"),"wrap"=>Some("cello-wrap"),_=>None})
+                .unwrap_or(if sheet.layout_rows==Some("ellipsis"){"cello-ellipsis"}else{"cello-wrap"});
+            let height=row.modifiers.iter().rev().find(|m|m.key=="height").and_then(|m|m.value.as_deref()).filter(|v|!v.is_empty())
+                .and_then(|v|height_token(self.alias_value("height",v)));
+            let mut rendered=String::new();
+            let mut types=String::new();
+            let mut numbers=Vec::new();
+            for (ci,cell) in row.cells.iter().enumerate(){
+                if cell.kind.starts_with("merge-"){continue;}
+                let modifiers=self.effective_modifiers(sheet,row,ci,cell);
+                let mut classes=vec![mode.to_owned()];
+                if let Some((_,lines))=&height{
+                    classes.push("cello-fixed-height".into());
+                    if mode=="cello-ellipsis"&&lines.is_some(){classes.push("cello-line-clamp".into());}
+                }
+                let mut styles=Vec::new();
+                for m in &modifiers{style_rules(m,&mut styles,&mut classes);}
+                if let Some((px,lines))=&height{
+                    styles.extend([format!("height:calc({px} + 16px)"),format!("max-height:calc({px} + 16px)"),format!("--cello-content-height:{px}")]);
+                    if let Some(lines)=lines{styles.push(format!("--cello-line-clamp:{lines}"));}
+                }
+                let value=self.display_cell(cell,si,ri,ci,computed)?;
+                let text=display(value.clone(),&modifiers)?;
+                if can_filter&&!row.header{
+                    types.push(match value{
+                        Scalar::Number(n)=>{
+                            if finite_number(trim(&text))==Some(n){'n'}else{numbers.push(ryu_js::Buffer::new().format(n).to_owned());'v'}
+                        },
+                        Scalar::Blank=>'0',Scalar::Boolean(true)=>'t',Scalar::Boolean(false)=>'f',Scalar::Text(_)=>'.'
+                    });
+                }
+                let html=if matches!(sheet.format,Format::Native|Format::Markdown){inline(&text)}else{escape(&text)};
+                let tag=if row.header{"th"}else{"td"};
+                write!(rendered,"<{tag}").unwrap();
+                if cell.colspan>1{write!(rendered,r#" colspan="{}""#,cell.colspan).unwrap();}
+                if cell.rowspan>1{write!(rendered,r#" rowspan="{}""#,cell.rowspan).unwrap();}
+                write!(rendered,r#" class="{}""#,classes.join(" ")).unwrap();
+                if !styles.is_empty(){write!(rendered,r#" style="{}""#,styles.join(";")).unwrap();}
+                write!(rendered,r#"><span class="cello-cell-content">{html}</span></{tag}>"#).unwrap();
+            }
+            sections.push_str("<tr");
+            if types.bytes().any(|b|b!=b'.'){
+                let mut typed=types;
+                for number in numbers{typed.push(' ');typed.push_str(&number);}
+                write!(sections,r#" data-v="{typed}""#).unwrap();
+            }
+            write!(sections,r#"><th class="cello-row-index" scope="row">{}</th>{rendered}</tr>"#,ri+1).unwrap();
+        }
+        sections.push_str("</tbody></table></section>");
+        Ok(())
+    }
+    pub(crate) fn render_envelope(tabs:String,sections:String,hosted:bool)->String{
         let (attrs,tabs)=if hosted{(" data-cello-host-views",String::new())}else{("",format!(r#"<div class="cello-tabs">{tabs}</div>"#))};
-        Ok(format!("<div class=\"cello-workbook\"{attrs}>\n    {tabs}\n    {sections}\n  </div>"))
+        format!("<div class=\"cello-workbook\"{attrs}>\n    {tabs}\n    {sections}\n  </div>")
     }
 }
 

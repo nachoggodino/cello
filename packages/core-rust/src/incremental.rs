@@ -181,6 +181,15 @@ impl IncrementalDocument{
         crate::projection::sort_keys_json(sheet.projection_row_count()?,|row|sheet.projection_header(row),
             |row|sheet.projection_cell(index,row,col,computed))
     }
+    pub(crate) fn render_body(&self,computed:Option<&crate::computed::ComputedValues>,interactive:bool,hosted:bool)->Result<String,&'static str>{
+        if let Some(values)=computed{self.validate_computed(values)?;}
+        let mut tabs=String::new();let mut sections=String::new();
+        for (index,sheet) in self.sheets.iter().enumerate(){
+            let (doc,_)=sheet.row_document(0);
+            doc.render_partition(index,sheet.projection_row_count()?,|row|{let (doc,local)=sheet.row_document(row);doc.render_row(local)},computed,interactive,hosted,&mut tabs,&mut sections)?;
+        }
+        Ok(crate::semantic::Workbook::render_envelope(tabs,sections,hosted))
+    }
     pub(crate) fn validate_computed(&self,values:&crate::computed::ComputedValues)->Result<(),&'static str>{
         let mut total=0;
         for (index,sheet) in self.sheets.iter().enumerate(){total+=sheet.validate_computed(index,values)?;}

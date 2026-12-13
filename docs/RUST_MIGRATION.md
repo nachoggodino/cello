@@ -51,3 +51,5 @@ node tests/performance/rust-editor.mjs
 ```
 
 [Historical experiment log](RUST_EXPERIMENT.md) is evidence, not the current backlog.
+
+- Retained HTML rendering now traverses the same sheet/row partitions as projection, without promotion, reparsing, or a duplicate AST. Native tests compare full and partitioned output including evaluated formulas across block boundaries.

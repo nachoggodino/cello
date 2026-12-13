@@ -406,6 +406,9 @@ mod partitioned_projection_tests{
         let ranks=keys.into_iter().enumerate().map(|(i,k)|(k,i)).collect::<std::collections::BTreeMap<_,_>>();
         assert_eq!(partitioned.project_cached(0,1,&rules,Some(ranks.clone()),true).unwrap(),full.project_cached(0,1,&rules,Some(ranks),true).unwrap());
         assert_eq!(partitioned.project_cached(0,1,&rules,None,true).unwrap(),full.project_cached(0,1,&rules,None,true).unwrap());
+        for (interactive,hosted) in [(false,false),(true,false),(true,true)]{
+            assert_eq!(partitioned.render_body(true,interactive,hosted).unwrap(),full.render_body(true,interactive,hosted).unwrap());
+        }
         assert!(matches!(&partitioned.document,Storage::Partitioned(_)));
     }
 }
@@ -511,9 +514,8 @@ impl Session{
         self.render_body(evaluated,false,false)
     }
     pub fn render_body(&mut self,evaluated:bool,interactive:bool,hosted:bool)->Result<String,&'static str>{
-        self.ensure_full()?;
         let values=if evaluated{Some(self.computed.as_ref().ok_or("computed snapshot not supplied")?)}else{None};
-        self.document.full()?.render_body(values,interactive,hosted)
+        match &self.document{Storage::Full(doc)=>doc.borrow_dependent().render_body(values,interactive,hosted),Storage::Partitioned(doc)=>doc.render_body(values,interactive,hosted)}
     }
 }
 
