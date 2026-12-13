@@ -36,7 +36,7 @@ test("uses Rust formatting only when opted in, preserves undo and falls back on 
   await expect(editor).toContainText("| 1 | 2");
 });
 
-test("real visual scalar edits use Rust and fall back without losing source or history", async ({ page }) => {
+test("real visual scalar and formula edits use Rust without losing source or history", async ({ page }) => {
   await page.addInitScript(() => {
     document.addEventListener("DOMContentLoaded", () => {
       document.documentElement.dataset.rustCommands = "0";
@@ -61,7 +61,7 @@ test("real visual scalar edits use Rust and fall back without losing source or h
   await page.getByRole("gridcell", { name: "A2", exact: true }).dblclick();
   await page.getByRole("textbox", { name: "A2", exact: true }).fill("=1+2");
   await page.getByRole("textbox", { name: "A2", exact: true }).press("Enter");
-  await expect(page.locator("html")).toHaveAttribute("data-rust-commands", "1");
+  await expect(page.locator("html")).toHaveAttribute("data-rust-commands", "2");
   await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
   await expect(editor).toContainText("=1+2");
   await expect(editor).toContainText("// preserve");
@@ -92,7 +92,7 @@ test("the actual playground adapter connects structural and token commands and r
       source = initial;
       const token = run({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 1 }, source: "=A*2[bold]", mode: "source" });
       const rejected = backend.tryCommand(source, { type: "remove-sheet", sheetIndex: -1 }, "compact") === undefined;
-      const rawRejected = backend.tryCommand(source, { type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, source: "9", mode: "raw" }, "compact") === undefined;
+      const rawEdited = run({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, source: "9", mode: "raw" });
       const afterRejected = run({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 1 }, source: "7", mode: "source" });
       source = "@sheet S\n@header |A|B|\n|1|2|\n|3|4|";
       const range = { sheetIndex: 0, startRow: 1, endRow: 2, startCol: 0, endCol: 1 };
@@ -105,7 +105,7 @@ test("the actual playground adapter connects structural and token commands and r
       const workbook = backend.tryWorkbook(source);
       const rejectedParse = backend.tryParse("@sheet S\n| 1 | 2") === undefined;
       const recovered = backend.tryParse(source);
-      return { renamed, column, appended, removed, token, rejected, rawRejected, afterRejected, pasted, filled, cleared, invalidPaste, parsed, workbook, rejectedParse, recovered };
+      return { renamed, column, appended, removed, token, rejected, rawEdited, afterRejected, pasted, filled, cleared, invalidPaste, parsed, workbook, rejectedParse, recovered };
     } finally {
       backend.dispose();
     }
@@ -118,7 +118,7 @@ test("the actual playground adapter connects structural and token commands and r
   expect(results.token).toContain("=A*2[bold]");
   expect(results.token).not.toContain("Report");
   expect(results.rejected).toBe(true);
-  expect(results.rawRejected).toBe(true);
+  expect(results.rawEdited).toContain("|9|=A*2[bold]|");
   expect(results.afterRejected).not.toContain("=A*2");
   expect(results.afterRejected).toContain("7");
   expect(results.pasted).toContain("|7[bold]|=A*2|");
