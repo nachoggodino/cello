@@ -72,6 +72,11 @@ export async function makeRetainedHost(bytes) {
         }).join("\n");
         return Boolean(input(encoded, (ptr,len) => e.document_edit_batch(id,expected,ptr,len,layout === "pretty" ? 1 : 0)));
       },
+      insertRow(expected,sheet,after,layout="compact") {
+        live();
+        if(![expected,sheet].every(n=>Number.isInteger(n)&&n>=0&&n<0xffffffff)|| (after!==undefined&&(!Number.isInteger(after)||after<0||after>=0xffffffff))) throw new Error("invalid row address");
+        return Boolean(e.document_insert_row(id,expected,sheet,after??0xffffffff,layout==="pretty"?1:0));
+      },
       undo(expected) { live(); return Boolean(e.document_undo(id,expected)); },
       redo(expected) { live(); return Boolean(e.document_redo(id,expected)); },
       close() { if (!closed) { e.close_document(id); closed = true; } }

@@ -8,7 +8,7 @@ test("uses Rust formatting only when opted in, preserves undo and falls back on 
     if (request.url().endsWith("/cello-core-experiment.wasm")) requests.push(request.url());
   });
   const source = "@sheet Report\n@header | A | B |\n| 1 | 22 |";
-  const editor = page.getByRole("textbox", { name: "Cello source" });
+  const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
   await page.goto("/");
   await editor.fill(source);
   await page.getByRole("button", { name: "Format", exact: true }).click();

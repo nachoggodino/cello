@@ -457,3 +457,37 @@ impl Document<'_> {
     pub fn sort_keys_json(&self,sheet:usize,col:usize)->Result<String,&'static str>{self.workbook.sort_keys_json(sheet,col)}
     pub fn saved_rules_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{self.workbook.saved_rules_json(sheet,view)}
 }
+
+fn byte_at_utf16(source:&str,offset:usize)->Result<usize,&'static str>{
+    if source.is_ascii(){return (offset<=source.len()).then_some(offset).ok_or("invalid offset");}
+    let mut current=0;
+    for (byte,ch) in source.char_indices(){
+        if current==offset{return Ok(byte);}
+        current+=ch.len_utf16();
+        if current>offset{return Err("split surrogate");}
+    }
+    if current==offset{Ok(source.len())}else{Err("invalid offset")}
+}
+
+/// Insert one blank row with an independently constructed expected workbook.
+pub(crate) fn with_insert_row<T>(source:&str,sheet_index:usize,after:Option<usize>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_document(source)?;
+    let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;
+    if sheet.defaults.is_some() || sheet.external.is_some() || !sheet.views.is_empty(){return Err("unsupported structural source");}
+    let count=sheet.rows.len();
+    let index=match after{Some(i) if i<count=>i+1,Some(_)=>return Err("row address"),None=>count};
+    let (offset,line)=if index>0{
+        let row=&sheet.rows[index-1];(row.span.end,row.line+1)
+    }else{
+        let declaration=sheet.declaration.as_ref().ok_or("missing insertion anchor")?;
+        (declaration.span.end,declaration.line+1)
+    };
+    let width=doc.workbook.expect_insert_row(sheet_index,index,line)?;
+    let ending=if source.contains("\r\n"){"\r\n"}else{"\n"};
+    let row=format!("| {} |",vec!["";width].join(" | "));
+    let byte=byte_at_utf16(source,offset)?;
+    let mut patched=String::with_capacity(source.len()+ending.len()+row.len());
+    patched.push_str(&source[..byte]);patched.push_str(ending);patched.push_str(&row);patched.push_str(&source[byte..]);
+    let next=format_native(&patched,layout,Some((offset,offset+ending.len()+row.len())))?;
+    finish(next,&doc.workbook)
+}

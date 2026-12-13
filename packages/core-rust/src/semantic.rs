@@ -713,3 +713,30 @@ impl Workbook<'_> {
         serde_json::to_string(&rules).map_err(|_|"saved rule serialization")
     }
 }
+
+impl<'a> Workbook<'a> {
+    /// Structural mutations deliberately reject semantics not yet modeled by the
+    /// visual editor: merged cells, formula dependencies, defaults and views.
+    pub(crate) fn expect_insert_row(&mut self,sheet_index:usize,index:usize,line:usize)->Result<usize,&'static str>{
+        if !self.diagnostics.is_empty() || self.sheets.iter().any(|s|s.format!=Format::Native || !s.views.is_empty() || s.columns.iter().any(|h|h.default.is_some()) || s.rows.iter().any(|r|r.cells.iter().any(|c|c.kind.starts_with("merge-") || c.kind=="formula" || c.rowspan!=1 || c.colspan!=1))){
+            return Err("unsupported structural semantics");
+        }
+        let sheet=self.sheets.get_mut(sheet_index).ok_or("sheet address")?;
+        if index>sheet.rows.len(){return Err("row address");}
+        let width=sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(1).max(1);
+        // TS chooses the first differing row; adjacent identical blank rows
+        // are ambiguous when comments or whitespace are interleaved.
+        if sheet.rows.iter().any(|r|!r.header && r.modifiers.is_empty() && r.cells.len()==width && r.cells.iter().all(|c|c.raw.is_empty() && c.modifiers.is_empty())){
+            return Err("ambiguous blank row insertion");
+        }
+        if sheet.columns.len()<width {sheet.columns.resize(width,Header::default());}
+        let cells=(0..width).map(|_|literal("","",vec![],false)).collect::<Result<Vec<_>,_>>()?;
+        for s in &mut self.sheets {
+            for r in &mut s.rows {
+                if r.line>=line {r.line+=1;}
+            }
+        }
+        self.sheets[sheet_index].rows.insert(index,Row{line,header:false,modifiers:vec![],cells});
+        Ok(width)
+    }
+}

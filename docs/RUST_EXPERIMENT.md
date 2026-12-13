@@ -106,3 +106,7 @@ The actual playground exposes an opt-in experimental format path at `?engine=rus
 ## Phase 18
 
 Cache the active text sort column's collation ranks inside the retained Rust session. Only the initial projection transfers distinct keys and ranks; subsequent projections of the same column/revision transfer rules only. A successful new sort replaces the single cache, and each installed revision invalidates it. Failed projections leave existing ranks intact. Native tests verify revision and column binding. The same Phase 15 Chromium benchmark is repeated unchanged to measure the transfer elimination. The opt-in playground adapter also checks well-formed UTF-16 without relying on ES2024 string methods, matching its ES2022 target.
+
+## Phase 19
+
+Native row insertion builds an independent expected workbook, adjusts physical source line numbers, inserts a source-map anchored blank row and installs only the parsed document that matches the expected semantics. Undo/redo use existing deltas. It rejects merged, formula-bearing, foreign and view-bearing workbooks, defaults and ambiguous identical blank rows until those structural contracts are modeled. Differential tests cover compact/pretty, CRLF, Unicode, multi-sheet and empty sheet cases. The TypeScript CLI now uses process.exitCode instead of immediate process.exit to allow pending stdout writes to flush; the cold CLI parity test exposed truncated large JSON on pipes.

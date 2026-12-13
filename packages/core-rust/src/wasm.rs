@@ -205,3 +205,10 @@ pub unsafe extern "C" fn format_semantic(ptr:*const u8,len:usize,pretty:u32)->u6
     let Ok(output)=crate::document::format_native(source,layout,None)else{return 0;};
     packed_string(output)
 }
+
+#[no_mangle]
+pub extern "C" fn document_insert_row(id:u32,expected:u32,sheet:usize,after:u32,pretty:u32)->u32{
+    let layout=match pretty{0=>Layout::Compact,1=>Layout::Pretty,_=>return 0};
+    let after=if after==u32::MAX{None}else{Some(after as usize)};
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.insert_row(expected,sheet,after,layout).is_ok())))
+}

@@ -55,7 +55,7 @@ export async function runCli(argv: string[], deps: CliDeps = createCliDeps()): P
 export async function runMain(
   argv: string[],
   deps: CliDeps = createCliDeps(),
-  exitFn: (code: number) => void = (code) => process.exit(code),
+  exitFn: (code: number) => void = (code) => { process.exitCode = code; },
   runCliFn: (argv: string[], deps: CliDeps) => Promise<number> = runCli,
   stderrWrite: (text: string) => void = (text) => process.stderr.write(text)
 ): Promise<void> {
