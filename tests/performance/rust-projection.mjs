@@ -34,10 +34,11 @@ let results;
 try{
   const page=await browser.newPage();
   await page.addScriptTag({content:bundled.outputFiles[0].text});
-  const code=readFileSync("tests/performance/rust-retained-host.mjs","utf8").replace("export async function","async function");
+  const hostBundle=await build({entryPoints:["packages/core/src/wasm/host.ts"],bundle:true,format:"iife",globalName:"CelloWasmHost",platform:"browser",write:false,minify:true});
+  await page.addScriptTag({content:hostBundle.outputFiles[0].text});
   const fixtures=Object.entries({...PERFORMANCE_SCENARIOS,stress:{rows:6250,columns:16}}).map(([name,shape])=>({name,cells:shape.rows*shape.columns,source:createNativeWorkbook(shape)}));
-  results=await page.evaluate(async({bytes,code,fixtures})=>{
-    const host=await new Function(code+"\nreturn makeRetainedHost;")()(new Uint8Array(bytes));
+  results=await page.evaluate(async({bytes,fixtures})=>{
+    const host=await CelloWasmHost.createWasmHost(new Uint8Array(bytes));
     const measure=fn=>{for(let i=0;i<5;i++)fn();const t=[];for(let i=0;i<30;i++){const start=performance.now();fn();t.push(performance.now()-start);}t.sort((a,b)=>a-b);return {p50:t[14],p95:t[28]};};
     return fixtures.map(({name,cells,source})=>{
       const doc=CelloProjection.parseDocument(source);
@@ -51,7 +52,7 @@ try{
         return {name,cells,visible:actual.visibleRowIndices.length,ts:measure(()=>CelloProjection.projectTableView(rows,rules)),rust:measure(()=>session.project(0,rules))};
       }finally{session.close();}
     });
-  },{bytes:[...bytes],code,fixtures});
+  },{bytes:[...bytes],fixtures});
 }finally{await browser.close();}
 writeFileSync("rust-experiment-results/projection.json",JSON.stringify(results,null,2));
 const lines=["","## Phase 12: retained scalar view projection in Chromium","","| Cells | Visible rows | TS p50 ms | WASM p50 ms |","| ---: | ---: | ---: | ---: |"];

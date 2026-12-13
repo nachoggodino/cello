@@ -1,0 +1,205 @@
+/** Shared WASM transport for Cello hosts. Rust owns parsing and document state. */
+import type { CellKind, ParsedCelloDocument, RowKind, ViewColumnRule } from "../shared/types.js";
+import type { TableViewProjection } from "../shared/table-view-engine.js";
+
+type Layout = "compact" | "pretty";
+export interface WasmCellEdit { sheet: number; row: number; col: number; replacement: string }
+export interface WasmComputedCell { sheet: number; row: number; col: number; value: string | number | boolean | null }
+export interface WasmViewportRow {
+  rowIndex: number;
+  kind: RowKind;
+  cells: Array<{ raw: string; kind: CellKind; colspan: number; rowspan: number }>;
+}
+
+const numericExports = [
+  "allocate", "open_document", "open_document_incremental", "close_document", "document_replace",
+  "document_edit_scalar", "document_edit_token", "document_edit_batch", "document_edit_token_batch",
+  "document_insert_row", "document_insert_column", "document_append_sheet", "document_remove_sheet",
+  "document_rename_sheet", "document_undo", "document_redo", "document_set_computed"
+] as const;
+const packedExports = [
+  "format_semantic", "parse_native_document", "document_revision", "document_source",
+  "document_window", "document_project", "document_project_saved", "document_project_collated",
+  "document_sort_keys", "document_saved_rules", "document_project_evaluated", "document_render_body",
+  "document_parsed_blocks", "document_history_bytes"
+] as const;
+type Wasm = { memory: WebAssembly.Memory; release: (pointer: number, length: number) => void }
+  & Record<(typeof numericExports)[number], (...args: number[]) => number>
+  & Record<(typeof packedExports)[number], (...args: number[]) => bigint>;
+
+const MAX_INDEX = 0xffffffff;
+const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8", { fatal: true });
+function requireIndexes(...values: number[]): void {
+  if (!values.every(value => Number.isSafeInteger(value) && value >= 0 && value <= MAX_INDEX)) {
+    throw new Error("invalid document address or revision");
+  }
+}
+function wellFormed(source: string): boolean {
+  // TextEncoder replaces unpaired UTF-16 surrogates. Never alter source silently.
+  for (let index = 0; index < source.length; index += 1) {
+    const code = source.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = source.charCodeAt(++index);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
+    } else if (code >= 0xdc00 && code <= 0xdfff) return false;
+  }
+  return true;
+}
+const layoutFlag = (layout: Layout): number => layout === "pretty" ? 1 : 0;
+
+export async function createWasmHost(bytes: BufferSource) {
+  const start = performance.now();
+  const { instance } = await WebAssembly.instantiate(bytes);
+  const initializationMs = performance.now() - start;
+  const e = instance.exports as unknown as Wasm;
+  if (!(e.memory instanceof WebAssembly.Memory) ||
+      ["release", ...numericExports, ...packedExports].some(name => typeof instance.exports[name] !== "function")) {
+    throw new Error("Unsupported Rust engine ABI");
+  }
+
+  function input<T>(value: string, fn: (pointer: number, length: number) => T): T {
+    if (!wellFormed(value)) throw new Error("ill-formed UTF-16 source");
+    const bytes = encoder.encode(value);
+    const ptr = e.allocate(bytes.length) >>> 0;
+    try {
+      new Uint8Array(e.memory.buffer, ptr, bytes.length).set(bytes);
+      return fn(ptr, bytes.length);
+    } finally { e.release(ptr, bytes.length); }
+  }
+  function output(packed: bigint): string {
+    if (packed === 0n) throw new Error("invalid document operation");
+    const ptr = Number(packed & 0xffffffffn);
+    const len = Number(packed >> 32n & 0xffffffffn);
+    try {
+      return decoder.decode(new Uint8Array(e.memory.buffer, ptr, len));
+    } finally { e.release(ptr, len); }
+  }
+  const json = <T>(packed: bigint): T => JSON.parse(output(packed)) as T;
+  const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+  function open(source: string, incremental = false) {
+    const id = input(source, incremental ? e.open_document_incremental : e.open_document) >>> 0;
+    if (!id) throw new Error("unsupported source");
+    let closed = false;
+    function live(): void { if (closed) throw new Error("closed document"); }
+    function revision(): number {
+      live();
+      const value = Number(e.document_revision(id));
+      requireIndexes(value);
+      return value;
+    }
+    function mutate(fn: (...args: number[]) => number, ...args: number[]): boolean {
+      live();
+      requireIndexes(...args);
+      return Boolean(fn(id, ...args));
+    }
+    function mutateText(fn: (...args: number[]) => number, value: string, args: number[], tail: number[] = []): boolean {
+      live();
+      requireIndexes(...args, ...tail);
+      return Boolean(input(value, (ptr, len) => fn(id, ...args, ptr, len, ...tail)));
+    }
+    let cachedSort = "";
+    function project(sheet: number, rules: readonly ViewColumnRule[]): TableViewProjection {
+      live(); requireIndexes(sheet);
+      return json(input(JSON.stringify(rules), (ptr, len) => e.document_project(id, sheet, ptr, len)));
+    }
+    function projectCollated(sheet: number, rules: readonly ViewColumnRule[]): TableViewProjection {
+      live(); requireIndexes(sheet);
+      const col = rules.findIndex(rule => rule.sort);
+      if (col < 0) return project(sheet, rules);
+      const rev = revision();
+      const key = rev + ":" + sheet + ":" + col;
+      let ranks: Record<string, number> | null = null;
+      if (cachedSort !== key) {
+        const keys = json<string[]>(e.document_sort_keys(id, sheet, col));
+        keys.sort(collator.compare);
+        ranks = Object.create(null) as Record<string, number>;
+        let rank = 0;
+        for (let i = 0; i < keys.length; i++) {
+          const value = keys[i]!;
+          if (i && collator.compare(keys[i - 1]!, value) !== 0) rank++;
+          ranks[value] = rank;
+        }
+      }
+      const result = json<TableViewProjection>(input(JSON.stringify({ rules, ranks }), (ptr, len) =>
+        e.document_project_collated(id, sheet, rev, ptr, len)));
+      cachedSort = key;
+      return result;
+    }
+    return {
+      get revision() { return revision(); },
+      get parsedBlocks() { live(); return Number(e.document_parsed_blocks(id)); },
+      historyBytes() { live(); return Number(e.document_history_bytes(id)); },
+      source() { live(); return output(e.document_source(id)); },
+      window(sheet: number, start: number, count: number) {
+        live(); requireIndexes(sheet, start, count);
+        return json<WasmViewportRow[]>(e.document_window(id, sheet, start, count));
+      },
+      replace(expected: number, source: string) { return mutateText(e.document_replace, source, [expected]); },
+      edit(expected: number, sheet: number, row: number, col: number, value: string, layout: Layout = "compact") {
+        return mutateText(e.document_edit_scalar, value, [expected, sheet, row, col], [layoutFlag(layout)]);
+      },
+      editToken(expected: number, sheet: number, row: number, col: number, value: string, layout: Layout = "compact") {
+        return mutateText(e.document_edit_token, value, [expected, sheet, row, col], [layoutFlag(layout)]);
+      },
+      batch(expected: number, edits: readonly WasmCellEdit[], layout: Layout = "compact", token = false) {
+        live(); requireIndexes(expected);
+        if (edits.length > 10_000) throw new Error("invalid batch");
+        const encoded = edits.map(({ sheet, row, col, replacement }) => {
+          requireIndexes(sheet, row, col);
+          if (typeof replacement !== "string" || /[\r\n]/.test(replacement)) throw new Error("invalid batch value");
+          return [sheet, row, col, replacement].join("\t");
+        }).join("\n");
+        return mutateText(token ? e.document_edit_token_batch : e.document_edit_batch, encoded, [expected], [layoutFlag(layout)]);
+      },
+      insertRow(expected: number, sheet: number, after?: number, layout: Layout = "compact") {
+        return mutate(e.document_insert_row, expected, sheet, after ?? MAX_INDEX, layoutFlag(layout));
+      },
+      insertColumn(expected: number, sheet: number, after?: number, layout: Layout = "compact") {
+        return mutate(e.document_insert_column, expected, sheet, after ?? MAX_INDEX, layoutFlag(layout));
+      },
+      appendSheet(expected: number, layout: Layout = "compact") {
+        return mutate(e.document_append_sheet, expected, layoutFlag(layout));
+      },
+      removeSheet(expected: number, sheet: number, layout: Layout = "compact") {
+        return mutate(e.document_remove_sheet, expected, sheet, layoutFlag(layout));
+      },
+      renameSheet(expected: number, sheet: number, name: string) {
+        return mutateText(e.document_rename_sheet, name, [expected, sheet]);
+      },
+      undo(expected: number) { return mutate(e.document_undo, expected); },
+      redo(expected: number) { return mutate(e.document_redo, expected); },
+      setComputed(expected: number, values: readonly WasmComputedCell[]) {
+        return mutateText(e.document_set_computed, JSON.stringify(values), [expected]);
+      },
+      project,
+      projectCollated,
+      projectSaved(sheet: number, view: number) {
+        live(); requireIndexes(sheet, view);
+        return json<TableViewProjection>(e.document_project_saved(id, sheet, view));
+      },
+      projectSavedCollated(sheet: number, view: number) {
+        live(); requireIndexes(sheet, view);
+        return projectCollated(sheet, json<ViewColumnRule[]>(e.document_saved_rules(id, sheet, view)));
+      },
+      projectEvaluated(sheet: number, rules: readonly ViewColumnRule[]) {
+        live(); requireIndexes(sheet);
+        return json<TableViewProjection>(input(JSON.stringify(rules), (ptr, len) => e.document_project_evaluated(id, sheet, ptr, len)));
+      },
+      renderBody(evaluated = false) { live(); return output(e.document_render_body(id, evaluated ? 1 : 0)); },
+      close() { if (!closed) { e.close_document(id); closed = true; } }
+    };
+  }
+  return {
+    open, initializationMs,
+    memoryBytes: () => e.memory.buffer.byteLength,
+    formatSource(source: string, layout: Layout) {
+      return output(input(source, (ptr, len) => e.format_semantic(ptr, len, layoutFlag(layout))));
+    },
+    parseDocument(source: string) {
+      return json<ParsedCelloDocument>(input(source, e.parse_native_document));
+    }
+  };
+}
+export type WasmHost = Awaited<ReturnType<typeof createWasmHost>>;
+export type WasmDocument = ReturnType<WasmHost["open"]>;

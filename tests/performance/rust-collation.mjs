@@ -27,9 +27,10 @@ let results;
 try{
   const page=await browser.newPage();
   await page.addScriptTag({content:browserBundle.outputFiles[0].text});
-  const code=readFileSync("tests/performance/rust-retained-host.mjs","utf8").replace("export async function","async function");
-  results=await page.evaluate(async({bytes,code})=>{
-    const host=await new Function(code+"\nreturn makeRetainedHost;")()(new Uint8Array(bytes));
+  const hostBundle=await build({entryPoints:["packages/core/src/wasm/host.ts"],bundle:true,format:"iife",globalName:"CelloWasmHost",platform:"browser",write:false,minify:true});
+  await page.addScriptTag({content:hostBundle.outputFiles[0].text});
+  results=await page.evaluate(async({bytes})=>{
+    const host=await CelloWasmHost.createWasmHost(new Uint8Array(bytes));
     const measure=fn=>{for(let i=0;i<3;i++)fn();const t=[];for(let i=0;i<20;i++){const start=performance.now();fn();t.push(performance.now()-start);}t.sort((a,b)=>a-b);return t[9];};
     return [250,1500,6250].flatMap(count=>[20,count].map(unique=>{
       const source=["@sheet S","@header | Name | Amount |",...Array.from({length:count},(_,i)=>"| Item "+((i*97)%unique)+" | "+i+" |")].join("\n");
@@ -46,7 +47,7 @@ try{
         return {rows:count,unique,cold,ts:measure(()=>CelloProjection.projectTableView(rows,rules)),wasm:measure(()=>session.projectCollated(0,rules))};
       }finally{session.close();}
     }));
-  },{bytes:[...bytes],code});
+  },{bytes:[...bytes]});
 }finally{await browser.close();}
 writeFileSync("rust-experiment-results/collation.json",JSON.stringify(results,null,2));
 const lines=["","## Phase 15: exact host-assisted text collation","","| Rows | Distinct keys | TS p50 ms | WASM cold ms | WASM cached p50 ms |","| ---: | ---: | ---: | ---: | ---: |"];

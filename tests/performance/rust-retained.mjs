@@ -46,12 +46,12 @@ let result;
 try {
   const page = await browser.newPage();
   await page.addScriptTag({ content: bundled.outputFiles[0].text });
-  const retainedCode = readFileSync("tests/performance/rust-retained-host.mjs", "utf8").replace("export async function", "async function");
-  const fullCode = readFileSync("tests/performance/rust-wasm-host.mjs", "utf8").replace("export async function", "async function");
-  result = await page.evaluate(async ({ wasm, fixtures, retainedCode, fullCode, projectionCode }) => {
-    const { makeRetainedHost, makeFormatter, projection } = new Function(retainedCode + "\n" + fullCode + "\n" + projectionCode + "\nreturn { makeRetainedHost, makeFormatter, projection };")();
-    const retained = await makeRetainedHost(new Uint8Array(wasm));
-    const full = await makeFormatter(new Uint8Array(wasm));
+  const hostBundle = await build({ entryPoints: ["packages/core/src/wasm/host.ts"], bundle: true, format: "iife", globalName: "CelloWasmHost", platform: "browser", write: false, minify: true });
+  await page.addScriptTag({ content: hostBundle.outputFiles[0].text });
+  result = await page.evaluate(async ({ wasm, fixtures, projectionCode }) => {
+    const projection = new Function("return (" + projectionCode + ");")();
+    const retained = await CelloWasmHost.createWasmHost(new Uint8Array(wasm));
+    const full = await CelloWasmHost.createWasmHost(new Uint8Array(wasm));
     const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const measures = (op, samples = 15) => {
       for (let i = 0; i < 3; i++) op(i);
@@ -89,7 +89,7 @@ try {
     const before = retained.memoryBytes();
     for (let i = 0; i < 20; i++) { const s = retained.open(fixtures.at(-1).source); s.close(); }
     return { rows, initializationMs: retained.initializationMs, beforeBytes: before, afterBytes: retained.memoryBytes() };
-  }, { wasm: [...wasm], fixtures, retainedCode, fullCode, projectionCode: projection.toString() });
+  }, { wasm: [...wasm], fixtures, projectionCode: projection.toString() });
 } finally { await browser.close(); }
 writeFileSync("rust-experiment-results/retained.json", JSON.stringify({ wasmBytes: wasm.length, wasmGzipBytes: gzipSync(wasm).length, browser: result }, null, 2));
 const lines = [

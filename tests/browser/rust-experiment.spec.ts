@@ -88,7 +88,13 @@ test("the actual playground adapter connects structural and token commands and r
       const rejected = backend.tryCommand(source, { type: "remove-sheet", sheetIndex: -1 }, "compact") === undefined;
       const rawRejected = backend.tryCommand(source, { type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, source: "9", mode: "raw" }, "compact") === undefined;
       const afterRejected = run({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 1 }, source: "7", mode: "source" });
-      return { renamed, column, appended, removed, token, rejected, rawRejected, afterRejected };
+      source = "@sheet S\n@header |A|B|\n|1|2|\n|3|4|";
+      const range = { sheetIndex: 0, startRow: 1, endRow: 2, startCol: 0, endCol: 1 };
+      const pasted = run({ type: "paste-matrix", start: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, matrix: [["7[bold]", "=A*2"], ["😀", "8"]] });
+      const filled = run({ type: "fill-range", range, source: "9" });
+      const cleared = run({ type: "clear-range", range, includeModifiers: true });
+      const invalidPaste = backend.tryCommand(source, { type: "paste-matrix", start: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, matrix: [["5", "^"]] }, "compact") === undefined;
+      return { renamed, column, appended, removed, token, rejected, rawRejected, afterRejected, pasted, filled, cleared, invalidPaste };
     } finally {
       backend.dispose();
     }
@@ -104,4 +110,9 @@ test("the actual playground adapter connects structural and token commands and r
   expect(results.rawRejected).toBe(true);
   expect(results.afterRejected).not.toContain("=A*2");
   expect(results.afterRejected).toContain("7");
+  expect(results.pasted).toContain("|7[bold]|=A*2|");
+  expect(results.pasted).toContain("|😀|8|");
+  expect(results.filled).toContain("|9|9|");
+  expect(results.cleared).toContain("|||");
+  expect(results.invalidPaste).toBe(true);
 });
