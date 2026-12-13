@@ -124,6 +124,37 @@ fn cell_modifier(m: &Modifier) -> bool {
         || crate::render::named_color(k)
 }
 
+fn transform_modifiers(current:&[Modifier],op:&str,key:&str,value:&str,sheet_rows:Option<&str>)->Result<Vec<Modifier>,&'static str>{
+    if value.contains(['|','\n','\r'])||key.contains(['[',']','|','\n','\r']){return Err("invalid modifier");}
+    let mut next=current.to_vec();
+    match op{
+        "replace"=>{
+            let (base,mods)=trailing(value,false);
+            if !base.is_empty(){return Err("invalid modifier source");}
+            next=mods;
+        },
+        "toggle" if matches!(key,"bold"|"italic"|"strike")=>{
+            if next.iter().any(|m|m.key==key){next.retain(|m|m.key!=key);}
+            else{next.push(modifier(key));}
+        },
+        "set" if matches!(key,"bg"|"color"|"tone"|"height")=>{
+            if value.contains(['[',']'])||trim(value)!=value{return Err("invalid modifier value");}
+            let remove=key=="height"&&value.is_empty()||key=="tone"&&next.iter().any(|m|m.key==key&&m.value.as_deref()==Some(value));
+            next.retain(|m|m.key!=key);
+            if !remove{next.push(modifier(&format!("{key}:{value}")));}
+        },
+        "wrap"=>{
+            let default=sheet_rows.unwrap_or("wrap");
+            let current=next.iter().rev().find_map(|m|match m.key.as_str(){"wrap"=>Some("wrap"),"ellipsis"=>Some("ellipsis"),_=>None}).unwrap_or(default);
+            let mode=if current=="wrap"{"ellipsis"}else{"wrap"};
+            next.retain(|m|!matches!(m.key.as_str(),"wrap"|"ellipsis"));
+            if mode!=default{next.push(modifier(mode));}
+        },
+        _=>return Err("unsupported modifier operation")
+    }
+    Ok(next)
+}
+
 fn trailing(mut s: &str, formula: bool) -> (&str, Vec<Modifier>) {
     s = s.trim_end_matches(ws);
     let mut modifiers = Vec::new();
@@ -710,6 +741,35 @@ impl<'a> Workbook<'a> {
     /// Translate the editor's three content contracts to a single native
     /// token. Preserve unrelated modifiers rather than reconstructing them
     /// in JavaScript. The canonical token parser verifies the result.
+    pub(crate) fn modifier_token(&self,sheet:usize,row:usize,col:usize,op:&str,key:&str,value:&str)->Result<String,&'static str>{
+        let sheet=self.sheets.get(sheet).ok_or("sheet address")?;
+        if sheet.format!=Format::Native||sheet.external||!self.diagnostics.is_empty(){return Err("native edit required");}
+        let row=sheet.rows.get(row).ok_or("row address")?;
+        let cell=row.cells.get(col).ok_or("cell address")?;
+        if row.header||cell.kind.starts_with("merge-"){return Err("unsupported modifier geometry");}
+        let base=cell.formula.unwrap_or_else(||trailing(&cell.raw,false).0);
+        let mods=transform_modifiers(&cell.modifiers,op,key,value,None)?;
+        let mut token=base.to_owned();
+        for m in &mods{write!(token,"[{}]",m.raw).unwrap();}
+        let (parsed,parsed_mods)=trailing(&token,token.starts_with('='));
+        if parsed!=base||parsed_mods!=mods{return Err("ambiguous modifier boundary");}
+        Ok(token)
+    }
+
+    pub(crate) fn expect_row_modifiers(&mut self,sheet:usize,row:usize,op:&str,key:&str,value:&str)->Result<Option<String>,&'static str>{
+        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        let sheet=self.sheets.get_mut(sheet).ok_or("sheet address")?;
+        if sheet.format!=Format::Native||sheet.external{return Err("native sheet required");}
+        let row=sheet.rows.get_mut(row).ok_or("row address")?;
+        if row.header{return Err("header row modifiers unsupported");}
+        let mods=transform_modifiers(&row.modifiers,op,key,value,sheet.layout_rows)?;
+        if mods==row.modifiers{return Ok(None);}
+        row.modifiers=mods;
+        let mut prefix=String::new();
+        for m in &row.modifiers{write!(prefix,"[{}]",m.raw).unwrap();}
+        Ok(Some(prefix))
+    }
+
     pub(crate) fn compose_edit(&self,sheet:usize,row:usize,col:usize,source:&str,mode:u32)->Result<String,&'static str>{
         let sheet=self.sheets.get(sheet).ok_or("sheet address")?;
         if sheet.format!=Format::Native||sheet.external||!self.diagnostics.is_empty(){return Err("native edit required");}

@@ -73,3 +73,36 @@ for(const layout of ["compact","pretty"]){
   }finally{rs.close();}
 }
 console.log("Scalar edits, structural edits with formulas and styles, sheet layout and saved-view parity passed.");
+
+for(const layout of ["compact","pretty"]){
+  const source="@sheet S [rows:ellipsis]\r\n@header | A | B |\r\n| 2[italic] | =A*3 |\r\n// preserve\r\n[bold] | 4 | 5 |";
+  const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+  const a={sheetIndex:0,rowIndex:1,colIndex:0},b={sheetIndex:0,rowIndex:1,colIndex:1},d={sheetIndex:0,rowIndex:2,colIndex:0};
+  const addresses=(...items)=>items.map(a=>({sheet:a.sheetIndex,row:a.rowIndex,col:a.colIndex}));
+  const target=(scope,...addresses)=>({scope,addresses});
+  const run=(targets,rowScope,op,key="",value="")=>rs.editModifiers(rs.revision,targets,rowScope,op,key,value,layout);
+  try{
+    const cases=[
+      [{type:"toggle-modifier",target:target("cell",a,b),key:"bold"},()=>run(addresses(a,b),false,"toggle","bold")],
+      [{type:"set-color",target:target("cell",a),key:"color",value:"red"},()=>run(addresses(a),false,"set","color","red")],
+      [{type:"set-tone",target:target("row",a,d),value:"info"},()=>run(addresses(a,d),true,"set","tone","info")],
+      [{type:"set-tone",target:target("row",a),value:"info"},()=>run(addresses(a),true,"set","tone","info")],
+      [{type:"toggle-row-wrap",address:a},()=>run(addresses(a),true,"wrap","height")],
+      [{type:"set-row-height",address:d,value:"3"},()=>run(addresses(d),true,"set","height","3")],
+      [{type:"update-modifiers",target:target("cell",b),source:"[strike][tone:ok]"},()=>run(addresses(b),false,"replace","","[strike][tone:ok]")],
+      [{type:"clear-range",range:{sheetIndex:0,startRow:1,endRow:1,startCol:0,endCol:1},includeModifiers:false},()=>run(addresses(a,b),false,"clear")]
+    ];
+    for(const [command,execute] of cases){
+      const expected=ts.execute(command);
+      assert.equal(expected.ok,true,expected.message);
+      assert.equal(execute(),true,JSON.stringify(command));
+      assert.equal(rs.source(),expected.source,JSON.stringify(command));
+      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(parse(expected.source))));
+    }
+    const before=rs.source(),revision=rs.revision;
+    assert.equal(run([...addresses(a),{sheet:0,row:99,col:0}],false,"toggle","bold"),false);
+    assert.equal(rs.source(),before);assert.equal(rs.revision,revision);
+    for(let i=0;i<cases.length;i++){assert.equal(rs.undo(rs.revision),ts.undo("visual"));assert.equal(rs.source(),ts.getSnapshot().source);}
+  }finally{rs.close();}
+}
+console.log("Atomic cell and row modifier commands and style-preserving clear parity passed.");

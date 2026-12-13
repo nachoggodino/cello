@@ -15,7 +15,7 @@ export interface WasmViewportRow {
 
 const numericExports = [
   "allocate", "open_document", "open_document_incremental", "close_document", "document_replace",
-  "document_edit_scalar", "document_edit_token", "document_edit_cell", "document_edit_batch", "document_edit_token_batch",
+  "document_edit_scalar", "document_edit_token", "document_edit_cell", "document_edit_modifiers", "document_edit_batch", "document_edit_token_batch",
   "document_insert_row", "document_insert_column", "document_append_sheet", "document_remove_sheet",
   "document_rename_sheet", "document_set_sheet_layout", "document_save_view", "document_undo", "document_redo", "document_set_computed",
   "document_set_source", "document_set_history_limit", "document_detach_history",
@@ -229,6 +229,10 @@ export async function createWasmHost(bytes: BufferSource) {
           return [sheet, row, col, replacement].join("\t");
         }).join("\n");
         return mutateText(token ? e.document_edit_token_batch : e.document_edit_batch, encoded, [expected], [layoutFlag(layout)]);
+      },
+      editModifiers(expected: number, addresses: readonly { sheet: number; row: number; col: number }[], rowScope: boolean, op: "replace" | "toggle" | "set" | "wrap" | "clear", key = "", value = "", layout: Layout = "compact") {
+        for(const a of addresses)requireIndexes(a.sheet,a.row,a.col);
+        return mutateText(e.document_edit_modifiers,JSON.stringify({addresses,rowScope,op,key,value}),[expected],[layoutFlag(layout)]);
       },
       editCell(expected: number, sheet: number, row: number, col: number, value: string, mode: "source" | "content" | "raw", layout: Layout = "compact") {
         return mutateText(e.document_edit_cell,value,[expected,sheet,row,col],[mode==="source"?0:mode==="content"?1:2,layoutFlag(layout)]);

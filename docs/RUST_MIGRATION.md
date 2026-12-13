@@ -55,3 +55,5 @@ node tests/performance/rust-editor.mjs
 - Retained HTML rendering now traverses the same sheet/row partitions as projection, without promotion, reparsing, or a duplicate AST. Native tests compare full and partitioned output including evaluated formulas across block boundaries.
 
 - Native CLI render uses a single host process: Rust sends the semantic AST, HyperFormula returns only addressed scalar formula results, Rust emits the escaped interactive body, and Node adds the shared HTML shell and output handling. No TypeScript body renderer runs on this path.
+
+- Native cell/row modifier operations (toggle, replace, color, tone, wrap and height) and style-preserving range clear use atomic Rust commands. Column modifiers and header/default declarations remain separate structural work.

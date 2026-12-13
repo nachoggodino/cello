@@ -64,8 +64,15 @@ function supportsCommand(command: EditorDocumentCommand): boolean {
     case "fill-range":
     case "paste-matrix":
       return true;
+    case "update-modifiers":
+    case "toggle-modifier":
+    case "set-color":
+    case "set-tone":
+      return command.target.scope !== "column";
+    case "toggle-row-wrap":
+    case "set-row-height":
     case "clear-range":
-      return command.includeModifiers;
+      return true;
     default:
       return false;
   }
@@ -113,11 +120,29 @@ function executeCommand(session: WasmDocument, command: EditorDocumentCommand, l
       const { sheetIndex, rowIndex, colIndex } = command.address;
       return session.editCell(revision,sheetIndex,rowIndex,colIndex,command.source,command.mode,layout);
     }
+    case "update-modifiers":
+    case "toggle-modifier":
+    case "set-color":
+    case "set-tone": {
+      if(command.target.scope==="column")return false;
+      const addresses=command.target.addresses.map(a=>({sheet:a.sheetIndex,row:a.rowIndex,col:a.colIndex}));
+      const op=command.type==="update-modifiers"?"replace":command.type==="toggle-modifier"?"toggle":"set";
+      const key=command.type==="set-tone"?"tone":command.type==="set-color"||command.type==="toggle-modifier"?command.key:"";
+      const value=command.type==="update-modifiers"?command.source:command.type==="set-color"||command.type==="set-tone"?command.value:"";
+      return session.editModifiers(revision,addresses,command.target.scope==="row",op,key,value,layout);
+    }
+    case "toggle-row-wrap":
+    case "set-row-height": {
+      const a=command.address;
+      return session.editModifiers(revision,[{sheet:a.sheetIndex,row:a.rowIndex,col:a.colIndex}],true,command.type==="toggle-row-wrap"?"wrap":"set","height",command.type==="set-row-height"?command.value??"":"",layout);
+    }
     case "fill-range":
     case "clear-range":
     case "paste-matrix": {
       const edits = rangeEdits(command);
-      return edits !== undefined && session.batch(revision, edits, layout, true);
+      if(edits===undefined)return false;
+      if(command.type==="clear-range"&&!command.includeModifiers)return session.editModifiers(revision,edits,false,"clear","","",layout);
+      return session.batch(revision, edits, layout, true);
     }
     default: return false;
   }

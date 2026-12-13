@@ -501,6 +501,9 @@ pub(crate) fn edit_source(&self, edits: &[ScalarEdit<'_>], layout: Layout, token
     Ok(Some(next))
 }
 
+pub(crate) fn modifier_token(&self,sheet:usize,row:usize,col:usize,op:&str,key:&str,value:&str)->Result<String,&'static str>{
+    self.workbook.modifier_token(sheet,row,col,op,key,value)
+}
 pub(crate) fn compose_edit(&self,sheet:usize,row:usize,col:usize,source:&str,mode:u32)->Result<String,&'static str>{
     self.workbook.compose_edit(sheet,row,col,source,mode)
 }
@@ -651,6 +654,33 @@ pub(crate) fn with_save_view<T>(source:&str,index:usize,name:&str,rules:&[crate:
     doc.workbook.expect_save_view(index,view,line)?;
     let mut next=String::with_capacity(source.len()+patch.len());
     next.push_str(&source[..byte]);next.push_str(&patch);next.push_str(&source[byte..]);
+    finish(format_changed(source,&next,layout)?,&doc.workbook)
+}
+
+pub(crate) fn with_row_modifiers<T>(source:&str,addresses:&[(usize,usize,usize)],op:&str,key:&str,value:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_document(source)?;
+    let mut patches=Vec::new();
+    let mut seen=std::collections::BTreeSet::new();
+    for &(si,ri,_) in addresses{
+        if !seen.insert((si,ri)){return Err("duplicate row target");}
+        let row=doc.sheets.get(si).and_then(|s|s.rows.get(ri)).ok_or("row address")?;
+        if row.cells.iter().any(|c|c.origin=="default-derived"){return Err("inherited row provenance");}
+        let Some(prefix)=doc.workbook.expect_row_modifiers(si,ri,op,key,value)?else{continue;};
+        let start=byte_at_utf16(source,row.span.start)?;
+        let end=byte_at_utf16(source,row.span.end)?;
+        let line=&source[start..end];
+        let first=line.find('|').ok_or("missing pipe")?;
+        let body=line[first..].trim_end_matches(ws);
+        let text=if prefix.is_empty(){body.to_owned()}else{format!("{prefix} {body}")};
+        patches.push((start,end,text));
+    }
+    patches.sort_unstable_by_key(|p|p.0);
+    let mut next=String::with_capacity(source.len());
+    let mut cursor=0;
+    for (start,end,text) in patches{
+        next.push_str(&source[cursor..start]);next.push_str(&text);cursor=end;
+    }
+    next.push_str(&source[cursor..]);
     finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 

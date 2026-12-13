@@ -348,6 +348,29 @@ pub extern "C" fn document_insert_column(id:u32,expected:u32,sheet:usize,after:u
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn document_edit_modifiers(id:u32,expected:u32,ptr:*const u8,len:usize,pretty:u32)->u32{
+    if len>16*1024*1024{return 0;}
+    let layout=match pretty{0=>Layout::Compact,1=>Layout::Pretty,_=>return 0};
+    let Ok(input)=serde_json::from_slice::<serde_json::Value>(std::slice::from_raw_parts(ptr,len))else{return 0;};
+    let Some(addresses)=input["addresses"].as_array()else{return 0;};
+    if addresses.len()>10_000{return 0;}
+    let mut targets=Vec::with_capacity(addresses.len());
+    for a in addresses{
+        let index=|k:&str|a[k].as_u64().and_then(|v|usize::try_from(v).ok());
+        let (Some(s),Some(r),Some(c))=(index("sheet"),index("row"),index("col"))else{return 0;};
+        targets.push((s,r,c));
+    }
+    let Some(op)=input["op"].as_str()else{return 0;};
+    let key=input["key"].as_str().unwrap_or("");
+    let value=input["value"].as_str().unwrap_or("");
+    SESSIONS.with(|sessions|{
+        let mut sessions=sessions.borrow_mut();
+        let Some(s)=sessions.get_mut(&id)else{return 0;};
+        u32::from(s.edit_modifiers(expected,&targets,input["rowScope"].as_bool().unwrap_or(false),op,key,value,layout).is_ok())
+    })
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn document_edit_cell(id:u32,expected:u32,sheet:usize,row:usize,col:usize,ptr:*const u8,len:usize,mode:u32,pretty:u32)->u32{
     let Ok(value)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
     let layout=match pretty{0=>Layout::Compact,1=>Layout::Pretty,_=>return 0};

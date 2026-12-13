@@ -166,6 +166,19 @@ impl Session {
         self.edit_tokens(expected,&[ScalarEdit{sheet,row,col,replacement:&replacement}],layout)
     }
 
+    pub fn edit_modifiers(&mut self,expected:u32,addresses:&[(usize,usize,usize)],row_scope:bool,op:&str,key:&str,value:&str,layout:Layout)->Result<(),&'static str>{
+        if expected!=self.revision{return Err("stale revision");}
+        if addresses.len()>10_000{return Err("batch limit");}
+        if row_scope{
+            return self.apply_structure(expected,|source|crate::document::with_row_modifiers(source,addresses,op,key,value,layout,verified_document));
+        }
+        self.ensure_full()?;
+        let doc=self.document.full()?;
+        let tokens=addresses.iter().map(|&(s,r,c)|if op=="clear"{doc.compose_edit(s,r,c,"",2)}else{doc.modifier_token(s,r,c,op,key,value)}).collect::<Result<Vec<_>,_>>()?;
+        let edits=addresses.iter().zip(&tokens).map(|(&(sheet,row,col),replacement)|ScalarEdit{sheet,row,col,replacement}).collect::<Vec<_>>();
+        self.edit_tokens(expected,&edits,layout)
+    }
+
     pub fn edit_batch(&mut self, expected: u32, edits: &[ScalarEdit<'_>], layout: Layout) -> Result<(), &'static str> {
         self.edit_batch_kind(expected,edits,layout,false)
     }
