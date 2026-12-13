@@ -29,11 +29,10 @@ export function clampAddress(address: CellAddress, workbook: EditorWorkbook): Ce
   const sheet = workbook.sheets[sheetIndex];
   const rowCount = getVisibleRowCount(sheet);
   const columnCount = getVisibleColumnCount(sheet);
-  return {
-    sheetIndex,
-    rowIndex: Math.max(0, Math.min(address.rowIndex, Math.max(0, rowCount - 1))),
-    colIndex: Math.max(0, Math.min(address.colIndex, Math.max(0, columnCount - 1)))
-  };
+  const rowIndex = Math.max(0, Math.min(address.rowIndex, Math.max(0, rowCount - 1)));
+  const colIndex = Math.max(0, Math.min(address.colIndex, Math.max(0, columnCount - 1)));
+  if (sheetIndex === address.sheetIndex && rowIndex === address.rowIndex && colIndex === address.colIndex) return address;
+  return { sheetIndex, rowIndex, colIndex };
 }
 
 export function moveAddress(address: CellAddress, direction: MoveDirection): CellAddress {

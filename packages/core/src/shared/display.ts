@@ -33,6 +33,7 @@ export const CELLO_TONE_COLORS: Record<ToneName, { color: string; background: st
 };
 
 export function formatDisplayValue(value: string | number | boolean | null, modifiers: Modifier[]): string {
+  if (value === null) return "";
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return String(value);
   }

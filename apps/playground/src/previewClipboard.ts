@@ -84,7 +84,7 @@ function inlineClipboardStyles(originalRoot: Element, cloneRoot: Element): void 
 }
 
 function stripPresentationChrome(table: HTMLTableElement): void {
-  table.querySelectorAll("tr[hidden]").forEach((row) => {
+  table.querySelectorAll("tr[hidden], .cello-fit-measure-row").forEach((row) => {
     row.remove();
   });
   table.querySelectorAll(".cello-corner-index, .cello-column-index, .cello-row-index").forEach((node) => {

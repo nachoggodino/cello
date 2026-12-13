@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { EditorSession } from "../../editor-core/src/internal.js";
-import type { RenderOptions } from "../../core/src/shared/types.js";
+import type { Diagnostic, RenderOptions } from "../../core/src/shared/types.js";
 import { synchronizePreviewSheet } from "./previewDom.js";
 import { useEditorSession } from "./useEditorSession.js";
 
@@ -13,6 +13,7 @@ export interface CelloPreviewState {
   html: string;
   status: CelloPreviewStatus;
   error?: string;
+  diagnostics?: readonly Diagnostic[];
 }
 
 export interface CelloHtmlPreviewProps {
@@ -61,11 +62,11 @@ export function CelloHtmlPreview({
         html: current.html,
         status: "rendering"
       }));
-      const renderPromise = renderSource ? renderSource(snapshot.source) : renderDefaultPreview(session, snapshot.source, renderOptions, embedScript);
+      const renderPromise = renderSource ? renderSource(snapshot.source).then((html) => ({ html })) : renderDefaultPreview(session, snapshot.source, renderOptions, embedScript);
       void renderPromise.then(
-        (html) => {
+        (result) => {
           if (!cancelled && session.isCurrentRevision(revision)) {
-            setState({ revision, html, status: "ready" });
+            setState({ revision, ...result, status: "ready" });
           }
         },
         (error: unknown) => {
@@ -148,7 +149,7 @@ function initializeCustomControls(frame: HTMLIFrameElement): void {
     });
 }
 
-async function renderDefaultPreview(session: EditorSession, source: string, renderOptions: RenderOptions | undefined, embedScript: boolean): Promise<string> {
+async function renderDefaultPreview(session: EditorSession, source: string, renderOptions: RenderOptions | undefined, embedScript: boolean) {
   const { renderWorkbookHtml } = await import("../../core/src/renderer/render.js");
   const sessionOptions = session.getDocumentOptions();
   return renderWorkbookHtml(

@@ -7,7 +7,6 @@ import {
   applyWorkbookPatch,
   composeCellSource,
   createEditorDocument,
-  createEditorWorkbook,
   DEFAULT_SHEET_NAME,
   ensureColumnHeaderRow,
   evaluateEditorWorkbookSource,
@@ -16,7 +15,6 @@ import {
   getCellAddressKey,
   getCellAt,
   getCellContentText,
-  getCellDisplayText,
   getCellFormattedDisplayText,
   getCellModifierSourceText,
   getCellSourceText,
@@ -36,7 +34,7 @@ import {
   getVisualCellStyle,
   getVisualCellContentStyle,
   hasScopedModifier,
-  isColumnFit,
+  getVisualColumnWidth,
   isRowWrap,
   isMergeToken,
   mergeCell,
@@ -63,11 +61,7 @@ import {
   updateCellRaw,
   updateCellSource
 } from "@cello/editor-core";
-import { emitEditorSheet } from "../../../packages/editor-core/src/syntax-emitter.js";
-
-function emitWorkbookForTest(workbook: EditorWorkbook): string {
-  return workbook.sheets.map(emitEditorSheet).join("\n\n");
-}
+import { createEditorWorkbook, emitWorkbookForTest } from "./workbook.js";
 
 describe("editor core", () => {
   it("loads native Cello sheets and updates editable cells", () => {
@@ -84,7 +78,7 @@ describe("editor core", () => {
     const sheet = workbook.sheets[0];
 
     expect(sheet?.layout).toEqual({ columns: "fit", rows: "wrap" });
-    expect(getColumnWidthValue(sheet, 1, 1)).toBe("large");
+    expect(getColumnWidthValue(sheet, 1)).toBe("large");
     expect(isRowWrap(sheet, 1)).toBe(true);
     expect(getRowHeightValue(sheet, 1)).toBe("3");
 
@@ -107,12 +101,12 @@ describe("editor core", () => {
       "ellipsis"
     );
 
-    expect(isColumnFit(updated.sheets[0], 1, 0)).toBe(true);
+    expect(getVisualColumnWidth(updated, updated.sheets[0], 0).kind).toBe("fixed");
     expect(emitWorkbookForTest(updated)).toContain("@sheet Report");
     expect(emitWorkbookForTest(updated)).not.toContain("[columns:normal]");
     expect(emitWorkbookForTest(updated)).toContain("[rows:ellipsis]");
-    expect(emitWorkbookForTest(updated)).toContain("@header | Name[fit] | Notes[width:24] |");
-    expect(emitWorkbookForTest(updated)).toContain("[height:5] | Ada | Long note |");
+    expect(emitWorkbookForTest(updated)).toContain("@header | Name[width:normal] | Notes[width:24] |");
+    expect(emitWorkbookForTest(updated)).toContain("[ellipsis][height:5] | Ada | Long note |");
   });
 
   it("loads all workbook sheets into the visual model", () => {
@@ -192,7 +186,7 @@ describe("editor core", () => {
     expect(getCellContentText(selected)).toBe('"123"');
     expect(getCellModifierSourceText(selected)).toBe("[bold][color:#123456]");
     expect(composeCellSource(getCellContentText(selected), getCellModifierSourceText(selected))).toBe('"123"[bold][color:#123456]');
-    expect(getCellDisplayText(selected)).toBe('"123"');
+    expect(getCellFormattedDisplayText(workbook.sheets[0], 0, 0)).toBe('"123"');
   });
 
   it("moves recognized trailing content modifiers into reusable cell metadata", () => {
@@ -347,9 +341,9 @@ describe("editor core", () => {
     const workbook = createEditorWorkbook("@tone notes [tone:accent]\n@sheet Report\n@header | Name[tone:notes] | State |\n[tone:muted] | ## Total[strike] | ok[tone:ok] |");
     const sheet = workbook.sheets[0];
 
-    expect(getCellDisplayText(getCellAt(sheet, 1, 0))).toBe("Total");
+    expect(getCellFormattedDisplayText(sheet, 1, 0)).toBe("Total");
     expect(getCellStyle(sheet, 1, 0)).toEqual({ fontSize: "1.25rem", fontWeight: 700, textDecoration: "line-through" });
-    expect(getCellDisplayText({ raw: "_Italic_", modifiers: [] })).toBe("Italic");
+    expect(getCellFormattedDisplayText(createEditorWorkbook("| _Italic_ |").sheets[0], 0, 0)).toBe("Italic");
     expect(
       getCellStyle(
         {
@@ -396,7 +390,7 @@ describe("editor core", () => {
     ).toEqual({ fontWeight: 700 });
     expect(getCellToneClass(sheet, 1, 0, workbook)).toBe("celloVisualTone-accent celloVisualTone-muted");
     expect(getCellToneClass(sheet, 1, 1, workbook)).toBe("celloVisualTone-muted celloVisualTone-ok");
-    expect(getCellDisplayText({ raw: "~~Done~~", modifiers: [] })).toBe("Done");
+    expect(getCellFormattedDisplayText(createEditorWorkbook("| ~~Done~~ |").sheets[0], 0, 0)).toBe("Done");
 
     const tonedCell = setCellToneModifier(workbook, { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, "warn");
     const untonedCell = setCellToneModifier(tonedCell, { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, "warn");
@@ -459,7 +453,7 @@ describe("editor core", () => {
     expect(getCellStyle(undefined, 0, 0)).toEqual({});
     expect(hasScopedModifier(undefined, address, "column", "italic")).toBe(false);
     expect(hasScopedModifier(workbook.sheets[0], address, "column", "italic")).toBe(false);
-    expect(getCellDisplayText({ raw: "<", modifiers: [] })).toBe("");
+    expect(getCellFormattedDisplayText(createEditorWorkbook("| A | < |").sheets[0], 0, 1)).toBe("");
   });
 
   it("materializes the addressed rectangular table area", () => {
@@ -866,6 +860,13 @@ describe("editor core", () => {
     expect(result.ok ? result.document.workbook.sheets.map((sheet) => sheet.name) : []).toEqual(["Sheet1", "Sheet2"]);
   });
 
+  it("leaves shorter rows and earlier headers untouched when changing a physical width", () => {
+    const source = "@sheet Report\n@header | Id | Name[width:80px] |\n| 1 |\n@header | Key | Title[fit] |\n| 2 | Parser |";
+    const document = createEditorDocument(source);
+    const result = executeEditorCommand(document, { type: "set-column-width", sheetIndex: 0, colIndex: 1, value: "120px" });
+    expect(result.ok && result.source).toBe(source.replace("Title[fit]", "Title[width:120px]"));
+  });
+
   it("preserves implicit sheets when column controls insert a header", () => {
     const document = createEditorDocument("| Ada |");
     const resolution = ensureColumnHeaderRow(document.workbook, 0);
@@ -953,13 +954,15 @@ describe("editor core", () => {
   });
 
   it("evaluates formula display values with stable cell address keys", async () => {
-    const values = await evaluateEditorWorkbookSource("@sheet Report\n@header | Amount |\n| 5 |\n| 7 |\n| =SUM(Amount) |");
+    const source = "@sheet Report\n@header | Amount |\n| 5 |\n| 7 |\n| =SUM(Amount) |";
+    const values = await evaluateEditorWorkbookSource(source);
+    const sheet = createEditorWorkbook(source).sheets[0];
     const totalAddress = { sheetIndex: 0, rowIndex: 3, colIndex: 0 };
 
     expect(getCellAddressKey(totalAddress)).toBe("0:3:0");
     expect(values[getCellAddressKey(totalAddress)]).toBe(12);
-    expect(getCellDisplayText({ raw: "=SUM(Amount)", modifiers: [] }, values[getCellAddressKey(totalAddress)])).toBe("12");
-    expect(getCellDisplayText({ raw: "=SUM(Amount)", modifiers: [] })).toBe("=SUM(Amount)");
+    expect(getCellFormattedDisplayText(sheet, 3, 0, values[getCellAddressKey(totalAddress)])).toBe("12");
+    expect(getCellFormattedDisplayText(sheet, 3, 0)).toBe("=SUM(Amount)");
   });
 
   it("keeps spreadsheet error values as computed display values", async () => {

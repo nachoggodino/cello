@@ -57,41 +57,35 @@ export const FIT_COLUMN_MAX_WIDTH = WIDTH_PRESETS.xxlarge;
 export const DEFAULT_ROW_LAYOUT: ResolvedRowLayout = { mode: "wrap", height: { kind: "auto" } };
 
 export function resolveColumnWidth(workbook: WorkbookAst | { aliases?: AliasDeclaration[] }, sheet: SheetNode, columnIndex: number): ResolvedWidth {
-  const columnModifiers = sheet.columns[columnIndex]?.modifiers ?? [];
-  const explicitFit = findLastModifier(columnModifiers, "fit");
-  const explicitWidth = findLastModifier(columnModifiers, "width");
-  if (explicitFit) {
-    return { kind: "fit" };
-  }
-  if (explicitWidth?.value) {
-    return parseWidthValue(resolveAliasValue(workbook.aliases ?? [], "width", explicitWidth.value) ?? explicitWidth.value);
-  }
-  if (sheet.layout.columns === "fit") {
-    return { kind: "fit" };
-  }
-  return DEFAULT_COLUMN_WIDTH;
+  return resolveColumnModifiers(workbook, sheet.layout, sheet.columns[columnIndex]?.modifiers ?? []);
 }
 
-export function resolveRowLayout(workbook: WorkbookAst | { aliases?: AliasDeclaration[] }, sheet: SheetNode, rowModifiers: Modifier[]): ResolvedRowLayout {
-  let mode: RowDisplayMode = sheet.layout.rows ?? DEFAULT_ROW_LAYOUT.mode;
-  let explicitHeight: ResolvedHeight | undefined;
+export function resolveColumnModifiers(workbook: { aliases?: AliasDeclaration[] }, layout: SheetNode["layout"], columnModifiers: Modifier[]): ResolvedWidth {
+  const width = resolveWidthToken(workbook.aliases, layout, columnModifiers);
+  return width ? parseWidthValue(width) : DEFAULT_COLUMN_WIDTH;
+}
 
-  for (const modifier of rowModifiers) {
-    if (modifier.key === "wrap") {
-      mode = "wrap";
-    }
-    if (modifier.key === "ellipsis") {
-      mode = "ellipsis";
-    }
-    if (modifier.key === "height" && modifier.value) {
-      explicitHeight = parseHeightValue(resolveAliasValue(workbook.aliases ?? [], "height", modifier.value) ?? modifier.value);
-    }
-  }
+export function resolveWidthToken(aliases: AliasDeclaration[] | undefined, layout: SheetNode["layout"], modifiers: Modifier[]): string | undefined {
+  if (findLastModifier(modifiers, "fit")) return "fit";
+  const width = findLastModifier(modifiers, "width")?.value;
+  if (width) return resolveAliasValue(aliases ?? [], "width", width) ?? width;
+  return layout.columns === "fit" ? "fit" : undefined;
+}
 
-  if (explicitHeight) {
-    return { mode, height: explicitHeight };
+export function resolveRowMode(layout: SheetNode["layout"], modifiers: Modifier[]): RowDisplayMode {
+  let mode = layout.rows ?? "wrap";
+  for (const { key } of modifiers) {
+    if (key === "wrap" || key === "ellipsis") mode = key;
   }
-  return { mode, height: { kind: "auto" } };
+  return mode;
+}
+
+export function resolveRowLayout(workbook: WorkbookAst | { aliases?: AliasDeclaration[] }, sheet: Pick<SheetNode, "layout">, rowModifiers: Modifier[]): ResolvedRowLayout {
+  const value = findLastModifier(rowModifiers, "height")?.value;
+  return {
+    mode: resolveRowMode(sheet.layout, rowModifiers),
+    height: value ? parseHeightValue(resolveAliasValue(workbook.aliases ?? [], "height", value) ?? value) : { kind: "auto" }
+  };
 }
 
 export function expandAliasModifiers(aliases: AliasDeclaration[] | undefined, modifier: Modifier): Modifier[] {
@@ -171,7 +165,7 @@ export function heightOuterToCss(height: ResolvedHeight, metrics: CellLayoutMetr
   return `calc(${contentHeight} + ${verticalPadding}px)`;
 }
 
-function findLastModifier(modifiers: Modifier[], key: string): Modifier | undefined {
+export function findLastModifier(modifiers: Modifier[], key: string): Modifier | undefined {
   for (let index = modifiers.length - 1; index >= 0; index -= 1) {
     if (modifiers[index]?.key === key) {
       return modifiers[index];

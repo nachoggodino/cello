@@ -4,6 +4,7 @@ import { columnLetter } from "../shared/utils.js";
 interface SheetRefIndex {
   firstDataRow: number;
   lastDataRow: number;
+  emptyRow: number;
   columnsByName: ReadonlyMap<string, number>;
 }
 
@@ -41,16 +42,24 @@ export function translateFormulaForEngine(
   currentRow?: number,
   currentColumnsByName?: ReadonlyMap<string, number>
 ): string {
-  const normalized = normalizeFunctionAliases(formula);
+  // Hide quoted text from every rewrite, including alias and sheet expansion.
+  const literals: string[] = [];
+  const masked = formula.replace(/"(?:[^"\\]|\\.)*"/g, (literal) => {
+    literals.push(literal);
+    return '""';
+  });
+  const normalized = normalizeFunctionAliases(masked);
   const workbookQualified = translateWorkbookShortcut(normalized, index);
   const sheetQualified = translateQualifiedReferences(workbookQualified, sheetName, index, diagnostics);
-  return translateLocalReferences(sheetQualified, {
+  const translated = translateLocalReferences(sheetQualified, {
     sheetName,
     index,
     diagnostics,
     ...(currentRow === undefined ? {} : { currentRow }),
     ...(currentColumnsByName === undefined ? {} : { currentColumnsByName })
   });
+  let literalIndex = 0;
+  return translated.replace(/""/g, () => literals[literalIndex++] ?? '""');
 }
 
 function translateWorkbookShortcut(formula: string, index: WorkbookRefIndex): string {
@@ -109,12 +118,17 @@ function isLocalReferenceToken(match: string, token: string, offset: number, sou
   const previous = offset > 0 ? (source[offset - 1] ?? "") : "";
   const next = source[offset + match.length] ?? "";
   const hasBoundaries = (previous === "" || /[^\w.]/.test(previous)) && (next === "" || /[^\w]/.test(next));
-  return hasBoundaries && previous !== "!" && previous !== '"' && next !== "(" && !isA1Ref(token) && !isKeyword(token);
+  return hasBoundaries && previous !== "!" && previous !== '"' && next !== "!" && next !== "(" && !isA1Ref(token) && !isKeyword(token);
 }
 
 function translateAggregateReference(column: number, sheet: SheetRefIndex, match: string, token: string, context: LocalReferenceContext): string {
   if (context.currentRow && context.currentRow > sheet.firstDataRow) {
     return `${columnLetter(column)}${sheet.firstDataRow}:${columnLetter(column)}${context.currentRow - 1}`;
+  }
+  if (context.currentRow && sheet.firstDataRow) {
+    // Let each aggregate handle an empty range (e.g. SUM = 0, AVERAGE = #DIV/0!).
+    const blank = columnLetter(column) + String(sheet.emptyRow);
+    return blank + ":" + blank;
   }
   return toLocalFullRange(column, sheet, match, token, context);
 }
@@ -153,8 +167,12 @@ function toFullColumnRange(
   return targetSheet ? `${targetSheet}!${range}` : range;
 }
 
+const aggregateFunctions = new Set(["SUM", "AVG", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "PRODUCT"]);
+
 function isAggregateReferenceContext(source: string, offset: number, token: string): boolean {
-  const aggregateFunctions = new Set(["SUM", "AVG", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "PRODUCT"]);
+  const before = source.slice(0, offset).trimEnd().at(-1);
+  const after = source.slice(offset + token.length).trimStart()[0];
+  if ((before !== "(" && before !== ",") || (after !== ")" && after !== ",")) return false;
   let depth = 0;
 
   for (let i = offset - 1; i >= 0; i -= 1) {
@@ -177,13 +195,7 @@ function isAggregateReferenceContext(source: string, offset: number, token: stri
         start -= 1;
       }
       const fn = source.slice(start + 1, end + 1).toUpperCase();
-      if (!aggregateFunctions.has(fn)) {
-        return false;
-      }
-
-      const between = source.slice(i + 1, offset).trim();
-      const after = source.slice(offset + token.length).trimStart();
-      return (between === "" || between === ",") && (after === "" || after.startsWith(")") || after.startsWith(","));
+      return aggregateFunctions.has(fn);
     }
   }
 
@@ -202,7 +214,7 @@ function buildSheetRefIndex(sheet: SheetNode): SheetRefIndex {
     }
   }
 
-  return { firstDataRow, lastDataRow, columnsByName };
+  return { firstDataRow, lastDataRow, emptyRow: (sheet.rows.at(-1)?.index ?? 0) + 1, columnsByName };
 }
 
 function isKeyword(token: string): boolean {

@@ -78,7 +78,7 @@ export function App() {
   }, []);
 
   const selectedExample = getExample(selectedExampleId);
-  const diagnostics = getPlaygroundDiagnostics(snapshot.document.diagnostics, previewState);
+  const diagnostics = previewState.revision === snapshot.revision ? getPlaygroundDiagnostics(snapshot.document.diagnostics, previewState) : snapshot.document.diagnostics;
   const issueCount = diagnostics.length;
   const hasErrors = diagnostics.some((diagnostic) => diagnostic.severity === "error");
 
@@ -599,7 +599,7 @@ function DiagnosticsBar({
 
 function getPlaygroundDiagnostics(diagnostics: readonly Diagnostic[], previewState: CelloPreviewState): readonly Diagnostic[] {
   if (!previewState.error) {
-    return diagnostics;
+    return [...diagnostics, ...(previewState.diagnostics ?? [])];
   }
   return [...diagnostics, { level: "error", severity: "error", code: "render-error", stage: "render", category: "runtime", message: `Render failed: ${previewState.error}` }];
 }

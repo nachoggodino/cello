@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
-import { createEditorDocument, executeEditorCommand } from "../../../editor-core/src/internal.js";
+import { createEditorDocument } from "../../../editor-core/src/internal.js";
 import type { CreateEditorWorkbookOptions, EditorCommandResult, EditorDocument, EditorDocumentCommand } from "../../../editor-core/src/internal.js";
-import { validateTableViewCommand } from "../table-view-commands.js";
+import { executeWithViewLocks } from "../../../editor-core/src/execute-command.js";
 import { useSourceHistory } from "./useSourceHistory.js";
 
 export interface VisualHistoryController {
@@ -78,12 +78,9 @@ function useCommandRunner(
   return useCallback(
     (command: EditorDocumentCommand, lockedSheetIndex?: number): EditorCommandResult => {
       const currentDocument = documentRef.current;
-      const blocked = validateTableViewCommand(currentDocument.workbook, command, lockedSheetIndex);
-      const result = blocked
-        ? ({ ok: false, reason: "invalid-command", message: blocked, document: currentDocument } as const)
-        : options.executeCommand
-          ? options.executeCommand(command)
-          : executeEditorCommand(currentDocument, command, options.workbookOptions);
+      const result = options.executeCommand
+        ? options.executeCommand(command)
+        : executeWithViewLocks(currentDocument, command, options.workbookOptions, (_, index) => index === lockedSheetIndex);
       if (!result.ok) {
         setCommandError(result.message);
         options.onCommandFailure?.(result);

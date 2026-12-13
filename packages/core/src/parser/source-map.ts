@@ -1,4 +1,4 @@
-import type { CelloCellSourceLocation, CelloRowSourceLocation, CelloSheetSourceLocation, CelloSourceMap, SheetFormat } from "../shared/types.js";
+import type { CelloCellSourceLocation, CelloRowSourceLocation, CelloSheetSourceLocation, CelloSourceMap, SheetNode, SheetFormat } from "../shared/types.js";
 
 interface NativeRowSourceOptions {
   cellCount: number;
@@ -67,6 +67,13 @@ export class CelloSourceMapBuilder {
       nameSpan: { start: nameStart, end: nameStart + name.length },
       cells: getCellLocations(line, { cellCount, defaultColumns: [] }, undefined, pipeIndexes)
     });
+  }
+
+  addDelimitedRow(sheetIndex: number, sheet: SheetNode, line: CelloSourceLine | undefined): void {
+    if (!line) return;
+    const location = this.ensureSheet(sheetIndex, sheet.format);
+    location.sheetSpan.end = line.end;
+    location.rows.push({ line: line.line, lineSpan: { start: line.start, end: line.end }, sourceKind: sheet.rows.at(-1)?.kind === "header" ? "header" : "row", cells: [] });
   }
 
   addNativeRow(

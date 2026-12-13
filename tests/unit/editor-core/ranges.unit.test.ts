@@ -1,23 +1,17 @@
 import { describe, expect, it } from "vitest";
-import type { EditorWorkbook } from "@cello/editor-core";
 import {
   applyWorkbookPatch,
   clearRange,
   clearRangeAll,
   copyRangeAsTsv,
   createEditorDocument,
-  createEditorWorkbook,
   getCellRangeSize,
   isAddressInRange,
   normalizeCellRange,
   parseClipboardMatrix,
   pasteMatrixAt
 } from "@cello/editor-core";
-import { emitEditorSheet } from "../../../packages/editor-core/src/syntax-emitter.js";
-
-function emitWorkbookForTest(workbook: EditorWorkbook): string {
-  return workbook.sheets.map(emitEditorSheet).join("\n\n");
-}
+import { createEditorWorkbook, emitWorkbookForTest } from "./workbook.js";
 
 describe("editor core ranges", () => {
   it("normalizes reversed range anchors and reports membership", () => {

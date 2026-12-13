@@ -24,7 +24,7 @@ export function escapeHtml(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
-export function parseTrailingModifiers(value: string): { base: string; modifiers: Modifier[] } {
+export function parseTrailingModifiers(value: string, accept?: (modifier: Modifier) => boolean): { base: string; modifiers: Modifier[] } {
   let rest = value.trimEnd();
   const modifiers: Modifier[] = [];
 
@@ -39,7 +39,9 @@ export function parseTrailingModifiers(value: string): { base: string; modifiers
       break;
     }
 
-    modifiers.unshift(parseModifier(rawContent));
+    const modifier = parseModifier(rawContent);
+    if (accept && !accept(modifier)) break;
+    modifiers.unshift(modifier);
     rest = rest.slice(0, open).trimEnd();
   }
 
@@ -169,7 +171,7 @@ export function parseSheetFormat(rawFormat?: string): SheetFormat {
   return { kind: "cello" };
 }
 
-export function splitDelimitedLine(line: string, delimiter: string): string[] {
+export function splitDelimitedLine(line: string, delimiter: string, onUnclosedQuote?: () => void): string[] {
   const output: string[] = [];
   let current = "";
   let inQuotes = false;
@@ -194,6 +196,7 @@ export function splitDelimitedLine(line: string, delimiter: string): string[] {
 
     current += ch ?? "";
   }
+  if (inQuotes) onUnclosedQuote?.();
   output.push(current);
   return output;
 }

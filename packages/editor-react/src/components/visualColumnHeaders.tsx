@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import { memo, type RefObject } from "react";
 import { getColumnName, getVisualColumnStyle } from "../../../editor-core/src/internal.js";
 import type { CellRange, EditorSheet, EditorWorkbook, ViewColumnRule } from "../../../editor-core/src/internal.js";
 import type { ModifierScope } from "../derivedSelection.js";
@@ -6,6 +6,7 @@ import { withMeasuredFitWidth } from "../fitColumns.js";
 import type { FitColumnWidths, FitMeasureEntry } from "../fitColumns.js";
 import type { GridSelection } from "../selection.js";
 import type { CelloVisualEditorLabels } from "../types.js";
+import { renderInlineDisplay } from "../textPresentation.js";
 import { ColumnViewButton } from "./tableViews.js";
 
 interface ColumnHeadersProps {
@@ -61,7 +62,7 @@ function VisualColumnHeader(props: ColumnHeadersProps & { colIndex: number }) {
       aria-colindex={colIndex + 1}
       aria-selected={columnSelected}
       className={["celloVisualColumnHeader", columnSelected ? "selectedHeader" : "", columnActive ? "activeHeader" : ""].filter(Boolean).join(" ")}
-      style={withMeasuredFitWidth(getVisualColumnStyle(workbookContext, sheet, selected.rowIndex, colIndex), measuredFitColumnWidths[colIndex])}
+      style={withMeasuredFitWidth(getVisualColumnStyle(workbookContext, sheet, colIndex), measuredFitColumnWidths[colIndex])}
       onClick={(event) => {
         onSelectColumn(colIndex, event.shiftKey);
       }}
@@ -83,17 +84,17 @@ function VisualColumnHeader(props: ColumnHeadersProps & { colIndex: number }) {
   );
 }
 
-export function VisualFitMeasure({ measureRef, entries }: { measureRef: RefObject<HTMLDivElement | null>; entries: FitMeasureEntry[] }) {
+export const VisualFitMeasure = memo(function VisualFitMeasure({ measureRef, entries }: { measureRef: RefObject<HTMLDivElement | null>; entries: FitMeasureEntry[] }) {
   return (
     <div ref={measureRef} className="celloVisualFitMeasure" aria-hidden="true">
       {entries.map((entry) => (
         <span key={entry.id} className="celloVisualFitMeasureItem" data-cello-fit-column={entry.colIndex} style={entry.style}>
-          {entry.text}
+          {entry.inline ? renderInlineDisplay(entry.text) : entry.text}
         </span>
       ))}
     </div>
   );
-}
+});
 
 export function VisualEmptySheet({ labels, onAddRow }: { labels: CelloVisualEditorLabels; onAddRow: () => void }) {
   return (

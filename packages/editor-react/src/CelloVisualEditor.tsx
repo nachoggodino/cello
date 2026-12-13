@@ -29,7 +29,7 @@ import {
   getVisibleRowCount,
   getVisualCellSpan,
   hasScopedModifier,
-  isColumnFit,
+  getVisualColumnWidth,
   isRowWrap,
   parseClipboardMatrix
 } from "../../editor-core/src/internal.js";
@@ -54,7 +54,7 @@ import { SheetTabs } from "./components/sheetTabs.js";
 import { TableViewBar } from "./components/tableViews.js";
 import { VisualColumnHeaders, VisualEmptySheet, VisualFitMeasure } from "./components/visualColumnHeaders.js";
 import { getCommonValue, getSelectionModifierSources } from "./derivedSelection.js";
-import { formatMeasuredWidth, getFitMeasureEntries, useMeasuredFitColumnWidths } from "./fitColumns.js";
+import { formatMeasuredWidth, useFitMeasureEntries, useMeasuredFitColumnWidths } from "./fitColumns.js";
 import { useComputedValues } from "./hooks/useComputedValues.js";
 import { useVisualCommandController } from "./hooks/useVisualCommandController.js";
 import type { VisualHistoryController } from "./hooks/useVisualCommandController.js";
@@ -232,11 +232,11 @@ function ControlledCelloVisualEditor({
         const requestedIndex = activeSheetName ? nextDocument.workbook.sheets.findIndex((sheet) => sheet.name === activeSheetName) : -1;
         return requestedIndex >= 0 ? requestedIndex : Math.min(index, nextDocument.workbook.sheets.length - 1);
       });
-      setSelection((current) => ({
-        ...current,
-        anchor: clampAddress(current.anchor, nextDocument.workbook),
-        active: clampAddress(current.active, nextDocument.workbook)
-      }));
+      setSelection((current) => {
+        const anchor = clampAddress(current.anchor, nextDocument.workbook);
+        const active = clampAddress(current.active, nextDocument.workbook);
+        return anchor === current.anchor && active === current.active ? current : { ...current, anchor, active };
+      });
       setEditingDraft(null);
     });
   }, [activeSheetName, providedDocument, replaceDocument, source, workbookOptions]);
@@ -258,8 +258,10 @@ function ControlledCelloVisualEditor({
       draggingSelectionRef.current = false;
     };
     window.addEventListener("mouseup", stopDragging);
+    window.addEventListener("blur", stopDragging);
     return () => {
       window.removeEventListener("mouseup", stopDragging);
+      window.removeEventListener("blur", stopDragging);
     };
   }, []);
 
@@ -304,8 +306,8 @@ function ControlledCelloVisualEditor({
   const renderedColumnCount = activeSheet.format.kind === "cello" ? Math.max(1, visibleColumnCount) : visibleColumnCount;
   const selectedContentText = getCellContentText(selectedCell);
   const inheritedGroups = selectedDefaultCol === null ? getInheritedModifierGroups(activeSheet, selected.rowIndex, selected.colIndex) : [];
-  const selectedColumnFit = isColumnFit(activeSheet, selected.rowIndex, selected.colIndex);
-  const selectedColumnWidth = getColumnWidthValue(activeSheet, selected.rowIndex, selected.colIndex);
+  const selectedColumnResolvedFit = getVisualColumnWidth(workbookContext, activeSheet, selected.colIndex).kind === "fit";
+  const selectedColumnWidth = getColumnWidthValue(activeSheet, selected.colIndex);
   const logicalSelectedRange = getSelectionRange(resolvedSelection, visibleRowCount, visibleColumnCount);
   const selectedRange = resolvedSelection.kind === "cells" ? expandRangeForMergedCells(activeSheet, logicalSelectedRange) : logicalSelectedRange;
   const selectedViewRowIndices = tableViewEnabled
@@ -323,9 +325,8 @@ function ControlledCelloVisualEditor({
   const modifiersMixed = new Set(modifierSources).size > 1;
   const draftCell = editingDraft ? { key: getCellAddressKey(editingDraft.address), value: editingDraft.value } : null;
   const fitMeasureRef = useRef<HTMLDivElement>(null);
-  const fitMeasureEntries = getFitMeasureEntries(workbookContext, activeSheet, activeSheetIndex, selected.rowIndex, visibleColumnCount, computedValues);
+  const fitMeasureEntries = useFitMeasureEntries(workbookContext, activeSheet, activeSheetIndex, visibleColumnCount, computedValues);
   const measuredFitColumnWidths = useMeasuredFitColumnWidths(fitMeasureRef, fitMeasureEntries);
-  const selectedColumnResolvedFit = selectedColumnFit || (!selectedColumnWidth && activeSheet.layout?.columns === "fit");
   const selectedMeasuredFitWidth = measuredFitColumnWidths[selected.colIndex];
   const selectedMeasuredFitWidthDisplay = formatMeasuredWidth(selectedMeasuredFitWidth);
   const selectedWidthDisplay = selectedColumnResolvedFit
@@ -755,10 +756,11 @@ function ControlledCelloVisualEditor({
     columnsMode: activeSheet.layout?.columns ?? "normal",
     rowsMode: activeSheet.layout?.rows ?? "wrap",
     canAddColumn: visibleRowCount > 0 && !tableViewEnabled,
-    structureDisabled: tableViewEnabled,
+    viewEnabled: tableViewEnabled,
     selectedColumnResolvedFit,
     selectedWidthDisplay,
     selectedColumnWidth,
+    rowLayoutDisabled: controlsDisabled || activeSheet.rows[selected.rowIndex]?.kind === "header",
     selectedRowWrap,
     selectedRowHeight,
     showSourceButton: onRequestSourceView !== undefined
@@ -806,6 +808,7 @@ function ControlledCelloVisualEditor({
       });
     },
     setColumnWidth: (value) => {
+      if (!value && !selectedColumnWidth) return;
       commitHeaderColumn({
         type: "set-column-width",
         sheetIndex: activeSheetIndex,

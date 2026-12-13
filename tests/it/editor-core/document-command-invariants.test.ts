@@ -139,7 +139,7 @@ const successCases: readonly SuccessCase[] = [
     name: "toggles wrapped rows",
     source: STRUCTURAL_SOURCE,
     command: { type: "toggle-row-wrap", address: address(1, 0) },
-    verify: (workbook) => expect(row(workbook, 1).modifiers.map((modifier) => modifier.key)).toContain("wrap")
+    verify: (workbook) => expect(row(workbook, 1).modifiers.map((modifier) => modifier.key)).toContain("ellipsis")
   },
   {
     name: "sets row height",

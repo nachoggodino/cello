@@ -28,11 +28,11 @@ type RenderWorkbook = Omit<WorkbookAst, "sheets"> & {
 
 /** Renders Cello source or a workbook AST as a safe HTML document or fragment. */
 export async function render(input: string | RenderWorkbook, options: RenderOptions = {}): Promise<string> {
-  return renderWorkbookHtml(input, options, true);
+  return (await renderWorkbookHtml(input, options, true)).html;
 }
 
 /** The iframe host can bind interactive controls without embedding a script. */
-export async function renderWorkbookHtml(input: string | RenderWorkbook, options: RenderOptions, embedScript: boolean): Promise<string> {
+export async function renderWorkbookHtml(input: string | RenderWorkbook, options: RenderOptions, embedScript: boolean) {
   const parseOptions = getRenderParseOptions(options);
   const parsed = typeof input === "string" ? parse(input, parseOptions) : normalizeRenderWorkbook(input);
   const shouldEvaluate = options.evaluate !== false && workbookHasFormulas(parsed);
@@ -48,11 +48,13 @@ export async function renderWorkbookHtml(input: string | RenderWorkbook, options
 
   const styles = renderStyles(interactive && !hosted);
   const script = interactive && embedScript ? await renderScript(nonce) : "";
-  return options.format === "fragment"
-    ? `${styles}
+  const html =
+    options.format === "fragment"
+      ? `${styles}
   ${workbookHtml}
   ${script}`
-    : renderDocument(options.title ?? "Cello Workbook", workbookHtml, styles, script, nonce);
+      : renderDocument(options.title ?? "Cello Workbook", workbookHtml, styles, script, nonce);
+  return { html, diagnostics: evaluated.diagnostics.filter((diagnostic) => diagnostic.stage === "evaluate") };
 }
 
 function getRenderParseOptions(options: RenderOptions) {
@@ -107,10 +109,11 @@ function renderStyles(interactive: boolean): string {
     table { border-collapse: collapse; width: max-content; max-width: none; table-layout: auto; }
     th, td { border: 1px solid #e5e7eb; padding: var(--cello-cell-padding-block) var(--cello-cell-padding-inline); text-align: left; vertical-align: middle; white-space: nowrap; box-sizing: border-box; line-height: var(--cello-line-height); }
     .cello-cell-content { display: block; min-width: 0; }
+    tbody .cello-ellipsis .cello-cell-content { contain: inline-size; }
     .cello-ellipsis:not(.cello-line-clamp) .cello-cell-content { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .cello-wrap .cello-cell-content { white-space: normal; overflow-wrap: anywhere; }
     .cello-fixed-height .cello-cell-content { max-height: var(--cello-content-height); overflow: auto; }
-    .cello-line-clamp.cello-ellipsis .cello-cell-content { display: -webkit-box; line-height: var(--cello-line-height); -webkit-box-orient: vertical; -webkit-line-clamp: var(--cello-line-clamp); overflow: hidden; }
+    .cello-line-clamp.cello-ellipsis .cello-cell-content { display: -webkit-box; white-space: normal; overflow-wrap: anywhere; line-height: var(--cello-line-height); -webkit-box-orient: vertical; -webkit-line-clamp: var(--cello-line-clamp); overflow: hidden; }
     .cello-fit-measure-row { visibility: collapse; }
     .cello-fit-measure-row th { height: 0; padding-block: 0; border-block: 0; line-height: 0; }
     .cello-fit-measure-row .cello-cell-content { line-height: var(--cello-line-height); }
@@ -176,39 +179,37 @@ function renderTabs(workbook: WorkbookAst): string {
 function renderSheets(workbook: WorkbookAst, { interactive, hosted }: WorkbookControls): string {
   return workbook.sheets
     .map((sheet, idx) => {
+      const columnCount = getSheetColumnCount(sheet);
       const canFilter = interactive && !hasVerticalMerges(sheet);
       const viewAttrs = hosted && sheet.views.length ? ` data-views="${escapeHtml(JSON.stringify(sheet.views))}"` : "";
       const toolbar = interactive && !hosted ? renderViewBar(sheet, !canFilter) : "";
-      return `<section class="cello-sheet ${idx === 0 ? "active" : ""}" data-sheet="${escapeHtml(sheet.name)}"${viewAttrs}>${toolbar}<table>${renderColGroup(workbook, sheet)}${renderTableHead(workbook, sheet, canFilter && !hosted)}<tbody>${sheet.rows
+      return `<section class="cello-sheet ${idx === 0 ? "active" : ""}" data-sheet="${escapeHtml(sheet.name)}"${viewAttrs}>${toolbar}<table>${renderColGroup(workbook, sheet, columnCount)}${renderTableHead(workbook, sheet, columnCount, canFilter && !hosted)}<tbody>${sheet.rows
         .map((row) => renderRow(row, sheet, workbook, canFilter))
         .join("")}</tbody></table></section>`;
     })
     .join("");
 }
 
-function renderColGroup(workbook: WorkbookAst, sheet: SheetNode): string {
-  const cols = Array.from({ length: getSheetColumnCount(sheet) }, (_, idx) => {
+function renderColGroup(workbook: WorkbookAst, sheet: SheetNode, columnCount: number): string {
+  const cols = Array.from({ length: columnCount }, (_, idx) => {
     const width = resolveColumnWidth(workbook, sheet, idx);
     return `<col${width.kind === "fit" ? "" : ` style="${columnWidthToCss(width)}"`}>`;
   }).join("");
   return `<colgroup><col style="width:${RENDER_ROW_INDEX_WIDTH_PX}px">${cols}</colgroup>`;
 }
 
-function renderTableHead(workbook: WorkbookAst, sheet: SheetNode, interactive: boolean): string {
-  const columns = Array.from(
-    { length: getSheetColumnCount(sheet) },
-    (_, idx) => `<th class="cello-column-index">${interactive ? renderColumnFilter(idx) : columnLetter(idx + 1)}</th>`
-  ).join("");
-  return `<thead><tr><th class="cello-corner-index"></th>${columns}</tr>${renderFitMeasureRows(workbook, sheet)}</thead>`;
+function renderTableHead(workbook: WorkbookAst, sheet: SheetNode, columnCount: number, interactive: boolean): string {
+  const columns = Array.from({ length: columnCount }, (_, idx) => `<th class="cello-column-index">${interactive ? renderColumnFilter(idx) : columnLetter(idx + 1)}</th>`).join("");
+  return `<thead><tr><th class="cello-corner-index"></th>${columns}</tr>${renderFitMeasureRows(workbook, sheet, columnCount)}</thead>`;
 }
 
-function renderFitMeasureRows(workbook: WorkbookAst, sheet: SheetNode): string {
-  const columnCount = getSheetColumnCount(sheet);
+function renderFitMeasureRows(workbook: WorkbookAst, sheet: SheetNode, columnCount: number): string {
   const columns = Array.from({ length: columnCount }, (_, colIndex) => ({
     fit: resolveColumnWidth(workbook, sheet, colIndex).kind === "fit",
     candidates: [] as FitMeasureCell[]
   }));
 
+  if (!columns.some((column) => column.fit)) return "";
   for (const row of sheet.rows) {
     for (const cell of row.cells) {
       const colIndex = cell.col - 1;
@@ -225,7 +226,7 @@ function renderFitMeasureRows(workbook: WorkbookAst, sheet: SheetNode): string {
     }
   }
 
-  const rowCount = Math.max(0, ...columns.map((column) => column.candidates.length));
+  const rowCount = columns.reduce((count, column) => Math.max(count, column.candidates.length), 0);
   if (rowCount === 0) {
     return "";
   }
@@ -253,7 +254,7 @@ function renderRow(row: RowNode, sheet: SheetNode, workbook: WorkbookAst, canFil
       const value = renderCellValue(cell);
       const display = formatDisplayValue(value, modifiers);
       if (canFilter && !header) types.push(encodeViewType(value, display, originalNumbers));
-      return renderCell(cell, header, modifiers, rowLayout, display);
+      return renderCell(cell, header, modifiers, rowLayout, sheet.format.kind === "cello" || sheet.format.kind === "markdown" ? formatInline(display) : escapeHtml(display));
     })
     .join("");
   const typed = types.some((type) => type !== ".") ? ` data-v="${[types.join(""), ...originalNumbers].join(" ")}"` : "";
@@ -293,10 +294,10 @@ function renderFilterPopover(): string {
   return `<div class="cello-filter-popover" role="dialog" aria-label="Filter and sort column" hidden><label><span class="cello-filter-label">Filter</span><input type="text" placeholder="Contains, *wildcard*, >100"></label><span class="cello-filter-error" role="status" hidden>Enter a number after a comparison operator.</span><span class="cello-filter-actions" role="group" aria-label="Sort direction"><button type="button" data-sort="">No sort</button><button type="button" data-sort="asc">A–Z</button><button type="button" data-sort="desc">Z–A</button></span></div>`;
 }
 
-function renderCell(cell: CellNode, header: boolean, modifiers: Modifier[], rowLayout: ResolvedRowLayout, display: string): string {
+function renderCell(cell: CellNode, header: boolean, modifiers: Modifier[], rowLayout: ResolvedRowLayout, contentHtml: string): string {
   const tag = header ? "th" : "td";
   const attrs = buildCellAttributes(cell, modifiers, rowLayout);
-  return `<${tag} ${attrs}><span class="cello-cell-content">${formatInline(display)}</span></${tag}>`;
+  return `<${tag} ${attrs}><span class="cello-cell-content">${contentHtml}</span></${tag}>`;
 }
 
 function renderFitMeasureCell(candidate: FitMeasureCell | undefined): string {
@@ -357,8 +358,13 @@ function isRenderableCell(cell: CellNode): boolean {
 }
 
 function getSheetColumnCount(sheet: SheetNode): number {
-  const maxRenderedColumn = Math.max(0, ...sheet.rows.flatMap((row) => row.cells.filter(isRenderableCell).map((cell) => cell.col + Math.max(cell.colspan, 1) - 1)));
-  return Math.max(sheet.columns.length, maxRenderedColumn);
+  let count = sheet.columns.length;
+  for (const row of sheet.rows) {
+    for (const cell of row.cells) {
+      if (isRenderableCell(cell)) count = Math.max(count, cell.col + Math.max(cell.colspan, 1) - 1);
+    }
+  }
+  return count;
 }
 
 function columnWidthToCss(width: ResolvedWidth): string {

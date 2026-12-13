@@ -34,7 +34,7 @@ async function runActivationCase(extension: vscode.Extension<unknown>, report: v
 }
 
 async function runDiagnosticsCase(editor: vscode.TextEditor, report: vscode.TextDocument): Promise<void> {
-  await runCase("publishes and clears live parser diagnostics", async () => {
+  await runCase("publishes and clears live parser and formula diagnostics", async () => {
     const original = report.getText();
     const applied = await editor.edit((builder) => {
       builder.replace(fullDocumentRange(report), "@sheet Report\nthis is not a row\n| Valid |");
@@ -48,6 +48,11 @@ async function runDiagnosticsCase(editor: vscode.TextEditor, report: vscode.Text
     assert.equal(diagnostic.range.start.line, 1);
     assert.equal(diagnostic.source, "Cello");
     assert.match(diagnostic.message, /Skipped non-row line/);
+
+    await editor.edit((builder) => {
+      builder.replace(fullDocumentRange(report), "@sheet Report\n| =1/0 |");
+    });
+    await waitFor(() => vscode.languages.getDiagnostics(report.uri).some((item) => item.code === "formula-runtime-error" && item.range.start.line === 1));
 
     await editor.edit((builder) => {
       builder.replace(fullDocumentRange(report), original);
@@ -112,13 +117,17 @@ async function runExternalSourceCase(workspace: vscode.WorkspaceFolder): Promise
     await vscode.commands.executeCommand("cello.openPreview");
     await waitFor(() => findPreviewTab("Preview external.cel") !== undefined);
 
-    const dependencyUri = vscode.Uri.joinPath(workspace.uri, "data", "imported.cel");
+    const dependencyUri = vscode.Uri.joinPath(workspace.uri, "data", "imported.csv");
     const originalDependency = await vscode.workspace.fs.readFile(dependencyUri);
-    await vscode.workspace.fs.writeFile(dependencyUri, new TextEncoder().encode("@sheet Imported\n| Updated |"));
-    await delay(400);
-    assert.ok(findPreviewTab("Preview external.cel"));
-    await vscode.workspace.fs.writeFile(dependencyUri, originalDependency);
-    await closeTab(findPreviewTab("Preview external.cel"));
+    try {
+      await vscode.workspace.fs.writeFile(dependencyUri, new TextEncoder().encode("Name\nUpdated\n"));
+      await delay(400);
+      assert.ok(findPreviewTab("Preview external.cel"));
+      assert.deepEqual(vscode.languages.getDiagnostics(externalUri), []);
+    } finally {
+      await vscode.workspace.fs.writeFile(dependencyUri, originalDependency);
+      await closeTab(findPreviewTab("Preview external.cel"));
+    }
 
     const traversalUri = vscode.Uri.joinPath(workspace.uri, "traversal.cel");
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(traversalUri));

@@ -1,6 +1,6 @@
-import { useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
-import { CELL_LAYOUT_METRICS, getCellAddressKey, getCellFitMeasureText, getCellStyle, getColumnWidthValue, isColumnFit } from "../../editor-core/src/internal.js";
+import { CELL_LAYOUT_METRICS, getCellAddressKey, getCellFitMeasureText, getCellStyle, getVisualColumnWidth } from "../../editor-core/src/internal.js";
 import type { ComputedCellValues, EditorSheet, EditorWorkbook } from "../../editor-core/src/internal.js";
 
 const fitColumnMeasurementGuardPx = 2;
@@ -11,6 +11,7 @@ export interface FitMeasureEntry {
   id: string;
   colIndex: number;
   text: string;
+  inline: boolean;
   style: CSSProperties;
 }
 
@@ -44,17 +45,21 @@ export function useMeasuredFitColumnWidths(measureRef: RefObject<HTMLDivElement 
   return widths;
 }
 
+export function useFitMeasureEntries(workbook: Pick<EditorWorkbook, "aliases">, sheet: EditorSheet, sheetIndex: number, columnCount: number, computedValues: ComputedCellValues) {
+  return useMemo(() => getFitMeasureEntries(workbook, sheet, sheetIndex, columnCount, computedValues), [workbook, sheet, sheetIndex, columnCount, computedValues]);
+}
+
 export function getFitMeasureEntries(
   workbook: Pick<EditorWorkbook, "aliases">,
   sheet: EditorSheet,
   sheetIndex: number,
-  columnModifierRowIndex: number,
   visibleColumnCount: number,
   computedValues: ComputedCellValues
 ): FitMeasureEntry[] {
   const entries: FitMeasureEntry[] = [];
+  const inline = sheet.format.kind === "cello" || sheet.format.kind === "markdown";
   for (let colIndex = 0; colIndex < visibleColumnCount; colIndex += 1) {
-    if (!isResolvedFitColumn(sheet, columnModifierRowIndex, colIndex)) {
+    if (getVisualColumnWidth(workbook, sheet, colIndex).kind !== "fit") {
       continue;
     }
 
@@ -73,7 +78,8 @@ export function getFitMeasureEntries(
         id: cellKey,
         colIndex,
         text,
-        style: getCellStyle(sheet, rowIndex, colIndex, workbook)
+        inline,
+        style: { ...(sheet.rows[rowIndex]?.kind === "header" ? { fontWeight: "var(--cello-visual-font-weight-heavy)" } : {}), ...getCellStyle(sheet, rowIndex, colIndex, workbook) }
       });
     }
   }
@@ -90,11 +96,6 @@ export function withMeasuredFitWidth(style: CSSProperties, measuredWidth: number
 
 export function formatMeasuredWidth(width: number | undefined): string | undefined {
   return width === undefined ? undefined : `${width}px`;
-}
-
-function isResolvedFitColumn(sheet: EditorSheet, rowIndex: number, colIndex: number): boolean {
-  const explicitWidth = getColumnWidthValue(sheet, rowIndex, colIndex);
-  return isColumnFit(sheet, rowIndex, colIndex) || (!explicitWidth && sheet.layout?.columns === "fit");
 }
 
 function areFitWidthsEqual(current: FitColumnWidths, next: FitColumnWidths): boolean {

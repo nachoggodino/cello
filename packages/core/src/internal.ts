@@ -18,6 +18,7 @@ export {
   WIDTH_PRESETS,
   WIDTH_PRESET_NAMES,
   expandAliasModifiers,
+  findLastModifier,
   fitCandidateValue,
   heightContentToCss,
   heightOuterToCss,
@@ -29,7 +30,10 @@ export {
   parseWidthValue,
   literalFitValue,
   resolveColumnWidth,
+  resolveColumnModifiers,
   resolveRowLayout,
+  resolveRowMode,
+  resolveWidthToken,
   widthContentToCss,
   widthOuterToCss
 } from "./shared/layout.js";

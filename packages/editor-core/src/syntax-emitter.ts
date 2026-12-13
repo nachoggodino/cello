@@ -41,19 +41,13 @@ export function emitForeignEditorSheet(sheet: EditorSheet): string {
   const lines = [emitEditorSheetDeclaration(sheet)];
   if (sheet.format.kind === "delimited") {
     const delimiter = sheet.format.delimiter;
-    lines.push(...sheet.rows.map((row) => row.cells.map((cell) => escapeDelimitedValue(cell.raw, delimiter)).join(delimiter)));
+    lines.push(...sheet.rows.map((row) => emitDelimitedRow(row, delimiter)));
   } else if (sheet.format.kind === "markdown") {
     const [header, ...rows] = sheet.rows;
     if (header) {
       lines.push(emitMarkdownRow(header), `| ${header.cells.map(() => "---").join(" | ")} |`);
     }
     lines.push(...rows.map(emitMarkdownRow));
-  } else if (sheet.format.kind === "json") {
-    const header = sheet.rows.find((row) => row.kind === "header");
-    const rows = sheet.rows.filter((row) => row.kind === "data");
-    const names = header?.cells.map((cell, index) => cell.raw || `Column${index + 1}`) ?? [];
-    const records = rows.map((row) => Object.fromEntries(names.map((name, index) => [name, row.cells[index]?.raw ?? ""])));
-    lines.push(JSON.stringify(records, null, 2));
   }
   return lines.join("\n");
 }
@@ -72,8 +66,12 @@ function emitSheetFormatToken(sheet: EditorSheet): string {
   return `[${format}${sheet.format.noHeader ? ":noheader" : ""}]`;
 }
 
+export function emitDelimitedRow(row: EditorRow, delimiter: string): string {
+  return row.cells.map((cell) => escapeDelimitedValue(cell.raw, delimiter)).join(delimiter);
+}
+
 function escapeDelimitedValue(value: string, delimiter: string): string {
-  return value.includes(delimiter) || /["\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+  return value.includes(delimiter) || /["\r\n]/.test(value) || /^(?:\/\/|@(?:sheet|tone|width|height)\s|->\s)/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }
 
 function emitMarkdownRow(row: EditorRow): string {

@@ -1,9 +1,8 @@
 import { CELLO_HEADING_STYLES, ROW_HEIGHT_PRESETS, SHEET_COLUMNS_MODES, SHEET_ROWS_MODES, TEXT_TONES, WIDTH_PRESET_NAMES } from "../../../editor-core/src/internal.js";
 import type { ColorModifierKey, TextTone, ToggleModifierKey } from "../../../editor-core/src/internal.js";
 import { EditorIcon } from "../icons.js";
-import { renderFormulaHighlight } from "../textPresentation.js";
 import type { CelloVisualEditorLabels } from "../types.js";
-import { IconButton, IconTextButton, ValueMenu } from "./controls.js";
+import { FormulaEditor, IconButton, IconTextButton, ValueMenu } from "./controls.js";
 
 const headingStyles = CELLO_HEADING_STYLES.map((heading) => ({
   labelKey: heading.level,
@@ -34,10 +33,11 @@ export interface EditorToolbarModel {
   columnsMode: "normal" | "fit";
   rowsMode: "wrap" | "ellipsis";
   canAddColumn: boolean;
-  structureDisabled: boolean;
+  viewEnabled: boolean;
   selectedColumnResolvedFit: boolean;
   selectedWidthDisplay: string;
   selectedColumnWidth: string | undefined;
+  rowLayoutDisabled: boolean;
   selectedRowWrap: boolean;
   selectedRowHeight: string | undefined;
   showSourceButton: boolean;
@@ -183,9 +183,9 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
               actions.setRowsMode(value as "wrap" | "ellipsis");
             }}
           />
-          <IconButton label={labels.mergeLeft} icon="mergeLeft" disabled={model.controlsDisabled || model.structureDisabled} onClick={actions.mergeLeft} />
-          <IconButton label={labels.mergeUp} icon="mergeUp" disabled={model.controlsDisabled || model.structureDisabled} onClick={actions.mergeUp} />
-          <IconButton label={labels.newRow} icon="row" disabled={model.structureDisabled} onClick={actions.addRow} />
+          <IconButton label={labels.mergeLeft} icon="mergeLeft" disabled={model.controlsDisabled || model.viewEnabled} onClick={actions.mergeLeft} />
+          <IconButton label={labels.mergeUp} icon="mergeUp" disabled={model.controlsDisabled || model.viewEnabled} onClick={actions.mergeUp} />
+          <IconButton label={labels.newRow} icon="row" disabled={model.viewEnabled} onClick={actions.addRow} />
           <IconButton label={labels.newColumn} icon="column" disabled={!model.canAddColumn} onClick={actions.addColumn} />
         </div>
 
@@ -195,6 +195,7 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
             type="button"
             className={["celloVisualButton", model.selectedColumnResolvedFit ? "active" : ""].filter(Boolean).join(" ")}
             aria-label={labels.fit}
+            aria-pressed={model.selectedColumnResolvedFit}
             disabled={model.controlsDisabled}
             onClick={actions.toggleColumnFit}
           >
@@ -204,10 +205,7 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
             ariaLabel={labels.width}
             displayValue={model.selectedWidthDisplay}
             customPlaceholder={labels.width}
-            options={WIDTH_PRESET_NAMES.map((value) => ({
-              label: value,
-              value
-            }))}
+            options={[{ label: labels.defaultOption, value: "" }, ...WIDTH_PRESET_NAMES.map((value) => ({ label: value, value }))]}
             value={model.selectedColumnWidth}
             disabled={model.controlsDisabled}
             onChange={(value) => {
@@ -222,21 +220,22 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
             type="button"
             className={["celloVisualButton", model.selectedRowWrap ? "active" : ""].filter(Boolean).join(" ")}
             aria-label={labels.wrap}
-            disabled={model.controlsDisabled}
+            aria-pressed={model.selectedRowWrap}
+            disabled={model.rowLayoutDisabled}
             onClick={actions.toggleRowWrap}
           >
             {labels.wrap}
           </button>
           <ValueMenu
             ariaLabel={labels.height}
-            displayValue={model.selectedRowHeight ?? "auto"}
+            displayValue={model.selectedRowHeight || "auto"}
             customPlaceholder={labels.height}
             options={ROW_HEIGHT_PRESETS.map((value) => ({
               label: value,
               value
             }))}
-            value={model.selectedRowHeight}
-            disabled={model.controlsDisabled}
+            value={model.selectedRowHeight || "auto"}
+            disabled={model.rowLayoutDisabled}
             onChange={(value) => {
               actions.setRowHeight(value.trim() || undefined);
             }}
@@ -266,21 +265,14 @@ function EditorToolbarIdentity({ actions, model }: { actions: EditorToolbarActio
     <div className="celloVisualToolbarRow celloVisualToolbarTopRow">
       <div className="celloVisualToolbarGroup celloVisualToolbarIdentity">
         <span className="celloVisualCellAddress">{model.selectionUnavailable ? "—" : model.selectedLabel}</span>
-        <div className="celloVisualFormulaEditor">
-          <div className="celloVisualFormulaHighlight" aria-hidden="true">
-            {renderFormulaHighlight(model.selectionUnavailable ? "" : model.selectedContentText)}
-          </div>
-          <textarea
-            className={["celloVisualFormulaInput", "celloVisualFormulaArea", model.selectedContentText.startsWith("=") ? "hasHighlight" : ""].filter(Boolean).join(" ")}
-            aria-label={labels.selectedCellSource}
-            rows={1}
-            value={model.selectionUnavailable ? "" : model.selectedContentText}
-            disabled={model.selectionUnavailable}
-            onChange={(event) => {
-              actions.changeContent(event.target.value);
-            }}
-          />
-        </div>
+        <FormulaEditor
+          key={model.viewEnabled ? model.selectedLabel : undefined}
+          label={labels.selectedCellSource}
+          disabled={model.selectionUnavailable}
+          value={model.selectedContentText}
+          deferCommit={model.viewEnabled}
+          onChange={actions.changeContent}
+        />
       </div>
 
       <label className="celloVisualModifiersPanel">

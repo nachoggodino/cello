@@ -861,7 +861,7 @@
   background: transparent;
 }
 
-.celloVisualGrid td:focus-within textarea {
+.celloVisualGrid td:focus-within textarea:not([readonly]) {
   position: relative;
   z-index: 3;
 }
@@ -947,23 +947,36 @@
   z-index: 3;
 }
 
+/* Only the formatted value participates in layout during navigation. */
 .celloVisualCellEditor.hasDisplayOverlay textarea {
-  color: transparent;
-  caret-color: var(--cello-visual-ink);
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Scroll inside the padding so a line limit never reveals part of the next line. */
+.celloVisualWrappedContent {
+  display: block;
+  height: 100%;
+  overflow: auto;
+}
+
+.celloVisualLineClamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .celloVisualCellDisplay {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  display: grid;
-  align-content: center;
   box-sizing: border-box;
   padding: var(--cello-visual-cell-padding-block) var(--cello-visual-cell-padding-inline);
   font-family: var(--cello-visual-font-code);
   font-size: var(--cello-visual-font-size-small);
   line-height: var(--cello-visual-cell-line-height);
-  pointer-events: none;
 }
 
 .celloVisualCellFormulaHighlight {

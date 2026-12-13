@@ -1,4 +1,4 @@
-import type { Dispatch, KeyboardEvent as ReactKeyboardEvent, RefObject, SetStateAction } from "react";
+import type { CSSProperties, Dispatch, KeyboardEvent as ReactKeyboardEvent, RefObject, SetStateAction } from "react";
 import {
   getCellAddressKey,
   getCellAt,
@@ -82,6 +82,21 @@ export function VisualConfigurationScaffold({
   );
 }
 
+function renderCellContent(value: string, inline: boolean, style: CSSProperties, contentStyle: CSSProperties) {
+  const content = inline ? renderInlineDisplay(value) : value;
+  if (style.WebkitLineClamp) {
+    return (
+      <span className="celloVisualLineClamp" style={{ WebkitLineClamp: style.WebkitLineClamp }}>
+        {content}
+      </span>
+    );
+  }
+  if (style.height && contentStyle.overflow === "auto") {
+    return <span className="celloVisualWrappedContent">{content}</span>;
+  }
+  return content;
+}
+
 export function VisualDataRows({
   activeSheet,
   activeSheetIndex,
@@ -143,6 +158,9 @@ export function VisualDataRows({
   selectedDefaultCol: number | null;
   visibleColumnCount: number;
 }) {
+  const workbookContext = aliases ? { aliases } : {};
+  const contentStyle = getVisualCellContentStyle(workbookContext, activeSheet, rowIndex);
+  const inline = activeSheet.format.kind === "cello" || activeSheet.format.kind === "markdown";
   const rows = [
     <tr key={rowIndex} role="row" aria-rowindex={ariaRowIndex} className={activeSheet.rows[rowIndex]?.kind === "header" ? "celloVisualHeaderRow" : undefined}>
       <th
@@ -174,19 +192,17 @@ export function VisualDataRows({
         const address = { sheetIndex: activeSheetIndex, rowIndex, colIndex };
         const isInRange = selectedRowIndexes.has(rowIndex) && colIndex >= selectedRange.startCol && colIndex <= selectedRange.endCol;
         const cellKey = getCellAddressKey(address);
-        const workbookContext = aliases ? { aliases } : {};
         const toneClass = getCellToneClass(activeSheet, rowIndex, colIndex, workbookContext);
         const isEditing = draftCell?.key === cellKey;
         const computed = computedValues[cellKey];
         const displayValue = getCellFormattedDisplayText(activeSheet, rowIndex, colIndex, computed, workbookContext);
-        const inputValue = draftCell?.key === cellKey ? draftCell.value : getCellContentText(cell);
+        const inputValue = isEditing ? draftCell.value : getCellContentText(cell);
         const cellStyle = withMeasuredFitWidth(getVisualCellStyle(workbookContext, activeSheet, rowIndex, colIndex), measuredFitColumnWidths[colIndex]);
-        const contentStyle = getVisualCellContentStyle(workbookContext, activeSheet, rowIndex);
-        const editorStyle = getVisualCellStyle(workbookContext, activeSheet, rowIndex, colIndex);
+        const editorStyle = { ...cellStyle };
         delete editorStyle.width;
         delete editorStyle.minWidth;
         delete editorStyle.maxWidth;
-        const shouldHighlightFormula = inputValue.startsWith("=") && isEditing;
+        const shouldHighlightFormula = activeSheet.format.kind === "cello" && inputValue.startsWith("=") && isEditing;
         return (
           <td
             key={colIndex}
@@ -216,18 +232,14 @@ export function VisualDataRows({
             colSpan={span.colspan}
             rowSpan={span.rowspan}
             onMouseDown={(event) => {
-              if (event.target instanceof HTMLTextAreaElement) {
-                if (!isEditing && event.detail < 2) {
-                  event.preventDefault();
-                }
-                return;
-              }
+              if (event.button !== 0 || event.target instanceof HTMLTextAreaElement) return;
               event.preventDefault();
               draggingSelectionRef.current = true;
               selectCell(rowIndex, colIndex, event.shiftKey);
             }}
-            onMouseEnter={() => {
-              if (draggingSelectionRef.current) {
+            onMouseMove={(event) => {
+              // Layout shifts can fire mouseenter even while the pointer is stationary.
+              if (draggingSelectionRef.current && event.buttons === 1 && !isSelected) {
                 selectCell(rowIndex, colIndex, true);
               }
             }}
@@ -244,11 +256,10 @@ export function VisualDataRows({
               className={["celloVisualCellEditor", shouldHighlightFormula ? "hasFormulaHighlight" : "", isSelected && !isEditing ? "hasDisplayOverlay" : ""]
                 .filter(Boolean)
                 .join(" ")}
-              style={contentStyle}
             >
               {!isEditing ? (
                 <div className="celloVisualCellDisplay" style={{ ...editorStyle, ...contentStyle }} aria-hidden="true">
-                  {renderInlineDisplay(displayValue)}
+                  {renderCellContent(displayValue, inline, cellStyle, contentStyle)}
                 </div>
               ) : null}
               {shouldHighlightFormula ? (

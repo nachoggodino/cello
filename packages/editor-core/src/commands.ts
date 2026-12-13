@@ -1,4 +1,4 @@
-import type { Modifier } from "../../core/src/internal.js";
+import { resolveWidthToken, type Modifier } from "../../core/src/internal.js";
 import type {
   CellAddress,
   ColorModifierKey,
@@ -14,7 +14,7 @@ import type {
   ToggleModifierKey
 } from "./model.js";
 import { GENERATED_SHEET_NAME_PREFIX } from "./options.js";
-import { getVisibleColumnCount } from "./selectors.js";
+import { getVisibleColumnCount, isRowWrap } from "./selectors.js";
 import { getMergeToken, isMergeToken, parseCellSource } from "./source.js";
 import { createBlankCell, createBlankRow, createBlankSheet, createHeaderRow } from "./workbook.js";
 
@@ -26,11 +26,13 @@ export function updateCellRaw(workbook: EditorWorkbook, address: CellAddress, ra
 }
 
 export function updateCellSource(workbook: EditorWorkbook, address: CellAddress, source: string): EditorWorkbook {
+  if (workbook.sheets[address.sheetIndex]?.format.kind !== "cello") return updateCellRaw(workbook, address, source);
   const parsed = parseCellSource(source);
   return updateCell(workbook, address, () => parsed);
 }
 
 export function updateCellContentSource(workbook: EditorWorkbook, address: CellAddress, source: string): EditorWorkbook {
+  if (workbook.sheets[address.sheetIndex]?.format.kind !== "cello") return updateCellRaw(workbook, address, source);
   return updateCell(workbook, address, (cell) => {
     const parsed = parseCellSource(source);
     if (parsed.modifiers.length === 0) {
@@ -54,16 +56,6 @@ export function updateDefaultCellSource(workbook: EditorWorkbook, sheetIndex: nu
     ...sheet,
     defaults: ensureCellCount(sheet.defaults, colIndex + 1).map((cell, index) => (index === colIndex ? parsed : cell))
   }));
-}
-
-export function updateRowModifierSource(workbook: EditorWorkbook, address: CellAddress, source: string): EditorWorkbook {
-  const modifiers = parseCellSource(`cell${source}`).modifiers;
-  return updateRow(workbook, address.sheetIndex, address.rowIndex, (row) => ({ ...row, modifiers }));
-}
-
-export function updateColumnModifierSource(workbook: EditorWorkbook, sheetIndex: number, headerRowIndex: number, colIndex: number, source: string): EditorWorkbook {
-  const modifiers = parseCellSource(`cell${source}`).modifiers;
-  return updateCell(workbook, { sheetIndex, rowIndex: headerRowIndex, colIndex }, (cell) => ({ ...cell, modifiers }));
 }
 
 export function changeScopedModifiers(
@@ -108,42 +100,41 @@ export function setSheetRowsMode(workbook: EditorWorkbook, sheetIndex: number, m
 }
 
 export function toggleColumnFit(workbook: EditorWorkbook, sheetIndex: number, headerRowIndex: number, colIndex: number): EditorWorkbook {
-  return updateCell(workbook, { sheetIndex, rowIndex: headerRowIndex, colIndex }, (cell) => ({
-    ...cell,
-    modifiers: toggleExclusiveLayoutModifier(cell.modifiers, "fit", ["fit", "width"])
-  }));
+  const layout = workbook.sheets[sheetIndex]?.layout ?? {};
+  return changeScopedModifiers(workbook, "column", { sheetIndex, rowIndex: headerRowIndex, colIndex }, (current) => {
+    const fit = resolveWidthToken(workbook.aliases, layout, current)?.trim().toLowerCase() === "fit";
+    const modifiers = withoutColumnWidth(current);
+    // Toggling an override restores the sheet mode.
+    if (fit !== (layout.columns === "fit")) return modifiers;
+    return fit ? setModifierValue(modifiers, "width", "normal") : [...modifiers, { raw: "fit", key: "fit" }];
+  });
+}
+
+function withoutColumnWidth(modifiers: Modifier[]): Modifier[] {
+  return modifiers.filter(({ key }) => key !== "width" && key !== "fit");
 }
 
 export function setColumnWidth(workbook: EditorWorkbook, sheetIndex: number, headerRowIndex: number, colIndex: number, value: string | undefined): EditorWorkbook {
-  return updateCell(workbook, { sheetIndex, rowIndex: headerRowIndex, colIndex }, (cell) => ({
-    ...cell,
-    modifiers: value
-      ? setModifierValue(
-          cell.modifiers.filter((modifier) => modifier.key !== "fit"),
-          "width",
-          value
-        )
-      : cell.modifiers.filter((modifier) => modifier.key !== "width")
-  }));
+  return changeScopedModifiers(workbook, "column", { sheetIndex, rowIndex: headerRowIndex, colIndex }, (current) => {
+    const modifiers = withoutColumnWidth(current);
+    return value ? setModifierValue(modifiers, "width", value) : modifiers;
+  });
 }
 
 export function toggleRowWrap(workbook: EditorWorkbook, address: CellAddress): EditorWorkbook {
-  return updateRow(workbook, address.sheetIndex, address.rowIndex, (row) => {
-    const hasWrap = row.modifiers.some((modifier) => modifier.key === "wrap");
-    return {
-      ...row,
-      modifiers: hasWrap
-        ? row.modifiers.filter((modifier) => modifier.key !== "wrap")
-        : [...row.modifiers.filter((modifier) => modifier.key !== "ellipsis"), { raw: "wrap", key: "wrap" }]
-    };
+  const sheet = workbook.sheets[address.sheetIndex];
+  const mode = isRowWrap(sheet, address.rowIndex) ? "ellipsis" : "wrap";
+  return changeScopedModifiers(workbook, "row", address, (current) => {
+    const modifiers = current.filter(({ key }) => key !== "wrap" && key !== "ellipsis");
+    if (mode !== (sheet?.layout?.rows ?? "wrap")) modifiers.push({ raw: mode, key: mode });
+    return modifiers;
   });
 }
 
 export function setRowHeight(workbook: EditorWorkbook, address: CellAddress, value: string | undefined): EditorWorkbook {
-  return updateRow(workbook, address.sheetIndex, address.rowIndex, (row) => ({
-    ...row,
-    modifiers: value ? setModifierValue(row.modifiers, "height", value) : row.modifiers.filter((modifier) => modifier.key !== "height")
-  }));
+  return changeScopedModifiers(workbook, "row", address, (modifiers) =>
+    value ? setModifierValue(modifiers, "height", value) : modifiers.filter((modifier) => modifier.key !== "height")
+  );
 }
 
 export function setCellColorModifier(workbook: EditorWorkbook, address: CellAddress, key: ColorModifierKey, value: string): EditorWorkbook {
@@ -267,29 +258,31 @@ export function ensureColumnHeaderRow(workbook: EditorWorkbook, sheetIndex: numb
 }
 
 function updateCell(workbook: EditorWorkbook, address: CellAddress, update: (cell: EditorCell) => EditorCell): EditorWorkbook {
-  return updateSheet(workbook, address.sheetIndex, (sheet) => {
-    const ensured = ensureCellAddress(sheet, address.rowIndex, address.colIndex);
-    return {
-      ...ensured,
-      rows: ensured.rows.map((row, rowIndex) => (rowIndex === address.rowIndex ? updateCellInRow(row, address.colIndex, update) : row))
-    };
-  });
+  return updateRow(
+    workbook,
+    address.sheetIndex,
+    address.rowIndex,
+    (row) => ({
+      ...row,
+      cells: row.cells.map((cell, index) => (index === address.colIndex ? update(cell) : cell))
+    }),
+    address.colIndex
+  );
 }
 
-function updateCellInRow(row: EditorRow, colIndex: number, update: (cell: EditorCell) => EditorCell): EditorRow {
-  return {
-    ...row,
-    cells: row.cells.map((cell, index) => (index === colIndex ? update(cell) : cell))
-  };
-}
-
-function updateRow(workbook: EditorWorkbook, sheetIndex: number, rowIndex: number, update: (row: EditorRow) => EditorRow): EditorWorkbook {
+function updateRow(workbook: EditorWorkbook, sheetIndex: number, rowIndex: number, update: (row: EditorRow) => EditorRow, colIndex = 0): EditorWorkbook {
   return updateSheet(workbook, sheetIndex, (sheet) => {
-    const ensured = ensureCellAddress(sheet, rowIndex, 0);
-    return {
-      ...ensured,
-      rows: ensured.rows.map((row, index) => (index === rowIndex ? update(row) : row))
-    };
+    const rows = [...sheet.rows];
+    if (!rows[rowIndex]?.cells[colIndex]) {
+      const width = Math.max(colIndex + 1, getVisibleColumnCount(sheet));
+      while (rows.length <= rowIndex) rows.push(createBlankRow(width));
+      for (const [index, row] of rows.entries()) {
+        if (row.cells.length < width) rows[index] = { ...row, cells: ensureCellCount(row.cells, width) };
+      }
+    }
+    const target = rows[rowIndex];
+    if (target) rows[rowIndex] = update(target);
+    return { ...sheet, rows };
   });
 }
 
@@ -297,23 +290,6 @@ function updateSheet(workbook: EditorWorkbook, sheetIndex: number, update: (shee
   return {
     ...workbook,
     sheets: workbook.sheets.map((sheet, index) => (index === sheetIndex ? update(sheet) : sheet))
-  };
-}
-
-function ensureCellAddress(sheet: EditorSheet, rowIndex: number, colIndex: number): EditorSheet {
-  const rows = [...sheet.rows];
-  const targetColumnCount = Math.max(colIndex + 1, getVisibleColumnCount(sheet));
-
-  while (rows.length <= rowIndex) {
-    rows.push(createBlankRow(targetColumnCount));
-  }
-
-  return {
-    ...sheet,
-    rows: rows.map((row) => ({
-      ...row,
-      cells: ensureCellCount(row.cells, targetColumnCount)
-    }))
   };
 }
 
@@ -336,11 +312,6 @@ export function setModifierValue(modifiers: Modifier[], key: ColorModifierKey | 
     value
   };
   return [...modifiers.filter((existing) => existing.key !== key), modifier];
-}
-
-function toggleExclusiveLayoutModifier(modifiers: Modifier[], key: "fit", exclusiveKeys: string[]): Modifier[] {
-  const hasModifier = modifiers.some((modifier) => modifier.key === key);
-  return hasModifier ? modifiers.filter((modifier) => modifier.key !== key) : [...modifiers.filter((modifier) => !exclusiveKeys.includes(modifier.key)), { raw: key, key }];
 }
 
 function withoutLayoutKey(layout: EditorSheet["layout"], key: "columns" | "rows"): NonNullable<EditorSheet["layout"]> {

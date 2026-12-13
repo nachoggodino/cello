@@ -42,13 +42,11 @@ export function loadExternalSourceText(options: ParseOptions, rawPath: string): 
   return { resolvedPath, text };
 }
 
-export function assertForeignTableLimits(sheet: SheetNode, options: ParseOptions): void {
+export function assertForeignTableLimits(options: ParseOptions, rowCount: number, columnCount: number, cellCount: number): void {
   const maxRows = options.externalLimits?.maxRows ?? 100_000;
   const maxColumns = options.externalLimits?.maxColumns ?? 1_024;
   const maxCells = options.externalLimits?.maxCells ?? 1_000_000;
-  const columnCount = sheet.rows.reduce((max, row) => Math.max(max, row.cells.length), 0);
-  const cellCount = sheet.rows.reduce((total, row) => total + row.cells.length, 0);
-  if (sheet.rows.length > maxRows) {
+  if (rowCount > maxRows) {
     throw new Error(`Foreign table exceeds the ${maxRows}-row limit.`);
   }
   if (columnCount > maxColumns) {

@@ -1,5 +1,5 @@
 import type { Diagnostic as CelloDiagnostic } from "@nachoggodino/cello";
-import { parse } from "@nachoggodino/cello";
+import { evaluate, parse } from "@nachoggodino/cello";
 import type { ExtensionContext, TextDocument } from "vscode";
 import * as vscode from "vscode";
 import { createExternalSourceResolver } from "./externalSources.js";
@@ -9,42 +9,67 @@ const diagnosticSource = "Cello";
 export function registerDiagnostics(context: ExtensionContext): void {
   const collection = vscode.languages.createDiagnosticCollection("cello");
 
-  const refresh = (document: TextDocument): void => {
-    if (document.languageId !== "cel") {
-      return;
-    }
-    collection.set(document.uri, collectDiagnostics(document));
+  const pending = new Map<TextDocument, NodeJS.Timeout>();
+  const cancel = (document: TextDocument) => {
+    clearTimeout(pending.get(document));
+    pending.delete(document);
   };
-
-  for (const document of vscode.workspace.textDocuments) {
-    refresh(document);
-  }
-
+  const refresh = (document: TextDocument) => {
+    cancel(document);
+    if (document.languageId === "cel") refreshDiagnostics(document, collection, pending);
+  };
+  for (const document of vscode.workspace.textDocuments) refresh(document);
   context.subscriptions.push(
     collection,
+    new vscode.Disposable(() => {
+      for (const document of pending.keys()) cancel(document);
+    }),
     vscode.workspace.onDidOpenTextDocument(refresh),
     vscode.workspace.onDidChangeTextDocument((event) => {
       refresh(event.document);
     }),
     vscode.workspace.onDidCloseTextDocument((document) => {
+      cancel(document);
       collection.delete(document.uri);
     })
   );
 }
 
-function collectDiagnostics(document: TextDocument): vscode.Diagnostic[] {
-  let diagnostics: CelloDiagnostic[];
+function refreshDiagnostics(document: TextDocument, collection: vscode.DiagnosticCollection, pending: Map<TextDocument, NodeJS.Timeout>) {
+  const workbook = parseDocument(document);
+  const publish = (diagnostics: CelloDiagnostic[]) => {
+    collection.set(
+      document.uri,
+      diagnostics.map((diagnostic) => toVsCodeDiagnostic(document, diagnostic))
+    );
+  };
+  publish(workbook.diagnostics);
+  if (!workbook.sheets.some((sheet) => sheet.rows.some((row) => row.cells.some((cell) => cell.kind === "formula")))) return;
+  // Keep syntax feedback immediate and coalesce evaluation while typing.
+  const version = document.version;
+  const timer = setTimeout(() => {
+    void evaluate(workbook)
+      .then((result) => {
+        if (pending.get(document) === timer && !document.isClosed && version === document.version) publish(result.diagnostics);
+      })
+      .catch((error: unknown) => {
+        console.error("Cello formula evaluation failed", error);
+      });
+  }, 200);
+  pending.set(document, timer);
+}
+
+function parseDocument(document: TextDocument) {
+  const text = document.getText();
   try {
     const externalSources = createExternalSourceResolver({
       documentUri: document.uri,
       workspaceFolders: vscode.workspace.workspaceFolders
     });
-    diagnostics = parse(document.getText(), externalSources).diagnostics;
+    return parse(text, externalSources);
   } catch {
-    diagnostics = parse(document.getText()).diagnostics;
+    return parse(text);
   }
-
-  return diagnostics.map((diagnostic) => toVsCodeDiagnostic(document, diagnostic));
 }
 
 function toVsCodeDiagnostic(document: TextDocument, diagnostic: CelloDiagnostic): vscode.Diagnostic {
@@ -58,5 +83,6 @@ function toVsCodeDiagnostic(document: TextDocument, diagnostic: CelloDiagnostic)
     diagnostic.severity === "error" ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning
   );
   output.source = diagnosticSource;
+  output.code = diagnostic.code;
   return output;
 }

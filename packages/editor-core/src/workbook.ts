@@ -1,23 +1,10 @@
-import { parse } from "../../core/src/internal.js";
 import type { SheetNode, WorkbookAst } from "../../core/src/internal.js";
 import type { EditorCell, EditorRow, EditorSheet, EditorWorkbook } from "./model.js";
-import { DEFAULT_SHEET_NAME, rejectExternalSource } from "./options.js";
-import type { CreateEditorWorkbookOptions } from "./options.js";
-import { parseCellSource, toBaseRaw } from "./source.js";
-
-export function createEditorWorkbook(source: string, options: CreateEditorWorkbookOptions = {}): EditorWorkbook {
-  const ast = parse(source, {
-    ...(options.anonymousSheetName === undefined ? {} : { anonymousSheetName: options.anonymousSheetName }),
-    ...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
-    readExternalSource: options.readExternalSource ?? rejectExternalSource,
-    ...(options.strict === undefined ? {} : { strict: options.strict })
-  });
-
-  return createEditorWorkbookFromAst(ast);
-}
+import { DEFAULT_SHEET_NAME } from "./options.js";
+import { parseCellSource } from "./source.js";
 
 export function createEditorWorkbookFromAst(ast: WorkbookAst): EditorWorkbook {
-  const sheets = ast.sheets.map((sheet) => createEditorSheetFromAst(sheet));
+  const sheets = ast.sheets.map(createEditorSheetFromAst);
 
   return {
     aliases: ast.aliases,
@@ -34,15 +21,16 @@ function createEditorSheetFromAst(sheet: SheetNode): EditorSheet {
     ...(sheet.format.kind === "json" && sheet.format.path ? { externalSource: { path: sheet.format.path, status: "unresolved" } } : {}),
     defaults: sheet.columns.map((column) => {
       const source = column.modifiers.find((modifier) => modifier.key === "default")?.value ?? "";
-      return parseDefaultCellSource(source);
+      return source ? parseCellSource(source) : createBlankCell();
     }),
     rows: sheet.rows.map((row) => ({
       kind: row.kind,
       modifiers: row.modifiers,
-      cells: row.cells.map((cell) => ({
-        raw: toBaseRaw(cell.raw, cell.kind),
-        modifiers: cell.kind === "formula" ? parseCellSource(cell.raw).modifiers : cell.modifiers
-      }))
+      cells: row.cells.map((cell) => {
+        if (sheet.format.kind !== "cello") return { raw: cell.raw, modifiers: [], literalValue: cell.value };
+        if (row.kind === "header") return { raw: cell.raw, modifiers: cell.modifiers };
+        return { raw: cell.formula ?? (cell.modifiers.length ? parseCellSource(cell.raw).raw : cell.raw), modifiers: cell.modifiers };
+      })
     }))
   };
 }
@@ -76,11 +64,4 @@ export function createHeaderRow(columnCount: number): EditorRow {
 
 export function createBlankCell(): EditorCell {
   return { raw: "", modifiers: [] };
-}
-
-function parseDefaultCellSource(source: string): EditorCell {
-  if (source.length === 0) {
-    return createBlankCell();
-  }
-  return parseCellSource(source);
 }

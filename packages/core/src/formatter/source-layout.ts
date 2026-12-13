@@ -1,3 +1,4 @@
+import { applySourcePatches, type SourcePatch } from "../shared/source-patches.js";
 import { parseDocument } from "../parser/parse.js";
 import type { CelloRowSourceLocation, CelloSourceSpan } from "../shared/types.js";
 import { parseTrailingModifiers } from "../shared/utils.js";
@@ -15,11 +16,6 @@ interface LayoutRow {
   cells: string[];
 }
 
-interface SourceReplacement {
-  span: CelloSourceSpan;
-  text: string;
-}
-
 /**
  * Formats recognized native Cello table blocks while preserving all other source.
  * When a range is provided, every contiguous table block intersecting it is formatted.
@@ -28,7 +24,7 @@ export function formatSource(source: string, options: FormatSourceOptions = {}):
   const layout = options.layout ?? "compact";
   const range = options.range;
   const document = parseDocument(source, { readExternalSource: () => "" });
-  const replacements: SourceReplacement[] = [];
+  const replacements: SourcePatch[] = [];
 
   for (const sheet of document.sourceMap.sheets) {
     if (!sheet.editable || sheet.format.kind !== "cello") {
@@ -43,7 +39,7 @@ export function formatSource(source: string, options: FormatSourceOptions = {}):
     }
   }
 
-  return applySourceReplacements(source, replacements);
+  return applySourcePatches(source, replacements);
 }
 
 function collectBlocks(source: string, locations: CelloRowSourceLocation[]): LayoutRow[][] {
@@ -101,7 +97,7 @@ function getSupportedPrefix(prefix: string, sourceKind: CelloRowSourceLocation["
   return parseTrailingModifiers(prefix).base.length === 0 ? prefix : undefined;
 }
 
-function formatBlock(block: LayoutRow[], layout: CelloSourceLayout): SourceReplacement[] {
+function formatBlock(block: LayoutRow[], layout: CelloSourceLayout): SourcePatch[] {
   if (layout === "compact") {
     return block.map((row) => ({ span: row.location.lineSpan, text: formatCompactRow(row) }));
   }
@@ -137,12 +133,4 @@ function formatPrettyRow(row: LayoutRow, prefixWidth: number, widths: number[]):
 
 function spansIntersect(left: CelloSourceSpan, right: CelloSourceSpan): boolean {
   return left.start <= right.end && right.start <= left.end;
-}
-
-function applySourceReplacements(source: string, replacements: SourceReplacement[]): string {
-  let result = source;
-  for (const replacement of [...replacements].sort((left, right) => right.span.start - left.span.start)) {
-    result = `${result.slice(0, replacement.span.start)}${replacement.text}${result.slice(replacement.span.end)}`;
-  }
-  return result;
 }

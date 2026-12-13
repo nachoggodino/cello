@@ -1,8 +1,8 @@
 import {
   CELLO_HEADING_STYLES,
-  DEFAULT_COLUMN_WIDTH,
   cleanInlineDisplayText,
   expandAliasModifiers,
+  findLastModifier,
   fitCandidateValue,
   formatDisplayValue,
   getInlineTextStyle,
@@ -11,18 +11,20 @@ import {
   heightContentToCss,
   heightOuterToCss,
   isFitCandidateCell,
-  resolveColumnWidth,
+  resolveColumnModifiers,
   resolveRowLayout,
+  resolveRowMode,
+  resolveWidthToken,
   widthOuterToCss,
   type Modifier,
   type ResolvedRowLayout,
-  type ResolvedWidth,
-  type SheetNode
+  type ResolvedWidth
 } from "../../core/src/internal.js";
 import type { CellAddress, ComputedCellValue, EditorCell, EditorCellStyle, EditorRow, EditorSheet, EditorWorkbook, ModifierScope } from "./model.js";
 import type { CellKind } from "../../core/src/internal.js";
 import { createBlankCell, createBlankRow } from "./workbook.js";
-import { isMergeToken } from "./source.js";
+import { columnLetter } from "../../core/src/shared/utils.js";
+import { getCellSourceText, isMergeToken } from "./source.js";
 
 export function getSelectedCell(workbook: { sheets: EditorSheet[] }, address: CellAddress): EditorCell {
   return getCellAt(workbook.sheets[address.sheetIndex], address.rowIndex, address.colIndex);
@@ -41,14 +43,7 @@ export function getRowAt(sheet: EditorSheet | undefined, rowIndex: number): Edit
 }
 
 export function getColumnName(index: number): string {
-  let n = index + 1;
-  let out = "";
-  while (n > 0) {
-    const rem = (n - 1) % 26;
-    out = String.fromCharCode(65 + rem) + out;
-    n = Math.floor((n - 1) / 26);
-  }
-  return out;
+  return columnLetter(index + 1);
 }
 
 export function getVisibleRowCount(sheet: EditorSheet | undefined): number {
@@ -56,11 +51,11 @@ export function getVisibleRowCount(sheet: EditorSheet | undefined): number {
 }
 
 export function getVisibleColumnCount(sheet: EditorSheet | undefined): number {
-  const actual = sheet ? Math.max(sheet.defaults.length, ...sheet.rows.map((row) => row.cells.length)) : 0;
-  return actual;
+  return sheet ? sheet.rows.reduce((max, row) => Math.max(max, row.cells.length), sheet.defaults.length) : 0;
 }
 
 export function getCellStyle(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number, workbook?: Pick<EditorWorkbook, "aliases">): EditorCellStyle {
+  if (sheet && sheet.format.kind !== "cello" && sheet.format.kind !== "markdown") return {};
   const raw = getCellAt(sheet, rowIndex, colIndex).raw;
   return {
     ...getInlineTextStyle(raw),
@@ -71,7 +66,7 @@ export function getCellStyle(sheet: EditorSheet | undefined, rowIndex: number, c
 export function getVisualCellStyle(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): EditorCellStyle {
   return {
     ...getCellStyle(sheet, rowIndex, colIndex, workbook),
-    ...getVisualColumnStyle(workbook, sheet, rowIndex, colIndex),
+    ...getVisualColumnStyle(workbook, sheet, colIndex),
     ...getVisualRowStyle(workbook, sheet, rowIndex)
   };
 }
@@ -80,9 +75,9 @@ export function getCellToneClass(sheet: EditorSheet | undefined, rowIndex: numbe
   return getToneClasses(getEffectiveModifiers(sheet, rowIndex, colIndex, workbook), "celloVisualTone").join(" ");
 }
 
-export function getVisualColumnStyle(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): EditorCellStyle {
-  const width = getVisualColumnWidth(workbook, sheet, rowIndex, colIndex);
-  const cssWidth = columnWidthToCss(width);
+export function getVisualColumnStyle(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, colIndex: number): EditorCellStyle {
+  const width = getVisualColumnWidth(workbook, sheet, colIndex);
+  const cssWidth = widthOuterToCss(width);
   return {
     width: cssWidth,
     minWidth: cssWidth,
@@ -90,8 +85,8 @@ export function getVisualColumnStyle(workbook: Pick<EditorWorkbook, "aliases"> |
   };
 }
 
-export function getVisualColumnWidth(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): ResolvedWidth {
-  return getResolvedVisualColumnWidth(workbook, sheet, rowIndex, colIndex);
+export function getVisualColumnWidth(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, colIndex: number): ResolvedWidth {
+  return resolveColumnModifiers(workbook ?? {}, sheet?.layout ?? {}, getLayoutModifiers(sheet, colIndex));
 }
 
 export function getVisualRowStyle(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, rowIndex: number): EditorCellStyle {
@@ -121,13 +116,11 @@ export function getVisualCellContentStyle(workbook: Pick<EditorWorkbook, "aliase
     };
     return rowLayout.height.kind === "auto" ? wrapStyle : { ...wrapStyle, overflow: "auto" };
   }
-  const ellipsisStyle: EditorCellStyle = {
+  return {
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis"
   };
-  const contentHeight = heightContentToCss(rowLayout.height);
-  return contentHeight ? { ...ellipsisStyle, maxHeight: contentHeight } : ellipsisStyle;
 }
 
 export function hasScopedModifier(sheet: EditorSheet | undefined, address: CellAddress, scope: ModifierScope, key: string): boolean {
@@ -142,20 +135,16 @@ export function getScopedToneValue(sheet: EditorSheet | undefined, address: Cell
   return getScopeModifiers(sheet, address, scope).find((modifier) => modifier.key === "tone")?.value;
 }
 
-export function getColumnWidthValue(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): string {
-  return getColumnModifiers(sheet, rowIndex, colIndex).find((modifier) => modifier.key === "width")?.value ?? "";
-}
-
-export function isColumnFit(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): boolean {
-  return getColumnModifiers(sheet, rowIndex, colIndex).some((modifier) => modifier.key === "fit");
+export function getColumnWidthValue(sheet: EditorSheet | undefined, colIndex: number): string {
+  return resolveWidthToken(undefined, {}, getLayoutModifiers(sheet, colIndex)) ?? "";
 }
 
 export function isRowWrap(sheet: EditorSheet | undefined, rowIndex: number): boolean {
-  return Boolean(sheet?.rows[rowIndex]?.modifiers.some((modifier) => modifier.key === "wrap"));
+  return resolveRowMode(sheet?.layout ?? {}, sheet?.rows[rowIndex]?.modifiers ?? []) === "wrap";
 }
 
 export function getRowHeightValue(sheet: EditorSheet | undefined, rowIndex: number): string {
-  return sheet?.rows[rowIndex]?.modifiers.find((modifier) => modifier.key === "height")?.value ?? "";
+  return findLastModifier(sheet?.rows[rowIndex]?.modifiers ?? [], "height")?.value ?? "";
 }
 
 export function getCellHeadingPrefix(cell: EditorCell): string | undefined {
@@ -187,24 +176,11 @@ export interface VisualCellSpan {
 }
 
 export function getVisualCellSpan(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): VisualCellSpan {
-  const origin = findMergeOrigin(sheet, rowIndex, colIndex);
-  if (!origin || origin.rowIndex !== rowIndex || origin.colIndex !== colIndex) {
-    return { hidden: true, colspan: 1, rowspan: 1 };
-  }
-
+  if (sheet?.format.kind !== "cello") return { hidden: false, colspan: 1, rowspan: 1 };
+  if (isMergeToken(getCellAt(sheet, rowIndex, colIndex).raw)) return { hidden: true, colspan: 1, rowspan: 1 };
   const colspan = getHorizontalSpan(sheet, rowIndex, colIndex);
   const rowspan = getVerticalSpan(sheet, rowIndex, colIndex, colspan);
   return { hidden: false, colspan, rowspan };
-}
-
-export function getCellDisplayText(cell: EditorCell, computed?: ComputedCellValue): string {
-  if (isMergeToken(cell.raw)) {
-    return "";
-  }
-  if (cell.raw.startsWith("=")) {
-    return computed === null || computed === undefined ? cell.raw : String(computed);
-  }
-  return cleanInlineDisplayText(cell.raw, cell.raw);
 }
 
 export function getCellFormattedDisplayText(
@@ -215,6 +191,7 @@ export function getCellFormattedDisplayText(
   workbook?: Pick<EditorWorkbook, "aliases">
 ): string {
   const cell = getCellAt(sheet, rowIndex, colIndex);
+  if (cell.literalValue !== undefined && sheet?.format.kind !== "markdown") return String(cell.literalValue ?? "");
   if (isMergeToken(cell.raw)) {
     return "";
   }
@@ -231,6 +208,7 @@ export function getCellFitMeasureText(
   workbook?: Pick<EditorWorkbook, "aliases">
 ): string | undefined {
   const cell = getCellAt(sheet, rowIndex, colIndex);
+  if (cell.literalValue !== undefined) return cell.raw;
   const span = getVisualCellSpan(sheet, rowIndex, colIndex);
   const kind: CellKind = cell.raw.startsWith("=") ? "formula" : "value";
   if (span.hidden || !isFitCandidateCell({ kind, colspan: span.colspan, rowspan: span.rowspan })) {
@@ -243,7 +221,8 @@ export function getCellFitMeasureText(
     value: cell.raw,
     ...(computed === undefined ? {} : { computed })
   };
-  return fitCandidateValue(candidate, getEffectiveModifiers(sheet, rowIndex, colIndex, workbook));
+  const value = fitCandidateValue(candidate, getEffectiveModifiers(sheet, rowIndex, colIndex, workbook));
+  return value === undefined ? undefined : cleanInlineDisplayText(cell.raw, value);
 }
 
 function getEffectiveModifiers(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number, workbook?: Pick<EditorWorkbook, "aliases">): Modifier[] {
@@ -251,6 +230,7 @@ function getEffectiveModifiers(sheet: EditorSheet | undefined, rowIndex: number,
   const rowModifiers = sheet?.rows[rowIndex]?.modifiers ?? [];
   const cellModifiers = sheet?.rows[rowIndex]?.cells[colIndex]?.modifiers ?? [];
 
+  if (!columnModifiers.length && !rowModifiers.length && !cellModifiers.length) return [];
   return mergeModifiers(columnModifiers, rowModifiers, cellModifiers).flatMap((modifier) => expandAliasModifiers(workbook?.aliases, modifier));
 }
 
@@ -264,19 +244,40 @@ function getScopeModifiers(sheet: EditorSheet | undefined, address: CellAddress,
   return getColumnModifiers(sheet, address.rowIndex, address.colIndex);
 }
 
-function getColumnModifiers(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): Modifier[] {
-  if (!sheet) {
-    return [];
-  }
+// A section inherits its preceding header. Physical widths follow the parser's
+// sheet.columns instead: each header replaces just the columns it declares.
+const headersByRows = new WeakMap<EditorRow[], { sections: Array<EditorRow | undefined>; columns: number[] }>();
 
-  for (let index = Math.min(rowIndex, sheet.rows.length - 1); index >= 0; index -= 1) {
-    const row = sheet.rows[index];
-    if (row?.kind === "header") {
-      return row.cells[colIndex]?.modifiers ?? [];
+function getHeaders(rows: EditorRow[]) {
+  const cached = headersByRows.get(rows);
+  if (cached) return cached;
+  const columns: number[] = [];
+  let current: EditorRow | undefined;
+  const sections = rows.map((row, index) => {
+    if (row.kind === "header") {
+      current = row;
+      for (let col = 0; col < row.cells.length; col++) columns[col] = index;
     }
-  }
+    return current;
+  });
+  const headers = { sections, columns };
+  headersByRows.set(rows, headers);
+  return headers;
+}
 
-  return [];
+export function getLayoutHeaderIndex(sheet: EditorSheet | undefined, colIndex: number): number | undefined {
+  return sheet && getHeaders(sheet.rows).columns[colIndex];
+}
+
+function getLayoutModifiers(sheet: EditorSheet | undefined, colIndex: number): Modifier[] {
+  const index = getLayoutHeaderIndex(sheet, colIndex);
+  return index === undefined ? [] : (sheet?.rows[index]?.cells[colIndex]?.modifiers ?? []);
+}
+
+function getColumnModifiers(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): Modifier[] {
+  if (!sheet) return [];
+  const headers = getHeaders(sheet.rows).sections;
+  return headers[Math.min(rowIndex, headers.length - 1)]?.cells[colIndex]?.modifiers ?? [];
 }
 
 function mergeModifiers(...groups: Modifier[][]): Modifier[] {
@@ -288,10 +289,6 @@ function mergeModifiers(...groups: Modifier[][]): Modifier[] {
     }
   }
   return Array.from(merged.values());
-}
-
-function getCellSourceText(cell: EditorCell): string {
-  return `${cell.raw}${cell.modifiers.map((modifier) => `[${modifier.raw}]`).join("")}`;
 }
 
 function getRawDisplayValue(cell: EditorCell, computed?: ComputedCellValue): string | number | boolean | null {
@@ -310,59 +307,8 @@ function getRawDisplayValue(cell: EditorCell, computed?: ComputedCellValue): str
   return cell.raw;
 }
 
-function getResolvedVisualColumnWidth(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): ResolvedWidth {
-  const visualSheet: SheetNode = {
-    name: sheet?.name ?? "",
-    format: sheet?.format ?? { kind: "cello" },
-    layout: sheet?.layout ?? {},
-    rows: [],
-    columns: Array.from({ length: colIndex + 1 }, (_, index) => ({
-      index: index + 1,
-      letter: "",
-      modifiers: index === colIndex ? getColumnModifiers(sheet, rowIndex, colIndex) : [],
-      hidden: false
-    })),
-    views: []
-  };
-  const width = resolveColumnWidth(workbook ?? {}, visualSheet, colIndex);
-  return width;
-}
-
-function columnWidthToCss(width: ResolvedWidth): string {
-  const resolved = width.kind === "fit" ? DEFAULT_COLUMN_WIDTH : width;
-  if (resolved.value === undefined || resolved.unit === undefined) {
-    return columnWidthToCss(DEFAULT_COLUMN_WIDTH);
-  }
-  return widthOuterToCss(resolved);
-}
-
 function getResolvedVisualRowLayout(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, rowIndex: number): ResolvedRowLayout {
-  const visualSheet: SheetNode = {
-    name: sheet?.name ?? "",
-    format: sheet?.format ?? { kind: "cello" },
-    layout: sheet?.layout ?? {},
-    rows: [],
-    columns: [],
-    views: []
-  };
-  return resolveRowLayout(workbook ?? {}, visualSheet, sheet?.rows[rowIndex]?.modifiers ?? []);
-}
-
-function findMergeOrigin(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): { rowIndex: number; colIndex: number } | undefined {
-  const cell = getCellAt(sheet, rowIndex, colIndex);
-  if (cell.raw === "<") {
-    for (let left = colIndex - 1; left >= 0; left -= 1) {
-      const candidate = findMergeOrigin(sheet, rowIndex, left);
-      if (candidate) {
-        return candidate;
-      }
-    }
-    return undefined;
-  }
-  if (cell.raw === "^") {
-    return findMergeOrigin(sheet, rowIndex - 1, colIndex);
-  }
-  return { rowIndex, colIndex };
+  return resolveRowLayout(workbook ?? {}, { layout: sheet?.layout ?? {} }, sheet?.rows[rowIndex]?.modifiers ?? []);
 }
 
 function getHorizontalSpan(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): number {

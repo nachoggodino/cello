@@ -415,6 +415,15 @@ describe("parse (unit-focused edge cases)", () => {
     ).toContainEqual(expect.objectContaining({ level: "error", code: "external-source-error" }));
   });
 
+  it("does not expose partially imported tables when row or cell limits fail", () => {
+    const csv = parse("@sheet Data [csv]\n-> data.csv", { externalLimits: { maxCells: 3 }, readExternalSource: () => "a,b\n1,2" });
+    expect(csv.diagnostics[0]?.message).toContain("3-cell limit");
+    expect(csv.sheets[0]?.rows).toEqual([]);
+    const json = parse('@sheet Data [json]\n[{"id":1},{"id":2}]', { externalLimits: { maxRows: 2 } });
+    expect(json.diagnostics[0]?.message).toContain("2-row limit");
+    expect(json.sheets[0]?.rows).toHaveLength(1);
+  });
+
   it("reports malformed external JSON with owning and external provenance", () => {
     const ast = parse("@sheet Data [json]\n-> ./data.json", {
       readExternalSource: () => '[\n  {"name": "Ada"},\n]'

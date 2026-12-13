@@ -1,6 +1,7 @@
 import type { CelloSourceLayout } from "../../core/src/internal.js";
 import { createEditorDocument } from "./document.js";
-import { executeEditorCommand } from "./execute-command.js";
+import { hasEditorVerticalMerges } from "./table-view.js";
+import { executeWithViewLocks } from "./execute-command.js";
 import { formatEditorDocument } from "./layout.js";
 import type { EditorDocumentCommand } from "./document-command-model.js";
 import type { EditorCommandResult, EditorDocument, SheetTableViewState } from "./model.js";
@@ -120,7 +121,12 @@ class EditorSessionStore implements EditorSession {
         document: this.#snapshot.document
       };
     }
-    const result = executeEditorCommand(this.#snapshot.document, command, this.#documentOptions);
+    const result = executeWithViewLocks(
+      this.#snapshot.document,
+      command,
+      this.#documentOptions,
+      (sheet) => Boolean(this.#tableViews[sheet.name]?.enabled) && !hasEditorVerticalMerges(sheet)
+    );
     if (result.ok && result.source !== this.#snapshot.source) {
       this.#publish({ document: result.document, mode: "visual" });
     }
