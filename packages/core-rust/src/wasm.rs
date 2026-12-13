@@ -249,3 +249,12 @@ pub unsafe extern "C" fn document_edit_token(id:u32,expected:u32,sheet:usize,row
     let layout=match pretty{0=>Layout::Compact,1=>Layout::Pretty,_=>return 0};
     SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.edit_tokens(expected,&[crate::document::ScalarEdit{sheet,row,col,replacement:value}],layout).is_ok())))
 }
+
+#[no_mangle]
+pub extern "C" fn document_append_sheet(id:u32,expected:u32)->u32{
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.append_sheet(expected).is_ok())))
+}
+#[no_mangle]
+pub extern "C" fn document_remove_sheet(id:u32,expected:u32,sheet:usize)->u32{
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.remove_sheet(expected,sheet).is_ok())))
+}

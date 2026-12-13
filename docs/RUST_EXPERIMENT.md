@@ -170,3 +170,7 @@ Generalize retained cell patch planning to complete explicit cell-source tokens,
 ## Phase 33
 
 Support Unicode sheet and alias names using NFC normalization for collision checks, retaining original spelling and case as the TypeScript identity contract requires. The incremental sheet parser uses the same normalized keys. Ambiguous identities still fail closed rather than attempting to produce a misleading workbook; full tolerant identity diagnostics remain a parser migration item. The pinned unicode-normalization dependency is shared by native and WASM builds. Browser fallback coverage uses an unknown sheet modifier instead of a valid non-ASCII name.
+
+## Phase 34
+
+Add sheet lifecycle commands to the retained native editor with the same generated name policy, explicit source provenance, revision checks, semantic postconditions and reversible history. Removal currently restricts itself to explicit native sheets with LF line endings and no global aliases; unsupported or ambiguous spans fail closed. Append preserves the original line ending convention. Differential tests compare generated names, exact source and undo with the TypeScript editor. No application defaults or HyperFormula behavior change.

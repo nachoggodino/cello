@@ -935,3 +935,30 @@ impl Workbook<'_>{
         Ok(format!("<div class=\"cello-workbook\">\n    <div class=\"cello-tabs\">{tabs}</div>\n    {sections}\n  </div>"))
     }
 }
+
+impl<'a> Workbook<'a>{
+    pub(crate) fn expect_append_sheet(&mut self,name:&'a str)->Result<(),&'static str>{
+        if self.sheets.is_empty()||!self.diagnostics.is_empty()||self.sheets.iter().any(|s|s.name==name){return Err("unsupported sheet addition");}
+        self.sheets.push(new_sheet(name));
+        Ok(())
+    }
+    pub(crate) fn next_sheet_name(&self)->String{
+        let mut i=self.sheets.len()+1;
+        loop{
+            let name=format!("Sheet{i}");
+            if !self.sheets.iter().any(|s|s.name==name){return name;}
+            i+=1;
+        }
+    }
+    pub(crate) fn expect_remove_sheet(&mut self,sheet:usize,first_line:usize,removed_lines:usize)->Result<(),&'static str>{
+        if self.sheets.len()<=1||sheet>=self.sheets.len()||!self.diagnostics.is_empty()||!self.aliases.is_empty()||
+           self.sheets.iter().any(|s|s.format!=Format::Native||s.external){return Err("unsupported sheet removal");}
+        self.sheets.remove(sheet);
+        for s in &mut self.sheets{
+            for r in &mut s.rows{
+                if r.line>first_line{r.line=r.line.checked_sub(removed_lines).ok_or("line rebase")?;}
+            }
+        }
+        Ok(())
+    }
+}

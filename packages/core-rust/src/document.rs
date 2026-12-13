@@ -619,3 +619,34 @@ impl Document<'_>{
         self.workbook.independent_sheet_name()
     }
 }
+
+pub(crate) fn with_append_sheet<T>(source:&str,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_document(source)?;
+    if doc.sheets.is_empty()||doc.sheets.iter().any(|s|s.declaration.is_none()||s.external.is_some()){return Err("unsupported sheet addition");}
+    let name=doc.workbook.next_sheet_name();
+    doc.workbook.expect_append_sheet(&name)?;
+    let ending=if source.contains("\r\n"){"\r\n"}else{"\n"};
+    let mut next=source.to_owned();
+    if !source.ends_with(ending){next.push_str(ending);}
+    next.push_str(ending);next.push_str("@sheet ");next.push_str(&name);
+    finish(next,&doc.workbook)
+}
+
+pub(crate) fn with_remove_sheet<T>(source:&str,index:usize,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_document(source)?;
+    let sheet=doc.sheets.get(index).ok_or("sheet address")?;
+    if doc.sheets.iter().any(|s|s.declaration.is_none())||source.contains('\r'){return Err("unsupported removal provenance");}
+    let first=sheet.declaration.as_ref().unwrap().line;
+    let mut start=byte_at_utf16(source,sheet.span.start)?;
+    let mut end=byte_at_utf16(source,sheet.span.end)?;
+    while start>0&&source.as_bytes()[start-1]==b'\n'{start-=1;}
+    while end<source.len()&&source.as_bytes()[end]==b'\n'{
+        end+=1;
+        if source.as_bytes().get(end)==Some(&b'\n'){end+=1;break;}
+    }
+    let removed_lines=source[start..end].bytes().filter(|b|*b==b'\n').count();
+    doc.workbook.expect_remove_sheet(index,first,removed_lines)?;
+    let mut next=String::with_capacity(source.len()-(end-start));
+    next.push_str(&source[..start]);next.push_str(&source[end..]);
+    finish(next,&doc.workbook)
+}

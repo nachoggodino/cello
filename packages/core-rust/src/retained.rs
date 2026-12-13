@@ -338,3 +338,12 @@ fn verified_document(next:String,expected:&crate::semantic::Workbook<'_>)->Resul
     if !doc.borrow_dependent().matches_workbook(expected){return Err("structural postcondition failed");}
     Ok(doc)
 }
+
+impl Session{
+    pub fn append_sheet(&mut self,expected:u32)->Result<(),&'static str>{
+        self.apply_structure(expected,|source|crate::document::with_append_sheet(source,verified_document))
+    }
+    pub fn remove_sheet(&mut self,expected:u32,sheet:usize)->Result<(),&'static str>{
+        self.apply_structure(expected,|source|crate::document::with_remove_sheet(source,sheet,verified_document))
+    }
+}
