@@ -277,7 +277,7 @@ impl Session {
     pub fn insert_row(&mut self,expected:u32,sheet:usize,after:Option<usize>,layout:Layout)->Result<(),&'static str>{
         if expected!=self.revision{return Err("stale revision");}
         let document=crate::document::with_insert_row(self.source(),sheet,after,layout,|next,expected_workbook|{
-            let document=OwnedDocument::try_new(next,parse_document)?;
+            let document=OwnedDocument::try_new(next,|source|parse_document(source))?;
             if !document.borrow_dependent().matches_workbook(expected_workbook){return Err("structural postcondition failed");}
             Ok(document)
         })?;
