@@ -76,7 +76,7 @@ async function buildBrowserEntry(name, entry) {
       minify: true,
       sourcemap: false,
       lib: { entry, formats: ["es"], fileName: name },
-      rollupOptions: {
+      rolldownOptions: {
         external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime"]
       }
     }
