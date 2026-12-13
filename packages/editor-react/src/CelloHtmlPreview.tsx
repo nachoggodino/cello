@@ -62,7 +62,7 @@ export function CelloHtmlPreview({
         html: current.html,
         status: "rendering"
       }));
-      const renderPromise = renderSource ? renderSource(snapshot.source).then((html) => ({ html })) : renderDefaultPreview(session, snapshot.source, renderOptions, embedScript);
+      const renderPromise = renderSource ? renderSource(snapshot.source).then((html) => ({ html })) : renderDefaultPreview(session, snapshot.source, revision, renderOptions, embedScript);
       void renderPromise.then(
         (result) => {
           if (!cancelled && session.isCurrentRevision(revision)) {
@@ -86,7 +86,7 @@ export function CelloHtmlPreview({
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [debounceMs, embedScript, renderOptions, renderSource, session, snapshot.revision, snapshot.source]);
+  }, [debounceMs, embedScript, renderOptions, renderSource, session, snapshot.revision, snapshot.source, snapshot.document]);
 
   useEffect(() => {
     onStateChange?.(state);
@@ -149,11 +149,14 @@ function initializeCustomControls(frame: HTMLIFrameElement): void {
     });
 }
 
-async function renderDefaultPreview(session: EditorSession, source: string, renderOptions: RenderOptions | undefined, embedScript: boolean) {
+async function renderDefaultPreview(session: EditorSession, source: string, revision: number, renderOptions: RenderOptions | undefined, embedScript: boolean) {
   const { renderWorkbookHtml } = await import("../../core/src/renderer/render.js");
   const sessionOptions = session.getDocumentOptions();
+  const ast = renderOptions?.strict !== true && renderOptions?.baseDir === undefined && renderOptions?.readExternalSource === undefined
+    ? session.getSemanticWorkbook?.(revision)
+    : undefined;
   return renderWorkbookHtml(
-    source,
+    ast ?? source,
     {
       ...(sessionOptions.baseDir === undefined ? {} : { baseDir: sessionOptions.baseDir }),
       ...(sessionOptions.readExternalSource === undefined ? {} : { readExternalSource: sessionOptions.readExternalSource }),

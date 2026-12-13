@@ -136,6 +136,10 @@ test("the session consumes Rust document snapshots for source edits and visual c
   await page.addInitScript(() => {
     document.addEventListener("DOMContentLoaded", () => {
       document.documentElement.dataset.rustParses = "0";
+      document.documentElement.dataset.rustWorkbooks = "0";
+      window.addEventListener("cello:rust-workbook", () => {
+        document.documentElement.dataset.rustWorkbooks = String(Number(document.documentElement.dataset.rustWorkbooks) + 1);
+      });
       window.addEventListener("cello:rust-parse", () => {
         document.documentElement.dataset.rustParses = String(Number(document.documentElement.dataset.rustParses) + 1);
       });
@@ -149,6 +153,8 @@ test("the session consumes Rust document snapshots for source edits and visual c
   await editor.fill("@sheet Native\n@header |A|B|\n|1|2|");
   await expect.poll(count).toBeGreaterThan(initial);
   const before = await count();
+  const workbookCount = () => page.locator("html").getAttribute("data-rust-workbooks").then(Number);
+  await expect.poll(workbookCount).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
   await page.getByRole("gridcell", { name: "A2", exact: true }).dblclick();
   await page.getByRole("textbox", { name: "A2", exact: true }).fill("8");
@@ -156,4 +162,9 @@ test("the session consumes Rust document snapshots for source edits and visual c
   await expect.poll(count).toBeGreaterThan(before);
   await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
   await expect(editor).toContainText("|8|2|");
+  const priorWorkbooks = await workbookCount();
+  await editor.fill("@sheet Native\n@header |A|B|\n|8|=A*2|");
+  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  await expect.poll(workbookCount).toBeGreaterThan(priorWorkbooks);
+  await expect(page.getByRole("gridcell", { name: "B2", exact: true })).toContainText("16");
 });

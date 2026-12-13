@@ -21,13 +21,13 @@ for(const rows of [250,1500,6250]){
       assert.deepEqual(incremental.window(0,start,40),full.window(0,start,40));
     }
     assert.deepEqual(incremental.snapshot(),full.snapshot());
-    assert.deepEqual(incremental.snapshot(),parseDocument(source));
+    assert.deepEqual(incremental.snapshot(),JSON.parse(JSON.stringify(parseDocument(source))));
     assert.deepEqual(incremental.workbook(),full.workbook());
-    assert.deepEqual(incremental.workbook(),parseDocument(source).workbook);
+    assert.deepEqual(incremental.workbook(),JSON.parse(JSON.stringify(parseDocument(source).workbook)));
     assert.equal(incremental.replace(0,next),true);
     assert.throws(()=>incremental.snapshot(0));
     assert.throws(()=>incremental.workbook(0));
-    assert.deepEqual(incremental.snapshot(),parseDocument(next));
+    assert.deepEqual(incremental.snapshot(),JSON.parse(JSON.stringify(parseDocument(next))));
     assert.equal(incremental.parsedBlocks,1);
     assert.equal(incremental.parsedBlocks,1);
     assert.equal(incremental.revision,1);

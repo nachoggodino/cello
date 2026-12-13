@@ -1,5 +1,6 @@
-import { evaluate, parse } from "../../core/src/internal.js";
-import type { EvaluateOptions, ParseOptions } from "../../core/src/internal.js";
+import { parse } from "../../core/src/internal.js";
+import { evaluateOwned } from "../../core/src/evaluator/evaluate.js";
+import type { EvaluateOptions, ParseOptions, WorkbookAst } from "../../core/src/internal.js";
 import type { CellAddress, ComputedCellValues } from "./model.js";
 import { rejectExternalSource } from "./options.js";
 
@@ -19,7 +20,12 @@ export async function evaluateEditorWorkbookSource(source: string, options: Eval
     ...options.parse,
     readExternalSource: options.parse?.readExternalSource ?? rejectExternalSource
   });
-  const evaluated = await evaluate(ast, options.evaluate);
+  return evaluateEditorWorkbookAst(ast, options.evaluate);
+}
+
+/** The incoming AST belongs exclusively to this evaluation. */
+export async function evaluateEditorWorkbookAst(ast: WorkbookAst, options?: EvaluateOptions): Promise<ComputedCellValues> {
+  const evaluated = await evaluateOwned(ast, options);
   const values: ComputedCellValues = {};
 
   for (const [sheetIndex, sheet] of evaluated.sheets.entries()) {

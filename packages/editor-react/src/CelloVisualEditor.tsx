@@ -1,5 +1,6 @@
 import {
   startTransition,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -93,6 +94,8 @@ import type { CelloVisualEditorProps, ControlledCelloVisualEditorProps, SessionC
 
 export type { CelloVisualEditorLabels, CelloVisualEditorProps, ControlledCelloVisualEditorProps, SessionCelloVisualEditorProps } from "./types.js";
 
+import type { WorkbookAst } from "../../core/src/shared/types.js";
+
 const defaultTextColor = "#1f1e1b";
 const defaultFillColor = "#fffaf4";
 const defaultColumnWidthPlaceholder = "normal";
@@ -102,6 +105,7 @@ const inlineStrikeMarker = "~~";
 type GridMode = "navigate" | "edit";
 interface InternalCelloVisualEditorProps extends ControlledCelloVisualEditorProps {
   document?: EditorDocument;
+  getSemanticWorkbook?: (source: string) => WorkbookAst | undefined;
   executeCommand?: (command: EditorDocumentCommand) => EditorCommandResult;
   historyController?: VisualHistoryController;
   tableViewState?: SheetTableViewState;
@@ -129,11 +133,16 @@ function SessionCelloVisualEditor({
 }: SessionCelloVisualEditorProps) {
   const snapshot = useEditorSession(session);
   const sessionOptions = session.getDocumentOptions();
+  const getSemanticWorkbook = useCallback((source: string) => {
+    if (source !== snapshot.source || baseDir !== undefined || readExternalSource !== undefined || strict === true) return undefined;
+    return session.getSemanticWorkbook?.(snapshot.revision);
+  }, [session, snapshot.source, snapshot.revision, baseDir, readExternalSource, strict]);
   return (
     <ControlledCelloVisualEditor
       source={snapshot.source}
       onSourceChange={ignoreSourceChange}
       document={snapshot.document}
+      getSemanticWorkbook={getSemanticWorkbook}
       executeCommand={(command) => session.execute(command)}
       activeSheetName={snapshot.activeSheetName}
       onActiveSheetChange={(sheetName) => {
@@ -180,6 +189,7 @@ function ControlledCelloVisualEditor({
   sourceLayout,
   strict,
   document: providedDocument,
+  getSemanticWorkbook,
   executeCommand,
   historyController,
   tableViewState: providedTableViewState,
@@ -218,7 +228,7 @@ function ControlledCelloVisualEditor({
     },
     onSourceChange
   });
-  const computedValues = useComputedValues(editorDocument.source, parseOptions);
+  const computedValues = useComputedValues(editorDocument.source, parseOptions, getSemanticWorkbook);
   const gridRef = useRef<HTMLDivElement>(null);
   const draggingSelectionRef = useRef(false);
   const completedEditRef = useRef<string | null>(null);

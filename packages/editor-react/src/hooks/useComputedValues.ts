@@ -1,18 +1,22 @@
 import { useEffect, useState } from "react";
-import { evaluateEditorWorkbookSource } from "../../../editor-core/src/internal.js";
+import { evaluateEditorWorkbookSource, evaluateEditorWorkbookAst } from "../../../editor-core/src/internal.js";
 import type { ComputedCellValues, EvaluateEditorWorkbookOptions } from "../../../editor-core/src/internal.js";
+
+import type { WorkbookAst } from "../../../core/src/shared/types.js";
 
 type WorkbookParseOptions = NonNullable<EvaluateEditorWorkbookOptions["parse"]>;
 
 const emptyValues: ComputedCellValues = {};
 
-export function useComputedValues(source: string, workbookOptions: WorkbookParseOptions): ComputedCellValues {
+export function useComputedValues(source: string, workbookOptions: WorkbookParseOptions, getWorkbook?: (source: string) => WorkbookAst | undefined): ComputedCellValues {
   const [result, setResult] = useState<{ source: string; values: ComputedCellValues }>();
 
   useEffect(() => {
     if (!source.includes("=")) return;
     let cancelled = false;
-    void evaluateEditorWorkbookSource(source, { parse: workbookOptions }).then(
+    const ast = workbookOptions.strict !== true ? getWorkbook?.(source) : undefined;
+    const evaluation = ast ? evaluateEditorWorkbookAst(ast) : evaluateEditorWorkbookSource(source, { parse: workbookOptions });
+    void evaluation.then(
       (values) => {
         if (!cancelled) setResult({ source, values });
       },
@@ -23,7 +27,7 @@ export function useComputedValues(source: string, workbookOptions: WorkbookParse
     return () => {
       cancelled = true;
     };
-  }, [source, workbookOptions]);
+  }, [source, workbookOptions, getWorkbook]);
 
   return result?.source === source ? result.values : emptyValues;
 }
