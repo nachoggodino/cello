@@ -124,7 +124,7 @@ export async function loadRustCommandBackend(): Promise<RustCommandBackend | und
     session = undefined;
     currentSource = undefined;
   };
-  function synchronize(source: string): WasmDocument | undefined {
+  const synchronize = (source: string): WasmDocument | undefined => {
     if (session && source !== currentSource) {
       if (!session.replace(session.revision, source)) {
         dispose();
@@ -137,7 +137,7 @@ export async function loadRustCommandBackend(): Promise<RustCommandBackend | und
       currentSource = source;
     }
     return session;
-  }
+  };
   return {
     dispose,
     tryParse(source) {
