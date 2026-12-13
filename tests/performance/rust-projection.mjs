@@ -5,7 +5,8 @@ import { chromium } from "@playwright/test";
 import { parseDocument } from "../../dist/core/src/index.js";
 import { createNativeWorkbook,PERFORMANCE_SCENARIOS } from "./fixtures.mjs";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
-import { projectTableView,viewCell } from "../../dist/core/src/shared/table-view-engine.js";
+const nodeBundle=await build({entryPoints:["packages/core/src/shared/table-view-engine.ts"],bundle:true,format:"esm",platform:"node",write:false});
+const {projectTableView,viewCell}=await import("data:text/javascript;base64,"+Buffer.from(nodeBundle.outputFiles[0].text).toString("base64"));
 const bytes=readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm");
 const host=await makeRetainedHost(bytes);
 function rows(doc,sheet=0){
