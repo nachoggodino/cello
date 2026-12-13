@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { parseDocument,formatSource } from "../../dist/core/src/index.js";
-import { makeWasmHost } from "./rust-wasm-host.mjs";
-const host=await makeWasmHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
+import { parseDocument } from "../../dist/core/src/index.js";
+import { makeFormatter } from "./rust-wasm-host.mjs";
+const host=await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 const sources=[
   "@sheet S\n| 0xff | 0XFF | 0b101 | 0O77 | 0x | 0b2 |",
   "@sheet S\n| 0x20000000000001 | 0x20000000000003 | 0x"+"f".repeat(300)+" |",

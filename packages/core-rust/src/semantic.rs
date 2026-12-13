@@ -858,3 +858,12 @@ fn radix_number(digits:&str,radix:u32)->Option<f64>{
     let number=leading as f64*2f64.powi((bits-53) as i32);
     number.is_finite().then_some(number)
 }
+
+impl Workbook<'_>{
+    pub(crate) fn independent_sheet_name(&self)->Option<&str>{
+        if self.sheets.len()!=1||!self.aliases.is_empty()||!self.diagnostics.is_empty(){return None;}
+        let sheet=&self.sheets[0];
+        if sheet.format!=Format::Native||sheet.external{return None;}
+        Some(sheet.name)
+    }
+}

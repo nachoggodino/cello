@@ -154,3 +154,7 @@ Extend the source-preserving Rust editor with clear/replace of explicitly empty 
 ## Phase 29
 
 Match JavaScript Number inference for binary, octal and hexadecimal literals, including ties-to-even rounding for large integers and text fallback for invalid/overflowing literals. Recover malformed @header/@defaults directives without pipes using the same structured warning and source-map behavior as the tolerant TypeScript parser. Other malformed syntax and NFC identity handling remain work items. Differential tests compare complete documents, including source maps and diagnostics.
+
+## Phase 30
+
+A separate incremental document model partitions explicit native sheets into independently owned parsed source regions. On replacement it reuses identical sheets and reparses only changed regions, rejecting global aliases, foreign/implicit sheets, ambiguous identity and parse diagnostics. Local UTF-16 spans and physical line numbers are rebased on full export; window access does not require that export. Exact full-document parity and atomic rejection are tested, including CRLF and Unicode edits that shift downstream offsets. Benchmarks compare one changed sheet in workbooks containing 1, 4 and 16 sheets. This is actual sheet-level incremental parsing, not yet integrated into the retained editor or row-level incremental parsing.

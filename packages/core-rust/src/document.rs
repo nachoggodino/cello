@@ -605,3 +605,10 @@ pub(crate) fn with_insert_column<T>(source:&str,sheet_index:usize,after:Option<u
     let formatted=format_native(&next,layout,Some((prefix,new.len()-suffix)))?;
     finish(formatted,&doc.workbook)
 }
+
+impl Document<'_>{
+    pub(crate) fn independent_sheet_name(&self)->Option<&str>{
+        if self.sheets.len()!=1||self.sheets[0].declaration.is_none(){return None;}
+        self.workbook.independent_sheet_name()
+    }
+}
