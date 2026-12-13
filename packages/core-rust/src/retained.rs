@@ -287,3 +287,7 @@ impl Session {
         Ok(())
     }
 }
+
+impl Session{
+    pub fn numeric_formulas_json(&self)->Result<String,&'static str>{self.document.borrow_dependent().numeric_formulas_json()}
+}

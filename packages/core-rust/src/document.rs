@@ -491,3 +491,7 @@ pub(crate) fn with_insert_row<T>(source:&str,sheet_index:usize,after:Option<usiz
     let next=format_native(&patched,layout,Some((offset,offset+ending.len()+row.len())))?;
     finish(next,&doc.workbook)
 }
+
+impl Document<'_>{
+    pub fn numeric_formulas_json(&self)->Result<String,&'static str>{self.workbook.numeric_formulas_json()}
+}

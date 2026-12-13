@@ -740,3 +740,36 @@ impl<'a> Workbook<'a> {
         Ok(width)
     }
 }
+
+impl Workbook<'_>{
+    /// Only computed numeric values cross the host boundary; no AST duplication.
+    pub fn numeric_formulas_json(&self)->Result<String,&'static str>{
+        use crate::formula::{Engine,Input};
+        if !self.diagnostics.is_empty(){return Err("parse diagnostics present");}
+        let mut names=std::collections::BTreeSet::new();
+        let mut result=Vec::new();
+        for (sheet_index,sheet) in self.sheets.iter().enumerate(){
+            if !names.insert(sheet.name.to_ascii_lowercase()){return Err("ambiguous sheet identity");}
+            if sheet.format!=Format::Native && sheet.rows.iter().any(|r|r.cells.iter().any(|c|c.formula.is_some())){return Err("foreign formula");}
+            let input=|(row,col):(usize,usize)|{
+                let Some(cell)=sheet.rows.get(row).and_then(|r|r.cells.get(col))else{return Input::Blank;};
+                if let Some(formula)=cell.formula{return Input::Formula(formula,&cell.formula_headers);}
+                match &cell.value{
+                    Value::Number(n) if cell.inferred=="number"=>Input::Number(*n),
+                    Value::Null=>Input::Blank,
+                    _=>Input::Other,
+                }
+            };
+            let first=sheet.rows.iter().position(|r|!r.header).unwrap_or(sheet.rows.len());
+            let mut engine=Engine::new(input,sheet.rows.len(),first);
+            for (row_index,row) in sheet.rows.iter().enumerate(){
+                for (col_index,cell) in row.cells.iter().enumerate(){
+                    if cell.formula.is_none(){continue;}
+                    let value=engine.value((row_index,col_index))?;
+                    result.push(serde_json::json!({"sheet":sheet_index,"row":row_index,"col":col_index,"value":value}));
+                }
+            }
+        }
+        serde_json::to_string(&result).map_err(|_|"formula result serialization")
+    }
+}

@@ -52,6 +52,7 @@ export async function makeRetainedHost(bytes) {
     return {
       projectCollated,
       projectSavedCollated(sheet,view){live();return projectCollated(sheet,JSON.parse(output(e.document_saved_rules(id,sheet,view))));},
+      evaluateNumeric(){live();return JSON.parse(output(e.document_numeric_formulas(id)));},
       historyBytes() { live(); return Number(e.document_history_bytes(id)); },
       get revision() { live(); return Number(e.document_revision(id)); },
       source() { live(); return output(e.document_source(id)); },

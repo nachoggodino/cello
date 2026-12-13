@@ -81,6 +81,8 @@ jobs:
           CELLO_RUST_BROWSER=1 npx playwright test tests/browser/rust-experiment.spec.ts --project=chromium
       - name: Source-preserving structural editor parity
         run: node tests/performance/rust-structure.mjs
+      - name: Numeric formula differential experiment
+        run: node tests/performance/rust-formulas.mjs
       - name: Summary
         if: always()
         run: |
