@@ -20,7 +20,7 @@ fn run(args:&[String],out:&mut impl Write)->Result<u8,Box<dyn std::error::Error>
     // Formula-aware operations use the existing Node CLI explicitly. No
     // implicit shell, lookup of a source-provided command or second evaluator.
     if matches!(command,"evaluate"|"validate"|"render"|"serve"){
-        let cli=env::var_os("CELLO_HOST_CLI").ok_or("set CELLO_HOST_CLI to the existing Cello Node CLI path")?;
+        let cli=env::var_os("CELLO_HOST_CLI").filter(|p|!p.is_empty()).ok_or("set CELLO_HOST_CLI to the existing Cello Node CLI path")?;
         let status=std::process::Command::new("node").arg(cli).args(args).status()?;
         return Ok(status.code().and_then(|code|u8::try_from(code).ok()).unwrap_or(1));
     }
