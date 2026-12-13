@@ -86,6 +86,7 @@ struct Diagnostic<'a> {
 #[derive(Debug, PartialEq)]
 enum DiagnosticLocation<'a> {
     Syntax { sheet: &'a str, line: usize, prefix: Option<&'a str> },
+    Declaration { line: usize, namespace: Option<&'a str> },
     Identity { sheet: Option<&'a str>, line: Option<usize> },
 }
 
@@ -242,16 +243,23 @@ pub fn parse(source: &str) -> Result<Workbook<'_>, &'static str> {
     parse_with_external(source, &[])
 }
 
-pub(crate) fn sheet_format(body: &str) -> Result<Format, &'static str> {
-    let (_, modifiers) = trailing(body, false);
-    let mut format = Format::Native;
-    for modifier in &modifiers {
-        if let Some(candidate) = Format::from_modifier(&modifier.raw) {
-            if format != Format::Native { return Err("multiple foreign format declarations"); }
-            format = candidate;
+fn sheet_format_from_modifiers(modifiers:&[Modifier])->Result<Format,&'static str>{
+    let selected=modifiers.iter().find(|modifier|{
+        if modifier.value.is_some(){
+            matches!(modifier.key.as_str(),"csv"|"tsv"|"excel"|"json")||modifier.raw.contains(":noheader")
+        }else{
+            let raw=modifier.raw.to_lowercase();
+            matches!(raw.as_str(),"markdown"|"json"|"csv"|"tsv"|"excel"|"\\t")||raw.encode_utf16().count()==1
         }
+    });
+    match selected{
+        Some(modifier)=>Format::from_modifier(&modifier.raw).ok_or("unsupported sheet format"),
+        None=>Ok(Format::Native),
     }
-    Ok(format)
+}
+pub(crate) fn sheet_format(body: &str) -> Result<Format, &'static str> {
+    let (_,modifiers)=trailing(body,false);
+    sheet_format_from_modifiers(&modifiers)
 }
 
 fn header_cell<'a>(h: &Header<'a>) -> Result<Cell<'a>, &'static str> {
@@ -346,19 +354,20 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
         if line.is_empty() { previous.clear(); continue; }
         if let Some(body) = declaration(line) {
             let (name, modifiers) = trailing(body, false);
-            if name.is_empty() || name.contains(['[', ']', '|']) {
-                return Err("unsupported sheet declaration");
+            if name.is_empty(){
+                book.diagnostics.push(Diagnostic{code:"invalid-sheet-declaration",message:"Invalid @sheet declaration.".into(),location:DiagnosticLocation::Declaration{line:line_index+1,namespace:None}});
+                continue;
             }
+            if name.contains(['[', ']', '|']) {return Err("unsupported sheet declaration");}
             let mut sheet = new_sheet(name);
-            sheet.format = sheet_format(body)?;
+            sheet.format = sheet_format_from_modifiers(&modifiers)?;
             for modifier in modifiers {
-                if Format::from_modifier(&modifier.raw).is_some() { continue; }
                 match (modifier.key.as_str(), modifier.value.as_deref()) {
                     ("columns", Some("fit")) => sheet.layout_columns = Some("fit"),
                     ("columns", Some("normal")) => sheet.layout_columns = Some("normal"),
                     ("rows", Some("wrap")) => sheet.layout_rows = Some("wrap"),
                     ("rows", Some("ellipsis")) => sheet.layout_rows = Some("ellipsis"),
-                    _ => return Err("unsupported sheet modifier or foreign format"),
+                    _ => {}, // Unknown or invalid layout modifiers have no semantic effect.
                 }
             }
             book.sheets.push(sheet);
@@ -371,7 +380,8 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
         if let Some((namespace, body)) = alias_declaration(line) {
             let (name, modifiers) = trailing(body, false);
             if name.is_empty() || modifiers.is_empty() {
-                return Err("unsupported alias declaration");
+                book.diagnostics.push(Diagnostic{code:"invalid-alias-declaration",message:format!("Invalid @{namespace} alias declaration."),location:DiagnosticLocation::Declaration{line:line_index+1,namespace:Some(namespace)}});
+                continue;
             }
             book.aliases.push(Alias { namespace, name, modifiers });
             alias_lines.push(line_index + 1);
@@ -589,7 +599,7 @@ impl Workbook<'_> {
         out.push_str(r#","diagnostics":"#);
         array(&mut out, &self.diagnostics, |out, _, d| {
             match &d.location {
-                DiagnosticLocation::Syntax { .. } => out.push_str(r#"{"level":"warning","severity":"warning","stage":"parse","category":"syntax","code":"#),
+                DiagnosticLocation::Syntax { .. } | DiagnosticLocation::Declaration { .. } => out.push_str(r#"{"level":"warning","severity":"warning","stage":"parse","category":"syntax","code":"#),
                 DiagnosticLocation::Identity { .. } => out.push_str(r#"{"level":"error","severity":"error","stage":"parse","category":"identity","code":"#),
             }
             string(out, d.code);
@@ -600,6 +610,10 @@ impl Workbook<'_> {
                     write!(out, r#","line":{},"primary":{{"line":{},"sheet":"#, line, line).unwrap();
                     string(out, sheet); out.push('}');
                     if let Some(prefix) = prefix { out.push_str(r#","context":{"prefix":"#); string(out, prefix); out.push('}'); }
+                }
+                DiagnosticLocation::Declaration { line, namespace } => {
+                    write!(out,r#","line":{},"primary":{{"line":{}}}"#,line,line).unwrap();
+                    if let Some(namespace)=namespace{out.push_str(r#","context":{"namespace":"#);string(out,namespace);out.push('}');}
                 }
                 DiagnosticLocation::Identity { sheet, line } => {
                     if let Some(sheet) = sheet { out.push_str(r#","sheet":"#); string(out, sheet); }

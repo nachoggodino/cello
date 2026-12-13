@@ -15,7 +15,15 @@ const sources=[
   "@sheet Café\n|1|\n@sheet Café\n|2|",
   "@tone Café [bold]\n@tone Café [italic]\n@sheet S\n|1|",
   "@sheet Z\n|1|\n@sheet Café\n|2|\n@sheet Z\n|3|\n@sheet Café\n|4|\n@tone X [bold]\n@width X [fit]\n@tone X [italic]",
-  "|1|\n@sheet Sheet1\n|2|"
+  "|1|\n@sheet Sheet1\n|2|",
+  "@sheet Métricas [unknown][columns:invalid][rows:bad]\n| 1 | 2 |",
+  "@sheet S [columns:fit][unknown][rows:wrap]\n| 1 |",
+  "@sheet [bold]\n@tone Missing\n@width [fit]\n@height Note [height:3]\n| 1 |",
+  "@sheet First\n|1|\n@sheet [italic]\n@tone [bold]\n|2|\n@sheet Last\n|3|",
+  "@sheet S [csv][tsv]\nname,value\nMadrid,1",
+  "@sheet S [csv:custom]\nname,value\nMadrid,1",
+  "@sheet S [é]\nnameévalue\nMadridé1",
+  "@sheet S [;:ignored:noheader]\nMadrid;1"
 ];
 for(const source of sources){
   const expected=JSON.parse(JSON.stringify(parseDocument(source)));
@@ -29,4 +37,4 @@ for(const source of ["@sheet Café [csv]\na,b\n1,2\n@sheet Café [csv]\na,b\n3,
   assert.equal(result.status,2,"foreign duplicate identity still requires host/format parity");
   assert.throws(()=>host.parseDocument(source));
 }
-console.log("Unicode collision diagnostics, radix inference, exact rounding and recoverable native directive warnings passed.");
+console.log("Unicode identity, radix inference, declaration recovery and sheet-format selection passed.");

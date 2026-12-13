@@ -23,11 +23,15 @@ test("uses Rust formatting only when opted in, preserves undo and falls back on 
   await editor.click();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(editor).toContainText("| 1 | 22 |");
-  // The reference parser tolerates unknown sheet modifiers; Rust fails closed.
+  // Unknown sheet modifiers have no semantic effect and preserve their source.
   await editor.fill("@sheet Métricas [unknown]\n| 1 | 2 |");
   await page.getByRole("button", { name: "Format", exact: true }).click();
+  await expect(page.getByText("Source formatted (Rust experimental).", { exact: true })).toBeVisible();
+  await expect(editor).toContainText("Métricas [unknown]");
+  // Missing outer pipes still use the temporary reference fallback.
+  await editor.fill("@sheet Métricas\n| 1 | 2");
+  await page.getByRole("button", { name: "Format", exact: true }).click();
   await expect(page.getByText("Source formatted.", { exact: true })).toBeVisible();
-  await expect(editor).toContainText("Métricas");
 });
 
 test("real visual scalar edits use Rust and fall back without losing source or history", async ({ page }) => {

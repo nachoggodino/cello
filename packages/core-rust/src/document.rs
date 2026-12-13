@@ -85,6 +85,7 @@ pub fn parse_document_with_external<'a>(source: &'a str, external: &[ExternalInp
         if let Some(body) = semantic::declaration(trimmed) {
             let raw_name = body.split('[').next().unwrap_or(body);
             let name = raw_name.trim_matches(ws);
+            if name.is_empty(){continue;}
             let name_start = start + width(line) - width(line.trim_start_matches(ws)) + width(trimmed) - width(body) + width(raw_name) - width(raw_name.trim_start_matches(ws));
             sheets.push(SheetLocation {
                 span, declaration: Some(Declaration { line: index + 1, span, name: Span { start: name_start, end: name_start + width(name) } }),

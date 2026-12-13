@@ -22,20 +22,22 @@ fn trim(s: &str) -> &str { s.trim_matches(ws) }
 impl Format {
     pub fn from_modifier(raw: &str) -> Option<Self> {
         let raw = trim(raw);
-        let lower = raw.to_ascii_lowercase();
+        let lower = raw.to_lowercase();
         if lower == "markdown" { return Some(Self::Markdown); }
-        if lower == "json" { return Some(Self::Json); }
+        if lower.starts_with("json") {
+            // JSON path selection still requires a typed path on the format.
+            return if raw.contains(':'){None}else{Some(Self::Json)};
+        }
         for (alias, delimiter) in [("csv", ','), ("tsv", '\t'), ("excel", ';')] {
-            if lower == alias || lower == format!("{alias}:noheader") {
-                return Some(Self::Delimited { delimiter, no_header: lower.ends_with(":noheader"), alias: Some(alias) });
+            if lower.starts_with(alias) {
+                return Some(Self::Delimited { delimiter, no_header: lower.contains("noheader"), alias: Some(alias) });
             }
         }
         let mut parts = raw.split(':');
         let head = parts.next()?;
-        let flags: Vec<_> = parts.collect();
-        if !flags.iter().all(|f| f.eq_ignore_ascii_case("noheader")) { return None; }
-        let delimiter = if head == "\\t" { '\t' } else if head.len() == 1 && head.is_ascii() { head.chars().next()? } else { return None; };
-        Some(Self::Delimited { delimiter, no_header: !flags.is_empty(), alias: None })
+        let no_header=parts.any(|flag|trim(flag).eq_ignore_ascii_case("noheader"));
+        let delimiter = if head == "\\t" { '\t' } else if head.encode_utf16().count()==1 { head.chars().next()? } else { return Some(Self::Native); };
+        Some(Self::Delimited { delimiter, no_header, alias: None })
     }
 
     pub fn no_header(self) -> bool { matches!(self, Self::Delimited { no_header: true, .. }) }
