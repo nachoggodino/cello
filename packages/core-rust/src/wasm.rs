@@ -43,3 +43,63 @@ pub unsafe extern "C" fn parse_native_document(ptr: *const u8, len: usize) -> u6
     let ptr = Box::into_raw(output) as *mut u8 as u32;
     (len << 32) | u64::from(ptr)
 }
+
+use crate::retained::Session;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+
+thread_local! {
+    static SESSIONS: RefCell<BTreeMap<u32, Session>> = RefCell::new(BTreeMap::new());
+    static NEXT_HANDLE: Cell<u32> = const { Cell::new(1) };
+}
+
+fn packed_string(output: String) -> u64 {
+    let output = output.into_bytes().into_boxed_slice();
+    let len = output.len() as u64;
+    let ptr = Box::into_raw(output) as *mut u8 as u32;
+    (len << 32) | u64::from(ptr)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn open_document(ptr: *const u8, len: usize) -> u32 {
+    let Ok(source) = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) else { return 0; };
+    let Ok(session) = Session::open(source.to_owned()) else { return 0; };
+    NEXT_HANDLE.with(|next| {
+        let id = next.get();
+        let Some(following) = id.checked_add(1) else { return 0; };
+        next.set(following);
+        SESSIONS.with(|sessions| sessions.borrow_mut().insert(id, session));
+        id
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn close_document(id: u32) -> u32 {
+    SESSIONS.with(|sessions| u32::from(sessions.borrow_mut().remove(&id).is_some()))
+}
+
+#[no_mangle]
+pub extern "C" fn document_revision(id: u32) -> u64 {
+    SESSIONS.with(|sessions| sessions.borrow().get(&id).map_or(u64::MAX, |session| u64::from(session.revision())))
+}
+
+#[no_mangle]
+pub extern "C" fn document_source(id: u32) -> u64 {
+    SESSIONS.with(|sessions| sessions.borrow().get(&id).map_or(0, |session| packed_string(session.source().to_owned())))
+}
+
+#[no_mangle]
+pub extern "C" fn document_window(id: u32, sheet: usize, start: usize, count: usize) -> u64 {
+    SESSIONS.with(|sessions| sessions.borrow().get(&id).and_then(|session| session.window(sheet, start, count)).map_or(0, packed_string))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn document_edit_scalar(id: u32, expected: u32, sheet: usize, row: usize, col: usize, ptr: *const u8, len: usize, pretty: u32) -> u32 {
+    let Ok(value) = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) else { return 0; };
+    let layout = match pretty { 0 => Layout::Compact, 1 => Layout::Pretty, _ => return 0 };
+    SESSIONS.with(|sessions| {
+        let mut sessions = sessions.borrow_mut();
+        let Some(session) = sessions.get_mut(&id) else { return 0; };
+        u32::from(session.edit(expected, sheet, row, col, value, layout).is_ok())
+    })
+}

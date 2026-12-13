@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import { build } from "esbuild";
+import { chromium } from "@playwright/test";
+import { parseDocument } from "../../dist/core/src/index.js";
+import { createEditorSession } from "../../dist/editor-core/src/index.js";
+import { createNativeWorkbook, PERFORMANCE_SCENARIOS } from "./fixtures.mjs";
+import { makeRetainedHost } from "./rust-retained-host.mjs";
+
+const wasm = readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm");
+const scenarios = { ...PERFORMANCE_SCENARIOS, stress: { rows: 6250, columns: 16 } };
+const fixtures = Object.entries(scenarios).map(([name, shape]) => ({ name, cells: shape.rows * shape.columns, source: createNativeWorkbook(shape) }));
+function projection(doc, sheet, start, count) {
+  return doc.workbook.sheets[sheet].rows.slice(start, start + count).map((row, i) => ({
+    rowIndex: start + i, kind: row.kind, cells: row.cells.map(({ raw, kind, colspan, rowspan }) => ({ raw, kind, colspan, rowspan }))
+  }));
+}
+const host = await makeRetainedHost(wasm);
+for (const fixture of fixtures) {
+  const session = host.open(fixture.source);
+  try {
+    assert.equal(session.revision, 0);
+    const expected = parseDocument(fixture.source);
+    assert.deepEqual(session.window(0, 0, 40), projection(expected, 0, 0, 40));
+    assert.deepEqual(session.window(0, 5, 40), projection(expected, 0, 5, 40));
+    assert.throws(() => session.window(0, 0, 1001));
+    assert.equal(session.edit(1, 0, 1, 0, "101"), false);
+    assert.equal(session.edit(0, 0, 1, 0, "^"), false);
+    assert.equal(session.revision, 0);
+    assert.equal(session.source(), fixture.source);
+    const ts = createEditorSession({ source: fixture.source, sourceLayout: "compact" });
+    const result = ts.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, source: "101", mode: "content" });
+    assert.equal(result.ok, true, result.message);
+    assert.equal(session.edit(0, 0, 1, 0, "101"), true);
+    assert.equal(session.revision, 1);
+    assert.equal(session.source(), result.source);
+    assert.deepEqual(session.window(0, 0, 40), projection(parseDocument(result.source), 0, 0, 40));
+  } finally { session.close(); }
+  assert.throws(() => session.source());
+}
+
+const bundled = await build({ entryPoints: ["packages/core/src/parser/parse.ts"], bundle: true, format: "iife", globalName: "CelloCore", platform: "browser", write: false, minify: true });
+const browser = await chromium.launch({ headless: true });
+let result;
+try {
+  const page = await browser.newPage();
+  await page.addScriptTag({ content: bundled.outputFiles[0].text });
+  const retainedCode = readFileSync("tests/performance/rust-retained-host.mjs", "utf8").replace("export async function", "async function");
+  const fullCode = readFileSync("tests/performance/rust-wasm-host.mjs", "utf8").replace("export async function", "async function");
+  result = await page.evaluate(async ({ wasm, fixtures, retainedCode, fullCode, projectionCode }) => {
+    const { makeRetainedHost, makeFormatter, projection } = new Function(retainedCode + "\n" + fullCode + "\n" + projectionCode + "\nreturn { makeRetainedHost, makeFormatter, projection };")();
+    const retained = await makeRetainedHost(new Uint8Array(wasm));
+    const full = await makeFormatter(new Uint8Array(wasm));
+    const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const measures = (op, samples = 15) => {
+      for (let i = 0; i < 3; i++) op(i);
+      const times = [];
+      for (let i = 0; i < samples; i++) {
+        const start = performance.now();
+        op(i);
+        times.push(performance.now() - start);
+      }
+      times.sort((a, b) => a - b);
+      return { p50: times[Math.ceil(samples * 0.5) - 1], p95: times[Math.ceil(samples * 0.95) - 1] };
+    };
+    const rows = [];
+    for (const { name, cells, source } of fixtures) {
+      const expected = CelloCore.parseDocument(source);
+      const session = retained.open(source);
+      try {
+        if (!equal(projection(expected, 0, 0, 40), session.window(0, 0, 40))) throw new Error("browser window parity failed");
+      } finally { session.close(); }
+      const tsOpen = measures(() => CelloCore.parseDocument(source));
+      const wasmFull = measures(() => full.parseDocument(source));
+      const wasmOpen = measures(() => { const s = retained.open(source); s.close(); });
+      const opened = retained.open(source);
+      try {
+        const tsWindow = measures(() => { for (let i = 0; i < 20; i++) projection(expected, 0, i, 40); });
+        const wasmWindow = measures(() => { for (let i = 0; i < 20; i++) opened.window(0, i, 40); });
+        const wasmEdit = measures((i) => {
+          const value = i % 2 ? "101" : "102";
+          if (!opened.edit(opened.revision, 0, 1, 0, value)) throw new Error("edit rejected");
+          opened.window(0, 0, 40);
+        });
+        rows.push({ name, cells, tsOpen, wasmFull, wasmOpen, tsWindow20: tsWindow, wasmWindow20: wasmWindow, wasmEdit, retainedMemoryBytes: retained.memoryBytes(), fullMemoryBytes: full.memoryBytes() });
+      } finally { opened.close(); }
+    }
+    const before = retained.memoryBytes();
+    for (let i = 0; i < 20; i++) { const s = retained.open(fixtures.at(-1).source); s.close(); }
+    return { rows, initializationMs: retained.initializationMs, beforeBytes: before, afterBytes: retained.memoryBytes() };
+  }, { wasm: [...wasm], fixtures, retainedCode, fullCode, projectionCode: projection.toString() });
+} finally { await browser.close(); }
+writeFileSync("rust-experiment-results/retained.json", JSON.stringify({ wasmBytes: wasm.length, wasmGzipBytes: gzipSync(wasm).length, browser: result }, null, 2));
+const lines = [
+  "", "## Phase 7: retained native document in Chromium", "",
+  "Open/close includes parsing and host input copying; full JSON includes all serialization and reconstruction. Window measures 20 queries of up to 40 rows.",
+  "", "| Cells | TS parse ms | WASM full JSON ms | WASM retained open/close ms | TS 20 windows ms | WASM 20 windows ms | WASM edit + window ms | Retained pages MiB | Full JSON pages MiB |",
+  "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
+];
+for (const row of result.rows) lines.push(`| ${row.cells} | ${row.tsOpen.p50.toFixed(3)} | ${row.wasmFull.p50.toFixed(3)} | ${row.wasmOpen.p50.toFixed(3)} | ${row.tsWindow20.p50.toFixed(3)} | ${row.wasmWindow20.p50.toFixed(3)} | ${row.wasmEdit.p50.toFixed(3)} | ${(row.retainedMemoryBytes/1048576).toFixed(1)} | ${(row.fullMemoryBytes/1048576).toFixed(1)} |`);
+lines.push("", `WASM raw ${wasm.length} bytes, gzip ${gzipSync(wasm).length} bytes. Linear memory before/after 20 stress open/close cycles: ${result.beforeBytes}/${result.afterBytes} bytes (not browser RSS).`);
+const summary = lines.join("\n") + "\n";
+console.log(summary);
+appendFileSync("rust-experiment-results/summary.md", summary);

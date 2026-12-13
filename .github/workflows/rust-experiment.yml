@@ -55,6 +55,8 @@ jobs:
         run: node tests/performance/rust-editor.mjs
       - name: Expanded native grammar parity
         run: node tests/performance/rust-native-grammar.mjs
+      - name: Retained document and viewport performance in Chromium
+        run: node tests/performance/rust-retained.mjs
       - name: Summary
         if: always()
         run: |

@@ -477,3 +477,25 @@ impl<'a> Workbook<'a> {
         Ok(())
     }
 }
+
+impl Workbook<'_> {
+    /// Small read-only projection of native rows for viewport experiments.
+    pub(crate) fn window_json(&self, sheet: usize, start: usize, count: usize) -> Option<String> {
+        let sheet = self.sheets.get(sheet)?;
+        if start > sheet.rows.len() || count > 1000 { return None; }
+        let end = start.saturating_add(count).min(sheet.rows.len());
+        let mut out = String::new();
+        array(&mut out, &sheet.rows[start..end], |out, i, row| {
+            write!(out, r#"{{"rowIndex":{},"kind":"#, start + i).unwrap();
+            string(out, if row.header { "header" } else { "data" });
+            out.push_str(r#","cells":"#);
+            array(out, &row.cells, |out, _, cell| {
+                out.push_str(r#"{"raw":"#); string(out, cell.raw);
+                out.push_str(r#","kind":"#); string(out, cell.kind);
+                write!(out, r#","colspan":{},"rowspan":{}}}"#, cell.colspan, cell.rowspan).unwrap();
+            });
+            out.push('}');
+        });
+        Some(out)
+    }
+}

@@ -307,3 +307,9 @@ pub fn update_scalar(source: &str, sheet: usize, row: usize, col: usize, replace
     }
     Ok(next)
 }
+
+impl Document<'_> {
+    pub fn window_json(&self, sheet: usize, start: usize, count: usize) -> Option<String> {
+        self.workbook.window_json(sheet, start, count)
+    }
+}

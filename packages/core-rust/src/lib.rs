@@ -178,3 +178,5 @@ mod wasm;
 pub mod semantic;
 
 pub mod document;
+
+pub mod retained;
