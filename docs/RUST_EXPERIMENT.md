@@ -94,3 +94,7 @@ The retained editor installs the exact parsed document that passed the semantic 
 ## Phase 15
 
 Text sorting delegates only distinct keys to the same Intl.Collator("en", {numeric:true,sensitivity:"base"}) used by the TypeScript implementation. Equal collation keys receive equal ranks so the original row order breaks ties. The retained model uses numeric ranks while preserving numeric/boolean/blank ordering and per-header sections. A bounded host cache (eight columns) is invalidated on revision changes. The rank map is sent for each projection; future caching inside WASM could reduce that transfer. This is a hybrid collation experiment, not pure Rust Unicode collation. Styled text and evaluated formulas still fail closed. Chromium compares cold and warm projection costs for low and high cardinality.
+
+## Phase 16
+
+The standalone native `cello-rust` binary supports version, parse, document (including source map), format --check and format -o with optional compact layout. Version comes from the same package manifest; parse emits pretty JSON and is compared as structured data against the existing CLI. This experiment requires an explicit new output path and rejects in-place writes or existing destinations. CEL external declarations cannot implicitly read files. Full validate/evaluate/render/serve and npm/VS Code packaging remain pending. Cold process wall time includes process startup, file reads, parsing, pretty JSON serialization and stdout transfer.

@@ -71,6 +71,8 @@ jobs:
         run: node tests/performance/rust-history.mjs
       - name: Host-assisted text collation
         run: node tests/performance/rust-collation.mjs
+      - name: Native CLI cold process and file parity
+        run: node tests/performance/rust-cli.mjs
       - name: Summary
         if: always()
         run: |
