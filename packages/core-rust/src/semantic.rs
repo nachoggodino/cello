@@ -1,6 +1,7 @@
 //! Native-sheet semantic parser experiment. Foreign sources, saved views and
 //! some diagnostic recovery remain outside this slice.
 use std::fmt::Write as _;
+use crate::foreign::{Format, ExternalInput, fields, external_path, external_text};
 
 #[derive(Clone, Debug, PartialEq)]
 struct Modifier {
@@ -53,6 +54,8 @@ struct Sheet<'a> {
     layout_columns: Option<&'static str>,
     layout_rows: Option<&'static str>,
     views: Vec<crate::views::View<'a>>,
+    format: Format,
+    external: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -176,7 +179,7 @@ fn merge(raw: &str) -> Cell<'_> {
 }
 
 fn new_sheet(name: &str) -> Sheet<'_> {
-    Sheet { name, rows: vec![], columns: vec![], layout_columns: None, layout_rows: None, views: Vec::new() }
+    Sheet { name, rows: vec![], columns: vec![], layout_columns: None, layout_rows: None, views: Vec::new(), format: Format::Native, external: false }
 }
 
 fn update_columns<'a>(sheet: &mut Sheet<'a>, headers: &[Header<'a>]) {
@@ -221,6 +224,40 @@ pub(crate) fn unsupported_directive(line: &str) -> bool {
 }
 
 pub fn parse(source: &str) -> Result<Workbook<'_>, &'static str> {
+    parse_with_external(source, &[])
+}
+
+pub(crate) fn sheet_format(body: &str) -> Result<Format, &'static str> {
+    let (_, modifiers) = trailing(body, false);
+    let mut format = Format::Native;
+    for modifier in &modifiers {
+        if let Some(candidate) = Format::from_modifier(&modifier.raw) {
+            if format != Format::Native { return Err("multiple foreign format declarations"); }
+            format = candidate;
+        }
+    }
+    Ok(format)
+}
+
+fn append_foreign<'a>(sheet: &mut Sheet<'a>, headers: &mut Vec<Header<'a>>, line: &str, values: Vec<&'a str>, line_number: usize) -> Result<(), &'static str> {
+    let header = !sheet.format.no_header() && sheet.rows.is_empty();
+    let cells = if header {
+        *headers = values.iter().map(|name| Header { name, modifiers: Vec::new(), default: None }).collect();
+        update_columns(sheet, headers);
+        headers.iter().map(|h| literal(h.name, h.name, vec![], true)).collect::<Result<Vec<_>, _>>()?
+    } else {
+        let cells = values.iter().map(|raw| literal(raw, raw, vec![], false)).collect::<Result<Vec<_>, _>>()?;
+        if sheet.columns.len() < cells.len() {
+            for col in sheet.columns.len()..cells.len() { sheet.columns.push(headers.get(col).cloned().unwrap_or_default()); }
+        }
+        cells
+    };
+    let _ = line;
+    sheet.rows.push(Row { line: line_number, header, modifiers: vec![], cells });
+    Ok(())
+}
+
+pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) -> Result<Workbook<'a>, &'static str> {
     let mut book = Workbook { sheets: Vec::new(), aliases: Vec::new(), diagnostics: Vec::new() };
     let mut headers: Vec<Header<'_>> = Vec::new();
     let mut previous: Vec<Anchor> = Vec::new();
@@ -234,7 +271,9 @@ pub fn parse(source: &str) -> Result<Workbook<'_>, &'static str> {
                 return Err("unsupported sheet declaration or identity");
             }
             let mut sheet = new_sheet(name);
+            sheet.format = sheet_format(body)?;
             for modifier in modifiers {
+                if Format::from_modifier(&modifier.raw).is_some() { continue; }
                 match (modifier.key.as_str(), modifier.value.as_deref()) {
                     ("columns", Some("fit")) => sheet.layout_columns = Some("fit"),
                     ("columns", Some("normal")) => sheet.layout_columns = Some("normal"),
@@ -258,6 +297,28 @@ pub fn parse(source: &str) -> Result<Workbook<'_>, &'static str> {
         }
         if book.sheets.is_empty() { book.sheets.push(new_sheet("Sheet1")); }
         let sheet = book.sheets.last_mut().unwrap();
+        if let Some(path) = external_path(line) {
+            if sheet.format == Format::Native || sheet.external || !sheet.rows.is_empty() { return Err("invalid external declaration"); }
+            let input = external_text(sheet.format, path, external)?;
+            sheet.external = true;
+            let mut total = 0usize;
+            for (index, raw) in input.text.split_terminator('\n').enumerate() {
+                if index >= 100_000 { return Err("external row limit"); }
+                if let Some(values) = fields(sheet.format, raw)? {
+                    total = total.checked_add(values.len()).ok_or("external cell limit")?;
+                    if values.len() > 1024 || total > 1_000_000 { return Err("external cell limit"); }
+                    append_foreign(sheet, &mut headers, raw, values, index + 1)?;
+                }
+            }
+            continue;
+        }
+        if sheet.format != Format::Native {
+            if sheet.external { return Err("mixed external and inline rows"); }
+            if let Some(values) = fields(sheet.format, raw_line)? {
+                append_foreign(sheet, &mut headers, raw_line, values, line_index + 1)?;
+            }
+            continue;
+        }
         if let Some(view) = crate::views::parse_view(raw_line)? {
             if sheet.views.iter().any(|v| v.name.to_lowercase() == view.name.to_lowercase() || (v.default && view.default)) {
                 return Err("duplicate view name or default");
@@ -407,7 +468,8 @@ impl Workbook<'_> {
         out.push_str(r#","sheets":"#);
         array(&mut out, &self.sheets, |out, _, sheet| {
             out.push_str(r#"{"name":"#); string(out, sheet.name);
-            out.push_str(r#","format":{"kind":"cello"},"layout":{"#);
+            out.push_str(r#","format":"#); sheet.format.write_json(out);
+            out.push_str(r#","layout":{"#);
             if let Some(columns) = sheet.layout_columns { out.push_str(r#""columns":"#); string(out, columns); }
             if let Some(rows) = sheet.layout_rows {
                 if sheet.layout_columns.is_some() { out.push(','); }
@@ -474,7 +536,9 @@ mod tests {
 impl<'a> Workbook<'a> {
     /// Conservative first editor command: replace one explicit unstyled scalar.
     pub(crate) fn expect_scalar(&mut self, sheet: usize, row: usize, col: usize, replacement: &'a str) -> Result<(), &'static str> {
-        let row = self.sheets.get_mut(sheet).and_then(|s| s.rows.get_mut(row)).ok_or("row address")?;
+        let sheet = self.sheets.get_mut(sheet).ok_or("sheet address")?;
+        if sheet.format != Format::Native { return Err("foreign editing unsupported"); }
+        let row = sheet.rows.get_mut(row).ok_or("row address")?;
         if row.header { return Err("header editing not supported"); }
         let target = row.cells.get_mut(col).ok_or("cell address")?;
         if target.kind != "value" || !target.modifiers.is_empty() || target.colspan != 1 || target.rowspan != 1 {

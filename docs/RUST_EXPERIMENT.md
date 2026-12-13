@@ -66,3 +66,7 @@ The experimental retained document owns the source and borrows its semantic repr
 ## Phase 8
 
 Valid saved view declarations now preserve filter and sort rules, defaults, quoted filters, UTF-16 name and rule spans, and original formatting. Invalid or duplicate rules fail closed rather than yet reproducing the tolerant diagnostic behavior. Projection/filter execution and locale collation are separate work. The native document, WASM adapter and formatter are checked against TypeScript.
+
+## Phase 9
+
+Delimited CSV, TSV, Excel and custom ASCII delimiter sheets and inline Markdown are parsed with borrowed literals; basic fully quoted delimited fields are supported. Mixed or doubled quotes, JSON, tolerant foreign diagnostics and external WASM transport are still pending. Native external imports require an explicit host-supplied path, resolved path and text; the parser never opens paths itself. Default external row/column/cell/byte limits are enforced. The test adapter loads only a separately supplied file, verifies dependency and source-map parity, and verifies rejection when the host does not supply data.

@@ -182,3 +182,5 @@ pub mod document;
 pub mod retained;
 
 pub mod views;
+
+pub mod foreign;

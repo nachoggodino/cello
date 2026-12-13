@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { parseDocument, formatSource } from "../../dist/core/src/index.js";
+import { makeFormatter } from "./rust-wasm-host.mjs";
+const host = await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
+const cases = [
+  ...["multi-csv-noheader-coords", "multi-csv-regional-rollup", "multi-excel-budget-rollup", "multi-markdown-scoreboard", "multi-semicolon-custom-delim", "multi-tsv-ops-rollup"].map(name => [name, readFileSync("tests/e2e/fixtures/" + name + ".cel", "utf8")]),
+  ["quoted-csv", '@sheet Data [csv]\r\nname,amount\r\n"Ana, Luis",12\r\n"TRUE", 1\r\n']
+];
+for (const [name, source] of cases) {
+  const expected = JSON.parse(JSON.stringify(parseDocument(source)));
+  const native = spawnSync("packages/core-rust/target/release/cello-document", ["parse"], { input: source, encoding: "utf8" });
+  assert.equal(native.status, 0, name + native.stderr);
+  assert.deepEqual(JSON.parse(native.stdout), expected, name);
+  assert.deepEqual(host.parseDocument(source), expected, name + " WASM");
+  for (const layout of ["compact","pretty"]) {
+    const result = spawnSync("packages/core-rust/target/release/cello-edit", ["format",layout], { input: source, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, formatSource(source, {layout}), name);
+  }
+}
+const external = ["external-source", "multi-external-firstsheet"];
+for (const name of external) {
+  const source = readFileSync("tests/e2e/fixtures/" + name + ".cel", "utf8");
+  const path = source.match(/^-> (.+)$/m)[1].trim();
+  const expected = parseDocument(source, { readExternalSource: (requested) => { assert.equal(requested, path); return readFileSync(path, "utf8"); } });
+  assert.equal(expected.workbook.diagnostics.length, 0);
+  const dependency = expected.dependencies[0];
+  const result = spawnSync("packages/core-rust/target/release/cello-external", [path, dependency.resolvedPath, path], { input: source, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), JSON.parse(JSON.stringify(expected)), name);
+  const absent = spawnSync("packages/core-rust/target/release/cello-document", ["parse"], { input: source, encoding: "utf8" });
+  assert.equal(absent.status, 2, "must require host input");
+}
+writeFileSync("rust-experiment-results/foreign.json",JSON.stringify({inline:cases.map(([name])=>name),external},null,2));
+const summary = "\n## Phase 9: foreign sheets\n\nExact inline native document, WASM and formatting parity: " + cases.length + " cases; host-supplied external parity: " + external.length + " cases.\n";
+console.log(summary); appendFileSync("rust-experiment-results/summary.md",summary);

@@ -59,6 +59,8 @@ jobs:
         run: node tests/performance/rust-retained.mjs
       - name: Saved view parity
         run: node tests/performance/rust-views.mjs
+      - name: Foreign sheet and host-supplied external parity
+        run: node tests/performance/rust-foreign.mjs
       - name: Summary
         if: always()
         run: |

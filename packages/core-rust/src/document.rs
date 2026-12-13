@@ -1,6 +1,7 @@
 //! Native document source maps, including UTF-16 offsets and default provenance.
 use crate::semantic::{self, string, ws, Workbook};
 use std::fmt::Write as _;
+use crate::foreign::{Format, ExternalInput, external_path, external_text};
 
 #[derive(Clone, Copy, Debug)]
 struct Span { start: usize, end: usize }
@@ -32,7 +33,13 @@ struct SheetLocation {
     rows: Vec<RowLocation>,
     defaults: Option<RowLocation>,
     views: Vec<ViewLocation>,
+    format: Format,
+    name: String,
+    external: Option<ExternalLocation>,
 }
+
+#[derive(Debug)]
+struct ExternalLocation { path: String, resolved: String, line: usize, span: Span }
 
 #[derive(Debug)]
 struct ViewLocation { name: String, name_span: Span, row: RowLocation }
@@ -59,7 +66,11 @@ fn location(raw: &str, start: usize, end: usize, default_active: bool, default: 
 }
 
 pub fn parse_document(source: &str) -> Result<Document<'_>, &'static str> {
-    let workbook = semantic::parse(source)?;
+    parse_document_with_external(source, &[])
+}
+
+pub fn parse_document_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) -> Result<Document<'a>, &'static str> {
+    let workbook = semantic::parse_with_external(source, external)?;
     let mut sheets: Vec<SheetLocation> = Vec::new();
     let mut defaults: Vec<bool> = Vec::new();
     let mut offset = 0;
@@ -77,17 +88,29 @@ pub fn parse_document(source: &str) -> Result<Document<'_>, &'static str> {
             let name_start = start + width(line) - width(line.trim_start_matches(ws)) + width(trimmed) - width(body) + width(raw_name) - width(raw_name.trim_start_matches(ws));
             sheets.push(SheetLocation {
                 span, declaration: Some(Declaration { line: index + 1, span, name: Span { start: name_start, end: name_start + width(name) } }),
-                rows: Vec::new(), defaults: None, views: Vec::new(),
+                rows: Vec::new(), defaults: None, views: Vec::new(), format: semantic::sheet_format(body)?, name: name.to_owned(), external: None,
             });
             defaults.clear();
             continue;
         }
         if semantic::alias_declaration(trimmed).is_some() { continue; }
         if sheets.is_empty() {
-            sheets.push(SheetLocation { span: Span { start: 0, end: 0 }, declaration: None, rows: Vec::new(), defaults: None, views: Vec::new() });
+            sheets.push(SheetLocation { span: Span { start: 0, end: 0 }, declaration: None, rows: Vec::new(), defaults: None, views: Vec::new(), format: Format::Native, name: "Sheet1".into(), external: None });
         }
         let sheet = sheets.last_mut().unwrap();
         sheet.span.end = end;
+        if let Some(path) = external_path(trimmed) {
+            let input = external_text(sheet.format, path, external)?;
+            sheet.external = Some(ExternalLocation { path: path.into(), resolved: input.resolved_path.into(), line: index + 1, span });
+            continue;
+        }
+        if sheet.format != Format::Native {
+            if matches!(sheet.format, Format::Delimited { .. }) {
+                let kind = if sheet.rows.is_empty() && !sheet.format.no_header() { "header" } else { "row" };
+                sheet.rows.push(RowLocation { line: index + 1, span, kind, cells: Vec::new() });
+            }
+            continue;
+        }
         if let Some(view) = crate::views::parse_view(line)? {
             let mut cells = Vec::new();
             for pair in view.pipes.windows(2) {
@@ -177,7 +200,9 @@ impl Document<'_> {
         for (i, sheet) in self.sheets.iter().enumerate() {
             if i > 0 { out.push(','); }
             out.push_str(r#"{"sheetSpan":"#); span_json(&mut out, sheet.span);
-            out.push_str(r#","editable":true,"format":{"kind":"cello"},"views":["#);
+            out.push_str(if sheet.external.is_some() { r#","editable":false,"format":"# } else { r#","editable":true,"format":"# });
+            sheet.format.write_json(&mut out);
+            out.push_str(r#","views":["#);
             for (j, view) in sheet.views.iter().enumerate() {
                 if j > 0 { out.push(','); }
                 out.push_str(r#"{"name":"#); string(&mut out, &view.name);
@@ -187,7 +212,14 @@ impl Document<'_> {
                 out.push_str(r#","cells":"#); cells_json(&mut out, &view.row.cells);
                 out.push('}');
             }
-            out.push_str(r#"],"externalSources":[],"rows":["#);
+            out.push_str(r#"],"externalSources":["#);
+            if let Some(external) = &sheet.external {
+                out.push_str(r#"{"path":"#); string(&mut out, &external.path);
+                write!(out, r#","line":{},"lineSpan":"#, external.line).unwrap();
+                span_json(&mut out, external.span);
+                out.push('}');
+            }
+            out.push_str(r#"],"rows":["#);
             for (j, row) in sheet.rows.iter().enumerate() {
                 if j > 0 { out.push(','); }
                 row_json(&mut out, row);
@@ -202,7 +234,19 @@ impl Document<'_> {
             if let Some(row) = &sheet.defaults { out.push_str(r#","defaults":"#); row_json(&mut out, row); }
             out.push('}');
         }
-        out.push_str(r#"]},"dependencies":[]}"#);
+        out.push_str(r#"]},"dependencies":["#);
+        let mut first = true;
+        for sheet in &self.sheets {
+            if let Some(external) = &sheet.external {
+                if !first { out.push(','); }
+                first = false;
+                out.push_str(r#"{"sheet":"#); string(&mut out, &sheet.name);
+                out.push_str(r#","path":"#); string(&mut out, &external.path);
+                out.push_str(r#","resolvedPath":"#); string(&mut out, &external.resolved);
+                write!(out, r#","sourceLine":{}}}"#, external.line).unwrap();
+            }
+        }
+        out.push_str("]}");
         out
     }
 }
@@ -270,6 +314,7 @@ pub fn format_native(source: &str, layout: Layout, range: Option<(usize, usize)>
     let originals: Vec<_> = source.split_inclusive('\n').collect();
     let mut locations: Vec<Option<&RowLocation>> = vec![None; originals.len()];
     for sheet in &doc.sheets {
+        if sheet.format != Format::Native || sheet.external.is_some() { continue; }
         for row in sheet.rows.iter().chain(sheet.defaults.iter()) {
             locations[row.line - 1] = Some(row);
         }
