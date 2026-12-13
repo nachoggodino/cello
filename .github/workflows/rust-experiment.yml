@@ -91,6 +91,8 @@ jobs:
         run: node tests/performance/rust-incremental.mjs
       - name: Native static renderer and host CLI parity
         run: node tests/performance/rust-render.mjs
+      - name: Native formula-source and modifier token edits
+        run: node tests/performance/rust-token-edits.mjs
       - name: Summary
         if: always()
         run: |

@@ -631,17 +631,29 @@ impl<'a> Workbook<'a> {
         literal(replacement, replacement, vec![], false)
     }
 
-    pub(crate) fn validate_scalar(&self,sheet:usize,row:usize,col:usize,replacement:&str)->Result<(),&'static str>{
-        self.expected_scalar(sheet,row,col,replacement).map(|_|())
+    fn expected_edit<'b>(&self,sheet:usize,row:usize,col:usize,replacement:&'b str,token:bool)->Result<Cell<'b>,&'static str>{
+        if !token{return self.expected_scalar(sheet,row,col,replacement);}
+        let sheet=self.sheets.get(sheet).ok_or("sheet address")?;
+        if sheet.format!=Format::Native || !self.diagnostics.is_empty(){return Err("unsupported token edit");}
+        let target_row=sheet.rows.get(row).ok_or("row address")?;
+        let target=target_row.cells.get(col).ok_or("cell address")?;
+        if target_row.header || target.kind.starts_with("merge-") || target.colspan!=1 || target.rowspan!=1{return Err("unsupported cell geometry");}
+        if replacement.contains(['|','\n','\r']) || matches!(replacement,"<"|"^") || trim(replacement)!=replacement{return Err("unsupported token replacement");}
+        let headers:Vec<Header<'b>>=sheet.rows[..row].iter().rfind(|r|r.header).map_or_else(Vec::new,|r|r.cells.iter().map(|c|Header{name:Cow::Owned(c.raw.to_string()),modifiers:Vec::new(),default:None}).collect());
+        cell(replacement,&headers)
+    }
+
+    pub(crate) fn validate_edit(&self,sheet:usize,row:usize,col:usize,replacement:&str,token:bool)->Result<(),&'static str>{
+        self.expected_edit(sheet,row,col,replacement,token).map(|_|())
     }
 
     /// Compare every persisted semantic field against the retained original,
     /// substituting only the independently validated requested scalar values.
-    pub(crate) fn matches_scalar_update(&self,before:&Workbook<'_>,edits:&[crate::document::ScalarEdit<'_>])->Result<bool,&'static str>{
+    pub(crate) fn matches_scalar_update(&self,before:&Workbook<'_>,edits:&[crate::document::ScalarEdit<'_>],token:bool)->Result<bool,&'static str>{
         if self.aliases!=before.aliases || self.diagnostics!=before.diagnostics || self.sheets.len()!=before.sheets.len(){return Ok(false);}
         let mut expected=Vec::with_capacity(edits.len());
         for edit in edits{
-            expected.push(((edit.sheet,edit.row,edit.col),before.expected_scalar(edit.sheet,edit.row,edit.col,edit.replacement)?));
+            expected.push(((edit.sheet,edit.row,edit.col),before.expected_edit(edit.sheet,edit.row,edit.col,edit.replacement,token)?));
         }
         expected.sort_unstable_by_key(|(address,_)|*address);
         let mut changes=expected.iter().peekable();

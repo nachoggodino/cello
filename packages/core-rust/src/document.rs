@@ -377,6 +377,9 @@ pub fn update_scalars(source: &str, edits: &[ScalarEdit<'_>], layout: Layout) ->
 impl Document<'_> {
 /// Reuse the already parsed document for planning scalar edits.
 pub(crate) fn scalar_source(&self, edits: &[ScalarEdit<'_>], layout: Layout) -> Result<Option<String>, &'static str> {
+    self.edit_source(edits,layout,false)
+}
+pub(crate) fn edit_source(&self, edits: &[ScalarEdit<'_>], layout: Layout, token:bool) -> Result<Option<String>, &'static str> {
     if edits.len() > 10_000 { return Err("batch limit"); }
     if edits.is_empty() { return Ok(None); }
     let source=self.source;
@@ -386,7 +389,8 @@ pub(crate) fn scalar_source(&self, edits: &[ScalarEdit<'_>], layout: Layout) -> 
         if !seen.insert((edit.sheet, edit.row, edit.col)) { return Err("duplicate batch address"); }
         let loc = self.sheets.get(edit.sheet).and_then(|s| s.rows.get(edit.row)).and_then(|r| r.cells.get(edit.col)).ok_or("cell address")?;
         if !matches!((loc.kind,loc.origin),("explicit-value","explicit")|("explicit-empty","empty")) { return Err("not an explicit scalar"); }
-        self.workbook.validate_scalar(edit.sheet, edit.row, edit.col, edit.replacement)?;
+        if token && self.sheets[edit.sheet].defaults.is_some(){return Err("token edit with defaults requires full provenance");}
+        self.workbook.validate_edit(edit.sheet, edit.row, edit.col, edit.replacement,token)?;
         if edit.replacement.is_empty() && loc.default.is_some(){return Err("clear would inherit default");}
         locations.push((loc.span.start, loc.span.end, loc.token.end, edit.replacement));
     }
@@ -446,7 +450,10 @@ pub(crate) fn scalar_source(&self, edits: &[ScalarEdit<'_>], layout: Layout) -> 
 }
 
 pub(crate) fn matches_scalar_update(&self,before:&Document<'_>,edits:&[ScalarEdit<'_>])->Result<bool,&'static str>{
-    self.workbook.matches_scalar_update(&before.workbook,edits)
+    self.matches_edit_update(before,edits,false)
+}
+pub(crate) fn matches_edit_update(&self,before:&Document<'_>,edits:&[ScalarEdit<'_>],token:bool)->Result<bool,&'static str>{
+    self.workbook.matches_scalar_update(&before.workbook,edits,token)
 }
 }
 

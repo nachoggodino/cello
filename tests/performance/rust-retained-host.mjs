@@ -56,6 +56,7 @@ export async function makeRetainedHost(bytes) {
       setComputed(expected,values){live();return Boolean(input(JSON.stringify(values),(ptr,len)=>e.document_set_computed(id,expected,ptr,len)));},
       renameSheet(expected,sheet,name){live();return Boolean(input(name,(ptr,len)=>e.document_rename_sheet(id,expected,sheet,ptr,len)));},
       insertColumn(expected,sheet,after,layout="compact"){live();return Boolean(e.document_insert_column(id,expected,sheet,after??0xffffffff,layout==="pretty"?1:0));},
+      editToken(expected,sheet,row,col,value,layout="compact"){live();return Boolean(input(value,(ptr,len)=>e.document_edit_token(id,expected,sheet,row,col,ptr,len,layout==="pretty"?1:0)));},
       historyBytes() { live(); return Number(e.document_history_bytes(id)); },
       get revision() { live(); return Number(e.document_revision(id)); },
       source() { live(); return output(e.document_source(id)); },

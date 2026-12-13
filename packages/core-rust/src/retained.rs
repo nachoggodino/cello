@@ -80,12 +80,22 @@ impl Session {
     }
 
     pub fn edit_batch(&mut self, expected: u32, edits: &[ScalarEdit<'_>], layout: Layout) -> Result<(), &'static str> {
+        self.edit_batch_kind(expected,edits,layout,false)
+    }
+
+    /// Complete cell-source tokens, not evaluated formula values. This uses
+    /// the same parser and history path, with a stricter provenance boundary.
+    pub fn edit_tokens(&mut self,expected:u32,edits:&[ScalarEdit<'_>],layout:Layout)->Result<(),&'static str>{
+        self.edit_batch_kind(expected,edits,layout,true)
+    }
+
+    fn edit_batch_kind(&mut self, expected: u32, edits: &[ScalarEdit<'_>], layout: Layout, token:bool) -> Result<(), &'static str> {
         if expected != self.revision { return Err("stale revision"); }
         let before=self.document.borrow_dependent();
-        let next=before.scalar_source(edits,layout)?;
+        let next=before.edit_source(edits,layout,token)?;
         if let Some(next)=next{
             let document=OwnedDocument::try_new(next,|source|parse_document(source))?;
-            if !document.borrow_dependent().matches_scalar_update(before,edits)?{return Err("semantic postcondition failed");}
+            if !document.borrow_dependent().matches_edit_update(before,edits,token)?{return Err("semantic postcondition failed");}
             if document.borrow_owner() == self.source() { return Ok(()); }
             let revision = self.revision.checked_add(1).ok_or("revision exhausted")?;
             self.push_past(Change::between(self.source(), document.borrow_owner()));
