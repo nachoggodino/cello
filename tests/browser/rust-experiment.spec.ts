@@ -28,10 +28,12 @@ test("uses Rust formatting only when opted in, preserves undo and falls back on 
   await page.getByRole("button", { name: "Format", exact: true }).click();
   await expect(page.getByText("Source formatted (Rust experimental).", { exact: true })).toBeVisible();
   await expect(editor).toContainText("Métricas [unknown]");
-  // Missing outer pipes still use the temporary reference fallback.
+  // A malformed row is not a license to discard its last token. The
+  // temporary reference fallback must reject a destructive format.
   await editor.fill("@sheet Métricas\n| 1 | 2");
   await page.getByRole("button", { name: "Format", exact: true }).click();
-  await expect(page.getByText("Source formatted.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Format failed: Formatting changed workbook semantics, so the source change was discarded.", { exact: true })).toBeVisible();
+  await expect(editor).toContainText("| 1 | 2");
 });
 
 test("real visual scalar edits use Rust and fall back without losing source or history", async ({ page }) => {
