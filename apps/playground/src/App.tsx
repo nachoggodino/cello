@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { render } from "@cello/core";
+import { renderWorkbookHtml } from "../../../packages/core/src/renderer/render.js";
+import { computedCellValues } from "../../../packages/editor-core/src/evaluation.js";
 import type { Diagnostic } from "@cello/core";
 import { createEditorSession } from "@cello/editor-core";
 import type { EditorSession } from "@cello/editor-core";
@@ -57,6 +58,11 @@ export function App() {
               const projection = rustBackend.current?.tryProject(...args);
               if (projection) window.dispatchEvent(new Event("cello:rust-projection"));
               return projection;
+            },
+            tryRender: (...args: Parameters<RustCommandBackend["tryRender"]>) => {
+              const html=rustBackend.current?.tryRender(...args);
+              if(html!==undefined)window.dispatchEvent(new Event("cello:rust-render"));
+              return html;
             },
             createHistory: (limit: number) => {
               const history=rustBackend.current?.createHistory(limit);
@@ -497,11 +503,13 @@ function useDownloadWorkbook(session: EditorSession, sourceRevision: number, pre
     try {
       // The script-free iframe is hosted by React; a downloaded workbook needs its own controls.
       const { strict, baseDir, readExternalSource } = session.getDocumentOptions();
-      const html = await render(session.getSemanticWorkbook?.(revision) ?? source, {
+      const ast=session.getSemanticWorkbook?.(revision);
+      const {html} = await renderWorkbookHtml(ast ?? source, {
         ...(strict === undefined ? {} : { strict }),
         ...(baseDir === undefined ? {} : { baseDir }),
         ...(readExternalSource === undefined ? {} : { readExternalSource })
-      });
+      },true,ast?(workbook,interactive,hosted)=>session.isCurrentRevision(revision)
+        ?session.renderBody?.(source,computedCellValues(workbook),interactive,hosted):undefined:undefined);
       if (!session.isCurrentRevision(revision)) {
         return;
       }

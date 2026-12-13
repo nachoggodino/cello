@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { EditorSession } from "../../editor-core/src/internal.js";
+import { computedCellValues } from "../../editor-core/src/evaluation.js";
 import type { Diagnostic, RenderOptions } from "../../core/src/shared/types.js";
 import { synchronizePreviewSheet } from "./previewDom.js";
 import { useEditorSession } from "./useEditorSession.js";
@@ -164,6 +165,8 @@ async function renderDefaultPreview(session: EditorSession, source: string, revi
       ...renderOptions,
       interactive: true
     },
-    embedScript
+    embedScript,
+    ast ? (workbook,interactive,hosted) => session.isCurrentRevision(revision)
+      ?session.renderBody?.(source,computedCellValues(workbook),interactive,hosted):undefined : undefined
   );
 }

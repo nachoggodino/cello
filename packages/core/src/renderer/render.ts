@@ -32,7 +32,8 @@ export async function render(input: string | RenderWorkbook, options: RenderOpti
 }
 
 /** The iframe host can bind interactive controls without embedding a script. */
-export async function renderWorkbookHtml(input: string | RenderWorkbook, options: RenderOptions, embedScript: boolean) {
+export type RenderBodyBackend = (workbook: WorkbookAst, interactive: boolean, hosted: boolean) => string | undefined;
+export async function renderWorkbookHtml(input: string | RenderWorkbook, options: RenderOptions, embedScript: boolean, bodyBackend?: RenderBodyBackend) {
   const parseOptions = getRenderParseOptions(options);
   const parsed = typeof input === "string" ? parse(input, parseOptions) : normalizeRenderWorkbook(input);
   const shouldEvaluate = options.evaluate !== false && workbookHasFormulas(parsed);
@@ -43,7 +44,7 @@ export async function renderWorkbookHtml(input: string | RenderWorkbook, options
   }
   const interactive = options.interactive !== false;
   const hosted = interactive && !embedScript;
-  const workbookHtml = renderWorkbook(evaluated, { interactive, hosted });
+  const workbookHtml = bodyBackend?.(evaluated, interactive, hosted) ?? renderWorkbook(evaluated, { interactive, hosted });
   const nonce = options.nonce ?? createNonce();
 
   const styles = renderStyles(interactive && !hosted);

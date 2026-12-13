@@ -15,11 +15,14 @@ export interface EditorHistoryBackend {
   close(): void;
 }
 
+export type RenderEditorBody = (source: string, computed: ComputedCellValues, interactive: boolean, hosted: boolean) => string | undefined;
+
 export interface ExperimentalCommandBackend {
   tryCommand(source: string, command: EditorDocumentCommand, layout: CelloSourceLayout): string | undefined;
   tryParse?: ParseEditorDocument;
   tryWorkbook?(source: string): WorkbookAst | undefined;
   tryProject?: ProjectEditorView;
+  tryRender?: RenderEditorBody;
   createHistory?(limit: number): EditorHistoryBackend | undefined;
   onAccepted?(): void;
 }

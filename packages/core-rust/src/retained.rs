@@ -499,9 +499,12 @@ impl Session{
 
 impl Session{
     pub fn render_static_body(&mut self,evaluated:bool)->Result<String,&'static str>{
+        self.render_body(evaluated,false,false)
+    }
+    pub fn render_body(&mut self,evaluated:bool,interactive:bool,hosted:bool)->Result<String,&'static str>{
         self.ensure_full()?;
         let values=if evaluated{Some(self.computed.as_ref().ok_or("computed snapshot not supplied")?)}else{None};
-        self.document.full()?.render_static_body(values)
+        self.document.full()?.render_body(values,interactive,hosted)
     }
 }
 

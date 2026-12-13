@@ -194,6 +194,24 @@ test("Rust projects actual visual filters and evaluated cells", async ({ page })
   await expect.poll(() => page.locator("html").getAttribute("data-rust-projections").then(Number)).toBeGreaterThan(0);
 });
 
+test("Rust renders hosted and downloadable HTML", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.addEventListener("cello:rust-render",()=>{const el=document.documentElement;el.dataset.rustRender=String(Number(el.dataset.rustRender??0)+1);});
+  });
+  await page.goto("/?engine=rust");
+  await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine","ready");
+  const editor=page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
+  await editor.fill("@sheet S\n@header | Item | Amount[€][2d] |\n| Apple | =1/3 |\n| Pear | 2 |");
+  const iframe=page.frameLocator('iframe[title="Rendered Cello workbook"]');
+  await expect(iframe.locator(".cello-sheet.active tbody")).toContainText("€0.33");
+  await expect.poll(()=>page.locator("html").getAttribute("data-rust-render").then(Number)).toBeGreaterThan(0);
+  const before=Number(await page.locator("html").getAttribute("data-rust-render"));
+  const download=page.waitForEvent("download");
+  await page.getByRole("button",{name:"Download HTML"}).click();
+  await download;
+  await expect.poll(()=>page.locator("html").getAttribute("data-rust-render").then(Number)).toBeGreaterThan(before);
+});
+
 test("Rust history retains incomplete source across parser fallback", async ({ page }) => {
   await page.addInitScript(() => {
     window.addEventListener("cello:rust-history", () => {document.documentElement.dataset.rustHistory="ready";});

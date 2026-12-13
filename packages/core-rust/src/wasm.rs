@@ -366,9 +366,10 @@ pub extern "C" fn document_remove_sheet(id:u32,expected:u32,sheet:usize,pretty:u
 }
 
 #[no_mangle]
-pub extern "C" fn document_render_body(id:u32,evaluated:u32)->u64{
-    if evaluated>1{return 0;}
-    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).and_then(|s|s.render_static_body(evaluated==1).ok()).map_or(0,packed_string))
+pub extern "C" fn document_render_body(id:u32,flags:u32)->u64{
+    if flags>5{return 0;}
+    let mode=flags>>1;
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).and_then(|s|s.render_body(flags&1!=0,mode!=0,mode==1).ok()).map_or(0,packed_string))
 }
 
 

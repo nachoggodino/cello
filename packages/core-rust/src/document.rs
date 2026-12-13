@@ -728,6 +728,9 @@ impl Document<'_>{
     pub fn render_static_body(&self,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{
         self.workbook.render_static_body(computed)
     }
+    pub fn render_body(&self,computed:Option<&crate::computed::ComputedValues>,interactive:bool,hosted:bool)->Result<String,&'static str>{
+        self.workbook.render_body(computed,interactive,hosted)
+    }
 }
 
 /// Return the changed range in the same UTF-16 coordinates as the source map.

@@ -272,7 +272,9 @@ export async function createWasmHost(bytes: BufferSource) {
         live(); requireIndexes(sheet);
         return json<TableViewProjection>(input(JSON.stringify(rules), (ptr, len) => e.document_project_evaluated(id, sheet, ptr, len)));
       },
-      renderBody(evaluated = false) { live(); return output(e.document_render_body(id, evaluated ? 1 : 0)); },
+      renderBody(evaluated = false, mode: "static" | "hosted" | "standalone" = "static") {
+        live(); return output(e.document_render_body(id, Number(evaluated) + (mode === "hosted" ? 2 : mode === "standalone" ? 4 : 0)));
+      },
       close() { if (!closed) { e.close_document(id); closed = true; } }
     };
   }

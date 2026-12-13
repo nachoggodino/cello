@@ -25,13 +25,17 @@ export async function evaluateEditorWorkbookSource(source: string, options: Eval
 
 /** The incoming AST belongs exclusively to this evaluation. */
 export async function evaluateEditorWorkbookAst(ast: WorkbookAst, options?: EvaluateOptions): Promise<ComputedCellValues> {
-  const evaluated = await evaluateOwned(ast, options);
+  return computedCellValues(await evaluateOwned(ast, options));
+}
+
+/** Extract only evaluated cells, not literal cells or unevaluated formulas. */
+export function computedCellValues(evaluated: WorkbookAst): ComputedCellValues {
   const values: ComputedCellValues = {};
 
   for (const [sheetIndex, sheet] of evaluated.sheets.entries()) {
     for (const row of sheet.rows) {
       for (const cell of row.cells) {
-        if (cell.kind === "formula") {
+        if (cell.kind === "formula" && cell.computed !== undefined) {
           values[getCellAddressKey({ sheetIndex, rowIndex: row.index - 1, colIndex: cell.col - 1 })] = cell.computed ?? null;
         }
       }

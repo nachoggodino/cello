@@ -5,7 +5,7 @@ import type { ParsedCelloDocument, WorkbookAst } from "@cello/core";
 import { createWasmHost } from "../../../packages/core/src/wasm/host.js";
 import type { WasmHost, WasmDocument, WasmCellEdit, WasmComputedCell, WasmHistory } from "../../../packages/core/src/wasm/host.js";
 
-import type { ProjectEditorView } from "../../../packages/editor-core/src/execute-command.js";
+import type { ProjectEditorView, RenderEditorBody } from "../../../packages/editor-core/src/execute-command.js";
 
 type Layout = "compact" | "pretty";
 type Formatter = (source: string, layout: Layout) => string | undefined;
@@ -14,6 +14,7 @@ export interface RustCommandBackend {
   tryParse(source: string): ParsedCelloDocument | undefined;
   tryWorkbook(source: string): WorkbookAst | undefined;
   tryProject: ProjectEditorView;
+  tryRender: RenderEditorBody;
   createHistory(limit: number): WasmHistory | undefined;
   dispose(): void;
 }
@@ -156,6 +157,20 @@ export async function loadRustCommandBackend(): Promise<RustCommandBackend | und
     }
     return session;
   };
+  const synchronizeComputed = (document: WasmDocument,computed: Parameters<ProjectEditorView>[3]): boolean|undefined => {
+    const evaluated = Object.keys(computed).length > 0;
+    if (evaluated && (computedDocument !== document || computedRevision !== document.revision || computedInput !== computed)) {
+      const values: WasmComputedCell[] = Object.entries(computed).map(([key, value]) => {
+        const [sheet, row, col] = key.split(":").map(Number);
+        return { sheet: sheet!, row: row!, col: col!, value };
+      });
+      if (!document.setComputed(document.revision, values)) return undefined;
+      computedDocument = document;
+      computedRevision = document.revision;
+      computedInput = computed;
+    }
+    return evaluated;
+  };
   return {
     dispose() {disposeDocument();history?.close();history=undefined;},
     createHistory(limit) {
@@ -177,22 +192,22 @@ export async function loadRustCommandBackend(): Promise<RustCommandBackend | und
         // Only formula results cross this boundary, and only once for a
         // particular revision and evaluation result. Missing results fail
         // atomically (the UI may still be waiting for HyperFormula).
-        const evaluated = Object.keys(computed).length > 0;
-        if (evaluated && (computedDocument !== document || computedRevision !== document.revision || computedInput !== computed)) {
-          const values: WasmComputedCell[] = Object.entries(computed).map(([key, value]) => {
-            const [sheet, row, col] = key.split(":").map(Number);
-            return { sheet: sheet!, row: row!, col: col!, value };
-          });
-          if (!document.setComputed(document.revision, values)) return undefined;
-          computedDocument = document;
-          computedRevision = document.revision;
-          computedInput = computed;
-        }
+        const evaluated = synchronizeComputed(document,computed);
+        if(evaluated===undefined)return undefined;
         return document.projectCollated(sheet, rules, evaluated);
       } catch {
         // Unsupported projection must not destroy the live document/history.
         return undefined;
       }
+    },
+    tryRender(source,computed,interactive,hosted) {
+      try {
+        const document=synchronize(source);
+        if(!document)return undefined;
+        const evaluated=synchronizeComputed(document,computed);
+        if(evaluated===undefined)return undefined;
+        return document.renderBody(evaluated,interactive?(hosted?"hosted":"standalone"):"static");
+      }catch{return undefined;}
     },
     tryCommand(source, command, layout) {
       if (!supportsCommand(command)) return undefined;

@@ -1054,7 +1054,6 @@ impl Workbook<'_>{
         use crate::render::{escape,inline,display,style_rules,width_token,height_token};
         use crate::projection::Scalar;
         if self.diagnostics.iter().any(|d|matches!(d.location,DiagnosticLocation::Identity{..})){return Err("ambiguous workbook identity");}
-        if interactive&&!hosted{return Err("standalone interactive chrome requires host");}
         if let Some(values)=computed{self.validate_computed(values)?;}
         let mut tabs=String::new();
         let mut sections=String::new();
@@ -1068,7 +1067,16 @@ impl Workbook<'_>{
                 array(&mut views,&sheet.views,|out,_,v|v.write_json(out));
                 write!(sections,r#" data-views="{}""#,escape(&views)).unwrap();
             }
-            sections.push_str(r#"><table><colgroup><col style="width:36px">"#);
+            let can_filter=interactive&&!sheet.rows.iter().any(|r|r.cells.iter().any(|c|c.kind=="merge-up"));
+            sections.push('>');
+            if interactive&&!hosted{
+                let views:Vec<_>=sheet.views.iter().map(|v|{
+                    let rules=v.columns.iter().map(|r|crate::projection::Rule{filter:r.filter.clone(),sort:r.sort.map(str::to_owned)}).collect::<Vec<_>>();
+                    Ok((v.name,v.default,crate::projection::rules_json(&rules)?))
+                }).collect::<Result<_,&'static str>>()?;
+                sections.push_str(&crate::render::view_bar(&views,!can_filter));
+            }
+            sections.push_str(r#"<table><colgroup><col style="width:36px">"#);
             let columns=sheet.columns.len().max(sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(0));
             let mut widths=Vec::with_capacity(columns);
             for ci in 0..columns{
@@ -1081,7 +1089,11 @@ impl Workbook<'_>{
                 widths.push(width);
             }
             sections.push_str(r#"</colgroup><thead><tr><th class="cello-corner-index"></th>"#);
-            for col in 1..=columns{write!(sections,r#"<th class="cello-column-index">{}</th>"#,letter(col)).unwrap();}
+            for col in 1..=columns{
+                let label=letter(col);
+                let content=if can_filter&&!hosted{crate::render::column_filter(col-1,&label)}else{label};
+                write!(sections,r#"<th class="cello-column-index">{content}</th>"#).unwrap();
+            }
             sections.push_str("</tr>");
             if widths.iter().any(Option::is_none){
                 let mut candidates:Vec<Vec<String>>=(0..columns).map(|_|Vec::new()).collect();
@@ -1123,7 +1135,6 @@ impl Workbook<'_>{
                 }
             }
             sections.push_str("</thead><tbody>");
-            let can_filter=interactive&&!sheet.rows.iter().any(|r|r.cells.iter().any(|c|c.kind=="merge-up"));
             for (ri,row) in sheet.rows.iter().enumerate(){
                 let mode=row.modifiers.iter().rev().find_map(|m|match m.key.as_str(){"ellipsis"=>Some("cello-ellipsis"),"wrap"=>Some("cello-wrap"),_=>None})
                     .unwrap_or(if sheet.layout_rows==Some("ellipsis"){"cello-ellipsis"}else{"cello-wrap"});

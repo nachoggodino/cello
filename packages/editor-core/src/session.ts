@@ -2,7 +2,7 @@ import type { CelloSourceLayout, WorkbookAst } from "../../core/src/internal.js"
 import { createEditorDocument } from "./document.js";
 import { hasEditorVerticalMerges } from "./table-view.js";
 import { executeWithViewLocks } from "./execute-command.js";
-import type { ExperimentalCommandBackend, ProjectEditorView, EditorHistoryBackend } from "./execute-command.js";
+import type { ExperimentalCommandBackend, ProjectEditorView, RenderEditorBody, EditorHistoryBackend } from "./execute-command.js";
 import { formatEditorDocument } from "./layout.js";
 import type { EditorDocumentCommand } from "./document-command-model.js";
 import type { EditorCommandResult, EditorDocument, SheetTableViewState } from "./model.js";
@@ -83,6 +83,13 @@ class EditorSessionStore implements EditorSession {
         this.#snapshot.document.sourceMap.sheets.some(s => s.externalSources.length > 0) ||
         this.#snapshot.document.diagnostics.length > 0) return undefined;
     return this.#experimentalBackend?.tryProject?.(source, sheet, rules, computed);
+  };
+
+  readonly renderBody: RenderEditorBody = (source, computed, interactive, hosted) => {
+    if(source !== this.#snapshot.source || this.#documentOptions.strict === true ||
+      this.#documentOptions.anonymousSheetName !== undefined ||
+      this.#snapshot.document.sourceMap.sheets.some(s=>s.externalSources.length>0)) return undefined;
+    return this.#experimentalBackend?.tryRender?.(source,computed,interactive,hosted);
   };
 
   // Rebuild only the UI projection after asynchronous WASM initialization.
