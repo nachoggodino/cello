@@ -1,0 +1,34 @@
+# Rust core experiment
+
+Branch-only research. No production entry point changes.
+
+## Decision policy
+
+Select the best architecture based on correctness, measured latency, CPU, peak memory, artifact size and portability. Migration cost is not a reason to preserve TypeScript if Rust is materially better. BYLAWS and public behavior remain normative.
+
+## First slice
+
+The dependency-free Rust prototype implements compact and pretty formatting of a deliberately limited subset: a single explicit native sheet, plain ASCII cells, an optional initial header, comments and blank lines. Unsupported syntax is rejected. This is not a complete parser, source map, or production formatter. It avoids building the semantic AST, so results against the current full TypeScript formatter represent potential headroom, not an isolated language speedup.
+
+Run:
+
+```sh
+npm ci
+npm run build
+cargo test --locked --manifest-path packages/core-rust/Cargo.toml
+cargo build --release --locked --manifest-path packages/core-rust/Cargo.toml
+node tests/performance/rust-experiment.mjs
+```
+
+The Linux comparison requires GNU time. The branch CI also records the existing runtime baseline. Exact output and idempotence are checked against the public TypeScript formatter before timing. Each engine runs in a separate process with five warmups and 30 measured operations. Reports include p50/p95/p99, process peak RSS and total user + system CPU (including process initialization and warmups). The largest default fixture is 100,000 data cells. RSS includes the runtime and is not equivalent to allocator-only memory. The native comparison says nothing yet about WASM startup or host crossings.
+
+## Next experiments
+
+1. Profile and optimize TypeScript; compare the same limited algorithm in both languages.
+2. Implement the complete BYLAWS parser, source maps and formatter in Rust; compare AST, diagnostics and UTF-16 offsets with TypeScript across the existing corpus and generated edge cases.
+3. Benchmark the same implementation compiled to WebAssembly, including initialization, JS boundary costs and browser memory. Keep state in the engine where appropriate.
+4. Port source-preserving editor operations and semantic verification; test Unicode, CRLF, defaults, merges, history and stale revisions.
+5. Evaluate native CLI and formula engines, including incremental evaluation, dependency graphs, errors and compatibility. Do not remove HyperFormula without differential evidence.
+6. Measure browser responsiveness, bundle size, native binary size and large-workbook memory; test Linux x64/ARM64, macOS and Windows before choosing a final design.
+
+Do not merge this slice or change public behavior based solely on a partial prototype.

@@ -1,0 +1,54 @@
+name: Rust experiment
+
+on:
+  push:
+    branches: [experiment/rust-core]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-experiment-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/experiment/rust-core'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Environment
+        run: |
+          node --version
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+          cargo --version
+          lscpu
+      - run: npm ci
+      - run: npm run build
+      - name: Existing TypeScript baseline
+        run: |
+          mkdir -p rust-experiment-results
+          node tests/performance/runtime.mjs > rust-experiment-results/typescript-runtime.json
+      - run: cargo test --locked --manifest-path packages/core-rust/Cargo.toml
+      - run: cargo build --release --locked --manifest-path packages/core-rust/Cargo.toml
+      - name: Differential tests and native benchmarks
+        run: node tests/performance/rust-experiment.mjs
+      - name: Summary
+        if: always()
+        run: |
+          if test -f rust-experiment-results/summary.md; then
+            cat rust-experiment-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rust-experiment-results
+          path: rust-experiment-results/
+          if-no-files-found: warn
