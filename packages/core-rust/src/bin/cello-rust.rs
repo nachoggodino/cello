@@ -1,7 +1,7 @@
 //! Native CLI for the canonical Rust core. Filesystem authority is restricted
 //! to explicit CLI arguments; formulas cross the host boundary as an AST.
 use cello_core_experiment::{document::{parse_document,format_native},semantic::parse,Layout};
-use std::{env,fs,io::{self,Write},path::Path,process::{ExitCode,Command,Stdio}};
+use std::{env,fs,io::{self,BufRead,BufReader,Read,Write},path::Path,process::{ExitCode,Command,Stdio}};
 
 const HELP:&str="Usage: cello-rust version | parse <file.cel> | document <file.cel> | evaluate <file.cel> | validate <file.cel> | render <file.cel> | render-body <file.cel> | validate-structure <file.cel> | format <file.cel> --check | format <file.cel> -o <new-file.cel> [--compact]\nFormula evaluation requires the HyperFormula host. Native format output files must not exist.\n";
 
@@ -16,6 +16,31 @@ fn host_ast(command:&str,options:&[String],workbook:&cello_core_experiment::sema
     let result=child.stdin.take().ok_or("host stdin unavailable")?.write_all(workbook.json().as_bytes());
     let status=child.wait()?;
     if status.success(){result?;}
+    Ok(status.code().and_then(|code|u8::try_from(code).ok()).unwrap_or(1))
+}
+
+/// Keep one host process for evaluation and shell assembly. Only formula
+/// results return to Rust; source paths are never sent to the host.
+fn host_render(options:&[String],workbook:&cello_core_experiment::semantic::Workbook<'_>,out:&mut impl Write)->Result<u8,Box<dyn std::error::Error>>{
+    let mut child=Command::new("node").arg(host_cli()?).arg("--internal-rust-render").args(options).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+    let result=(||->Result<(),Box<dyn std::error::Error>>{
+        let mut input=child.stdin.take().ok_or("host stdin unavailable")?;
+        let mut output=BufReader::new(child.stdout.take().ok_or("host stdout unavailable")?);
+        writeln!(input,"{}",workbook.json())?;
+        input.flush()?;
+        let mut message=Vec::new();
+        (&mut output).take(64*1024*1024+1).read_until(b'\n',&mut message)?;
+        if message.last()!=Some(&b'\n')||message.len()>64*1024*1024{return Err("invalid host computed response".into());}
+        let computed=if message==b"null\n"{None}else{Some(cello_core_experiment::computed::decode(&message)?)};
+        let body=workbook.render_body(computed.as_ref(),true,false)?;
+        serde_json::to_writer(&mut input,&body)?;
+        writeln!(input)?;
+        drop(input);
+        io::copy(&mut output,out)?;
+        Ok(())
+    })();
+    let status=child.wait()?;
+    if status.success(){result?;}else if let Err(error)=result{return Err(error);}
     Ok(status.code().and_then(|code|u8::try_from(code).ok()).unwrap_or(1))
 }
 
@@ -65,7 +90,8 @@ fn run(args:&[String],out:&mut impl Write)->Result<u8,Box<dyn std::error::Error>
     match command{
         "evaluate"|"validate"|"render"=>{
             let workbook=parse(&source)?;
-            if command=="render"||workbook.requires_evaluation_host(){
+            if command=="render"{return host_render(rest,&workbook,out);}
+            if workbook.requires_evaluation_host(){
                 out.flush()?;
                 return host_ast(command,rest,&workbook);
             }

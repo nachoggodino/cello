@@ -7,7 +7,8 @@ import { evaluate, evaluateOwned } from "../../core/src/evaluator/evaluate.js";
 import type { WorkbookAst } from "../../core/src/shared/types.js";
 import { formatSource } from "../../core/src/formatter/source-layout.js";
 import { parse } from "../../core/src/parser/parse.js";
-import { render } from "../../core/src/renderer/render.js";
+import { render, wrapWorkbookHtml } from "../../core/src/renderer/render.js";
+import { createInterface } from "node:readline";
 import { validate, validateDiagnostics } from "../../core/src/validator/validate.js";
 import { VERSION } from "../../core/src/version.js";
 import { createNodeExternalSourceOptions } from "../../core/src/node.js";
@@ -40,6 +41,7 @@ export function createCliDeps(overrides: Partial<CliDeps> = {}): CliDeps {
 }
 
 export async function runCli(argv: string[], deps: CliDeps = createCliDeps()): Promise<number> {
+  if (argv[2] === "--internal-rust-render") return runRustRenderHost(argv.slice(3), deps);
   if (argv[2] === "--internal-rust-ast") {
     return runRustAstHost(argv.slice(3), deps);
   }
@@ -150,7 +152,7 @@ async function runCliRequest(request: CliRequest | HelpRequest | VersionRequest,
 // native parser has already produced the workbook, including diagnostics.
 async function runRustAstHost(args: string[], deps: CliDeps): Promise<number> {
   const [command, ...options] = args;
-  if (command !== "evaluate" && command !== "validate" && command !== "render") {
+  if (command !== "evaluate" && command !== "validate") {
     throw new Error("Unsupported Rust AST host operation");
   }
   const request = parseCliRequest(["node", "cello", command, "__rust_ast__", ...options], deps.cwd);
@@ -165,17 +167,45 @@ async function runRustAstHost(args: string[], deps: CliDeps): Promise<number> {
     if (size > 128 * 1024 * 1024) throw new Error("Rust AST host input exceeds 128 MiB");
     chunks.push(bytes);
   }
-  const ast = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size))) as WorkbookAst;
+  const ast = decodeRustAst(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size)));
+  if (command === "evaluate") return writeStdoutJson(await evaluateOwned(ast), deps.stdoutWrite);
+  if (command === "validate") return writeValidationResult(validateDiagnostics(await evaluateOwned(ast)), deps.stdoutWrite);
+  throw new Error("Render requires the Rust render protocol");
+}
+
+function decodeRustAst(json: string): WorkbookAst {
+  const ast = JSON.parse(json) as WorkbookAst;
   if (!ast || ast.version !== "1.0" || !Array.isArray(ast.sheets) || !Array.isArray(ast.aliases) || !Array.isArray(ast.diagnostics)) {
     throw new Error("Invalid Rust workbook AST");
   }
-  if (command === "evaluate") return writeStdoutJson(await evaluateOwned(ast), deps.stdoutWrite);
-  if (command === "validate") return writeValidationResult(validateDiagnostics(await evaluateOwned(ast)), deps.stdoutWrite);
-  const evaluated = request.evaluate ? await evaluateOwned(ast) : ast;
-  return writeCliOutput(await render(evaluated, {
-    evaluate: false,
-    ...(request.renderFormat ? { format: request.renderFormat } : {})
-  }), request.outPath, deps);
+  return ast;
+}
+
+/** One child, two messages: typed AST -> formula values; trusted Rust body -> HTML shell. */
+async function runRustRenderHost(options: string[], deps: CliDeps): Promise<number> {
+  const request = parseCliRequest(["node", "cello", "render", "__rust_ast__", ...options], deps.cwd);
+  if (!request || "error" in request || !("inputPath" in request)) {
+    throw new Error(request && "error" in request ? request.error : "Invalid Rust render host options");
+  }
+  const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  const reader = lines[Symbol.asyncIterator]();
+  const read = async (): Promise<string> => {
+    const next = await reader.next();
+    if (next.done || Buffer.byteLength(next.value) > 128 * 1024 * 1024) throw new Error("Invalid Rust render host message");
+    return next.value;
+  };
+  try {
+    const ast = decodeRustAst(await read());
+    const computed = request.evaluate ? (await evaluateOwned(ast)).sheets.flatMap((sheet, si) =>
+      sheet.rows.flatMap((row, ri) => row.cells.flatMap((cell, ci) =>
+        cell.kind === "formula" ? [{ sheet: si, row: ri, col: ci, value: cell.computed ?? null }] : []))) : null;
+    deps.stdoutWrite(JSON.stringify(computed) + "\n");
+    const body: unknown = JSON.parse(await read());
+    if (typeof body !== "string") throw new Error("Invalid Rust render body");
+    return await writeCliOutput(await wrapWorkbookHtml(body, {
+      ...(request.renderFormat ? { format: request.renderFormat } : {})
+    }, true), request.outPath, deps);
+  } finally { lines.close(); }
 }
 
 async function runServeRequest(request: CliRequest, deps: CliDeps): Promise<number> {

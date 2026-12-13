@@ -45,17 +45,21 @@ export async function renderWorkbookHtml(input: string | RenderWorkbook, options
   const interactive = options.interactive !== false;
   const hosted = interactive && !embedScript;
   const workbookHtml = bodyBackend?.(evaluated, interactive, hosted) ?? renderWorkbook(evaluated, { interactive, hosted });
-  const nonce = options.nonce ?? createNonce();
+  const html = await wrapWorkbookHtml(workbookHtml, options, embedScript);
+  return { html, diagnostics: evaluated.diagnostics.filter((diagnostic) => diagnostic.stage === "evaluate") };
+}
 
-  const styles = renderStyles(interactive && !hosted);
+/** Host-owned document shell for a trusted, already escaped semantic body. */
+export async function wrapWorkbookHtml(workbookHtml: string, options: RenderOptions, embedScript: boolean): Promise<string> {
+  const interactive = options.interactive !== false;
+  const nonce = options.nonce ?? createNonce();
+  const styles = renderStyles(interactive && embedScript);
   const script = interactive && embedScript ? await renderScript(nonce) : "";
-  const html =
-    options.format === "fragment"
-      ? `${styles}
+  return options.format === "fragment"
+    ? `${styles}
   ${workbookHtml}
   ${script}`
-      : renderDocument(options.title ?? "Cello Workbook", workbookHtml, styles, script, nonce);
-  return { html, diagnostics: evaluated.diagnostics.filter((diagnostic) => diagnostic.stage === "evaluate") };
+    : renderDocument(options.title ?? "Cello Workbook", workbookHtml, styles, script, nonce);
 }
 
 function getRenderParseOptions(options: RenderOptions) {

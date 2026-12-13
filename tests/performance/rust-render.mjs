@@ -56,6 +56,9 @@ try{
   assert.deepEqual(JSON.parse(ok(run(["validate",input],env))),await validate(readFileSync(input,"utf8")));
   const html=ok(run(["render",input,"--format","fragment"],env));
   assert(html.includes("cello-workbook"));
+  const referenceHtml=await render(readFileSync(input,"utf8"),{format:"fragment"});
+  const normalizeNonce=s=>s.replace(/nonce="[0-9a-f]{32}"/g,'nonce="normalized"');
+  assert.equal(normalizeNonce(html),normalizeNonce(referenceHtml));
   // The host can only see the AST, not the original CEL path.
   const spy=join(dir,"host-spy.mjs");
   writeFileSync(spy,`import {readFileSync} from "node:fs";const ast=JSON.parse(readFileSync(0,"utf8"));console.log(JSON.stringify({args:process.argv.slice(2),ast}));`);
