@@ -604,20 +604,48 @@ mod tests {
 
 impl<'a> Workbook<'a> {
     /// Conservative first editor command: replace one explicit unstyled scalar.
-    pub(crate) fn expect_scalar(&mut self, sheet: usize, row: usize, col: usize, replacement: &'a str) -> Result<(), &'static str> {
-        let sheet = self.sheets.get_mut(sheet).ok_or("sheet address")?;
+    fn expected_scalar<'b>(&self, sheet: usize, row: usize, col: usize, replacement: &'b str) -> Result<Cell<'b>, &'static str> {
+        let sheet = self.sheets.get(sheet).ok_or("sheet address")?;
         if sheet.format != Format::Native { return Err("foreign editing unsupported"); }
-        let row = sheet.rows.get_mut(row).ok_or("row address")?;
+        let row = sheet.rows.get(row).ok_or("row address")?;
         if row.header { return Err("header editing not supported"); }
-        let target = row.cells.get_mut(col).ok_or("cell address")?;
+        let target = row.cells.get(col).ok_or("cell address")?;
         if target.kind != "value" || !target.modifiers.is_empty() || target.colspan != 1 || target.rowspan != 1 {
             return Err("only unstyled unmerged scalar cells supported");
         }
         if replacement.is_empty() || replacement.contains(['|', '\n', '\r', '[', ']']) || matches!(replacement, "<" | "^") || replacement.starts_with('=') || trim(replacement) != replacement {
             return Err("unsupported replacement");
         }
-        *target = literal(replacement, replacement, vec![], false)?;
-        Ok(())
+        literal(replacement, replacement, vec![], false)
+    }
+
+    pub(crate) fn validate_scalar(&self,sheet:usize,row:usize,col:usize,replacement:&str)->Result<(),&'static str>{
+        self.expected_scalar(sheet,row,col,replacement).map(|_|())
+    }
+
+    /// Compare every persisted semantic field against the retained original,
+    /// substituting only the independently validated requested scalar values.
+    pub(crate) fn matches_scalar_update(&self,before:&Workbook<'_>,edits:&[crate::document::ScalarEdit<'_>])->Result<bool,&'static str>{
+        if self.aliases!=before.aliases || self.diagnostics!=before.diagnostics || self.sheets.len()!=before.sheets.len(){return Ok(false);}
+        let mut expected=Vec::with_capacity(edits.len());
+        for edit in edits{
+            expected.push(((edit.sheet,edit.row,edit.col),before.expected_scalar(edit.sheet,edit.row,edit.col,edit.replacement)?));
+        }
+        expected.sort_unstable_by_key(|(address,_)|*address);
+        let mut changes=expected.iter().peekable();
+        for (si,(new,old)) in self.sheets.iter().zip(&before.sheets).enumerate(){
+            if new.name!=old.name || new.columns!=old.columns || new.layout_columns!=old.layout_columns || new.layout_rows!=old.layout_rows || new.views!=old.views || new.format!=old.format || new.external!=old.external || new.rows.len()!=old.rows.len(){return Ok(false);}
+            for (ri,(new,old)) in new.rows.iter().zip(&old.rows).enumerate(){
+                if new.line!=old.line || new.header!=old.header || new.modifiers!=old.modifiers || new.cells.len()!=old.cells.len(){return Ok(false);}
+                for (ci,(new,old)) in new.cells.iter().zip(&old.cells).enumerate(){
+                    if changes.peek().is_some_and(|(address,_)|*address==(si,ri,ci)){
+                        let (_,expected)=changes.next().unwrap();
+                        if new!=expected{return Ok(false);}
+                    }else if new!=old{return Ok(false);}
+                }
+            }
+        }
+        Ok(changes.next().is_none())
     }
 }
 

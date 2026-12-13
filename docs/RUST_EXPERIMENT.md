@@ -118,3 +118,7 @@ The first numeric formula experiment evaluates bounded arithmetic, parentheses, 
 ## Phase 21
 
 Resolve each row's sort key to a typed scalar or numeric collation rank once before sorting. The comparator no longer performs repeated text trimming or BTreeMap string lookups. Blank placement, direction, mixed-type ordering and stable ties are unchanged. The existing Chromium text and numeric projection benchmarks run unchanged; this targets the high-cardinality regression observed in Phase 18.
+
+## Phase 22
+
+Retained scalar editing now reuses the current parsed document and source map for patch planning instead of reparsing the original source. The postcondition compares every semantic field against the original model, replacing only the requested cells with independently validated expected values. Ordered edit addresses make this a linear comparison of rows/cells rather than a map lookup per cell. The final parsed document is still installed atomically. Standalone editing keeps the same check; retained editing removes another complete original-document parse, but intermediate formatting and final parsing remain global.

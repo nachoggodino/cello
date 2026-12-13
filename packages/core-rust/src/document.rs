@@ -364,25 +364,25 @@ pub fn update_scalar(source: &str, sheet: usize, row: usize, col: usize, replace
 /// Apply independent scalar updates atomically. Parse and validate the document
 /// once per stage, not once per cell. Duplicate addresses fail closed.
 pub fn update_scalars(source: &str, edits: &[ScalarEdit<'_>], layout: Layout) -> Result<String, &'static str> {
-    Ok(with_scalar_update(source, edits, layout, |next, expected| {
-        if !parse_document(&next)?.matches_workbook(expected) { return Err("semantic postcondition failed"); }
-        Ok(next)
-    })?.unwrap_or_else(|| source.to_owned()))
+    let before=parse_document(source)?;
+    let Some(next)=before.scalar_source(edits,layout)? else{return Ok(source.to_owned());};
+    if !parse_document(&next)?.matches_scalar_update(&before,edits)?{return Err("semantic postcondition failed");}
+    Ok(next)
 }
 
-/// Construct and validate the final parsed state once. The retained editor can
-/// install this exact state instead of parsing again after verification.
-pub(crate) fn with_scalar_update<T>(source: &str, edits: &[ScalarEdit<'_>], layout: Layout, finish: impl FnOnce(String, &Workbook<'_>) -> Result<T, &'static str>) -> Result<Option<T>, &'static str> {
+impl Document<'_> {
+/// Reuse the already parsed document for planning scalar edits.
+pub(crate) fn scalar_source(&self, edits: &[ScalarEdit<'_>], layout: Layout) -> Result<Option<String>, &'static str> {
     if edits.len() > 10_000 { return Err("batch limit"); }
     if edits.is_empty() { return Ok(None); }
-    let mut original = parse_document(source)?;
+    let source=self.source;
     let mut seen = std::collections::BTreeSet::new();
     let mut locations = Vec::with_capacity(edits.len());
     for edit in edits {
         if !seen.insert((edit.sheet, edit.row, edit.col)) { return Err("duplicate batch address"); }
-        let loc = original.sheets.get(edit.sheet).and_then(|s| s.rows.get(edit.row)).and_then(|r| r.cells.get(edit.col)).ok_or("cell address")?;
+        let loc = self.sheets.get(edit.sheet).and_then(|s| s.rows.get(edit.row)).and_then(|r| r.cells.get(edit.col)).ok_or("cell address")?;
         if loc.kind != "explicit-value" || loc.origin != "explicit" { return Err("not an explicit value"); }
-        original.workbook.expect_scalar(edit.sheet, edit.row, edit.col, edit.replacement)?;
+        self.workbook.validate_scalar(edit.sheet, edit.row, edit.col, edit.replacement)?;
         locations.push((loc.span.start, loc.span.end, loc.token.end, edit.replacement));
     }
     let ascii = source.is_ascii();
@@ -431,7 +431,12 @@ pub(crate) fn with_scalar_update<T>(source: &str, edits: &[ScalarEdit<'_>], layo
     let prefix = old.iter().zip(&new).take_while(|(a,b)| a == b).count();
     let suffix = old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a,b)| a == b).count();
     let next = format_native(&patched, layout, Some((prefix, new.len() - suffix)))?;
-    finish(next, &original.workbook).map(Some)
+    Ok(Some(next))
+}
+
+pub(crate) fn matches_scalar_update(&self,before:&Document<'_>,edits:&[ScalarEdit<'_>])->Result<bool,&'static str>{
+    self.workbook.matches_scalar_update(&before.workbook,edits)
+}
 }
 
 impl Document<'_> {
