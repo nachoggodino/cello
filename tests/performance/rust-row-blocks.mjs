@@ -23,7 +23,7 @@ for(const rows of [250,1500,6250]){
     assert.equal(incremental.parsedBlocks,1);
     assert.equal(incremental.revision,1);
     assert.equal(incremental.replace(0,source),false);
-    assert.equal(incremental.replace(1,next.replace(/^\\|[^|]*\\|/m,"| ^ |")),false);
+    assert.equal(incremental.replace(1,next.replace("| 9001 |","| ^ |")),false);
     assert.equal(incremental.revision,1);
     const expected=host.open(next);
     try{assert.deepEqual(incremental.window(0,40),expected.window(0,0,40));}finally{expected.close();}
