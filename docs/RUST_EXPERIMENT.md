@@ -54,3 +54,7 @@ The native document parser includes the original source, semantic AST, source ma
 The native formatter uses the semantic document and source map, supports UTF-16 alignment and changed-block formatting, and preserves unrelated source. The first editing command deliberately accepts only explicit unstyled unmerged scalar cells, reconstructs the changed source, and verifies the semantic postcondition. Differential checks compare both layouts, a Unicode/CRLF edit and the generated scale fixtures to the existing public APIs. Full editing command parity is not claimed.
 
 The WASM host also exposes the complete supported native document as JSON, including encoding, serialization, copying and JSON.parse cost. This is intentionally a boundary-cost experiment rather than a recommended final ABI. Native retained models and compact queries should be compared next; WASM pages are not browser RSS.
+
+## Phase 6
+
+Native aliases and sheet layout declarations are accepted, with exact AST and source-map differential checks. Non-row syntax warnings and unsupported row-prefix warnings are preserved, including diagnostic location and context. The formatter leaves unsupported prefixes unchanged. This slice deliberately rejects ambiguous identities, saved views, foreign formats, invalid aliases and other unimplemented directives rather than claiming universal compatibility. Targeted cases also check the WASM adapter.

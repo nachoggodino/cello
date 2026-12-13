@@ -67,9 +67,10 @@ pub fn parse_document(source: &str) -> Result<Document<'_>, &'static str> {
         let span = Span { start, end };
         let trimmed = line.trim_matches(ws);
         if trimmed.is_empty() || trimmed.starts_with("//") { continue; }
-        if let Some(name) = trimmed.strip_prefix("@sheet ") {
-            let name = name.trim_matches(ws);
-            let name_start = start + width(line) - width(line.trim_start_matches(ws)) + width(trimmed) - width(name);
+        if let Some(body) = semantic::declaration(trimmed) {
+            let raw_name = body.split('[').next().unwrap_or(body);
+            let name = raw_name.trim_matches(ws);
+            let name_start = start + width(line) - width(line.trim_start_matches(ws)) + width(trimmed) - width(body) + width(raw_name) - width(raw_name.trim_start_matches(ws));
             sheets.push(SheetLocation {
                 span, declaration: Some(Declaration { line: index + 1, span, name: Span { start: name_start, end: name_start + width(name) } }),
                 rows: Vec::new(), defaults: None,
@@ -77,12 +78,13 @@ pub fn parse_document(source: &str) -> Result<Document<'_>, &'static str> {
             defaults.clear();
             continue;
         }
+        if semantic::alias_declaration(trimmed).is_some() { continue; }
         if sheets.is_empty() {
             sheets.push(SheetLocation { span: Span { start: 0, end: 0 }, declaration: None, rows: Vec::new(), defaults: None });
         }
         let sheet = sheets.last_mut().unwrap();
         sheet.span.end = end;
-        let first = line.find('|').ok_or("missing pipe")?;
+        let Some(first) = line.find('|') else { continue; };
         let prefix = line[..first].trim_matches(ws);
         let kind = match prefix { "@header" => "header", "@defaults" => "defaults", _ => "row" };
         let mut pipe_offset = start + width(&line[..first]);
@@ -251,6 +253,11 @@ pub fn format_native(source: &str, layout: Layout, range: Option<(usize, usize)>
             else { (*raw, "") };
         let first = line.find('|').ok_or("row pipe")?;
         let prefix = line[..first].trim_matches(ws);
+        if !semantic::native_prefix(prefix) {
+            emit_block(&mut block, &mut output, layout, range, &originals);
+            output.push_str(raw);
+            continue;
+        }
         let mut parts = line[first..].split('|');
         parts.next();
         let mut parts = parts.peekable();

@@ -53,6 +53,8 @@ jobs:
         run: node tests/performance/rust-phase2.mjs
       - name: Native editor and semantic WASM tests
         run: node tests/performance/rust-editor.mjs
+      - name: Expanded native grammar parity
+        run: node tests/performance/rust-native-grammar.mjs
       - name: Summary
         if: always()
         run: |

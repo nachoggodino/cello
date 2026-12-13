@@ -1,5 +1,5 @@
-//! Native-sheet semantic parser experiment. Foreign sources, aliases, views and
-//! diagnostic recovery are explicitly outside this slice.
+//! Native-sheet semantic parser experiment. Foreign sources, saved views and
+//! some diagnostic recovery remain outside this slice.
 use std::fmt::Write as _;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -50,11 +50,31 @@ struct Sheet<'a> {
     name: &'a str,
     rows: Vec<Row<'a>>,
     columns: Vec<Header<'a>>,
+    layout_columns: Option<&'static str>,
+    layout_rows: Option<&'static str>,
 }
 
 #[derive(Debug, PartialEq)]
 pub struct Workbook<'a> {
     sheets: Vec<Sheet<'a>>,
+    aliases: Vec<Alias<'a>>,
+    diagnostics: Vec<Diagnostic<'a>>,
+}
+
+#[derive(Debug, PartialEq)]
+struct Alias<'a> {
+    namespace: &'a str,
+    name: &'a str,
+    modifiers: Vec<Modifier>,
+}
+
+#[derive(Debug, PartialEq)]
+struct Diagnostic<'a> {
+    code: &'static str,
+    message: String,
+    sheet: &'a str,
+    line: usize,
+    prefix: Option<&'a str>,
 }
 
 type Anchor = Option<(usize, usize)>;
@@ -155,7 +175,7 @@ fn merge(raw: &str) -> Cell<'_> {
 }
 
 fn new_sheet(name: &str) -> Sheet<'_> {
-    Sheet { name, rows: vec![], columns: vec![] }
+    Sheet { name, rows: vec![], columns: vec![], layout_columns: None, layout_rows: None }
 }
 
 fn update_columns<'a>(sheet: &mut Sheet<'a>, headers: &[Header<'a>]) {
@@ -170,27 +190,81 @@ fn tokens(body: &str) -> Result<Vec<&str>, &'static str> {
 
 /// Parses well-formed native sheets with headers, defaults, values, modifiers,
 /// formulas and merge markers. Rejects unsupported constructs instead of recovering.
+pub(crate) fn declaration(line: &str) -> Option<&str> {
+    let tail = line.strip_prefix("@sheet")?;
+    if !tail.starts_with(ws) { return None; }
+    let body = trim(tail);
+    if body.is_empty() { return None; }
+    Some(body)
+}
+
+pub(crate) fn alias_declaration(line: &str) -> Option<(&str, &str)> {
+    for namespace in ["tone", "width", "height"] {
+        if let Some(tail) = line.strip_prefix('@').and_then(|line| line.strip_prefix(namespace)) {
+            if tail.starts_with(ws) && !trim(tail).is_empty() {
+                return Some((namespace, trim(tail)));
+            }
+        }
+    }
+    None
+}
+
+pub(crate) fn native_prefix(prefix: &str) -> bool {
+    prefix == "@header" || prefix == "@defaults" || trailing(prefix, false).0.is_empty()
+}
+
+pub(crate) fn unsupported_directive(line: &str) -> bool {
+    ["@view", "@header", "@defaults", "->"].iter().any(|marker| {
+        line.strip_prefix(marker).is_some_and(|tail| tail.is_empty() || tail.starts_with(ws))
+    })
+}
+
 pub fn parse(source: &str) -> Result<Workbook<'_>, &'static str> {
-    let mut book = Workbook { sheets: Vec::new() };
+    let mut book = Workbook { sheets: Vec::new(), aliases: Vec::new(), diagnostics: Vec::new() };
     let mut headers: Vec<Header<'_>> = Vec::new();
     let mut previous: Vec<Anchor> = Vec::new();
     for (line_index, raw_line) in source.split('\n').enumerate() {
         let line = trim(raw_line);
         if line.starts_with("//") { continue; }
         if line.is_empty() { previous.clear(); continue; }
-        if let Some(name) = line.strip_prefix("@sheet ") {
-            let name = trim(name);
+        if let Some(body) = declaration(line) {
+            let (name, modifiers) = trailing(body, false);
             if name.is_empty() || !name.is_ascii() || name.contains(['[', ']', '|']) || book.sheets.iter().any(|s| s.name == name) {
                 return Err("unsupported sheet declaration or identity");
             }
-            book.sheets.push(new_sheet(name));
+            let mut sheet = new_sheet(name);
+            for modifier in modifiers {
+                match (modifier.key.as_str(), modifier.value.as_deref()) {
+                    ("columns", Some("fit")) => sheet.layout_columns = Some("fit"),
+                    ("columns", Some("normal")) => sheet.layout_columns = Some("normal"),
+                    ("rows", Some("wrap")) => sheet.layout_rows = Some("wrap"),
+                    ("rows", Some("ellipsis")) => sheet.layout_rows = Some("ellipsis"),
+                    _ => return Err("unsupported sheet modifier or foreign format"),
+                }
+            }
+            book.sheets.push(sheet);
             headers.clear();
             previous.clear();
             continue;
         }
+        if let Some((namespace, body)) = alias_declaration(line) {
+            let (name, modifiers) = trailing(body, false);
+            if name.is_empty() || !name.is_ascii() || modifiers.is_empty() || book.aliases.iter().any(|alias| alias.namespace == namespace && alias.name == name) {
+                return Err("unsupported alias declaration or identity");
+            }
+            book.aliases.push(Alias { namespace, name, modifiers });
+            continue;
+        }
         if book.sheets.is_empty() { book.sheets.push(new_sheet("Sheet1")); }
         let sheet = book.sheets.last_mut().unwrap();
-        let pipe = line.find('|').ok_or("unsupported non-row line")?;
+        let Some(pipe) = line.find('|') else {
+            if unsupported_directive(line) { return Err("unsupported directive"); }
+            book.diagnostics.push(Diagnostic {
+                code: "skipped-non-row-line", message: format!("Skipped non-row line: {line}"),
+                sheet: sheet.name, line: line_index + 1, prefix: None,
+            });
+            continue;
+        };
         let prefix = trim(&line[..pipe]);
         let raw_cells = tokens(&line[pipe..])?;
         if prefix == "@header" {
@@ -217,8 +291,15 @@ pub fn parse(source: &str) -> Result<Workbook<'_>, &'static str> {
             update_columns(sheet, &headers);
             continue;
         }
-        let (base, modifiers) = trailing(prefix, false);
-        if !base.is_empty() { return Err("unsupported directive or prefix"); }
+        let (base, mut modifiers) = trailing(prefix, false);
+        if !base.is_empty() {
+            if unsupported_directive(line) { return Err("unsupported directive"); }
+            book.diagnostics.push(Diagnostic {
+                code: "unsupported-row-prefix", message: format!("Ignored unsupported row prefix \"{prefix}\". Row references are not supported."),
+                sheet: sheet.name, line: line_index + 1, prefix: Some(prefix),
+            });
+            modifiers.clear();
+        }
         let row_index = sheet.rows.len();
         let last_default = headers.iter().rposition(|h| h.default.is_some()).map_or(0, |i| i + 1);
         let width = raw_cells.len().max(last_default);
@@ -297,10 +378,34 @@ impl Workbook<'_> {
     }
     /// JSON adapter for differential tests; not part of the timed parser.
     pub fn json(&self) -> String {
-        let mut out = String::from(r#"{"version":"1.0","aliases":[],"diagnostics":[],"sheets":"#);
+        let mut out = String::from(r#"{"version":"1.0","aliases":"#);
+        array(&mut out, &self.aliases, |out, _, a| {
+            out.push_str(r#"{"namespace":"#); string(out, a.namespace);
+            out.push_str(r#","name":"#); string(out, a.name);
+            out.push_str(r#","modifiers":"#); modifiers(out, &a.modifiers);
+            out.push('}');
+        });
+        out.push_str(r#","diagnostics":"#);
+        array(&mut out, &self.diagnostics, |out, _, d| {
+            out.push_str(r#"{"level":"warning","severity":"warning","stage":"parse","category":"syntax","code":"#);
+            string(out, d.code);
+            out.push_str(r#","message":"#); string(out, &d.message);
+            out.push_str(r#","sheet":"#); string(out, d.sheet);
+            write!(out, r#","line":{},"primary":{{"line":{},"sheet":"#, d.line, d.line).unwrap();
+            string(out, d.sheet); out.push('}');
+            if let Some(prefix) = d.prefix { out.push_str(r#","context":{"prefix":"#); string(out, prefix); out.push('}'); }
+            out.push('}');
+        });
+        out.push_str(r#","sheets":"#);
         array(&mut out, &self.sheets, |out, _, sheet| {
             out.push_str(r#"{"name":"#); string(out, sheet.name);
-            out.push_str(r#","format":{"kind":"cello"},"layout":{},"views":[],"columns":"#);
+            out.push_str(r#","format":{"kind":"cello"},"layout":{"#);
+            if let Some(columns) = sheet.layout_columns { out.push_str(r#""columns":"#); string(out, columns); }
+            if let Some(rows) = sheet.layout_rows {
+                if sheet.layout_columns.is_some() { out.push(','); }
+                out.push_str(r#""rows":"#); string(out, rows);
+            }
+            out.push_str(r#"},"views":[],"columns":"#);
             array(out, &sheet.columns, |out, i, h| {
                 write!(out, r#"{{"index":{},"letter":"#, i + 1).unwrap();
                 string(out, &letter(i + 1));
