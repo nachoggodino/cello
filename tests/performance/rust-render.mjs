@@ -15,7 +15,7 @@ try{
     "@sheet S\n@header | A | B |\n| 2 | =1+2 |",
     "@sheet HTML\n| <script>alert(1)</script> | *bold* | _italic_ | ~~strike~~ |\n| # Heading | TRUE | 1.5 | &quot; |",
     "@sheet A [rows:ellipsis]\n| x | < |\n| ^ | ^ |\n@sheet B\n| 😀 | 0xff |",
-    "@sheet Styled\\n@header | A[bold] | B[tone:info] |\\n[ellipsis][italic]| x[strike] | =1/3[tone:ok] |\\n| TRUE | < |",
+    "@sheet Styled\n@header | A[bold] | B[tone:info] |\n[ellipsis][italic]| x[strike] | =1/3[tone:ok] |\n| TRUE | < |",
     "@sheet S [csv]\nName,Value\nfoo,1"
   ]){
     writeFileSync(input,source);
