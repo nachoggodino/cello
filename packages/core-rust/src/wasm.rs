@@ -73,6 +73,11 @@ pub extern "C" fn document_source(id: u32) -> u64 {
 }
 
 #[no_mangle]
+pub extern "C" fn document_workbook(id:u32,expected:u32)->u64{
+    SESSIONS.with(|sessions|sessions.borrow().get(&id).filter(|s|s.revision()==expected).map_or(0,|s|packed_string(s.workbook_json())))
+}
+
+#[no_mangle]
 pub extern "C" fn document_snapshot(id:u32,expected:u32)->u64{
     SESSIONS.with(|sessions|sessions.borrow().get(&id).filter(|s|s.revision()==expected).and_then(|s|s.snapshot_json().ok()).map_or(0,packed_string))
 }

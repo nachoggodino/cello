@@ -177,6 +177,10 @@ impl RowBlocks{
         self.append_source(&mut source);
         source
     }
+    pub(crate) fn newline_count(&self)->usize{
+        self.prefix.bytes().filter(|b|*b==b'\n').count()
+            +self.blocks.iter().map(|b|b.data().bytes().filter(|c|*c==b'\n').count()).sum::<usize>()
+    }
     pub(crate) fn write_workbook_sheet(&self,out:&mut String,lines:usize){
         self.blocks[0].parsed.borrow_dependent().write_workbook_sheet(out,0,|out|{
             let mut rows=0;

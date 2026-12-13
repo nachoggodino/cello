@@ -195,13 +195,19 @@ fn cells_json(out: &mut String, cells: &[CellLocation],offset:usize) {
     out.push(']');
 }
 
+pub(crate) fn write_independent_workbook(out:&mut String,write_sheets:impl FnOnce(&mut String)){
+    out.push_str(r#"{"version":"1.0","aliases":[],"diagnostics":[],"sheets":["#);
+    write_sheets(out);
+    out.push_str("]}");
+}
+
 /// Shared native-independent document envelope for incremental storage.
 pub(crate) fn independent_json(source:&str,write_sheets:impl FnOnce(&mut String),write_maps:impl FnOnce(&mut String))->String{
     let mut out=String::from(r#"{"source":"#);
     string(&mut out,source);
-    out.push_str(r#","workbook":{"version":"1.0","aliases":[],"diagnostics":[],"sheets":["#);
-    write_sheets(&mut out);
-    out.push_str(r#"]},"sourceMap":{"sheets":["#);
+    out.push_str(r#","workbook":"#);
+    write_independent_workbook(&mut out,write_sheets);
+    out.push_str(r#","sourceMap":{"sheets":["#);
     write_maps(&mut out);
     out.push_str(r#"]},"dependencies":[]}"#);
     out
@@ -209,6 +215,7 @@ pub(crate) fn independent_json(source:&str,write_sheets:impl FnOnce(&mut String)
 
 impl Document<'_> {
     pub fn cell_count(&self) -> usize { self.workbook.cell_count() }
+    pub fn workbook_json(&self)->String{self.workbook.json()}
     pub fn json(&self) -> String {
         let mut out = String::from(r#"{"source":"#);
         string(&mut out, self.source);

@@ -52,6 +52,12 @@ impl SheetStorage {
             Self::Blocks(blocks)=>blocks.append_source(out),
         }
     }
+    fn newline_count(&self)->usize{
+        match self{
+            Self::Whole(doc)=>doc.borrow_owner().bytes().filter(|b|*b==b'\n').count(),
+            Self::Blocks(blocks)=>blocks.newline_count()
+        }
+    }
     fn write_workbook_sheet(&self,out:&mut String,lines:usize){
         match self{
             Self::Whole(doc)=>{
@@ -163,6 +169,19 @@ impl IncrementalDocument{
         }
         let revision=self.revision.checked_add(1).ok_or("revision exhausted")?;
         self.sheets=sheets;self.parsed_sheets=parsed_sheets;self.parsed_blocks=parsed_blocks;self.revision=revision;Ok(())
+    }
+    /// Export only the evaluator/renderer input; omit source text and maps.
+    pub fn workbook_json(&self)->String{
+        let mut out=String::new();
+        crate::document::write_independent_workbook(&mut out,|out|{
+            let mut lines=0;
+            for (i,sheet) in self.sheets.iter().enumerate(){
+                if i>0{out.push(',');}
+                sheet.write_workbook_sheet(out,lines);
+                lines+=sheet.newline_count();
+            }
+        });
+        out
     }
     /// Export the ordinary full-document contract, with coordinate rebasing
     /// only at the host boundary rather than during each incremental update.
