@@ -85,6 +85,9 @@ impl SheetStorage {
     fn projection_row_count(&self)->Result<usize,&'static str>{
         match self{Self::Whole(doc)=>doc.borrow_dependent().projection_row_count(0),Self::Blocks(blocks)=>Ok(blocks.row_count())}
     }
+    fn render_row_count(&self)->usize{
+        match self{Self::Whole(doc)=>doc.borrow_dependent().render_row_count(),Self::Blocks(blocks)=>blocks.row_count()}
+    }
     fn row_document(&self,row:usize)->(&crate::document::Document<'_>,usize){
         match self{Self::Whole(doc)=>(doc.borrow_dependent(),row),Self::Blocks(blocks)=>blocks.row_document(row)}
     }
@@ -186,7 +189,7 @@ impl IncrementalDocument{
         let mut tabs=String::new();let mut sections=String::new();
         for (index,sheet) in self.sheets.iter().enumerate(){
             let (doc,_)=sheet.row_document(0);
-            doc.render_partition(index,sheet.projection_row_count()?,|row|{let (doc,local)=sheet.row_document(row);doc.render_row(local)},computed,interactive,hosted,&mut tabs,&mut sections)?;
+            doc.render_partition(index,sheet.render_row_count(),|row|{let (doc,local)=sheet.row_document(row);doc.render_row(local)},computed,interactive,hosted,&mut tabs,&mut sections)?;
         }
         Ok(crate::semantic::Workbook::render_envelope(tabs,sections,hosted))
     }

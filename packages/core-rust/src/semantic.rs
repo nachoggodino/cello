@@ -1096,6 +1096,7 @@ impl Workbook<'_>{
         Ok(Self::render_envelope(tabs,sections,hosted))
     }
 
+    pub(crate) fn render_row_count(&self,sheet:usize)->usize{self.sheets[sheet].rows.len()}
     pub(crate) fn render_row(&self,sheet:usize,row:usize)->&Row<'_>{&self.sheets[sheet].rows[row]}
     pub(crate) fn render_sheet<'b>(&'b self,local:usize,si:usize,row_count:usize,row_at:impl Fn(usize)->&'b Row<'b>,computed:Option<&crate::computed::ComputedValues>,interactive:bool,hosted:bool,tabs:&mut String,sections:&mut String)->Result<(),&'static str>{
         use crate::render::{escape,inline,display,style_rules,width_token,height_token};

@@ -2,16 +2,19 @@ import assert from "node:assert/strict";
 import { readFileSync,writeFileSync,mkdtempSync,rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join,resolve } from "node:path";
-import { tmpdir } from "node:os";
 import { parse,render,validate,evaluate } from "../../dist/core/src/index.js";
-import { renderWorkbookHtml } from "../../dist/core/src/renderer/render.js";
+import { build } from "esbuild";
+import { pathToFileURL } from "node:url";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const wasm=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
-const dir=mkdtempSync(join(tmpdir(),"cello-rust-render-"));
+const dir=mkdtempSync(resolve(".rust-render-"));
 const input=join(dir,"input.cel"),cli=resolve("packages/core-rust/target/release/cello-rust"),host=resolve("dist/cli/src/cli.js");
 const run=(args,env=process.env)=>spawnSync(cli,args,{encoding:"utf8",env,maxBuffer:64*1024*1024});
 const ok=r=>{assert.equal(r.status,0,r.stderr);return r.stdout;};
 try{
+  const renderer=join(dir,"renderer.mjs");
+  await build({entryPoints:["packages/core/src/renderer/render.ts"],bundle:true,format:"esm",platform:"node",packages:"external",outfile:renderer});
+  const {renderWorkbookHtml}=await import(pathToFileURL(renderer).href);
   for(const source of [
     "@sheet S\n@header | A | B |\n| 2 | =1+2 |",
     "@sheet HTML\n| <script>alert(1)</script> | *bold* | _italic_ | ~~strike~~ |\n| # Heading | TRUE | 1.5 | &quot; |",
