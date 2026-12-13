@@ -253,16 +253,6 @@ impl Document<'_> {
 
 use crate::Layout;
 
-fn byte_offset(source: &str, position: usize) -> Result<usize, &'static str> {
-    let mut offset = 0;
-    for (byte, ch) in source.char_indices() {
-        if offset == position { return Ok(byte); }
-        offset += ch.len_utf16();
-        if offset > position { return Err("split surrogate"); }
-    }
-    if offset == position { Ok(source.len()) } else { Err("invalid offset") }
-}
-
 struct FormatRow<'a> {
     line: usize,
     span: Span,
@@ -358,34 +348,81 @@ pub fn format_native(source: &str, layout: Layout, range: Option<(usize, usize)>
     Ok(output)
 }
 
-/// Source-preserving scalar edit, with the same changed-block layout and an
-/// explicit semantic postcondition. Unsupported edits fail closed.
+/// A scalar command targets an existing unstyled, unmerged explicit native value.
+#[derive(Clone, Copy, Debug)]
+pub struct ScalarEdit<'a> {
+    pub sheet: usize,
+    pub row: usize,
+    pub col: usize,
+    pub replacement: &'a str,
+}
+
 pub fn update_scalar(source: &str, sheet: usize, row: usize, col: usize, replacement: &str, layout: Layout) -> Result<String, &'static str> {
+    update_scalars(source, &[ScalarEdit { sheet, row, col, replacement }], layout)
+}
+
+/// Apply independent scalar updates atomically. Parse and validate the document
+/// once per stage, not once per cell. Duplicate addresses fail closed.
+pub fn update_scalars(source: &str, edits: &[ScalarEdit<'_>], layout: Layout) -> Result<String, &'static str> {
+    if edits.len() > 10_000 { return Err("batch limit"); }
+    if edits.is_empty() { return Ok(source.to_owned()); }
     let mut original = parse_document(source)?;
-    let loc = original.sheets.get(sheet).and_then(|s| s.rows.get(row)).and_then(|r| r.cells.get(col)).ok_or("cell address")?;
-    if loc.kind != "explicit-value" || loc.origin != "explicit" { return Err("not an explicit value"); }
-    let start = byte_offset(source, loc.span.start)?;
-    let end = byte_offset(source, loc.span.end)?;
-    let token_end = byte_offset(source, loc.token.end)?;
-    let trailing = &source[end..token_end];
-    let end = if width(trailing) > 1 && trailing.chars().all(ws) {
-        let keep = trailing.char_indices().last().map(|(i, _)| i).unwrap_or(0);
-        end + keep
-    } else { end };
-    original.workbook.expect_scalar(sheet, row, col, replacement)?;
-    let mut patched = String::with_capacity(source.len() + replacement.len());
-    patched.push_str(&source[..start]);
-    patched.push_str(replacement);
-    patched.push_str(&source[end..]);
-    if patched == source { return Ok(patched); }
+    let mut seen = std::collections::BTreeSet::new();
+    let mut locations = Vec::with_capacity(edits.len());
+    for edit in edits {
+        if !seen.insert((edit.sheet, edit.row, edit.col)) { return Err("duplicate batch address"); }
+        let loc = original.sheets.get(edit.sheet).and_then(|s| s.rows.get(edit.row)).and_then(|r| r.cells.get(edit.col)).ok_or("cell address")?;
+        if loc.kind != "explicit-value" || loc.origin != "explicit" { return Err("not an explicit value"); }
+        original.workbook.expect_scalar(edit.sheet, edit.row, edit.col, edit.replacement)?;
+        locations.push((loc.span.start, loc.span.end, loc.token.end, edit.replacement));
+    }
+    let ascii = source.is_ascii();
+    // Map requested UTF-16 offsets to byte offsets in a single traversal.
+    let mut offsets: Vec<_> = locations.iter().flat_map(|(a,b,c,_)| [*a,*b,*c]).collect();
+    offsets.sort_unstable();
+    offsets.dedup();
+    let mut bytes = Vec::with_capacity(offsets.len());
+    if ascii { bytes.extend_from_slice(&offsets); }
+    else {
+        let mut chars = source.char_indices().peekable();
+        let mut current = 0;
+        for &target in &offsets {
+            while current < target {
+                let (_, ch) = chars.next().ok_or("invalid offset")?;
+                current += ch.len_utf16();
+            }
+            if current != target { return Err("split surrogate"); }
+            bytes.push(chars.peek().map_or(source.len(), |(i,_)| *i));
+        }
+    }
+    let lookup = |offset: usize| -> usize { bytes[offsets.binary_search(&offset).unwrap()] };
+    let mut patches = Vec::with_capacity(locations.len());
+    for (start, end, token_end, replacement) in locations {
+        let (start,end,token_end) = (lookup(start),lookup(end),lookup(token_end));
+        if &source[start..end] == replacement { continue; }
+        let trailing = &source[end..token_end];
+        let end = if width(trailing) > 1 && trailing.chars().all(ws) {
+            end + trailing.char_indices().last().map_or(0, |(i,_)| i)
+        } else { end };
+        patches.push((start,end,replacement));
+    }
+    if patches.is_empty() { return Ok(source.to_owned()); }
+    patches.sort_unstable_by_key(|patch| patch.0);
+    let mut patched = String::with_capacity(source.len());
+    let mut position = 0;
+    for (start,end,replacement) in patches {
+        if start < position { return Err("overlapping edits"); }
+        patched.push_str(&source[position..start]);
+        patched.push_str(replacement);
+        position = end;
+    }
+    patched.push_str(&source[position..]);
     let old: Vec<_> = source.encode_utf16().collect();
     let new: Vec<_> = patched.encode_utf16().collect();
-    let prefix = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
-    let suffix = old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a, b)| a == b).count();
+    let prefix = old.iter().zip(&new).take_while(|(a,b)| a == b).count();
+    let suffix = old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a,b)| a == b).count();
     let next = format_native(&patched, layout, Some((prefix, new.len() - suffix)))?;
-    if parse_document(&next)?.workbook != original.workbook {
-        return Err("semantic postcondition failed");
-    }
+    if parse_document(&next)?.workbook != original.workbook { return Err("semantic postcondition failed"); }
     Ok(next)
 }
 

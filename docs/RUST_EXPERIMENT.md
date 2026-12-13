@@ -70,3 +70,7 @@ Valid saved view declarations now preserve filter and sort rules, defaults, quot
 ## Phase 9
 
 Delimited CSV, TSV, Excel and custom ASCII delimiter sheets and inline Markdown are parsed with borrowed literals; basic fully quoted delimited fields are supported. Mixed or doubled quotes, JSON, tolerant foreign diagnostics and external WASM transport are still pending. Native external imports require an explicit host-supplied path, resolved path and text; the parser never opens paths itself. Default external row/column/cell/byte limits are enforced. The test adapter loads only a separately supplied file, verifies dependency and source-map parity, and verifies rejection when the host does not supply data.
+
+## Phase 10
+
+Atomic independent scalar batches use one semantic validation per stage, a single UTF-16 offset traversal, and a single source reconstruction rather than repeated per-cell reparsing. Duplicate addresses and unsupported cells fail closed. Native and WASM retained sessions support bounded (100) visual undo/redo snapshots with monotonic revision checks and atomic failure. External replacement resets visual history; source-mode history and grouping remain out of scope. The benchmark compares equivalent TypeScript batch commands against native Rust with history enabled; WASM parity and revision behavior are checked separately.

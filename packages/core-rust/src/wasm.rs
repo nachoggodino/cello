@@ -103,3 +103,35 @@ pub unsafe extern "C" fn document_edit_scalar(id: u32, expected: u32, sheet: usi
         u32::from(session.edit(expected, sheet, row, col, value, layout).is_ok())
     })
 }
+
+#[no_mangle]
+pub unsafe extern "C" fn document_edit_batch(id: u32, expected: u32, ptr: *const u8, len: usize, pretty: u32) -> u32 {
+    use crate::document::ScalarEdit;
+    let Ok(input) = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) else { return 0; };
+    let layout = match pretty { 0 => Layout::Compact, 1 => Layout::Pretty, _ => return 0 };
+    let mut edits = Vec::new();
+    for line in input.split_terminator('\n') {
+        if edits.len() >= 10_000 { return 0; }
+        let mut parts = line.splitn(4, '\t');
+        let Some(sheet) = parts.next().and_then(|x| x.parse().ok()) else { return 0; };
+        let Some(row) = parts.next().and_then(|x| x.parse().ok()) else { return 0; };
+        let Some(col) = parts.next().and_then(|x| x.parse().ok()) else { return 0; };
+        let Some(replacement) = parts.next() else { return 0; };
+        edits.push(ScalarEdit { sheet, row, col, replacement });
+    }
+    SESSIONS.with(|sessions| {
+        let mut sessions = sessions.borrow_mut();
+        let Some(session) = sessions.get_mut(&id) else { return 0; };
+        u32::from(session.edit_batch(expected, &edits, layout).is_ok())
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn document_undo(id: u32, expected: u32) -> u32 {
+    SESSIONS.with(|sessions| sessions.borrow_mut().get_mut(&id).map_or(0, |s| u32::from(s.undo(expected).unwrap_or(false))))
+}
+
+#[no_mangle]
+pub extern "C" fn document_redo(id: u32, expected: u32) -> u32 {
+    SESSIONS.with(|sessions| sessions.borrow_mut().get_mut(&id).map_or(0, |s| u32::from(s.redo(expected).unwrap_or(false))))
+}

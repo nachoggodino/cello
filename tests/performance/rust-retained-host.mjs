@@ -35,6 +35,17 @@ export async function makeRetainedHost(bytes) {
         if (!Number.isInteger(expected) || expected < 0 || expected > 0xffffffff) throw new Error("invalid revision");
         return Boolean(input(value, (ptr, len) => e.document_edit_scalar(id, expected, sheet, row, col, ptr, len, layout === "pretty" ? 1 : 0)));
       },
+      batch(expected, edits, layout = "compact") {
+        live();
+        if (!Number.isInteger(expected) || expected < 0 || expected > 0xffffffff || edits.length > 10000) throw new Error("invalid batch");
+        const encoded = edits.map(({sheet,row,col,replacement}) => {
+          if (![sheet,row,col].every(n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff) || typeof replacement !== "string" || /[\r\n]/.test(replacement)) throw new Error("invalid batch address or value");
+          return [sheet,row,col,replacement].join("\t");
+        }).join("\n");
+        return Boolean(input(encoded, (ptr,len) => e.document_edit_batch(id,expected,ptr,len,layout === "pretty" ? 1 : 0)));
+      },
+      undo(expected) { live(); return Boolean(e.document_undo(id,expected)); },
+      redo(expected) { live(); return Boolean(e.document_redo(id,expected)); },
       close() { if (!closed) { e.close_document(id); closed = true; } }
     };
   }

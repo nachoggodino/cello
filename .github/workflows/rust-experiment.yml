@@ -61,6 +61,8 @@ jobs:
         run: node tests/performance/rust-views.mjs
       - name: Foreign sheet and host-supplied external parity
         run: node tests/performance/rust-foreign.mjs
+      - name: Atomic batch edits and visual history
+        run: node tests/performance/rust-batch.mjs
       - name: Summary
         if: always()
         run: |
