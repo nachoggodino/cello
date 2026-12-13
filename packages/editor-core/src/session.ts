@@ -288,19 +288,19 @@ class EditorSessionStore implements EditorSession {
           throw new Error("Rust history rejected a published edit");
         }
       } else {
-      const history = this.#histories[options.mode];
-      const merge =
-        options.mode === "source" &&
-        options.recording === "merge" &&
-        options.historyGroup !== undefined &&
-        options.historyGroup === this.#sourceHistoryGroup &&
-        history.past.length > 0;
-      if (!merge) {
-        history.past = [...history.past, previousSource].slice(-this.#historyLimit);
-      }
-      history.future = [];
-      this.#clearHistory(options.mode === "source" ? "visual" : "source");
-      this.#sourceHistoryGroup = options.mode === "source" ? options.historyGroup : undefined;
+        const history = this.#histories[options.mode];
+        const merge =
+          options.mode === "source" &&
+          options.recording === "merge" &&
+          options.historyGroup !== undefined &&
+          options.historyGroup === this.#sourceHistoryGroup &&
+          history.past.length > 0;
+        if (!merge) {
+          history.past = [...history.past, previousSource].slice(-this.#historyLimit);
+        }
+        history.future = [];
+        this.#clearHistory(options.mode === "source" ? "visual" : "source");
+        this.#sourceHistoryGroup = options.mode === "source" ? options.historyGroup : undefined;
       }
     }
     const activeSheetName = resolveActiveSheetName(options.document, this.#snapshot.activeSheetName);

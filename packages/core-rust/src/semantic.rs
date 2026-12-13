@@ -819,9 +819,7 @@ impl Workbook<'_> {
     }
 
     pub fn saved_projection_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{
-        let view=self.sheets.get(sheet).and_then(|s|s.views.get(view)).ok_or("view address")?;
-        let rules:Vec<_>=view.columns.iter().map(|r|crate::projection::Rule{filter:r.filter.clone(),sort:r.sort.map(str::to_owned)}).collect();
-        self.projection_json(sheet,&rules)
+        self.projection_json(sheet,&self.saved_rules(sheet,view)?)
     }
 }
 
@@ -864,15 +862,12 @@ impl Workbook<'_> {
             self.projection_cell(sheet_index,row,sheet_index,row,col,computed))
     }
 
-    pub fn saved_rules_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{
+    pub(crate) fn saved_rules(&self,sheet:usize,view:usize)->Result<Vec<crate::projection::Rule>,&'static str>{
         let view=self.sheets.get(sheet).and_then(|s|s.views.get(view)).ok_or("view address")?;
-        let rules:Vec<_>=view.columns.iter().map(|r|{
-            let mut obj=serde_json::Map::new();
-            if let Some(f)=&r.filter {obj.insert("filter".into(),serde_json::Value::String(f.clone()));}
-            if let Some(s)=r.sort {obj.insert("sort".into(),serde_json::Value::String(s.into()));}
-            serde_json::Value::Object(obj)
-        }).collect();
-        serde_json::to_string(&rules).map_err(|_|"saved rule serialization")
+        Ok(view.columns.iter().map(|r|crate::projection::Rule{filter:r.filter.clone(),sort:r.sort.map(str::to_owned)}).collect())
+    }
+    pub fn saved_rules_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{
+        crate::projection::rules_json(&self.saved_rules(sheet,view)?)
     }
 }
 

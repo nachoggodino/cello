@@ -10,6 +10,16 @@ pub enum Scalar<'a> { Blank, Number(f64), Boolean(bool), Text(Cow<'a,str>) }
 
 pub struct Rule { pub filter: Option<String>, pub sort: Option<String> }
 
+pub(crate) fn rules_json(rules:&[Rule])->Result<String,&'static str>{
+    let objects:Vec<_>=rules.iter().map(|r|{
+        let mut obj=serde_json::Map::new();
+        if let Some(f)=&r.filter{obj.insert("filter".into(),serde_json::Value::String(f.clone()));}
+        if let Some(s)=&r.sort{obj.insert("sort".into(),serde_json::Value::String(s.clone()));}
+        serde_json::Value::Object(obj)
+    }).collect();
+    serde_json::to_string(&objects).map_err(|_|"saved rule serialization")
+}
+
 enum Filter { Blank, NotBlank, Compare(&'static str, f64), Exact(String), Contains(String), Wildcard(String) }
 
 fn trim(s: &str) -> &str { s.trim_matches(ws) }
@@ -27,12 +37,13 @@ fn parse_filter(s: &str) -> Result<Option<Filter>, &'static str> {
             return Ok(finite_number(value).map(|n|Filter::Compare(op,n)));
         }
     }
-    // Rust lowercasing and ECMAScript contextual Greek sigma are not assumed equal.
-    if q.contains('Σ') { return Err("contextual Unicode casing requires host"); }
+    // Rust str::to_lowercase applies contextual final-sigma casing.
     Ok(Some(if let Some(x) = lower.strip_prefix('=') { Filter::Exact(trim(x).into()) }
         else if lower.contains('*') { Filter::Wildcard(lower) }
         else { Filter::Contains(lower) }))
 }
+
+pub(crate) fn filter_valid(source:&str)->bool{parse_filter(source).is_ok_and(|f|f.is_some())}
 
 fn display(value: Scalar<'_>) -> Cow<'_, str> {
     match value {
@@ -78,7 +89,6 @@ fn matches(value: Scalar<'_>, filter: &Filter) -> Result<bool, &'static str> {
         _ => {}
     }
     let text = display(value);
-    if text.contains('Σ') { return Err("contextual Unicode casing requires host"); }
     let normalized = trim(&text).to_lowercase();
     Ok(match filter {
         Filter::Exact(q) => normalized == *q,

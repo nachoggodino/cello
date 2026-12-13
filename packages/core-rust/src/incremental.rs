@@ -187,10 +187,10 @@ impl IncrementalDocument{
         if total!=values.len(){return Err("unexpected computed address");}
         Ok(())
     }
-    pub(crate) fn saved_rules_json(&self,index:usize,view:usize)->Result<String,&'static str>{
+    pub(crate) fn saved_rules(&self,index:usize,view:usize)->Result<Vec<crate::projection::Rule>,&'static str>{
         let sheet=self.sheets.get(index).ok_or("sheet address")?;
         let (doc,_)=sheet.row_document(0);
-        doc.saved_rules_json(0,view)
+        doc.saved_rules(0,view)
     }
     pub fn source(&self)->String{
         let mut source=String::new();

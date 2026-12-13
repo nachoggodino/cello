@@ -109,6 +109,37 @@ try{
   history.clear();
   assert.equal(history.travel("","source",false),undefined);
 }finally{history.close();}
+// The actual session transfers startup history once WASM becomes available.
+for(const undoBeforeLoad of [false,true]){
+  const original="@sheet S\n|1|", a="@sheet S\n|2|", b="@sheet S\n|3|", c="@sheet S\n|3|4";
+  let loaded=false, handle;
+  const reference=createEditorSession({source:original,historyLimit:3});
+  const session=createEditorSession({source:original,historyLimit:3,experimentalBackend:{
+    tryCommand:()=>undefined,
+    createHistory:limit=>loaded?(handle=host.createHistory(limit)):undefined
+  }});
+  function both(method,...args){
+    const expected=reference[method](...args),actual=session[method](...args);
+    assert.deepEqual(actual,expected,method);
+    assert.deepEqual(session.getSnapshot(),reference.getSnapshot(),method);
+  }
+  try{
+    both("setSource",a,{history:"push"});
+    both("setSource",b,{history:"merge",historyGroup:"typing"});
+    if(undoBeforeLoad)both("undo","source");
+    loaded=true;session.refreshBackend();
+    assert.ok(handle);
+    assert.deepEqual(session.getSnapshot(),reference.getSnapshot());
+    if(undoBeforeLoad)both("redo","source");
+    both("setSource",c,{history:"merge",historyGroup:"typing"});
+    both("undo","source");both("redo","source");
+    both("replaceExternalSource",original);
+    assert.deepEqual(handle.depth("source"),{undoDepth:0,redoDepth:0});
+    both("execute",{type:"update-cell",address:{sheetIndex:0,rowIndex:0,colIndex:0},source:"9",mode:"content"});
+    assert.deepEqual(handle.depth("visual"),{undoDepth:1,redoDepth:0});
+    both("undo","visual");both("redo","visual");
+  }finally{handle?.close();}
+}
 writeFileSync("rust-experiment-results/history.json",JSON.stringify(results,null,2));
 const lines=["","## Phase 13: reversible source deltas","","Logical UTF-8 history payload, not measured JS heap or process RSS.","","| Cells | Edits | Full snapshots bytes | Delta bytes | Reduction |","| ---: | ---: | ---: | ---: | ---: |"];
 for(const r of results)lines.push(`| ${r.cells} | ${r.edits} | ${r.snapshotUtf8Bytes} | ${r.deltaUtf8Bytes} | ${(100*(1-r.deltaUtf8Bytes/r.snapshotUtf8Bytes)).toFixed(3)}% |`);

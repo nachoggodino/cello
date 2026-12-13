@@ -523,6 +523,7 @@ impl Document<'_> {
     pub(crate) fn validate_computed_region(&self,sheet:usize,offset:usize,skip:usize,values:&crate::computed::ComputedValues)->Result<usize,&'static str>{self.workbook.validate_computed_region(0,sheet,offset,skip,values)}
     pub fn sort_keys_json(&self,sheet:usize,col:usize,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{self.workbook.sort_keys_json(sheet,col,computed)}
     pub(crate) fn project_with_values(&self,sheet:usize,rules:&[crate::projection::Rule],ranks:Option<&std::collections::BTreeMap<String,usize>>,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{self.workbook.projection_with_values(sheet,rules,ranks,computed)}
+    pub(crate) fn saved_rules(&self,sheet:usize,view:usize)->Result<Vec<crate::projection::Rule>,&'static str>{self.workbook.saved_rules(sheet,view)}
     pub fn saved_rules_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{self.workbook.saved_rules_json(sheet,view)}
 }
 

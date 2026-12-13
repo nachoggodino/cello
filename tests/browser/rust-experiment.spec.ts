@@ -202,6 +202,12 @@ test("Rust history retains incomplete source across parser fallback", async ({ p
   await expect(page.locator("html")).toHaveAttribute("data-rust-history","ready");
   const editor=page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
   await editor.fill("@sheet S\n|1|");
+  // Undo/redo terminates the current typing group. Two rapid fill() calls
+  // otherwise intentionally coalesce into one entry.
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+z");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(editor).toContainText("|1|");
   await editor.fill("@sheet S\n|1|2");
   await editor.click();
   await page.keyboard.press("ControlOrMeta+z");

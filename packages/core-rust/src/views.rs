@@ -28,55 +28,16 @@ fn marker(line: &str) -> Option<(&'static str, usize)> {
     None
 }
 
-// JSON string subset, including standard escapes and valid UTF-16 surrogate pairs.
-fn quoted(s: &str) -> Result<(String, usize), &'static str> {
-    if !s.starts_with('"') { return Err("expected quoted filter"); }
-    let mut output = String::new();
-    let mut i = 1;
-    while i < s.len() {
-        let ch = s[i..].chars().next().ok_or("quoted filter")?;
-        i += ch.len_utf8();
-        match ch {
-            '"' => return Ok((output, i)),
-            '\\' => {
-                let escaped = s.as_bytes().get(i).copied().ok_or("truncated escape")?;
-                i += 1;
-                match escaped {
-                    b'"' => output.push('"'), b'\\' => output.push('\\'), b'/' => output.push('/'),
-                    b'b' => output.push('\u{8}'), b'f' => output.push('\u{c}'), b'n' => output.push('\n'), b'r' => output.push('\r'), b't' => output.push('\t'),
-                    b'u' => {
-                        let hex = s.get(i..i+4).ok_or("unicode escape")?;
-                        let first = u16::from_str_radix(hex, 16).map_err(|_| "unicode escape")?;
-                        i += 4;
-                        let code = if (0xd800..=0xdbff).contains(&first) {
-                            if s.get(i..i+2) != Some("\\u") { return Err("unpaired surrogate"); }
-                            i += 2;
-                            let second = u16::from_str_radix(s.get(i..i+4).ok_or("unicode escape")?, 16).map_err(|_| "unicode escape")?;
-                            i += 4;
-                            if !(0xdc00..=0xdfff).contains(&second) { return Err("unpaired surrogate"); }
-                            0x10000 + ((u32::from(first)-0xd800)<<10) + u32::from(second)-0xdc00
-                        } else { u32::from(first) };
-                        output.push(char::from_u32(code).ok_or("unpaired surrogate")?);
-                    }
-                    _ => return Err("unsupported JSON escape"),
-                }
-            }
-            c if c < '\u{20}' => return Err("invalid control character"),
-            c => output.push(c),
-        }
-    }
-    Err("unclosed quoted filter")
+// Use the existing JSON decoder rather than maintaining a second escape grammar.
+fn quoted(s:&str)->Result<(String,usize),&'static str>{
+    if !s.starts_with('"'){return Err("expected quoted filter");}
+    let mut stream=serde_json::Deserializer::from_str(s).into_iter::<String>();
+    let value=stream.next().ok_or("missing quoted filter")?.map_err(|_|"invalid quoted filter")?;
+    Ok((value,stream.byte_offset()))
 }
 
 fn filter_valid(s: &str) -> bool {
-    let s = trim(s);
-    if s.is_empty() { return false; }
-    for op in [">=", "<=", ">", "<"] {
-        if let Some(value) = s.strip_prefix(op) {
-            return trim(value).parse::<f64>().is_ok_and(f64::is_finite);
-        }
-    }
-    true
+    crate::projection::filter_valid(s)
 }
 
 pub(crate) fn emit_saved_view(name:&str,rules:&[crate::projection::Rule])->Result<String,&'static str>{

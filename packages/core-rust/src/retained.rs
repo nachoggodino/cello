@@ -44,8 +44,8 @@ impl Storage {
     fn validate_computed(&self,values:&crate::computed::ComputedValues)->Result<(),&'static str>{
         match self{Self::Full(doc)=>doc.borrow_dependent().validate_computed(values),Self::Partitioned(doc)=>doc.validate_computed(values)}
     }
-    fn saved_rules_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{
-        match self{Self::Full(doc)=>doc.borrow_dependent().saved_rules_json(sheet,view),Self::Partitioned(doc)=>doc.saved_rules_json(sheet,view)}
+    fn saved_rules(&self,sheet:usize,view:usize)->Result<Vec<crate::projection::Rule>,&'static str>{
+        match self{Self::Full(doc)=>doc.borrow_dependent().saved_rules(sheet,view),Self::Partitioned(doc)=>doc.saved_rules(sheet,view)}
     }
     fn full(&self)->Result<&Document<'_>,&'static str>{
         match self{Self::Full(document)=>Ok(document.borrow_dependent()),_=>Err("full document required")}
@@ -268,11 +268,9 @@ mod batch_tests {
 
 impl Session {
     pub fn projection_json(&mut self,sheet:usize,rules:&[crate::projection::Rule])->Result<String,&'static str>{self.document.project_with_values(sheet,rules,None,None)}
-    pub fn saved_projection_json(&mut self,sheet:usize,view:usize)->Result<String,&'static str>{{
-        let rules:Vec<serde_json::Value>=serde_json::from_str(&self.document.saved_rules_json(sheet,view)?).map_err(|_|"invalid saved rules")?;
-        let rules:Vec<_>=rules.iter().map(|r|crate::projection::Rule{filter:r.get("filter").and_then(|v|v.as_str()).map(str::to_owned),sort:r.get("sort").and_then(|v|v.as_str()).map(str::to_owned)}).collect();
-        self.document.project_with_values(sheet,&rules,None,None)
-    }}
+    pub fn saved_projection_json(&mut self,sheet:usize,view:usize)->Result<String,&'static str>{
+        self.document.project_with_values(sheet,&self.document.saved_rules(sheet,view)?,None,None)
+    }
 }
 
 #[cfg(test)]
@@ -349,7 +347,7 @@ impl Session {
         let computed=if evaluated{Some(self.computed.as_ref().ok_or("computed snapshot not supplied")?)}else{None};
         self.document.sort_keys_json(sheet,col,computed)
     }
-    pub fn saved_rules_json(&mut self,sheet:usize,view:usize)->Result<String,&'static str>{self.document.saved_rules_json(sheet,view)}
+    pub fn saved_rules_json(&mut self,sheet:usize,view:usize)->Result<String,&'static str>{crate::projection::rules_json(&self.document.saved_rules(sheet,view)?)}
 }
 
 struct CollationCache {

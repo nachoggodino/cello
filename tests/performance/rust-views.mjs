@@ -8,6 +8,8 @@ const cases = [
   ["views", "@sheet Sales\n@header | City | Amount |\n@view Madrid sales | @where *mad* | @where >100 @sort desc | |\n@view Small orders [default] | | @where <50 | |\n| Madrid | 150 |"],
   ["quoted", '@sheet Sales\r\n@view Literals | @whereq "a|b @sort" @sort asc | @whereq "C:\\\\legacy" |\r\n| A | B |'],
   ["unicode", '@sheet Sales\n  @view Métricas [default] | @whereq "😀|é" | @sort desc |\n| 1 | 2 |'],
+  ["numeric-radix-and-escapes", '@sheet S\n@view Radix | @where >0x10 | @whereq "\\uD83D\\uDE00|\\t" @sort asc |\n| 32 | 😀 |'],
+  ["contextual-sigma", "@sheet S\n@view Greek | @where =ΟΣ |\n| ΟΣ |"],
   ["implicit", "@view Recent | @where =a | @sort asc |\n| a | 1 |"],
   ["unterminated-row", "@sheet Sales\n@view Recent | @where =a | @sort asc\n| a | 1 |"]
 ];
