@@ -875,10 +875,12 @@ impl<'a> Workbook<'a> {
     /// Structural mutations deliberately reject semantics not yet modeled by the
     /// visual editor: merged cells, formula dependencies, defaults and views.
     pub(crate) fn expect_insert_row(&mut self,sheet_index:usize,index:usize,line:usize)->Result<usize,&'static str>{
-        if !self.diagnostics.is_empty() || self.sheets.iter().any(|s|s.format!=Format::Native || !s.views.is_empty() || s.columns.iter().any(|h|h.default.is_some()) || s.rows.iter().any(|r|r.cells.iter().any(|c|c.kind.starts_with("merge-") || c.kind=="formula" || c.rowspan!=1 || c.colspan!=1))){
-            return Err("unsupported structural semantics");
-        }
+        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
         let sheet=self.sheets.get_mut(sheet_index).ok_or("sheet address")?;
+        if sheet.format!=Format::Native || sheet.external || sheet.columns.iter().any(|h|h.default.is_some()) ||
+            sheet.rows.iter().enumerate().any(|(i,r)|r.cells.iter().any(|c|c.rowspan>1 && i<index && i+c.rowspan>index)){
+            return Err("unsupported row insertion across inherited defaults or vertical merge");
+        }
         if index>sheet.rows.len(){return Err("row address");}
         let width=sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(1).max(1);
         // TS chooses the first differing row; adjacent identical blank rows
@@ -889,6 +891,7 @@ impl<'a> Workbook<'a> {
         if sheet.columns.len()<width {sheet.columns.resize(width,Header::default());}
         let cells=(0..width).map(|_|literal("","",vec![],false)).collect::<Result<Vec<_>,_>>()?;
         for s in &mut self.sheets {
+            if s.external{continue;}
             for r in &mut s.rows {
                 if r.line>=line {r.line+=1;}
             }
@@ -932,6 +935,20 @@ impl<'a> Workbook<'a>{
         Ok(())
     }
 
+    pub(crate) fn expect_sheet_layout(&mut self,sheet:usize,columns:Option<Option<&'static str>>,rows:Option<Option<&'static str>>)->Result<String,&'static str>{
+        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        let s=self.sheets.get_mut(sheet).ok_or("sheet address")?;
+        if s.format!=Format::Native||s.external{return Err("native sheet required");}
+        if let Some(value)=columns{s.layout_columns=value;}
+        if let Some(value)=rows{s.layout_rows=value;}
+        let mut text=format!("@sheet {}",s.name);
+        let mut tokens=String::new();
+        if let Some(value)=s.layout_columns{write!(tokens,"[columns:{value}]").unwrap();}
+        if let Some(value)=s.layout_rows{write!(tokens,"[rows:{value}]").unwrap();}
+        if !tokens.is_empty(){text.push(' ');text.push_str(&tokens);}
+        Ok(text)
+    }
+
     pub(crate) fn expect_rename(&mut self,sheet:usize,name:&'a str)->Result<(),&'static str>{
         if !self.diagnostics.is_empty() || name.is_empty() || trim(name)!=name || name.contains(['|','[',']','\r','\n']){return Err("unsupported name");}
         if self.sheets.iter().enumerate().any(|(i,s)|i!=sheet&&identity(s.name)==identity(name)){return Err("duplicate sheet identity");}
@@ -942,15 +959,27 @@ impl<'a> Workbook<'a>{
     pub(crate) fn expect_insert_column(&mut self,sheet:usize,after:Option<usize>)->Result<(),&'static str>{
         if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
         let sheet=self.sheets.get_mut(sheet).ok_or("sheet address")?;
-        if sheet.format!=Format::Native || !sheet.views.is_empty() || sheet.rows.is_empty() || sheet.columns.iter().any(|c|c.default.is_some()) ||
-            sheet.rows.iter().any(|r|!r.modifiers.is_empty()||r.cells.iter().any(|c|!c.modifiers.is_empty()||c.formula.is_some()||c.colspan!=1||c.rowspan!=1||c.kind.starts_with("merge-"))){
+        if sheet.format!=Format::Native || sheet.external || !sheet.views.is_empty() || sheet.rows.is_empty() || sheet.columns.iter().any(|c|c.default.is_some()) ||
+            sheet.rows.iter().any(|r|r.cells.iter().any(|c|c.colspan!=1||c.rowspan!=1||c.kind.starts_with("merge-"))){
             return Err("unsupported column semantics");
         }
         let max=sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(0);
         if max==0||max>=1024||sheet.columns.len()!=max||sheet.rows.iter().any(|r|r.cells.len()!=max){return Err("ragged or oversized columns");}
         let index=match after{Some(i) if i<max=>i+1,Some(_)=>return Err("column address"),None=>max};
         sheet.columns.insert(index,Header::default());
+        let mut has_header=false;
         for row in &mut sheet.rows{
+            if row.header{has_header=true;}
+            // The formula source stays unchanged; only the active header
+            // mapping used by HyperFormula shifts with the inserted column.
+            if !row.header&&has_header{
+                for cell in &mut row.cells{
+                    if cell.formula.is_some(){
+                        if index>cell.formula_headers.len(){return Err("incomplete formula headers");}
+                        cell.formula_headers.insert(index,Cow::Borrowed(""));
+                    }
+                }
+            }
             row.cells.insert(index,if row.header{header_cell(&Header::default())?}else{literal("","",vec![],false)?});
         }
         Ok(())

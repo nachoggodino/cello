@@ -53,6 +53,8 @@ function supportsCommand(command: EditorDocumentCommand): boolean {
       return validIndex(command.sheetIndex) && validOptionalIndex(command.afterRowIndex);
     case "add-column":
       return validIndex(command.sheetIndex) && validOptionalIndex(command.afterColIndex);
+    case "set-sheet-columns":
+    case "set-sheet-rows":
     case "save-view":
     case "rename-sheet":
     case "remove-sheet":
@@ -98,6 +100,8 @@ function rangeEdits(command: Extract<EditorDocumentCommand, { type: "fill-range"
 function executeCommand(session: WasmDocument, command: EditorDocumentCommand, layout: Layout): boolean {
   const revision = session.revision;
   switch (command.type) {
+    case "set-sheet-columns": return session.setSheetLayout(revision, command.sheetIndex, "columns", command.mode === "fit");
+    case "set-sheet-rows": return session.setSheetLayout(revision, command.sheetIndex, "rows", command.mode === "ellipsis");
     case "add-row": return session.insertRow(revision, command.sheetIndex, command.afterRowIndex, layout);
     case "add-column": return session.insertColumn(revision, command.sheetIndex, command.afterColIndex, layout);
     case "add-sheet": return session.appendSheet(revision, layout);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createEditorSession } from "../../dist/editor-core/src/index.js";
+import { parse } from "../../dist/core/src/index.js";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 for(const layout of ["compact","pretty"]){
@@ -51,4 +52,24 @@ for(const layout of ["compact","pretty"]){
     }finally{rs.close();}
   }
 }
-console.log("Clear, explicit blank edit, rename, column insertion and saved-view differential parity passed.");
+for(const layout of ["compact","pretty"]){
+  const source="@sheet S\r\n@header | A[bold] | B |\r\n[italic] | 2 | =A*3 |\r\n// preserve\r\n@header | Price | Total[tone:info] |\r\n| 4 | =Price*2 |";
+  const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+  try{
+    for(const [command,run] of [
+      [{type:"add-column",sheetIndex:0,afterColIndex:0},()=>rs.insertColumn(rs.revision,0,0,layout)],
+      [{type:"set-sheet-columns",sheetIndex:0,mode:"fit"},()=>rs.setSheetLayout(rs.revision,0,"columns",true)],
+      [{type:"set-sheet-rows",sheetIndex:0,mode:"ellipsis"},()=>rs.setSheetLayout(rs.revision,0,"rows",true)],
+      [{type:"set-sheet-columns",sheetIndex:0,mode:"normal"},()=>rs.setSheetLayout(rs.revision,0,"columns",false)],
+      [{type:"set-sheet-rows",sheetIndex:0,mode:"wrap"},()=>rs.setSheetLayout(rs.revision,0,"rows",false)]
+    ]){
+      const expected=ts.execute(command);
+      assert.equal(expected.ok,true,expected.message);
+      assert.equal(run(),true,JSON.stringify(command));
+      assert.equal(rs.source(),expected.source,JSON.stringify(command));
+      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(parse(expected.source))));
+    }
+    for(let i=0;i<5;i++){assert.equal(rs.undo(rs.revision),ts.undo("visual"));assert.equal(rs.source(),ts.getSnapshot().source);}
+  }finally{rs.close();}
+}
+console.log("Scalar edits, structural edits with formulas and styles, sheet layout and saved-view parity passed.");

@@ -17,7 +17,7 @@ const numericExports = [
   "allocate", "open_document", "open_document_incremental", "close_document", "document_replace",
   "document_edit_scalar", "document_edit_token", "document_edit_batch", "document_edit_token_batch",
   "document_insert_row", "document_insert_column", "document_append_sheet", "document_remove_sheet",
-  "document_rename_sheet", "document_save_view", "document_undo", "document_redo", "document_set_computed",
+  "document_rename_sheet", "document_set_sheet_layout", "document_save_view", "document_undo", "document_redo", "document_set_computed",
   "document_set_source", "document_set_history_limit", "document_detach_history",
   "history_open", "history_close", "history_clear", "history_record"
 ] as const;
@@ -244,6 +244,9 @@ export async function createWasmHost(bytes: BufferSource) {
       },
       saveView(expected: number, sheet: number, name: string, columns: readonly { filter?: string; sort?: "asc" | "desc" }[], layout: Layout = "compact") {
         return mutateText(e.document_save_view, JSON.stringify({name,columns}), [expected,sheet], [layoutFlag(layout)]);
+      },
+      setSheetLayout(expected: number, sheet: number, field: "columns" | "rows", enabled: boolean) {
+        return mutate(e.document_set_sheet_layout, expected, sheet, field === "columns" ? 0 : 1, Number(enabled));
       },
       renameSheet(expected: number, sheet: number, name: string) {
         return mutateText(e.document_rename_sheet, name, [expected, sheet]);

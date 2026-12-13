@@ -542,7 +542,7 @@ fn byte_at_utf16(source:&str,offset:usize)->Result<usize,&'static str>{
 pub(crate) fn with_insert_row<T>(source:&str,sheet_index:usize,after:Option<usize>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
     let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;
-    if sheet.defaults.is_some() || sheet.external.is_some() || !sheet.views.is_empty(){return Err("unsupported structural source");}
+    if sheet.defaults.is_some() || sheet.external.is_some(){return Err("unsupported structural source");}
     let count=sheet.rows.len();
     let index=match after{Some(i) if i<count=>i+1,Some(_)=>return Err("row address"),None=>count};
     let (offset,line)=if index>0{
@@ -631,6 +631,17 @@ pub(crate) fn with_save_view<T>(source:&str,index:usize,name:&str,rules:&[crate:
     let mut next=String::with_capacity(source.len()+patch.len());
     next.push_str(&source[..byte]);next.push_str(&patch);next.push_str(&source[byte..]);
     finish(format_changed(source,&next,layout)?,&doc.workbook)
+}
+
+pub(crate) fn with_sheet_layout<T>(source:&str,index:usize,columns:Option<Option<&'static str>>,rows:Option<Option<&'static str>>,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_document(source)?;
+    let declaration=doc.sheets.get(index).and_then(|s|s.declaration.as_ref()).ok_or("explicit sheet required")?;
+    let text=doc.workbook.expect_sheet_layout(index,columns,rows)?;
+    let start=byte_at_utf16(source,declaration.span.start)?;
+    let end=byte_at_utf16(source,declaration.span.end)?;
+    let mut next=String::with_capacity(source.len()+text.len());
+    next.push_str(&source[..start]);next.push_str(&text);next.push_str(&source[end..]);
+    finish(next,&doc.workbook)
 }
 
 pub(crate) fn with_rename<T>(source:&str,sheet_index:usize,name:&str,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{

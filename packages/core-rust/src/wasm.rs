@@ -326,6 +326,16 @@ pub unsafe extern "C" fn document_save_view(id:u32,expected:u32,sheet:usize,ptr:
 }
 
 #[no_mangle]
+pub extern "C" fn document_set_sheet_layout(id:u32,expected:u32,sheet:usize,field:u32,value:u32)->u32{
+    let (columns,rows)=match (field,value){
+        (0,0)=>(Some(None),None),(0,1)=>(Some(Some("fit")),None),
+        (1,0)=>(None,Some(None)),(1,1)=>(None,Some(Some("ellipsis"))),
+        _=>return 0
+    };
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.set_sheet_layout(expected,sheet,columns,rows).is_ok())))
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn document_rename_sheet(id:u32,expected:u32,sheet:usize,ptr:*const u8,len:usize)->u32{
     let Ok(name)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
     SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.rename_sheet(expected,sheet,name).is_ok())))

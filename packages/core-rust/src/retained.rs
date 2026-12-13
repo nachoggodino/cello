@@ -471,6 +471,9 @@ impl Session{
     pub fn save_view(&mut self,expected:u32,sheet:usize,name:&str,rules:&[crate::projection::Rule],layout:Layout)->Result<(),&'static str>{
         self.apply_structure(expected,|source|crate::document::with_save_view(source,sheet,name,rules,layout,verified_document))
     }
+    pub fn set_sheet_layout(&mut self,expected:u32,sheet:usize,columns:Option<Option<&'static str>>,rows:Option<Option<&'static str>>)->Result<(),&'static str>{
+        self.apply_structure(expected,|source|crate::document::with_sheet_layout(source,sheet,columns,rows,verified_document))
+    }
     pub fn rename_sheet(&mut self,expected:u32,sheet:usize,name:&str)->Result<(),&'static str>{
         self.apply_structure(expected,|source|crate::document::with_rename(source,sheet,name,verified_document))
     }
