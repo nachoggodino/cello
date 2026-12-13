@@ -477,7 +477,7 @@ pub(crate) fn edit_source(&self, edits: &[ScalarEdit<'_>], layout: Layout, token
         if source.as_bytes().get(point)!=Some(&b'|'){return Err("missing closing pipe");}
         let mut tokens=vec!["";last-first+1];
         for (col,replacement) in changes{tokens[col-first]=replacement;}
-        let text=format!("| {} ",tokens.join(" | "));
+        let text=if matches!(layout,Layout::Compact){format!("|{}",tokens.join("|"))}else{format!("| {} ",tokens.join(" | "))};
         patches.push((point,point,text));
     }
     if patches.is_empty() { return Ok(None); }
