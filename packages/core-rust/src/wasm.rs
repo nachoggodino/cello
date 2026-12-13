@@ -224,7 +224,9 @@ pub extern "C" fn document_insert_row(id:u32,expected:u32,sheet:usize,after:u32,
     SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.insert_row(expected,sheet,after,layout).is_ok())))
 }
 
+
 #[no_mangle]
-pub extern "C" fn document_numeric_formulas(id:u32)->u64{
-    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).and_then(|s|s.numeric_formulas_json().ok()).map_or(0,packed_string))
+pub unsafe extern "C" fn document_set_computed(id:u32,expected:u32,ptr:*const u8,len:usize)->u32{
+    let Ok(values)=crate::computed::decode(std::slice::from_raw_parts(ptr,len))else{return 0;};
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.set_computed(expected,values).is_ok())))
 }

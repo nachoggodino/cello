@@ -503,16 +503,6 @@ pub(crate) fn with_insert_row<T>(source:&str,sheet_index:usize,after:Option<usiz
     finish(next,&doc.workbook)
 }
 
-impl Document<'_>{
-    pub fn numeric_formulas_json(&self)->Result<String,&'static str>{self.workbook.numeric_formulas_json()}
-}
-
-impl Document<'_>{
-    pub(crate) fn numeric_formulas(&self)->Result<crate::formula::NumericResults,&'static str>{self.workbook.numeric_formulas()}
-    pub(crate) fn project_evaluated(&self,sheet:usize,rules:&[crate::projection::Rule],computed:&crate::formula::NumericResults)->Result<String,&'static str>{
-        self.workbook.projection_with_values(sheet,rules,None,Some(computed))
-    }
-}
 
 impl Document<'_>{
     fn is_native_compact(&self)->bool{
@@ -555,5 +545,12 @@ mod compact_fast_path_tests{
         assert_eq!(update_scalar(source,0,1,0,"é",Layout::Compact).unwrap(),"@sheet S\n@header |A|B|\n|é|2|\n// preserve\n|x|3|");
         let source="@sheet S\n@header | A | B |\n| 1 | 2 |";
         assert_eq!(update_scalar(source,0,1,0,"9",Layout::Compact).unwrap(),"@sheet S\n@header |A|B|\n|9|2|");
+    }
+}
+
+impl Document<'_>{
+    pub(crate) fn validate_computed(&self,values:&crate::computed::ComputedValues)->Result<(),&'static str>{self.workbook.validate_computed(values)}
+    pub(crate) fn project_evaluated(&self,sheet:usize,rules:&[crate::projection::Rule],values:&crate::computed::ComputedValues)->Result<String,&'static str>{
+        self.workbook.projection_with_values(sheet,rules,None,Some(values))
     }
 }

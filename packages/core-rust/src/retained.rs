@@ -18,7 +18,7 @@ pub struct Session {
     past: std::collections::VecDeque<Change>,
     future: Vec<Change>,
     collation: Option<CollationCache>,
-    numeric_cache: Option<Result<crate::formula::NumericResults,&'static str>>,
+    computed: Option<crate::computed::ComputedValues>,
 }
 
 impl Session {
@@ -29,7 +29,7 @@ impl Session {
             past: std::collections::VecDeque::new(),
             future: Vec::new(),
             collation: None,
-            numeric_cache: None,
+            computed: None,
         })
     }
 
@@ -52,7 +52,7 @@ impl Session {
         self.document = document;
         self.revision = revision;
         self.collation = None;
-        self.numeric_cache = None;
+        self.computed = None;
     }
 
     fn push_past(&mut self, change: Change) {
@@ -290,16 +290,17 @@ impl Session {
     }
 }
 
+
 impl Session{
-    fn ensure_numeric_cache(&mut self){
-        if self.numeric_cache.is_none(){self.numeric_cache=Some(self.document.borrow_dependent().numeric_formulas());}
+    pub fn set_computed(&mut self,expected:u32,values:crate::computed::ComputedValues)->Result<(),&'static str>{
+        if expected!=self.revision{return Err("stale revision");}
+        self.document.borrow_dependent().validate_computed(&values)?;
+        self.computed=Some(values);
+        Ok(())
     }
-    pub fn numeric_formulas_json(&mut self)->Result<String,&'static str>{
-        self.ensure_numeric_cache();
-        match self.numeric_cache.as_ref().unwrap(){Ok(values)=>crate::formula::results_json(values),Err(reason)=>Err(reason)}
-    }
-    pub fn project_evaluated(&mut self,sheet:usize,rules:&[crate::projection::Rule])->Result<String,&'static str>{
-        self.ensure_numeric_cache();
-        match self.numeric_cache.as_ref().unwrap(){Ok(values)=>self.document.borrow_dependent().project_evaluated(sheet,rules,values),Err(reason)=>Err(reason)}
+
+    pub fn project_evaluated(&self,sheet:usize,rules:&[crate::projection::Rule])->Result<String,&'static str>{
+        let values=self.computed.as_ref().ok_or("computed snapshot not supplied")?;
+        self.document.borrow_dependent().project_evaluated(sheet,rules,values)
     }
 }
