@@ -24,4 +24,31 @@ for(const layout of ["compact","pretty"]){
     assert.equal(rs.source(),source);
   }finally{rs.close();}
 }
-console.log("Clear, explicit blank edit, rename and column insertion differential parity passed.");
+for(const layout of ["compact","pretty"]){
+  for(const source of [
+    "@sheet S\r\n@header | A | B |\r\n| 1 | 2 |\r\n// preserve\r\n@sheet T\r\n| 3 |",
+    "@sheet S\n@view Existing | @sort asc |\n// preserve\n@header | A | B |\n| 1 | 2 |",
+    "@header | A | B |\n| 1 | 2 |"
+  ]){
+    const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+    try{
+      const columns=[{filter:"a|b @sort",sort:"asc"},{filter:"line\nbreak"},{}];
+      const command={type:"save-view",sheetIndex:0,name:"  My view  ",columns};
+      const expected=ts.execute(command);
+      assert.equal(expected.ok,true,expected.message);
+      assert.equal(rs.saveView(rs.revision,0,command.name,columns,layout),true,source);
+      assert.equal(rs.source(),expected.source);
+      const revision=rs.revision;
+      assert.equal(rs.saveView(revision-1,0,"Stale",[],layout),false);
+      assert.equal(rs.saveView(revision,0,"my VIEW",[],layout),false);
+      assert.equal(rs.saveView(revision,0,"Invalid",[{sort:"asc"},{sort:"desc"}],layout),false);
+      assert.equal(rs.revision,revision);
+      assert.equal(rs.source(),expected.source);
+      assert.equal(rs.undo(revision),ts.undo("visual"));
+      assert.equal(rs.source(),source);
+      assert.equal(rs.redo(rs.revision),ts.redo("visual"));
+      assert.equal(rs.source(),expected.source);
+    }finally{rs.close();}
+  }
+}
+console.log("Clear, explicit blank edit, rename, column insertion and saved-view differential parity passed.");

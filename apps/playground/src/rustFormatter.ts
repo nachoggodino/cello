@@ -49,6 +49,7 @@ function supportsCommand(command: EditorDocumentCommand): boolean {
       return validIndex(command.sheetIndex) && validOptionalIndex(command.afterRowIndex);
     case "add-column":
       return validIndex(command.sheetIndex) && validOptionalIndex(command.afterColIndex);
+    case "save-view":
     case "rename-sheet":
     case "remove-sheet":
       return validIndex(command.sheetIndex);
@@ -97,6 +98,7 @@ function executeCommand(session: WasmDocument, command: EditorDocumentCommand, l
     case "add-column": return session.insertColumn(revision, command.sheetIndex, command.afterColIndex, layout);
     case "add-sheet": return session.appendSheet(revision, layout);
     case "remove-sheet": return session.removeSheet(revision, command.sheetIndex, layout);
+    case "save-view": return session.saveView(revision, command.sheetIndex, command.name, command.columns, layout);
     case "rename-sheet": return session.renameSheet(revision, command.sheetIndex, command.name);
     case "update-cell": {
       const { sheetIndex, rowIndex, colIndex } = command.address;

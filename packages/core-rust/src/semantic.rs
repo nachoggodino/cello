@@ -922,6 +922,15 @@ impl Workbook<'_> {
 }
 
 impl<'a> Workbook<'a>{
+    pub(crate) fn expect_save_view(&mut self,sheet:usize,view:crate::views::View<'a>,line:usize)->Result<(),&'static str>{
+        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        let target=self.sheets.get_mut(sheet).ok_or("sheet address")?;
+        if target.format!=Format::Native||target.external||target.views.iter().any(|v|v.name.to_lowercase()==view.name.to_lowercase()){return Err("unsupported or duplicate saved view");}
+        target.views.push(view);
+        for s in &mut self.sheets{for r in &mut s.rows{if r.line>=line{r.line+=1;}}}
+        Ok(())
+    }
+
     pub(crate) fn expect_rename(&mut self,sheet:usize,name:&'a str)->Result<(),&'static str>{
         if !self.diagnostics.is_empty() || name.is_empty() || trim(name)!=name || name.contains(['|','[',']','\r','\n']){return Err("unsupported name");}
         if self.sheets.iter().enumerate().any(|(i,s)|i!=sheet&&identity(s.name)==identity(name)){return Err("duplicate sheet identity");}

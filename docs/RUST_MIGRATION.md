@@ -20,7 +20,7 @@ The first ASCII-only formatter, independent lexical scanner and equivalent JS pr
 
 | Area | Remaining compatibility work |
 | --- | --- |
-| Editor | Merges, inherited/default cells, header edits, structural expansion of paste, row/column/sheet modifiers, saved-view edits, comments/CRLF for every structural change; source and visual history contract. |
+| Editor | Merges, inherited/default cells, header edits, structural expansion of paste, row/column/sheet modifiers, additional saved-view commands (creation now uses the canonical Rust command and syntax emitter), comments/CRLF for every structural change; connect the Rust history contract to the UI. |
 | Parser | Full tolerant recovery and diagnostic parity, foreign duplicate-identity and external-source edge cases; native sheet and alias NFC collisions preserve declarations and emit structured errors. Empty declaration names and invalid aliases emit recoverable warnings; unknown sheet modifiers and first-format selection match the reference parser. No silent acceptance of invalid or unsupported source. |
 | Calculation boundary | HyperFormula stays. Preserve formula text, header translation and complete typed computed snapshot/diagnostic contracts, including formula errors and stale revisions. |
 | Incremental storage | Direct command/compute/projection support over the unified partitioned storage; promotion is a correctness fallback, not the final performance path. Benchmark real edit + viewport, not just parsing. |

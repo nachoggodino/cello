@@ -605,6 +605,26 @@ impl Document<'_>{
     }
 }
 
+pub(crate) fn with_save_view<T>(source:&str,index:usize,name:&str,rules:&[crate::projection::Rule],layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let emitted=crate::views::emit_saved_view(name,rules)?;
+    let view=crate::views::parse_view(&emitted)?.ok_or("invalid saved view")?;
+    let mut doc=parse_document(source)?;
+    let sheet=doc.sheets.get(index).ok_or("sheet address")?;
+    if sheet.external.is_some(){return Err("external sheet");}
+    let ending=if source.contains("\r\n"){"\r\n"}else{"\n"};
+    let anchor=sheet.views.last().map(|v|(v.row.span.end,v.row.line)).or_else(||sheet.declaration.as_ref().map(|d|(d.span.end,d.line)));
+    let (byte,line,patch)=if let Some((offset,line))=anchor{
+        (byte_at_utf16(source,offset)?,line+1,format!("{ending}{emitted}"))
+    }else{
+        let byte=byte_at_utf16(source,sheet.span.start)?;
+        (byte,source[..byte].bytes().filter(|b|*b==b'\n').count()+1,format!("{emitted}{ending}"))
+    };
+    doc.workbook.expect_save_view(index,view,line)?;
+    let mut next=String::with_capacity(source.len()+patch.len());
+    next.push_str(&source[..byte]);next.push_str(&patch);next.push_str(&source[byte..]);
+    finish(format_changed(source,&next,layout)?,&doc.workbook)
+}
+
 pub(crate) fn with_rename<T>(source:&str,sheet_index:usize,name:&str,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
     let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;

@@ -79,6 +79,29 @@ fn filter_valid(s: &str) -> bool {
     true
 }
 
+pub(crate) fn emit_saved_view(name:&str,rules:&[crate::projection::Rule])->Result<String,&'static str>{
+    let name=trim(name);
+    if name.is_empty()||name.contains(['|','[',']','\r','\n']){return Err("invalid view name");}
+    if rules.len()>1024||rules.iter().filter(|r|r.sort.is_some()).count()>1{return Err("invalid view rules");}
+    let mut columns=Vec::with_capacity(rules.len());
+    for rule in rules{
+        let mut parts=Vec::new();
+        if let Some(filter)=rule.filter.as_deref().filter(|s|!s.is_empty()){
+            if !filter_valid(filter){return Err("invalid filter");}
+            let quoted=trim(filter)!=filter||filter.contains(['|','\r','\n'])||filter.char_indices().any(|(i,_)|marker(&filter[i..]).is_some());
+            parts.push(if quoted{format!("@whereq {}",serde_json::to_string(filter).map_err(|_|"invalid filter")?)}else{format!("@where {filter}")});
+        }
+        if let Some(sort)=rule.sort.as_deref(){
+            if !matches!(sort,"asc"|"desc"){return Err("invalid sort");}
+            parts.push(format!("@sort {sort}"));
+        }
+        columns.push(parts.join(" "));
+    }
+    while columns.last().is_some_and(String::is_empty){columns.pop();}
+    let text=columns.join(" | ");
+    Ok(format!("@view {name} | {text}{}|",if text.is_empty(){""}else{" "}))
+}
+
 pub fn parse_view(line: &str) -> Result<Option<View<'_>>, &'static str> {
     let leading = line.len() - line.trim_start_matches(ws).len();
     let content = &line[leading..];
