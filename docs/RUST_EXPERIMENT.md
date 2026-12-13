@@ -32,3 +32,9 @@ The Linux comparison requires GNU time. The branch CI also records the existing 
 6. Measure browser responsiveness, bundle size, native binary size and large-workbook memory; test Linux x64/ARM64, macOS and Windows before choosing a final design.
 
 Do not merge this slice or change public behavior based solely on a partial prototype.
+
+## Phase 2
+
+The independent lexical scanner now emits line and pipe positions in UTF-16, tested across the existing CEL fixture corpus, including CRLF and non-BMP Unicode. The differential check compares native row and explicit cell token spans to the existing parser. It is not a semantic parser and does not resolve defaults, modifiers, references, or diagnostics.
+
+The same plain formatter is compiled to wasm32-unknown-unknown with a minimal experimental ABI. The host checks output equality and rejects unsupported syntax; it explicitly releases input and output allocations. Compare native Rust, equivalent restricted JavaScript and WASM in Node and real Chromium. WASM timings include UTF-8 encoding, copying, execution and decoding. Linear memory capacity is not total browser RSS; it is reported separately. This isolates algorithmic savings from language/runtime effects more closely than phase 1, without claiming full semantic equivalence.

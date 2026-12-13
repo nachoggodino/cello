@@ -40,6 +40,13 @@ jobs:
       - run: cargo build --release --locked --manifest-path packages/core-rust/Cargo.toml
       - name: Differential tests and native benchmarks
         run: node tests/performance/rust-experiment.mjs
+      - name: Build WebAssembly
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build --release --locked --lib --target wasm32-unknown-unknown --manifest-path packages/core-rust/Cargo.toml
+      - run: npx playwright install --with-deps chromium
+      - name: Lexical parity, equivalent JS and WASM
+        run: node tests/performance/rust-phase2.mjs
       - name: Summary
         if: always()
         run: |
