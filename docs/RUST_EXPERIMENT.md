@@ -48,3 +48,9 @@ The differential gate compares the entire serialized WorkbookAst against TypeScr
 ## Phase 4
 
 The native document parser includes the original source, semantic AST, source map with UTF-16 offsets, declaration/row/token spans, omitted and explicitly empty cells, and default provenance. Exact ParsedCelloDocument JSON parity is required for every supported corpus fixture and each generated scale fixture. The Rust benchmark includes both semantic and source-map construction. The implementation uses two passes for clarity; it is not yet a unified parser and does not support foreign formats or diagnostic recovery. The legacy semantic-only timings are kept separately.
+
+## Phase 5
+
+The native formatter uses the semantic document and source map, supports UTF-16 alignment and changed-block formatting, and preserves unrelated source. The first editing command deliberately accepts only explicit unstyled unmerged scalar cells, reconstructs the changed source, and verifies the semantic postcondition. Differential checks compare both layouts, a Unicode/CRLF edit and the generated scale fixtures to the existing public APIs. Full editing command parity is not claimed.
+
+The WASM host also exposes the complete supported native document as JSON, including encoding, serialization, copying and JSON.parse cost. This is intentionally a boundary-cost experiment rather than a recommended final ABI. Native retained models and compact queries should be compared next; WASM pages are not browser RSS.

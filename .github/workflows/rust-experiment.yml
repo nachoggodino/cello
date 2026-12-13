@@ -51,6 +51,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Lexical parity, equivalent JS and WASM
         run: node tests/performance/rust-phase2.mjs
+      - name: Native editor and semantic WASM tests
+        run: node tests/performance/rust-editor.mjs
       - name: Summary
         if: always()
         run: |

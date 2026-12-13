@@ -2,21 +2,21 @@
 //! diagnostic recovery are explicitly outside this slice.
 use std::fmt::Write as _;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 struct Modifier {
     raw: String,
     key: String,
     value: Option<String>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 struct Header<'a> {
     name: &'a str,
     modifiers: Vec<Modifier>,
     default: Option<&'a str>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 enum Value<'a> {
     Text(&'a str),
     Number(f64),
@@ -24,7 +24,7 @@ enum Value<'a> {
     Null,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 struct Cell<'a> {
     raw: &'a str,
     kind: &'static str,
@@ -37,7 +37,7 @@ struct Cell<'a> {
     rowspan: usize,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 struct Row<'a> {
     line: usize,
     header: bool,
@@ -45,14 +45,14 @@ struct Row<'a> {
     cells: Vec<Cell<'a>>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 struct Sheet<'a> {
     name: &'a str,
     rows: Vec<Row<'a>>,
     columns: Vec<Header<'a>>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Workbook<'a> {
     sheets: Vec<Sheet<'a>>,
 }
@@ -353,5 +353,22 @@ mod tests {
         assert_eq!(rows[1].cells[0].colspan, 2);
         assert_eq!(rows[1].cells[1].formula, Some("=A"));
         assert_eq!(book.cell_count(), 6);
+    }
+}
+
+impl<'a> Workbook<'a> {
+    /// Conservative first editor command: replace one explicit unstyled scalar.
+    pub(crate) fn expect_scalar(&mut self, sheet: usize, row: usize, col: usize, replacement: &'a str) -> Result<(), &'static str> {
+        let row = self.sheets.get_mut(sheet).and_then(|s| s.rows.get_mut(row)).ok_or("row address")?;
+        if row.header { return Err("header editing not supported"); }
+        let target = row.cells.get_mut(col).ok_or("cell address")?;
+        if target.kind != "value" || !target.modifiers.is_empty() || target.colspan != 1 || target.rowspan != 1 {
+            return Err("only unstyled unmerged scalar cells supported");
+        }
+        if replacement.is_empty() || replacement.contains(['|', '\n', '\r', '[', ']']) || matches!(replacement, "<" | "^") || replacement.starts_with('=') || trim(replacement) != replacement {
+            return Err("unsupported replacement");
+        }
+        *target = literal(replacement, replacement, vec![], false)?;
+        Ok(())
     }
 }

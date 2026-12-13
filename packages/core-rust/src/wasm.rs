@@ -33,3 +33,13 @@ pub unsafe extern "C" fn format(ptr: *const u8, len: usize, pretty: u32) -> u64 
     let ptr = Box::into_raw(output) as *mut u8 as u32;
     (len << 32) | u64::from(ptr)
 }
+
+#[no_mangle]
+pub unsafe extern "C" fn parse_native_document(ptr: *const u8, len: usize) -> u64 {
+    let Ok(source) = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) else { return 0; };
+    let Ok(document) = crate::document::parse_document(source) else { return 0; };
+    let output = document.json().into_bytes().into_boxed_slice();
+    let len = output.len() as u64;
+    let ptr = Box::into_raw(output) as *mut u8 as u32;
+    (len << 32) | u64::from(ptr)
+}

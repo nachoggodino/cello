@@ -168,3 +168,135 @@ impl Document<'_> {
         out
     }
 }
+
+use crate::Layout;
+
+fn byte_offset(source: &str, position: usize) -> Result<usize, &'static str> {
+    let mut offset = 0;
+    for (byte, ch) in source.char_indices() {
+        if offset == position { return Ok(byte); }
+        offset += ch.len_utf16();
+        if offset > position { return Err("split surrogate"); }
+    }
+    if offset == position { Ok(source.len()) } else { Err("invalid offset") }
+}
+
+struct FormatRow<'a> {
+    line: usize,
+    span: Span,
+    prefix: &'a str,
+    cells: Vec<&'a str>,
+    ending: &'a str,
+}
+
+fn emit_block(block: &mut Vec<FormatRow<'_>>, output: &mut String, layout: Layout, range: Option<Span>, originals: &[&str]) {
+    if block.is_empty() { return; }
+    if range.is_some_and(|r| !block.iter().any(|row| r.start <= row.span.end && row.span.start <= r.end)) {
+        for row in block.drain(..) { output.push_str(originals[row.line - 1]); }
+        return;
+    }
+    let mut prefix_width = 0;
+    let mut widths = Vec::new();
+    if matches!(layout, Layout::Pretty) {
+        for row in block.iter() {
+            prefix_width = prefix_width.max(width(row.prefix));
+            if widths.len() < row.cells.len() { widths.resize(row.cells.len(), 0usize); }
+            for (i, cell) in row.cells.iter().enumerate() { widths[i] = widths[i].max(width(cell)); }
+        }
+    }
+    for row in block.drain(..) {
+        output.push_str(row.prefix);
+        match layout {
+            Layout::Compact if row.prefix.starts_with('@') => output.push(' '),
+            Layout::Pretty if prefix_width > 0 => {
+                for _ in width(row.prefix)..=prefix_width { output.push(' '); }
+            }
+            _ => {}
+        }
+        output.push('|');
+        for (i, cell) in row.cells.iter().enumerate() {
+            if matches!(layout, Layout::Pretty) { output.push(' '); }
+            output.push_str(cell);
+            if matches!(layout, Layout::Pretty) {
+                for _ in width(cell)..=widths[i] { output.push(' '); }
+            }
+            output.push('|');
+        }
+        output.push_str(row.ending);
+    }
+}
+
+/// Format only rows recognized by the semantic parser and source map.
+pub fn format_native(source: &str, layout: Layout, range: Option<(usize, usize)>) -> Result<String, &'static str> {
+    let doc = parse_document(source)?;
+    let originals: Vec<_> = source.split_inclusive('\n').collect();
+    let mut locations: Vec<Option<&RowLocation>> = vec![None; originals.len()];
+    for sheet in &doc.sheets {
+        for row in sheet.rows.iter().chain(sheet.defaults.iter()) {
+            locations[row.line - 1] = Some(row);
+        }
+    }
+    let range = range.map(|(start, end)| Span { start, end });
+    let mut output = String::with_capacity(source.len());
+    let mut block = Vec::new();
+    for (index, raw) in originals.iter().enumerate() {
+        let Some(location) = locations[index] else {
+            emit_block(&mut block, &mut output, layout, range, &originals);
+            output.push_str(raw);
+            continue;
+        };
+        let (line, ending) = if let Some(line) = raw.strip_suffix("\r\n") { (line, "\r\n") }
+            else if let Some(line) = raw.strip_suffix('\n') { (line, "\n") }
+            else if let Some(line) = raw.strip_suffix('\r') { (line, "\r") }
+            else { (*raw, "") };
+        let first = line.find('|').ok_or("row pipe")?;
+        let prefix = line[..first].trim_matches(ws);
+        let mut parts = line[first..].split('|');
+        parts.next();
+        let mut parts = parts.peekable();
+        let mut cells = Vec::new();
+        while let Some(cell) = parts.next() {
+            if parts.peek().is_none() { break; }
+            cells.push(cell.trim_matches(ws));
+        }
+        if cells.is_empty() {
+            emit_block(&mut block, &mut output, layout, range, &originals);
+            output.push_str(raw);
+            continue;
+        }
+        block.push(FormatRow { line: index + 1, span: location.span, prefix, cells, ending });
+    }
+    emit_block(&mut block, &mut output, layout, range, &originals);
+    Ok(output)
+}
+
+/// Source-preserving scalar edit, with the same changed-block layout and an
+/// explicit semantic postcondition. Unsupported edits fail closed.
+pub fn update_scalar(source: &str, sheet: usize, row: usize, col: usize, replacement: &str, layout: Layout) -> Result<String, &'static str> {
+    let mut original = parse_document(source)?;
+    let loc = original.sheets.get(sheet).and_then(|s| s.rows.get(row)).and_then(|r| r.cells.get(col)).ok_or("cell address")?;
+    if loc.kind != "explicit-value" || loc.origin != "explicit" { return Err("not an explicit value"); }
+    let start = byte_offset(source, loc.span.start)?;
+    let end = byte_offset(source, loc.span.end)?;
+    let token_end = byte_offset(source, loc.token.end)?;
+    let trailing = &source[end..token_end];
+    let end = if width(trailing) > 1 && trailing.chars().all(ws) {
+        let keep = trailing.char_indices().last().map(|(i, _)| i).unwrap_or(0);
+        end + keep
+    } else { end };
+    original.workbook.expect_scalar(sheet, row, col, replacement)?;
+    let mut patched = String::with_capacity(source.len() + replacement.len());
+    patched.push_str(&source[..start]);
+    patched.push_str(replacement);
+    patched.push_str(&source[end..]);
+    if patched == source { return Ok(patched); }
+    let old: Vec<_> = source.encode_utf16().collect();
+    let new: Vec<_> = patched.encode_utf16().collect();
+    let prefix = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
+    let suffix = old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a, b)| a == b).count();
+    let next = format_native(&patched, layout, Some((prefix, new.len() - suffix)))?;
+    if parse_document(&next)?.workbook != original.workbook {
+        return Err("semantic postcondition failed");
+    }
+    Ok(next)
+}
