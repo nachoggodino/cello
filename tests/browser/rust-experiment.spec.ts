@@ -60,3 +60,48 @@ test("real visual scalar edits use Rust and fall back without losing source or h
   await expect(editor).toContainText("=1+2");
   await expect(editor).toContainText("// preserve");
 });
+
+test("the actual playground adapter connects structural and token commands and resynchronizes its session", async ({ page }) => {
+  await page.goto("/?engine=rust");
+  await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
+  const results = await page.evaluate(async () => {
+    const modulePath = "/src/rustFormatter.ts";
+    const { loadRustCommandBackend } = await import(modulePath);
+    const backend = await loadRustCommandBackend();
+    if (!backend) throw new Error("Rust adapter unavailable");
+    const initial = "@sheet S\n@header | A | B |\n| 1 | 2 |";
+    let source = initial;
+    const run = (command: import("../../packages/editor-core/src/document-command-model").EditorDocumentCommand) => {
+      const next = backend.tryCommand(source, command, "compact");
+      if (next === undefined) throw new Error("Rust did not accept " + command.type);
+      source = next;
+      return next;
+    };
+    try {
+      const renamed = run({ type: "rename-sheet", sheetIndex: 0, name: "Report" });
+      const column = run({ type: "add-column", sheetIndex: 0, afterColIndex: 0 });
+      const appended = run({ type: "add-sheet" });
+      const removed = run({ type: "remove-sheet", sheetIndex: 1 });
+      // Simulate reference-editor undo or direct source input.
+      source = initial;
+      const token = run({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 1 }, source: "=A*2[bold]", mode: "source" });
+      const rejected = backend.tryCommand(source, { type: "remove-sheet", sheetIndex: -1 }, "compact") === undefined;
+      const rawRejected = backend.tryCommand(source, { type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, source: "9", mode: "raw" }, "compact") === undefined;
+      const afterRejected = run({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 1 }, source: "7", mode: "source" });
+      return { renamed, column, appended, removed, token, rejected, rawRejected, afterRejected };
+    } finally {
+      backend.dispose();
+    }
+  });
+  expect(results.renamed).toContain("@sheet Report");
+  expect(results.column).not.toEqual(results.renamed);
+  expect(results.appended.match(/@sheet /g)).toHaveLength(2);
+  expect(results.removed.match(/@sheet /g)).toHaveLength(1);
+  expect(results.token).toContain("@sheet S");
+  expect(results.token).toContain("=A*2[bold]");
+  expect(results.token).not.toContain("Report");
+  expect(results.rejected).toBe(true);
+  expect(results.rawRejected).toBe(true);
+  expect(results.afterRejected).not.toContain("=A*2");
+  expect(results.afterRejected).toContain("7");
+});
