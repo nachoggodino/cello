@@ -1,7 +1,7 @@
 //! Sheet-granularity incremental parsing with explicit ownership boundaries.
 //! Global declarations and unsupported input fail closed. Unchanged sheets are
 //! shared, while UTF-16/line rebasing is deferred until a full export is requested.
-use crate::document::OwnedDocument;
+use crate::document::{OwnedDocument,ScalarEdit};
 #[cfg(test)]
 use crate::document::parse_document;
 use std::rc::Rc;
@@ -125,6 +125,17 @@ impl IncrementalDocument{
     pub fn sheet_count(&self)->usize{self.sheets.len()}
     pub fn window(&self,sheet:usize,start:usize,count:usize)->Option<String>{
         self.sheets.get(sheet)?.window(start,count)
+    }
+    pub(crate) fn edit_compact(&self,edits:&[ScalarEdit<'_>],token:bool)->Result<Option<Self>,&'static str>{
+        // Single-sheet compact commands have no cross-sheet formatting scope.
+        // Multi-sheet batches continue through the canonical whole-document path.
+        let [sheet]=self.sheets.as_slice()else{return Ok(None);};
+        let SheetStorage::Blocks(blocks)=sheet.as_ref()else{return Ok(None);};
+        let Some(next)=blocks.edit_compact(edits,token)?else{return Ok(None);};
+        let parsed_blocks=next.parsed_blocks();
+        let changed=parsed_blocks>0;
+        let revision=if changed{self.revision.checked_add(1).ok_or("revision exhausted")?}else{self.revision};
+        Ok(Some(Self{sheets:vec![Rc::new(SheetStorage::Blocks(next))],revision,parsed_sheets:usize::from(changed),parsed_blocks}))
     }
     pub fn source(&self)->String{
         let mut source=String::new();

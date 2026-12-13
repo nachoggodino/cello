@@ -463,6 +463,9 @@ impl Document<'_> {
     pub fn window_json(&self, sheet: usize, start: usize, count: usize) -> Option<String> {
         self.workbook.window_json(sheet, start, count)
     }
+    pub(crate) fn append_window_rows(&self,out:&mut String,sheet:usize,start:usize,count:usize,row_offset:usize)->Option<()> {
+        self.workbook.append_window_rows(out,sheet,start,count,row_offset)
+    }
 }
 
 impl Document<'_> {
@@ -513,7 +516,7 @@ pub(crate) fn with_insert_row<T>(source:&str,sheet_index:usize,after:Option<usiz
 
 
 impl Document<'_>{
-    fn is_native_compact(&self)->bool{
+    pub(crate) fn is_native_compact(&self)->bool{
         let lines:Vec<_>=self.source.split('\n').collect();
         for sheet in &self.sheets{
             if sheet.format!=Format::Native || sheet.external.is_some(){continue;}

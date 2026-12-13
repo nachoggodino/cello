@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync,writeFileSync,appendFileSync } from "node:fs";
 import { createNativeWorkbook } from "./fixtures.mjs";
+import { formatSource } from "../../dist/core/src/index.js";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 const results=[];
@@ -74,7 +75,39 @@ for(const rows of [250,1500,6250]){
     assert.equal(incremental.parsedBlocks,1);
   }finally{incremental.close();full.close();}
 }
+// Measure the real retained edit + viewport operation (not source replacement).
+const editResults=[];
+for(const rows of [250,1500,6250]){
+  const source=formatSource(createNativeWorkbook({rows,columns:16}),{layout:"compact"});
+  const full=host.open(source),incremental=host.open(source,true);
+  try{
+    const times={full:[],incremental:[]};
+    const row=Math.min(rows,129);
+    for(let i=0;i<30;i++){
+      const value=String(90000+i);
+      for(const [name,session] of [["full",full],["incremental",incremental]]){
+        const t=performance.now();
+        assert.equal(session.edit(session.revision,0,row,0,value),true);
+        session.window(0,row-2,40);
+        if(i>=5)times[name].push(performance.now()-t);
+      }
+      assert.equal(incremental.parsedBlocks,1);
+      assert.equal(incremental.source(),full.source());
+      assert.deepEqual(incremental.window(0,row-2,40),full.window(0,row-2,40));
+    }
+    for(const session of [full,incremental]){
+      assert.equal(session.undo(session.revision),true);
+      assert.equal(session.redo(session.revision),true);
+    }
+    assert.equal(incremental.source(),full.source());
+    const p50=a=>a.sort((x,y)=>x-y)[12];
+    editResults.push({rows,cells:rows*16,fullMs:p50(times.full),incrementalMs:p50(times.incremental)});
+  }finally{full.close();incremental.close();}
+}
 writeFileSync("rust-experiment-results/row-blocks.json",JSON.stringify(results,null,2));
+writeFileSync("rust-experiment-results/row-block-edits.json",JSON.stringify(editResults,null,2));
 const lines=["","## Phase 35: row-block incremental parsing","","| Rows | Blocks | Full parse ms | Incremental ms | Blocks reparsed | WASM replace + 40 rows ms |","| ---: | ---: | ---: | ---: | ---: | ---: |"];
 for(const r of results)lines.push(`| ${r.rows} | ${r.blocks} | ${r.fullMs.toFixed(3)} | ${r.incrementalMs.toFixed(3)} | ${r.averageParsedBlocks} | ${r.wasmUpdateWindowMs.toFixed(3)} |`);
+lines.push("","## Retained compact command + viewport (WASM)","","| Cells | Full p50 ms | Incremental p50 ms |","| ---: | ---: | ---: |");
+for(const r of editResults)lines.push(`| ${r.cells} | ${r.fullMs.toFixed(3)} | ${r.incrementalMs.toFixed(3)} |`);
 const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("rust-experiment-results/summary.md",summary);

@@ -2,7 +2,7 @@
 //! Reuse the canonical parser rather than introducing a second row grammar.
 //! Explicitly restricted to a single sheet, one header and rectangular rows,
 //! without inherited defaults, merges, aliases or other stateful directives.
-use crate::document::OwnedDocument;
+use crate::{document::{OwnedDocument,ScalarEdit},Layout};
 #[cfg(test)]
 use crate::document::parse_document;
 use crate::incremental::{rebase_number as add,rebase_map as rebase};
@@ -14,6 +14,7 @@ const BLOCK_ROWS:usize=128;
 struct Block{
     prefix_len:usize,
     rows:usize,
+    compact:bool,
     parsed:OwnedDocument,
 }
 impl Block{
@@ -63,7 +64,8 @@ fn parse_block(prefix:&str,data:&str)->Result<Rc<Block>,&'static str>{
     source.push_str(prefix);source.push_str(data);
     let parsed=OwnedDocument::parse(source)?;
     if parsed.borrow_dependent().independent_sheet_name().is_none(){return Err("unsupported block semantics");}
-    Ok(Rc::new(Block{prefix_len:prefix.len(),rows:data.lines().count(),parsed}))
+    let compact=parsed.borrow_dependent().is_native_compact();
+    Ok(Rc::new(Block{prefix_len:prefix.len(),rows:data.lines().count(),compact,parsed}))
 }
 fn build(source:&str,old:Option<&RowBlocks>)->Result<(String,Vec<Rc<Block>>,usize),&'static str>{
     let (prefix,parts)=split(source)?;
@@ -97,6 +99,39 @@ impl RowBlocks{
         self.prefix=prefix;self.blocks=blocks;self.revision=revision;self.parsed_blocks=parsed;
         Ok(())
     }
+    /// Plan edits on independent compact blocks with the canonical edit and
+    /// semantic postcondition functions. Pretty layout may align across block
+    /// boundaries, so it remains on the whole-document path.
+    pub(crate) fn edit_compact(&self,edits:&[ScalarEdit<'_>],token:bool)->Result<Option<Self>,&'static str>{
+        if !self.blocks.iter().all(|block|block.compact){return Ok(None);}
+        let mut groups=std::collections::BTreeMap::<usize,Vec<ScalarEdit<'_>>>::new();
+        for edit in edits{
+            if edit.sheet!=0||edit.row==0{return Ok(None);}
+            let index=(edit.row-1)/BLOCK_ROWS;
+            let block=self.blocks.get(index).ok_or("row address")?;
+            let row=(edit.row-1)%BLOCK_ROWS+1;
+            if row>block.rows{return Err("row address");}
+            groups.entry(index).or_default().push(ScalarEdit{sheet:0,row,col:edit.col,replacement:edit.replacement});
+        }
+        let mut candidate=self.clone();
+        candidate.parsed_blocks=0;
+        for (index,edits) in groups{
+            let old=&self.blocks[index];
+            let before=old.parsed.borrow_dependent();
+            if let Some(source)=before.edit_source(&edits,Layout::Compact,token)?{
+                let parsed=OwnedDocument::parse(source)?;
+                let after=parsed.borrow_dependent();
+                if !after.matches_edit_update(before,&edits,token)?{return Err("semantic postcondition failed");}
+                if !after.is_native_compact()||after.independent_sheet_name().is_none(){return Ok(None);}
+                candidate.blocks[index]=Rc::new(Block{prefix_len:old.prefix_len,rows:old.rows,compact:true,parsed});
+                candidate.parsed_blocks+=1;
+            }
+        }
+        if candidate.parsed_blocks>0{
+            candidate.revision=self.revision.checked_add(1).ok_or("revision exhausted")?;
+        }
+        Ok(Some(candidate))
+    }
     /// Fetch only the requested data rows. Header is row zero; data rows
     /// retain their global viewport indexes across block boundaries.
     pub fn window(&self,start:usize,count:usize)->Result<String,&'static str>{
@@ -104,10 +139,9 @@ impl RowBlocks{
         let total=1+(self.blocks.len()-1)*BLOCK_ROWS+self.blocks.last().unwrap().rows;
         if start>total{return Err("viewport start");}
         let end=start.saturating_add(count).min(total);
-        let mut rows=Vec::<Value>::new();
+        let mut out=String::from("[");
         if start==0&&end>0{
-            let json=self.blocks[0].parsed.borrow_dependent().window_json(0,0,1).ok_or("header viewport")?;
-            rows.extend(serde_json::from_str::<Vec<Value>>(&json).map_err(|_|"header JSON")?);
+            self.blocks[0].parsed.borrow_dependent().append_window_rows(&mut out,0,0,1,0).ok_or("header viewport")?;
         }
         let mut at=start.max(1);
         while at<end{
@@ -116,14 +150,11 @@ impl RowBlocks{
             let local=at-block_start+1;
             let limit=(block_start+BLOCK_ROWS).min(end);
             let block=self.blocks.get(block_index).ok_or("viewport block")?;
-            let json=block.parsed.borrow_dependent().window_json(0,local,limit-at).ok_or("local viewport")?;
-            let mut chunk=serde_json::from_str::<Vec<Value>>(&json).map_err(|_|"viewport JSON")?;
-            if chunk.len()!=limit-at{return Err("viewport length");}
-            for row in &mut chunk{add(&mut row["rowIndex"],block_start-1)?;}
-            rows.extend(chunk);
+            block.parsed.borrow_dependent().append_window_rows(&mut out,0,local,limit-at,block_start-1).ok_or("local viewport")?;
             at=limit;
         }
-        serde_json::to_string(&rows).map_err(|_|"viewport export")
+        out.push(']');
+        Ok(out)
     }
     pub(crate) fn name(&self)->&str{
         self.blocks[0].parsed.borrow_dependent().independent_sheet_name().expect("validated block")

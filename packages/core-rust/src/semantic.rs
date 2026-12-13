@@ -738,12 +738,20 @@ impl<'a> Workbook<'a> {
 impl Workbook<'_> {
     /// Small read-only projection of native rows for viewport experiments.
     pub(crate) fn window_json(&self, sheet: usize, start: usize, count: usize) -> Option<String> {
+        let mut out = String::from("[");
+        self.append_window_rows(&mut out,sheet,start,count,0)?;
+        out.push(']');
+        Some(out)
+    }
+
+    /// Append directly to the host's output, rebasing indexes while writing.
+    pub(crate) fn append_window_rows(&self,out:&mut String,sheet:usize,start:usize,count:usize,row_offset:usize)->Option<()> {
         let sheet = self.sheets.get(sheet)?;
         if start > sheet.rows.len() || count > 1000 { return None; }
         let end = start.saturating_add(count).min(sheet.rows.len());
-        let mut out = String::new();
-        array(&mut out, &sheet.rows[start..end], |out, i, row| {
-            write!(out, r#"{{"rowIndex":{},"kind":"#, start + i).unwrap();
+        for (i,row) in sheet.rows[start..end].iter().enumerate() {
+            if !out.ends_with('[') { out.push(','); }
+            write!(out, r#"{{"rowIndex":{},"kind":"#, row_offset + start + i).unwrap();
             string(out, if row.header { "header" } else { "data" });
             out.push_str(r#","cells":"#);
             array(out, &row.cells, |out, _, cell| {
@@ -752,8 +760,8 @@ impl Workbook<'_> {
                 write!(out, r#","colspan":{},"rowspan":{}}}"#, cell.colspan, cell.rowspan).unwrap();
             });
             out.push('}');
-        });
-        Some(out)
+        }
+        Some(())
     }
 }
 

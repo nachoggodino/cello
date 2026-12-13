@@ -141,6 +141,16 @@ impl Session {
 
     fn edit_batch_kind(&mut self, expected: u32, edits: &[ScalarEdit<'_>], layout: Layout, token:bool) -> Result<(), &'static str> {
         if expected != self.revision { return Err("stale revision"); }
+        if edits.len()>10_000{return Err("batch limit");}
+        if edits.is_empty(){self.last_parsed_blocks=0;return Ok(());}
+        if matches!(layout,Layout::Compact){
+            if let Storage::Partitioned(partitioned)=&self.document{
+                if let Some(candidate)=partitioned.edit_compact(edits,token)?{
+                    if candidate.parsed_blocks()==0{self.last_parsed_blocks=0;return Ok(());}
+                    return self.commit_visual_storage(Storage::Partitioned(candidate));
+                }
+            }
+        }
         self.ensure_full()?;
         let before=self.document.full()?;
         let next=before.edit_source(edits,layout,token)?;
@@ -363,10 +373,17 @@ impl Session{
         self.commit_visual(document)
     }
     fn commit_visual(&mut self,document:OwnedDocument)->Result<(),&'static str>{
-        if document.borrow_owner().as_str()==self.source().as_ref(){return Ok(());}
+        self.commit_visual_storage(Storage::Full(document))
+    }
+    fn commit_visual_storage(&mut self,document:Storage)->Result<(),&'static str>{
+        let before=self.source();
+        let after=document.source();
+        if before==after{return Ok(());}
         let revision=self.revision.checked_add(1).ok_or("revision exhausted")?;
-        self.push_past(Change::between(self.source().as_ref(),document.borrow_owner()));
-        self.future.clear();self.install(Storage::Full(document),revision);
+        let change=Change::between(before.as_ref(),after.as_ref());
+        drop(before);drop(after);
+        self.push_past(change);
+        self.future.clear();self.install(document,revision);
         Ok(())
     }
     pub fn rename_sheet(&mut self,expected:u32,sheet:usize,name:&str)->Result<(),&'static str>{
@@ -403,6 +420,33 @@ impl Session{
 #[cfg(test)]
 mod storage_tests{
     use super::*;
+    #[test]
+    fn compact_visual_edits_reuse_blocks_and_history(){
+        let source=format!("@sheet S\r\n@header |A|B|\r\n{}",(0..300).map(|i|format!("|{i}|😀|")).collect::<Vec<_>>().join("\r\n"));
+        let mut full=Session::open(source.clone()).unwrap();
+        let mut incremental=Session::open_incremental(source.clone()).unwrap();
+        let edits=[ScalarEdit{sheet:0,row:128,col:1,replacement:"é"},ScalarEdit{sheet:0,row:129,col:0,replacement:"=A*2"}];
+        full.edit_tokens(0,&edits,Layout::Compact).unwrap();
+        incremental.edit_tokens(0,&edits,Layout::Compact).unwrap();
+        assert_eq!(incremental.parsed_blocks(),2);
+        assert_eq!(incremental.source(),full.source());
+        assert_eq!(incremental.window(0,126,6),full.window(0,126,6));
+        let changed=incremental.source().into_owned();
+        let invalid=[ScalarEdit{sheet:0,row:1,col:0,replacement:"7"},ScalarEdit{sheet:0,row:300,col:0,replacement:"^"}];
+        assert!(incremental.edit_tokens(1,&invalid,Layout::Compact).is_err());
+        assert_eq!(incremental.source(),changed);
+        assert_eq!(incremental.revision(),1);
+        assert!(incremental.undo(1).unwrap());
+        assert_eq!(incremental.source(),source);
+        assert_eq!(incremental.parsed_blocks(),2);
+        assert!(incremental.redo(2).unwrap());
+        assert_eq!(incremental.source(),changed);
+        assert_eq!(incremental.parsed_blocks(),2);
+        incremental.edit_tokens(3,&edits,Layout::Compact).unwrap();
+        assert_eq!(incremental.revision(),3);
+        assert_eq!(incremental.parsed_blocks(),0);
+    }
+
     #[test]
     fn one_session_across_incremental_fallback_and_commands(){
         let source=format!("@sheet S\n@header | A | B |\n{}",(0..300).map(|i|format!("|{i}|2|")).collect::<Vec<_>>().join("\n"));
