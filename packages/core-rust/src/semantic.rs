@@ -888,11 +888,12 @@ impl Workbook<'_>{
     /// for the supported presentation subset. Formula values are host supplied.
     pub fn render_static_body(&self,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{
         if !self.diagnostics.is_empty()||!self.aliases.is_empty(){return Err("diagnostics or aliases require reference renderer");}
+        let supported=|m:&Modifier|matches!(m.key.as_str(),"bold"|"italic"|"strike"|"tone"|"hidden"|"wrap"|"ellipsis"|"default");
         if let Some(values)=computed{self.validate_computed(values)?;}
         let mut tabs=String::new();
         let mut sections=String::new();
         for (si,sheet) in self.sheets.iter().enumerate(){
-            if sheet.layout_columns==Some("fit") || sheet.columns.iter().any(|c|!c.modifiers.is_empty()) || !sheet.views.is_empty() {
+            if sheet.layout_columns==Some("fit") || sheet.columns.iter().any(|c|c.modifiers.iter().any(|m|!supported(m))) || !sheet.views.is_empty() {
                 return Err("unsupported column presentation");
             }
             let name=crate::render::escape(sheet.name);
@@ -905,11 +906,33 @@ impl Workbook<'_>{
             for col in 1..=columns{write!(sections,r#"<th class="cello-column-index">{}</th>"#,letter(col)).unwrap();}
             sections.push_str("</tr></thead><tbody>");
             for (ri,row) in sheet.rows.iter().enumerate(){
-                if !row.modifiers.is_empty(){return Err("unsupported row presentation");}
+                if row.modifiers.iter().any(|m|!supported(m)){return Err("unsupported row presentation");}
+                let mode=row.modifiers.iter().rev().find_map(|m|match m.key.as_str(){"ellipsis"=>Some("cello-ellipsis"),"wrap"=>Some("cello-wrap"),_=>None})
+                    .unwrap_or(if sheet.layout_rows==Some("ellipsis"){"cello-ellipsis"}else{"cello-wrap"});
                 write!(sections,r#"<tr><th class="cello-row-index" scope="row">{}</th>"#,ri+1).unwrap();
                 for (ci,cell) in row.cells.iter().enumerate(){
                     if cell.kind.starts_with("merge-"){continue;}
-                    if !cell.modifiers.is_empty(){return Err("unsupported cell presentation");}
+                    if cell.modifiers.iter().any(|m|!supported(m)){return Err("unsupported cell presentation");}
+                    let columns=if row.header{&[][..]}else{sheet.columns.get(ci).map(|h|h.modifiers.as_slice()).unwrap_or(&[])};
+                    let mut classes=vec![mode];
+                    let mut styles=Vec::new();
+                    for m in columns.iter().chain(&row.modifiers).chain(&cell.modifiers){
+                        match m.key.as_str(){
+                            "bold"=>styles.push("font-weight:700"),
+                            "italic"=>styles.push("font-style:italic"),
+                            "strike"=>styles.push("text-decoration:line-through"),
+                            "tone"=>match m.value.as_deref(){
+                                Some("ok")=>classes.push("cello-tone-ok"),
+                                Some("warn")=>classes.push("cello-tone-warn"),
+                                Some("error")=>classes.push("cello-tone-error"),
+                                Some("info")=>classes.push("cello-tone-info"),
+                                Some("muted")=>classes.push("cello-tone-muted"),
+                                Some("accent")=>classes.push("cello-tone-accent"),
+                                _=>{}
+                            },
+                            _=>{}
+                        }
+                    }
                     let value=if cell.formula.is_some() && computed.is_some(){
                         crate::render::scalar_text(crate::computed::scalar(computed.unwrap().get(&(si,ri,ci)).ok_or("missing formula value")?))
                     }else{
@@ -922,11 +945,12 @@ impl Workbook<'_>{
                     };
                     let html=if matches!(sheet.format,Format::Native|Format::Markdown){crate::render::inline(&value)}else{crate::render::escape(&value)};
                     let tag=if row.header{"th"}else{"td"};
-                    let mode=if sheet.layout_rows==Some("ellipsis"){"cello-ellipsis"}else{"cello-wrap"};
                     write!(sections,"<{tag}").unwrap();
                     if cell.colspan>1{write!(sections,r#" colspan="{}""#,cell.colspan).unwrap();}
                     if cell.rowspan>1{write!(sections,r#" rowspan="{}""#,cell.rowspan).unwrap();}
-                    write!(sections,r#" class="{mode}"><span class="cello-cell-content">{html}</span></{tag}>"#).unwrap();
+                    write!(sections,r#" class="{}""#,classes.join(" ")).unwrap();
+                    if !styles.is_empty(){write!(sections,r#" style="{}""#,styles.join(";")).unwrap();}
+                    write!(sections,r#"><span class="cello-cell-content">{html}</span></{tag}>"#).unwrap();
                 }
                 sections.push_str("</tr>");
             }

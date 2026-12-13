@@ -650,3 +650,9 @@ pub(crate) fn with_remove_sheet<T>(source:&str,index:usize,finish:impl FnOnce(St
     next.push_str(&source[..start]);next.push_str(&source[end..]);
     finish(next,&doc.workbook)
 }
+
+impl Document<'_>{
+    pub fn render_static_body(&self,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{
+        self.workbook.render_static_body(computed)
+    }
+}

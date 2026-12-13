@@ -182,3 +182,7 @@ Introduce block-granular incremental parsing inside one native sheet. For a sing
 ## Phase 36
 
 Expose the existing atomic full-token edit planner over the batch ABI, sharing decoding and validation with scalar batches. This enables paste, fill and clear-all operations on existing explicitly mapped cells, including formula source and modifiers, with a single revision and reversible history entry. Malformed tokens, merged targets, default-derived cells, structural expansion and stale revisions fail atomically. Differential tests compare source and history with the actual TypeScript range commands and publish evaluated HyperFormula snapshots after edits.
+
+## Phase 37
+
+Expand static rendering to the basic presentation modifiers (bold, italic, strike, tones, row wrapping/ellipsis and inherited column modifiers), preserving reference style order and escaping. Unsupported numeric formatting, arbitrary CSS colors, aliases, fit/height controls and interactive views still fail closed. Retained WASM rendering now consumes the same revision-bound HyperFormula snapshot used for evaluated views; evaluated rendering requires a published snapshot. Differential tests compare both raw and evaluated HTML with the original TypeScript renderer. This does not replace the production HTML wrapper, scripts or stylesheet.

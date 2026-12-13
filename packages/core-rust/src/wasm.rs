@@ -266,3 +266,9 @@ pub extern "C" fn document_append_sheet(id:u32,expected:u32)->u32{
 pub extern "C" fn document_remove_sheet(id:u32,expected:u32,sheet:usize)->u32{
     SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.remove_sheet(expected,sheet).is_ok())))
 }
+
+#[no_mangle]
+pub extern "C" fn document_render_body(id:u32,evaluated:u32)->u64{
+    if evaluated>1{return 0;}
+    SESSIONS.with(|sessions|sessions.borrow().get(&id).and_then(|s|s.render_static_body(evaluated==1).ok()).map_or(0,packed_string))
+}

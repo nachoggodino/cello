@@ -347,3 +347,10 @@ impl Session{
         self.apply_structure(expected,|source|crate::document::with_remove_sheet(source,sheet,verified_document))
     }
 }
+
+impl Session{
+    pub fn render_static_body(&self,evaluated:bool)->Result<String,&'static str>{
+        let values=if evaluated{Some(self.computed.as_ref().ok_or("computed snapshot not supplied")?)}else{None};
+        self.document.borrow_dependent().render_static_body(values)
+    }
+}
