@@ -114,3 +114,7 @@ Native row insertion builds an independent expected workbook, adjusts physical s
 ## Phase 20
 
 The first numeric formula experiment evaluates bounded arithmetic, parentheses, same-row named references, A1 references, explicit SUM ranges and preceding-row named SUM. It memoizes dependencies and prefix sums, detects cycles and limits recursion and work. Values outside a deliberately conservative exact dyadic numeric domain, unsupported functions/coercions, cross-sheet references and errors fail closed for the entire query. It returns only computed cells from retained WASM; no AST is serialized. Differential tests compare the computed output against HyperFormula on arithmetic and generated running-total workbooks. This is not a replacement for HyperFormula, nor a general spreadsheet engine; broader function semantics, precision, diagnostic parity, and integration remain pending.
+
+## Phase 21
+
+Resolve each row's sort key to a typed scalar or numeric collation rank once before sorting. The comparator no longer performs repeated text trimming or BTreeMap string lookups. Blank placement, direction, mixed-type ordering and stable ties are unchanged. The existing Chromium text and numeric projection benchmarks run unchanged; this targets the high-cardinality regression observed in Phase 18.

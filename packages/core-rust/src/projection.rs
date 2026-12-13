@@ -90,6 +90,33 @@ fn matches(value: Scalar<'_>, filter: &Filter) -> Result<bool, &'static str> {
     })
 }
 
+#[derive(Clone, Copy)]
+enum SortKey { Blank, Number(f64), Boolean(bool), Text(usize) }
+impl SortKey {
+    fn new(value:Scalar<'_>,ranks:Option<&BTreeMap<String,usize>>)->Result<Self,&'static str>{
+        if blank(value){return Ok(Self::Blank);}
+        Ok(match value{
+            Scalar::Blank=>Self::Blank,
+            Scalar::Number(n)=>Self::Number(n),
+            Scalar::Boolean(b)=>Self::Boolean(b),
+            Scalar::Text(s)=>Self::Text(*ranks.and_then(|r|r.get(s)).ok_or("text collation requires host")?),
+        })
+    }
+    fn compare(self,other:Self,desc:bool)->Ordering{
+        let a=matches!(self,Self::Blank);
+        let b=matches!(other,Self::Blank);
+        if a||b{return a.cmp(&b);}
+        let rank=|v:Self|match v{Self::Number(_)=>0,Self::Boolean(_)=>1,Self::Text(_)=>2,Self::Blank=>3};
+        let cmp=rank(self).cmp(&rank(other)).then_with(||match(self,other){
+            (Self::Number(a),Self::Number(b))=>a.partial_cmp(&b).unwrap_or(Ordering::Equal),
+            (Self::Boolean(a),Self::Boolean(b))=>a.cmp(&b),
+            (Self::Text(a),Self::Text(b))=>a.cmp(&b),
+            _=>Ordering::Equal,
+        });
+        if desc{cmp.reverse()}else{cmp}
+    }
+}
+
 pub fn project<'a>(row_count: usize, header: impl Fn(usize)->bool, value: impl Fn(usize,usize)->Result<Scalar<'a>, &'static str>, rules: &[Rule], ranks: Option<&BTreeMap<String,usize>>) -> Result<(Vec<usize>,usize), &'static str> {
     let mut filters = Vec::new();
     let mut sort = None;
@@ -104,24 +131,13 @@ pub fn project<'a>(row_count: usize, header: impl Fn(usize)->bool, value: impl F
         }
     }
     let mut output = Vec::with_capacity(row_count);
-    let mut section: Vec<(usize,Scalar<'a>)> = Vec::new();
+    let mut section: Vec<(usize,SortKey)> = Vec::new();
     let mut hidden=0;
-    let flush = |section: &mut Vec<(usize,Scalar<'a>)>, output: &mut Vec<usize>| {
+    let flush = |section: &mut Vec<(usize,SortKey)>, output: &mut Vec<usize>| {
         if let Some((_,desc))=sort {
-            section.sort_unstable_by(|(ai,a),(bi,b)| {
-                let ab=blank(*a); let bb=blank(*b);
-                let cmp=if ab||bb { ab.cmp(&bb) } else {
-                    let rank=|v:Scalar<'_>| match v { Scalar::Number(_)=>0,Scalar::Boolean(_)=>1,_=>2 };
-                    let cmp=rank(*a).cmp(&rank(*b)).then_with(||match (a,b) {
-                        (Scalar::Number(a),Scalar::Number(b))=>a.partial_cmp(b).unwrap_or(Ordering::Equal),
-                        (Scalar::Boolean(a),Scalar::Boolean(b))=>a.cmp(b),
-                        (Scalar::Text(a),Scalar::Text(b))=>ranks.and_then(|r|r.get(*a).zip(r.get(*b))).map_or(Ordering::Equal,|(a,b)|a.cmp(b)),
-                        _=>Ordering::Equal,
-                    });
-                    if desc {cmp.reverse()}else{cmp}
-                };
-                cmp.then_with(||ai.cmp(bi))
-            });
+            // Resolve collation ranks once per row, rather than looking them up
+            // and trimming strings on every O(n log n) comparison.
+            section.sort_unstable_by(|(ai,a),(bi,b)|a.compare(*b,desc).then_with(||ai.cmp(bi)));
         }
         output.extend(section.drain(..).map(|(i,_)|i));
     };
@@ -132,10 +148,7 @@ pub fn project<'a>(row_count: usize, header: impl Fn(usize)->bool, value: impl F
             if !matches(value(row,*col)?,filter)? {matched=false;break;}
         }
         if !matched {hidden+=1;continue;}
-        let key=if let Some((col,_))=sort {value(row,col)?}else{Scalar::Blank};
-        if let Scalar::Text(text)=key {
-            if !blank(key) && ranks.is_none_or(|r|!r.contains_key(text)) {return Err("text collation requires host");}
-        }
+        let key=if let Some((col,_))=sort {SortKey::new(value(row,col)?,ranks)?}else{SortKey::Blank};
         section.push((row,key));
     }
     flush(&mut section,&mut output);
