@@ -3,7 +3,7 @@
 use cello_core_experiment::{document::{parse_document,format_native},semantic::parse,Layout};
 use std::{env,fs,io::{self,Write},path::Path,process::ExitCode};
 
-const HELP:&str="Usage: cello-rust version | parse <file.cel> | document <file.cel> | format <file.cel> --check | format <file.cel> -o <new-file.cel> [--compact]\nExperimental native subset; formulas are not evaluated. Output files must not exist.\n";
+const HELP:&str="Usage: cello-rust version | parse <file.cel> | document <file.cel> | render-body <file.cel> | validate-structure <file.cel> | format <file.cel> --check | format <file.cel> -o <new-file.cel> [--compact]\nExperimental native subset; formulas are not evaluated. Output files must not exist.\n";
 
 fn run(args:&[String],out:&mut impl Write)->Result<u8,Box<dyn std::error::Error>>{
     match args {
@@ -17,7 +17,14 @@ fn run(args:&[String],out:&mut impl Write)->Result<u8,Box<dyn std::error::Error>
         _=>{}
     }
     let command=args.first().ok_or("missing command")?.as_str();
-    if !matches!(command,"parse"|"document"|"format"){return Err("unsupported native command".into());}
+    // Formula-aware operations use the existing Node CLI explicitly. No
+    // implicit shell, lookup of a source-provided command or second evaluator.
+    if matches!(command,"evaluate"|"validate"|"render"|"serve"){
+        let cli=env::var_os("CELLO_HOST_CLI").ok_or("set CELLO_HOST_CLI to the existing Cello Node CLI path")?;
+        let status=std::process::Command::new("node").arg(cli).args(args).status()?;
+        return Ok(status.code().and_then(|code|u8::try_from(code).ok()).unwrap_or(1));
+    }
+    if !matches!(command,"parse"|"document"|"format"|"render-body"|"validate-structure"){return Err("unsupported native command".into());}
     let path=args.get(1).ok_or("missing input file")?;
     if path.starts_with('-'){return Err("missing input file".into());}
     let rest=&args[2..];
@@ -56,6 +63,17 @@ fn run(args:&[String],out:&mut impl Write)->Result<u8,Box<dyn std::error::Error>
             let value:serde_json::Value=serde_json::from_str(&document.json())?;
             serde_json::to_writer_pretty(&mut *out,&value)?;
             writeln!(out)?;
+        }
+        "render-body"=>{
+            writeln!(out,"{}",parse(&source)?.render_static_body(None)?)?;
+        }
+        "validate-structure"=>{
+            let value:serde_json::Value=serde_json::from_str(&parse(&source)?.json())?;
+            let diagnostics=value.get("diagnostics").ok_or("missing diagnostics")?;
+            let valid=!diagnostics.as_array().ok_or("invalid diagnostics")?.iter().any(|d|d["severity"]=="error");
+            serde_json::to_writer_pretty(&mut *out,&serde_json::json!({"valid":valid,"diagnostics":diagnostics}))?;
+            writeln!(out)?;
+            return Ok(u8::from(!valid));
         }
         "format"=>{
             let formatted=format_native(&source,if compact{Layout::Compact}else{Layout::Pretty},None)?;

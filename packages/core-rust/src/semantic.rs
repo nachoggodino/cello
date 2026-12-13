@@ -867,3 +867,56 @@ impl Workbook<'_>{
         Some(sheet.name)
     }
 }
+
+impl Workbook<'_>{
+    /// Render the same non-interactive workbook body as the reference renderer
+    /// for the supported presentation subset. Formula values are host supplied.
+    pub fn render_static_body(&self,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{
+        if !self.diagnostics.is_empty()||!self.aliases.is_empty(){return Err("diagnostics or aliases require reference renderer");}
+        if let Some(values)=computed{self.validate_computed(values)?;}
+        let mut tabs=String::new();
+        let mut sections=String::new();
+        for (si,sheet) in self.sheets.iter().enumerate(){
+            if sheet.layout_columns==Some("fit") || sheet.columns.iter().any(|c|!c.modifiers.is_empty()) || !sheet.views.is_empty() {
+                return Err("unsupported column presentation");
+            }
+            let name=crate::render::escape(sheet.name);
+            let active=if si==0{"active"}else{""};
+            write!(tabs,r#"<button class="cello-tab {active}" data-sheet="{name}">{name}</button>"#).unwrap();
+            write!(sections,r#"<section class="cello-sheet {active}" data-sheet="{name}"><table><colgroup><col style="width:36px">"#).unwrap();
+            let columns=sheet.columns.len().max(sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(0));
+            for _ in 0..columns{sections.push_str(r#"<col style="width:calc(12ch + 16px)">"#);}
+            sections.push_str(r#"</colgroup><thead><tr><th class="cello-corner-index"></th>"#);
+            for col in 1..=columns{write!(sections,r#"<th class="cello-column-index">{}</th>"#,letter(col)).unwrap();}
+            sections.push_str("</tr></thead><tbody>");
+            for (ri,row) in sheet.rows.iter().enumerate(){
+                if !row.modifiers.is_empty(){return Err("unsupported row presentation");}
+                write!(sections,r#"<tr><th class="cello-row-index" scope="row">{}</th>"#,ri+1).unwrap();
+                for (ci,cell) in row.cells.iter().enumerate(){
+                    if cell.kind.starts_with("merge-"){continue;}
+                    if !cell.modifiers.is_empty(){return Err("unsupported cell presentation");}
+                    let value=if cell.formula.is_some() && computed.is_some(){
+                        crate::render::scalar_text(crate::computed::scalar(computed.unwrap().get(&(si,ri,ci)).ok_or("missing formula value")?))
+                    }else{
+                        crate::render::scalar_text(match &cell.value{
+                            Value::Null=>crate::projection::Scalar::Blank,
+                            Value::Number(n)=>crate::projection::Scalar::Number(*n),
+                            Value::Boolean(b)=>crate::projection::Scalar::Boolean(*b),
+                            Value::Text(t)=>crate::projection::Scalar::Text(t),
+                        })
+                    };
+                    let html=if matches!(sheet.format,Format::Native|Format::Markdown){crate::render::inline(&value)}else{crate::render::escape(&value)};
+                    let tag=if row.header{"th"}else{"td"};
+                    let mode=if sheet.layout_rows==Some("ellipsis"){"cello-ellipsis"}else{"cello-wrap"};
+                    write!(sections,"<{tag}").unwrap();
+                    if cell.colspan>1{write!(sections,r#" colspan="{}""#,cell.colspan).unwrap();}
+                    if cell.rowspan>1{write!(sections,r#" rowspan="{}""#,cell.rowspan).unwrap();}
+                    write!(sections,r#" class="{mode}"><span class="cello-cell-content">{html}</span></{tag}>"#).unwrap();
+                }
+                sections.push_str("</tr>");
+            }
+            sections.push_str("</tbody></table></section>");
+        }
+        Ok(format!("<div class=\"cello-workbook\">\n    <div class=\"cello-tabs\">{tabs}</div>\n    {sections}\n  </div>"))
+    }
+}

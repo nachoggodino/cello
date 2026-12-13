@@ -89,6 +89,8 @@ jobs:
         run: node tests/performance/rust-parser-edges.mjs
       - name: Sheet-granularity incremental parsing
         run: node tests/performance/rust-incremental.mjs
+      - name: Native static renderer and host CLI parity
+        run: node tests/performance/rust-render.mjs
       - name: Summary
         if: always()
         run: |
