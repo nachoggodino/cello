@@ -71,7 +71,7 @@ test("the actual playground adapter connects structural and token commands and r
     if (!backend) throw new Error("Rust adapter unavailable");
     const initial = "@sheet S\n@header | A | B |\n| 1 | 2 |";
     let source = initial;
-    const run = (command: import("../../packages/editor-core/src/document-command-model").EditorDocumentCommand) => {
+    const run = (command: import("../../packages/editor-core/src/document-command-model.js").EditorDocumentCommand) => {
       const next = backend.tryCommand(source, command, "compact");
       if (next === undefined) throw new Error("Rust did not accept " + command.type);
       source = next;
