@@ -83,6 +83,8 @@ jobs:
         run: node tests/performance/rust-structure.mjs
       - name: HyperFormula host snapshot parity
         run: node tests/performance/rust-hf-bridge.mjs
+      - name: Expanded native command parity
+        run: node tests/performance/rust-command-parity.mjs
       - name: Summary
         if: always()
         run: |

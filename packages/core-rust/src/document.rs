@@ -381,8 +381,9 @@ pub(crate) fn scalar_source(&self, edits: &[ScalarEdit<'_>], layout: Layout) -> 
     for edit in edits {
         if !seen.insert((edit.sheet, edit.row, edit.col)) { return Err("duplicate batch address"); }
         let loc = self.sheets.get(edit.sheet).and_then(|s| s.rows.get(edit.row)).and_then(|r| r.cells.get(edit.col)).ok_or("cell address")?;
-        if loc.kind != "explicit-value" || loc.origin != "explicit" { return Err("not an explicit value"); }
+        if !matches!((loc.kind,loc.origin),("explicit-value","explicit")|("explicit-empty","empty")) { return Err("not an explicit scalar"); }
         self.workbook.validate_scalar(edit.sheet, edit.row, edit.col, edit.replacement)?;
+        if edit.replacement.is_empty() && loc.default.is_some(){return Err("clear would inherit default");}
         locations.push((loc.span.start, loc.span.end, loc.token.end, edit.replacement));
     }
     let ascii = source.is_ascii();
@@ -553,4 +554,50 @@ impl Document<'_>{
     pub(crate) fn project_evaluated(&self,sheet:usize,rules:&[crate::projection::Rule],values:&crate::computed::ComputedValues)->Result<String,&'static str>{
         self.workbook.projection_with_values(sheet,rules,None,Some(values))
     }
+}
+
+pub(crate) fn with_rename<T>(source:&str,sheet_index:usize,name:&str,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_document(source)?;
+    let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;
+    let declaration=sheet.declaration.as_ref().ok_or("implicit sheet")?;
+    if sheet.external.is_some(){return Err("external sheet");}
+    let start=byte_at_utf16(source,declaration.name.start)?;
+    let end=byte_at_utf16(source,declaration.name.end)?;
+    doc.workbook.expect_rename(sheet_index,name)?;
+    let mut next=String::with_capacity(source.len()+name.len());
+    next.push_str(&source[..start]);next.push_str(name);next.push_str(&source[end..]);
+    finish(next,&doc.workbook)
+}
+
+pub(crate) fn with_insert_column<T>(source:&str,sheet_index:usize,after:Option<usize>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_document(source)?;
+    let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;
+    if sheet.defaults.is_some()||sheet.external.is_some()||!sheet.views.is_empty(){return Err("unsupported column source");}
+    doc.workbook.expect_insert_column(sheet_index,after)?;
+    let mut patches=Vec::with_capacity(sheet.rows.len());
+    for row in &sheet.rows{
+        let start=byte_at_utf16(source,row.span.start)?;
+        let end=byte_at_utf16(source,row.span.end)?;
+        let line=&source[start..end];
+        let first=line.find('|').ok_or("missing pipe")?;
+        let prefix=line[..first].trim_matches(ws);
+        let mut tokens:Vec<_>=line[first+1..].trim_end_matches(ws).strip_suffix('|').ok_or("missing closing pipe")?.split('|').map(|s|s.trim_matches(ws)).collect();
+        let i=after.map_or(tokens.len(),|i|i+1);
+        if i>tokens.len(){return Err("column source address");}
+        tokens.insert(i,"");
+        let text=format!("{}| {} |",if prefix.is_empty(){String::new()}else{format!("{prefix} ")},tokens.join(" | "));
+        patches.push((start,end,text));
+    }
+    let mut next=String::with_capacity(source.len()+patches.len()*3);
+    let mut cursor=0;
+    for (start,end,text) in patches{
+        next.push_str(&source[cursor..start]);next.push_str(&text);cursor=end;
+    }
+    next.push_str(&source[cursor..]);
+    let old:Vec<_>=source.encode_utf16().collect();
+    let new:Vec<_>=next.encode_utf16().collect();
+    let prefix=old.iter().zip(&new).take_while(|(a,b)|a==b).count();
+    let suffix=old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a,b)|a==b).count();
+    let formatted=format_native(&next,layout,Some((prefix,new.len()-suffix)))?;
+    finish(formatted,&doc.workbook)
 }

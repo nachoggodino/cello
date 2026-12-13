@@ -610,10 +610,10 @@ impl<'a> Workbook<'a> {
         let row = sheet.rows.get(row).ok_or("row address")?;
         if row.header { return Err("header editing not supported"); }
         let target = row.cells.get(col).ok_or("cell address")?;
-        if target.kind != "value" || !target.modifiers.is_empty() || target.colspan != 1 || target.rowspan != 1 {
+        if !matches!(target.kind,"value"|"empty") || !target.modifiers.is_empty() || target.colspan != 1 || target.rowspan != 1 {
             return Err("only unstyled unmerged scalar cells supported");
         }
-        if replacement.is_empty() || replacement.contains(['|', '\n', '\r', '[', ']']) || matches!(replacement, "<" | "^") || replacement.starts_with('=') || trim(replacement) != replacement {
+        if replacement.contains(['|', '\n', '\r', '[', ']']) || matches!(replacement, "<" | "^") || replacement.starts_with('=') || trim(replacement) != replacement {
             return Err("unsupported replacement");
         }
         literal(replacement, replacement, vec![], false)
@@ -792,6 +792,32 @@ impl Workbook<'_> {
             }
         }
         if count!=values.len(){return Err("unexpected computed address");}
+        Ok(())
+    }
+}
+
+impl<'a> Workbook<'a>{
+    pub(crate) fn expect_rename(&mut self,sheet:usize,name:&'a str)->Result<(),&'static str>{
+        if !self.diagnostics.is_empty() || name.is_empty() || !name.is_ascii() || trim(name)!=name || name.contains(['|','[',']','\r','\n']){return Err("unsupported name");}
+        if self.sheets.iter().enumerate().any(|(i,s)|i!=sheet&&s.name.eq_ignore_ascii_case(name)){return Err("duplicate sheet identity");}
+        self.sheets.get_mut(sheet).ok_or("sheet address")?.name=name;
+        Ok(())
+    }
+
+    pub(crate) fn expect_insert_column(&mut self,sheet:usize,after:Option<usize>)->Result<(),&'static str>{
+        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        let sheet=self.sheets.get_mut(sheet).ok_or("sheet address")?;
+        if sheet.format!=Format::Native || !sheet.views.is_empty() || sheet.rows.is_empty() || sheet.columns.iter().any(|c|c.default.is_some()) ||
+            sheet.rows.iter().any(|r|!r.modifiers.is_empty()||r.cells.iter().any(|c|!c.modifiers.is_empty()||c.formula.is_some()||c.colspan!=1||c.rowspan!=1||c.kind.starts_with("merge-"))){
+            return Err("unsupported column semantics");
+        }
+        let max=sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(0);
+        if max==0||max>=1024||sheet.columns.len()!=max||sheet.rows.iter().any(|r|r.cells.len()!=max){return Err("ragged or oversized columns");}
+        let index=match after{Some(i) if i<max=>i+1,Some(_)=>return Err("column address"),None=>max};
+        sheet.columns.insert(index,Header::default());
+        for row in &mut sheet.rows{
+            row.cells.insert(index,if row.header{header_cell(&Header::default())?}else{literal("","",vec![],false)?});
+        }
         Ok(())
     }
 }

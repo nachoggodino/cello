@@ -146,3 +146,7 @@ The experimental workflow now also runs a parallel reference application regress
 ## Phase 27 — Decision: retain HyperFormula
 
 HyperFormula remains the single authoritative formula evaluator. The experimental Rust numeric evaluator and its replacement benchmarks (Phases 20/24) are retired; those historical results are not a justification for a second spreadsheet engine. Rust accepts a complete, revision-bound snapshot of host-computed scalar formula values for view projection. Snapshot validation rejects stale revisions, duplicates, missing/extra formula addresses and non-scalar values. Changes and undo/redo invalidate the snapshot. Formula diagnostics and translation remain in the TypeScript host. The bridge does not yet support collating computed text; the host retains that path. This decision applies to all later migration phases.
+
+## Phase 28
+
+Extend the source-preserving Rust editor with clear/replace of explicitly empty scalar cells, sheet renaming and rectangular native column insertion. All commands retain exact semantic postconditions, atomic revisions and undo/redo. Column insertion intentionally rejects ragged rows, formulas, defaults, merges, saved views and styled cells for now. Formula rewriting remains the existing host contract, not a second evaluator. Differential tests compare command source and history with TypeScript in both layouts.

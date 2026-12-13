@@ -304,3 +304,27 @@ impl Session{
         self.document.borrow_dependent().project_evaluated(sheet,rules,values)
     }
 }
+
+impl Session{
+    fn apply_structure(&mut self,expected:u32,build:impl FnOnce(&str)->Result<OwnedDocument,&'static str>)->Result<(),&'static str>{
+        if expected!=self.revision{return Err("stale revision");}
+        let document=build(self.source())?;
+        if document.borrow_owner()==self.source(){return Ok(());}
+        let revision=self.revision.checked_add(1).ok_or("revision exhausted")?;
+        self.push_past(Change::between(self.source(),document.borrow_owner()));
+        self.future.clear();self.install(document,revision);
+        Ok(())
+    }
+    pub fn rename_sheet(&mut self,expected:u32,sheet:usize,name:&str)->Result<(),&'static str>{
+        self.apply_structure(expected,|source|crate::document::with_rename(source,sheet,name,verified_document))
+    }
+    pub fn insert_column(&mut self,expected:u32,sheet:usize,after:Option<usize>,layout:Layout)->Result<(),&'static str>{
+        self.apply_structure(expected,|source|crate::document::with_insert_column(source,sheet,after,layout,verified_document))
+    }
+}
+
+fn verified_document(next:String,expected:&crate::semantic::Workbook<'_>)->Result<OwnedDocument,&'static str>{
+    let doc=OwnedDocument::try_new(next,|s|parse_document(s))?;
+    if !doc.borrow_dependent().matches_workbook(expected){return Err("structural postcondition failed");}
+    Ok(doc)
+}
