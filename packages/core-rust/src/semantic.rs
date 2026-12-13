@@ -59,7 +59,7 @@ pub struct Workbook<'a> {
 
 type Anchor = Option<(usize, usize)>;
 
-fn ws(ch: char) -> bool {
+pub(crate) fn ws(ch: char) -> bool {
     matches!(ch, '\u{0009}'..='\u{000D}' | '\u{0020}' | '\u{00A0}' | '\u{1680}' | '\u{2000}'..='\u{200A}' | '\u{2028}' | '\u{2029}' | '\u{202F}' | '\u{205F}' | '\u{3000}' | '\u{FEFF}')
 }
 
@@ -250,7 +250,7 @@ pub fn parse(source: &str) -> Result<Workbook<'_>, &'static str> {
     Ok(book)
 }
 
-fn string(out: &mut String, s: &str) {
+pub(crate) fn string(out: &mut String, s: &str) {
     out.push('"');
     for c in s.chars() {
         match c {

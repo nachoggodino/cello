@@ -42,6 +42,8 @@ jobs:
         run: node tests/performance/rust-experiment.mjs
       - name: Semantic AST differential tests and parsing benchmarks
         run: node tests/performance/rust-semantic.mjs
+      - name: Full native document and source map benchmarks
+        run: node tests/performance/rust-document.mjs
       - name: Build WebAssembly
         run: |
           rustup target add wasm32-unknown-unknown

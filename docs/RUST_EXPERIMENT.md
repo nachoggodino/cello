@@ -44,3 +44,7 @@ The same plain formatter is compiled to wasm32-unknown-unknown with a minimal ex
 A native-sheet semantic parser builds typed workbooks with headers, rebinding, defaults, formula tokens, modifiers, merges and inferred values. It rejects unsupported directives, foreign sheets, identity ambiguity and diagnostic recovery rather than silently accepting a different semantic result. It is not a full parser yet.
 
 The differential gate compares the entire serialized WorkbookAst against TypeScript, requires a selected set of native fixtures to pass, and records explicitly rejected fixtures. Benchmark JSON serialization is outside the timed parser. The existing TypeScript parse API also constructs its source map; the Rust semantic parser does not yet integrate the lexical index, so this is not full parseDocument equivalence or an isolated language speedup. Formula evaluation remains outside this phase.
+
+## Phase 4
+
+The native document parser includes the original source, semantic AST, source map with UTF-16 offsets, declaration/row/token spans, omitted and explicitly empty cells, and default provenance. Exact ParsedCelloDocument JSON parity is required for every supported corpus fixture and each generated scale fixture. The Rust benchmark includes both semantic and source-map construction. The implementation uses two passes for clarity; it is not yet a unified parser and does not support foreign formats or diagnostic recovery. The legacy semantic-only timings are kept separately.
