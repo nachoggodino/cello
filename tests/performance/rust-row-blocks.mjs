@@ -9,36 +9,36 @@ for(const rows of [250,1500,6250]){
   const source=createNativeWorkbook({rows,columns:16});
   const next=source.replace(/^\|([^|\r\n]*)\|/m,"| 9001 |");
   assert.notEqual(source,next);
-  const r=spawnSync("packages/core-rust/target/release/cello-row-blocks",[],{input:JSON.stringify([source,next]),encoding:"utf8",maxBuffer:32*1024*1024});
+  const r=spawnSync("packages/core-rust/target/release/cello-incremental",[],{input:JSON.stringify([source,next]),encoding:"utf8",maxBuffer:32*1024*1024});
   assert.equal(r.status,0,r.stderr);
   const data=JSON.parse(r.stdout);
   assert.equal(data.blocks,Math.ceil(rows/128));
   assert.equal(data.averageParsedBlocks,1);
-  const full=host.open(source),incremental=host.openRowBlocks(source);
+  const full=host.open(source),incremental=host.openIncremental(source);
   try{
     for(const start of [0,126,127,128,255,rows-1,rows,rows+1].filter(n=>n<=rows+1)){
-      assert.deepEqual(incremental.window(start,40),full.window(0,start,40));
+      assert.deepEqual(incremental.window(0,start,40),full.window(0,start,40));
     }
     assert.equal(incremental.replace(0,next),true);
     assert.equal(incremental.parsedBlocks,1);
     assert.equal(incremental.revision,1);
     assert.equal(incremental.replace(0,source),false);
-    assert.equal(incremental.replace(1,next.replace("| 9001 |","| ^ |")),false);
+    assert.equal(incremental.replace(1,"@sheet X\n@sheet X"),false);
     assert.equal(incremental.revision,1);
     const expected=host.open(next);
-    try{assert.deepEqual(incremental.window(0,40),expected.window(0,0,40));}finally{expected.close();}
+    try{assert.deepEqual(incremental.window(0,0,40),expected.window(0,0,40));}finally{expected.close();}
     const samples=[];
     for(let i=0;i<35;i++){
       const target=i%2?next:source;
       const t=performance.now();
       assert.equal(incremental.replace(incremental.revision,target),true);
-      incremental.window(0,40);
+      incremental.window(0,0,40);
       if(i>=5)samples.push(performance.now()-t);
     }
     samples.sort((a,b)=>a-b);
     results.push({...data,rows,wasmUpdateWindowMs:samples[14]});
   }finally{incremental.close();full.close();}
-  assert.throws(()=>incremental.window(0,1));
+  assert.throws(()=>incremental.window(0,0,1));
 }
 writeFileSync("rust-experiment-results/row-blocks.json",JSON.stringify(results,null,2));
 const lines=["","## Phase 35: row-block incremental parsing","","| Rows | Blocks | Full parse ms | Incremental ms | Blocks reparsed | WASM replace + 40 rows ms |","| ---: | ---: | ---: | ---: | ---: | ---: |"];

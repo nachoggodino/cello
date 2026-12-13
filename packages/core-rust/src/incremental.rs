@@ -5,13 +5,73 @@ use crate::document::OwnedDocument;
 #[cfg(test)]
 use crate::document::parse_document;
 use std::rc::Rc;
-use std::collections::{BTreeMap,BTreeSet};
+use std::collections::BTreeSet;
+use crate::row_blocks::RowBlocks;
 use serde_json::Value;
 
+
+enum SheetStorage {
+    Whole(OwnedDocument),
+    Blocks(RowBlocks),
+}
+impl SheetStorage {
+    fn open(source:&str,old:Option<&Self>)->Result<(Self,usize),&'static str>{
+        // Reuse an existing block allocation if the sheet remains eligible.
+        // On unsupported stateful syntax, fall back to the same full parser.
+        if let Some(Self::Blocks(previous))=old{
+            let mut candidate=previous.clone();
+            if candidate.replace(candidate.revision(),source).is_ok(){
+                let count=candidate.parsed_blocks();
+                return Ok((Self::Blocks(candidate),count));
+            }
+        }
+        if let Ok(blocks)=RowBlocks::open(source){
+            let count=blocks.parsed_blocks();
+            return Ok((Self::Blocks(blocks),count));
+        }
+        let doc=OwnedDocument::parse(source.to_owned())?;
+        if doc.borrow_dependent().independent_sheet_name().is_none(){return Err("sheet is not independent native input");}
+        Ok((Self::Whole(doc),0))
+    }
+    fn name(&self)->&str{
+        match self{
+            Self::Whole(doc)=>doc.borrow_dependent().independent_sheet_name().expect("validated sheet"),
+            Self::Blocks(blocks)=>blocks.name(),
+        }
+    }
+    fn matches_source(&self,source:&str)->bool{
+        match self{
+            Self::Whole(doc)=>doc.borrow_owner()==source,
+            Self::Blocks(blocks)=>blocks.matches_source(source),
+        }
+    }
+    fn append_source(&self,out:&mut String){
+        match self{
+            Self::Whole(doc)=>out.push_str(doc.borrow_owner()),
+            Self::Blocks(blocks)=>blocks.append_source(out),
+        }
+    }
+    fn json(&self)->Result<String,&'static str>{
+        match self{
+            Self::Whole(doc)=>Ok(doc.borrow_dependent().json()),
+            Self::Blocks(blocks)=>blocks.json(),
+        }
+    }
+    fn window(&self,start:usize,count:usize)->Option<String>{
+        match self{
+            Self::Whole(doc)=>doc.borrow_dependent().window_json(0,start,count),
+            Self::Blocks(blocks)=>blocks.window(start,count).ok(),
+        }
+    }
+    fn block_count(&self)->usize{
+        match self{Self::Whole(_)=>0,Self::Blocks(blocks)=>blocks.block_count()}
+    }
+}
 pub struct IncrementalDocument {
-    sheets:Vec<Rc<OwnedDocument>>,
+    sheets:Vec<Rc<SheetStorage>>,
     revision:u32,
     parsed_sheets:usize,
+    parsed_blocks:usize,
 }
 
 fn partitions(source:&str)->Result<Vec<&str>,&'static str>{
@@ -30,55 +90,64 @@ fn partitions(source:&str)->Result<Vec<&str>,&'static str>{
     Ok(starts.windows(2).map(|p|&source[p[0]..p[1]]).collect())
 }
 
-fn build(source:&str,old:&[Rc<OwnedDocument>])->Result<(Vec<Rc<OwnedDocument>>,usize),&'static str>{
-    let mut by_text=BTreeMap::new();
-    for sheet in old{by_text.insert(sheet.borrow_owner().as_str(),Rc::clone(sheet));}
+
+fn build(source:&str,old:&[Rc<SheetStorage>])->Result<(Vec<Rc<SheetStorage>>,usize,usize),&'static str>{
     let mut result=Vec::new();
     let mut names=BTreeSet::new();
-    let mut parsed=0;
-    for chunk in partitions(source)?{
-        let sheet=if let Some(existing)=by_text.get(chunk){Rc::clone(existing)}
+    let mut parsed_sheets=0;
+    let mut parsed_blocks=0;
+    for (index,chunk) in partitions(source)?.into_iter().enumerate(){
+        let previous=old.get(index);
+        let same=previous.filter(|s|s.matches_source(chunk)).or_else(||old.iter().find(|s|s.matches_source(chunk)));
+        let sheet=if let Some(existing)=same{Rc::clone(existing)}
         else{
-            parsed+=1;
-            Rc::new(OwnedDocument::parse(chunk.to_owned())?)
+            parsed_sheets+=1;
+            let (storage,count)=SheetStorage::open(chunk,previous.map(|s|s.as_ref()))?;
+            parsed_blocks+=count;
+            Rc::new(storage)
         };
-        let name=sheet.borrow_dependent().independent_sheet_name().ok_or("sheet is not independent native input")?;
-        if !names.insert(crate::semantic::identity(name)){return Err("duplicate sheet identity");}
+        if !names.insert(crate::semantic::identity(sheet.name())){return Err("duplicate sheet identity");}
         result.push(sheet);
     }
-    Ok((result,parsed))
+    Ok((result,parsed_sheets,parsed_blocks))
 }
 
 impl IncrementalDocument{
     pub fn open(source:&str)->Result<Self,&'static str>{
-        let (sheets,parsed_sheets)=build(source,&[])?;
-        Ok(Self{sheets,revision:0,parsed_sheets})
+        let (sheets,parsed_sheets,parsed_blocks)=build(source,&[])?;
+        Ok(Self{sheets,revision:0,parsed_sheets,parsed_blocks})
     }
     pub fn revision(&self)->u32{self.revision}
     pub fn parsed_sheets(&self)->usize{self.parsed_sheets}
+    pub fn parsed_blocks(&self)->usize{self.parsed_blocks}
+    pub fn block_count(&self)->usize{self.sheets.iter().map(|s|s.block_count()).sum()}
     pub fn sheet_count(&self)->usize{self.sheets.len()}
     pub fn window(&self,sheet:usize,start:usize,count:usize)->Option<String>{
-        self.sheets.get(sheet)?.borrow_dependent().window_json(0,start,count)
+        self.sheets.get(sheet)?.window(start,count)
     }
     pub fn source(&self)->String{
-        self.sheets.iter().map(|s|s.borrow_owner().as_str()).collect::<String>()
+        let mut source=String::new();
+        for sheet in &self.sheets{sheet.append_source(&mut source);}
+        source
     }
     pub fn replace(&mut self,expected:u32,source:&str)->Result<(),&'static str>{
         if expected!=self.revision{return Err("stale revision");}
-        let (sheets,parsed)=build(source,&self.sheets)?;
-        if self.sheets.len()==sheets.len()&&self.sheets.iter().zip(&sheets).all(|(a,b)|Rc::ptr_eq(a,b)){self.parsed_sheets=0;return Ok(());}
+        let (sheets,parsed_sheets,parsed_blocks)=build(source,&self.sheets)?;
+        if self.sheets.len()==sheets.len()&&self.sheets.iter().zip(&sheets).all(|(a,b)|Rc::ptr_eq(a,b)){
+            self.parsed_sheets=0;self.parsed_blocks=0;return Ok(());
+        }
         let revision=self.revision.checked_add(1).ok_or("revision exhausted")?;
-        self.sheets=sheets;self.parsed_sheets=parsed;self.revision=revision;Ok(())
+        self.sheets=sheets;self.parsed_sheets=parsed_sheets;self.parsed_blocks=parsed_blocks;self.revision=revision;Ok(())
     }
-    /// Export the ordinary full-document contract. Local source maps remain
-    /// unchanged; rebasing offsets and line numbers happens only here.
+    /// Export the ordinary full-document contract, with coordinate rebasing
+    /// only at the host boundary rather than during each incremental update.
     pub fn json(&self)->Result<String,&'static str>{
         let mut sheets=Vec::new();
         let mut maps=Vec::new();
         let mut offset=0;
         let mut lines=0;
         for sheet in &self.sheets{
-            let mut local:Value=serde_json::from_str(&sheet.borrow_dependent().json()).map_err(|_|"local JSON")?;
+            let mut local:Value=serde_json::from_str(&sheet.json()?).map_err(|_|"local JSON")?;
             let mut ast=local["workbook"]["sheets"].as_array_mut().ok_or("sheet export")?.pop().ok_or("sheet export")?;
             for row in ast["rows"].as_array_mut().ok_or("row export")?{
                 rebase_number(&mut row["sourceLine"],lines)?;
@@ -86,8 +155,9 @@ impl IncrementalDocument{
             let mut map=local["sourceMap"]["sheets"].as_array_mut().ok_or("map export")?.pop().ok_or("map export")?;
             rebase_map(&mut map,offset,lines)?;
             sheets.push(ast);maps.push(map);
-            offset+=sheet.borrow_owner().encode_utf16().count();
-            lines+=sheet.borrow_owner().bytes().filter(|b|*b==b'\n').count();
+            let source=local["source"].as_str().ok_or("local source")?;
+            offset+=source.encode_utf16().count();
+            lines+=source.bytes().filter(|b|*b==b'\n').count();
         }
         serde_json::to_string(&serde_json::json!({"source":self.source(),"workbook":{"version":"1.0","aliases":[],"diagnostics":[],"sheets":sheets},"sourceMap":{"sheets":maps},"dependencies":[]})).map_err(|_|"incremental export")
     }
@@ -139,5 +209,35 @@ mod tests{
         doc.replace(1,source).unwrap();
         assert_eq!(doc.parsed_sheets(),1);
         assert_parity(&doc,source);
+    }
+}
+
+#[cfg(test)]
+mod adaptive_tests{
+    use super::*;
+    #[test]
+    fn block_and_whole_sheets_share_one_model_and_fallback(){
+        let plain=format!("@sheet A\n@header | X | Y |\n{}\n",(0..300).map(|i|format!("| {i} | 2 |")).collect::<Vec<_>>().join("\n"));
+        let source=format!("{plain}@sheet B\n| 1 | < |");
+        let mut doc=IncrementalDocument::open(&source).unwrap();
+        assert_eq!(doc.block_count(),3);
+        let parity=|d:&IncrementalDocument,source:&str|{
+            let actual:Value=serde_json::from_str(&d.json().unwrap()).unwrap();
+            let expected:Value=serde_json::from_str(&parse_document(source).unwrap().json()).unwrap();
+            assert_eq!(actual,expected);
+        };
+        parity(&doc,&source);
+        let next=source.replace("| 150 |","| 😀 |");
+        doc.replace(0,&next).unwrap();
+        assert_eq!(doc.parsed_sheets(),1);
+        assert_eq!(doc.parsed_blocks(),1);
+        parity(&doc,&next);
+        let merged=next.replace("| 151 | 2 |","| ^ | 2 |");
+        doc.replace(1,&merged).unwrap();
+        assert_eq!(doc.block_count(),0);
+        parity(&doc,&merged);
+        doc.replace(2,&next).unwrap();
+        assert_eq!(doc.block_count(),3);
+        parity(&doc,&next);
     }
 }

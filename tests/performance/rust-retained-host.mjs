@@ -91,18 +91,18 @@ export async function makeRetainedHost(bytes) {
     };
   }
 
-  function openRowBlocks(source){
-    const id=input(source,e.row_blocks_open);
+  function openIncremental(source){
+    const id=input(source,e.incremental_open);
     if(!id)throw new Error("unsupported row-block document");
     let closed=false;
     const live=()=>{if(closed)throw new Error("closed row-block document");};
     return {
-      get revision(){live();return Number(e.row_blocks_revision(id));},
-      get parsedBlocks(){live();return Number(e.row_blocks_parsed_count(id));},
-      replace(expected,source){live();return Boolean(input(source,(ptr,len)=>e.row_blocks_replace(id,expected,ptr,len)));},
-      window(start,count){live();return JSON.parse(output(e.row_blocks_window(id,start,count)));},
-      close(){if(!closed){e.row_blocks_close(id);closed=true;}}
+      get revision(){live();return Number(e.incremental_revision(id));},
+      get parsedBlocks(){live();return Number(e.incremental_parsed_blocks(id));},
+      replace(expected,source){live();return Boolean(input(source,(ptr,len)=>e.incremental_replace(id,expected,ptr,len)));},
+      window(sheet,start,count){live();return JSON.parse(output(e.incremental_window(id,sheet,start,count)));},
+      close(){if(!closed){e.incremental_close(id);closed=true;}}
     };
   }
-  return { openRowBlocks, open, initializationMs, memoryBytes: () => e.memory.buffer.byteLength };
+  return { openIncremental, open, initializationMs, memoryBytes: () => e.memory.buffer.byteLength };
 }

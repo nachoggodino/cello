@@ -19,7 +19,8 @@ struct Block{
 impl Block{
     fn data(&self)->&str{&self.parsed.borrow_owner()[self.prefix_len..]}
 }
-pub struct RowBlocks{
+#[derive(Clone)]
+pub(crate) struct RowBlocks{
     prefix:String,
     blocks:Vec<Rc<Block>>,
     revision:u32,
@@ -124,9 +125,24 @@ impl RowBlocks{
         }
         serde_json::to_string(&rows).map_err(|_|"viewport export")
     }
-    pub fn source(&self)->String{
-        let mut source=self.prefix.clone();
-        for b in &self.blocks{source.push_str(b.data());}
+    pub(crate) fn name(&self)->&str{
+        self.blocks[0].parsed.borrow_dependent().independent_sheet_name().expect("validated block")
+    }
+    pub(crate) fn matches_source(&self,source:&str)->bool{
+        let Some(mut remaining)=source.strip_prefix(&self.prefix)else{return false;};
+        for block in &self.blocks{
+            let Some(rest)=remaining.strip_prefix(block.data())else{return false;};
+            remaining=rest;
+        }
+        remaining.is_empty()
+    }
+    pub(crate) fn append_source(&self,out:&mut String){
+        out.push_str(&self.prefix);
+        for b in &self.blocks{out.push_str(b.data());}
+    }
+    pub(crate) fn source(&self)->String{
+        let mut source=String::new();
+        self.append_source(&mut source);
         source
     }
     /// Export only on request. The cached blocks remain borrowed from their

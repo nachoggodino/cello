@@ -13,7 +13,7 @@ pub mod incremental;
 pub mod projection;
 pub mod render;
 pub mod retained;
-pub mod row_blocks;
+mod row_blocks;
 pub mod semantic;
 pub mod views;
 #[cfg(target_arch = "wasm32")]

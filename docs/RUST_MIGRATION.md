@@ -11,7 +11,7 @@ This branch is a pre-integration migration, not a release. Default TypeScript be
 - `semantic.rs`: one semantic parser and typed workbook; `document.rs`: source map, canonical formatter, patch planning and owned parsed document.
 - `retained.rs`: authoritative session with atomic commands, revisions, delta history and revision-bound computed values/collation.
 - `foreign.rs`, `views.rs`, `projection.rs`, `render.rs`: core features, not independent engines.
-- `incremental.rs` and `row_blocks.rs`: candidate storage optimizations using the same canonical parser and ownership type. They are **not** alternate production engines. Before integration, choose one internal partition model and connect it to the retained session; do not retain parallel live representations or expose separate permanent public handles.
+- `incremental.rs`: one adaptive incremental document; each explicit native sheet stores either a full parsed region or internal independent row blocks. `row_blocks.rs` is private implementation detail. Stateful syntax selects whole-sheet storage, without duplicating the live AST. Before integration, make this storage usable by the canonical retained editor session; no parallel retained workbook or permanent separate handles.
 - `wasm.rs`: private transport for the canonical core and incremental experiments. A single supported host contract is a cutover prerequisite.
 
 The first ASCII-only formatter, independent lexical scanner and equivalent JS prototype are retired. Their initial evidence is preserved in [historical run 49121619121](https://github.com/nachoggodino/cello/actions/runs/49121619121) and [run 49122536446](https://github.com/nachoggodino/cello/actions/runs/49122536446). Current tests use the semantic parser/formatter, including WASM output and idempotence. The last full green before consolidation was [49151283893](https://github.com/nachoggodino/cello/actions/runs/49151283893).
@@ -28,7 +28,7 @@ The first ASCII-only formatter, independent lexical scanner and equivalent JS pr
 
 ## Exit gates
 
-1. All repository fixtures and public command contracts pass against TypeScript, including malformed input, diagnostics, source maps, exact formatted source, undo/redo and external-source authority.
+1. All repository fixtures and public command contracts pass against TypeScript (the self-contained corpus is now a strict regression gate; only the two host-input fixtures may be skipped in the no-host run), including malformed input, diagnostics, source maps, exact formatted source, undo/redo and external-source authority.
 2. One canonical session/storage model and one host binding; no unused prototype engines or unrelated performance experiments. HyperFormula remains authoritative.
 3. End-to-end representative native and Chromium workloads, including initial load, steady-state editing, formatting, view changes and transfer costs; compare peak RAM/CPU and artifacts. No claim based on a narrower grammar or a cached operation vs a fresh calculation.
 4. Existing application regression and Rust differential CI green; security review and multiplatform build/distribution checks before definitive integration.

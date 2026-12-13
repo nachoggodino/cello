@@ -9,7 +9,9 @@ import { createNativeWorkbook, createFormulaWorkbook, PERFORMANCE_SCENARIOS } fr
 
 const binary = resolve("packages/core-rust/target/release/cello-parse");
 const maxBuffer = 128 * 1024 * 1024;
-const supportedRequired = ["anonymous-sheet.cel", "comments-blanklines.cel", "defaults-formula-functions.cel", "formula-matrix.cel", "header-rebinding.cel", "merge-layout.cel", "multi-native-kpis.cel", "types-precedence.cel"];
+// All self-contained fixtures must pass. These two are covered by the
+// host-authority tests in rust-foreign.mjs, which supply their external files.
+const externalOnly = new Set(["external-source.cel", "multi-external-firstsheet.cel"]);
 function run(executable, args, source) {
   return spawnSync(executable, args, { input: source, encoding: "utf8", maxBuffer });
 }
@@ -39,7 +41,7 @@ if (process.argv[2] === "--sample") {
   for (const { name, source } of [...fixtures, ...cases]) {
     const result = run(binary, ["parse"], source);
     if (result.status === 2) {
-      assert(!supportedRequired.includes(name) && !cases.some((item) => item.name === name), `${name}: ${result.stderr}`);
+      assert(externalOnly.has(name), `Unexpected unsupported fixture ${name}: ${result.stderr}`);
       unsupported.push({ name, reason: result.stderr.trim() });
       continue;
     }
@@ -47,6 +49,7 @@ if (process.argv[2] === "--sample") {
     assert.deepEqual(JSON.parse(result.stdout), JSON.parse(JSON.stringify(parse(source))), name);
     passed.push(name);
   }
+  assert.deepEqual(new Set(unsupported.map(item => item.name)), externalOnly, "host-only fixture list changed; update the external parity tests explicitly");
   const temporary = mkdtempSync(join(tmpdir(), "cello-semantic-"));
   function measure(executable, args, source) {
     const path = join(temporary, "time.txt");

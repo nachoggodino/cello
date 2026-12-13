@@ -15,6 +15,7 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
     }
     let mut full=Vec::new();let mut incremental=Vec::new();
     let mut parsed=0;
+    let mut blocks=0;
     for i in 0..35{
         let source=&sources[i%2];
         let t=Instant::now();
@@ -22,9 +23,9 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
         if i>=5{full.push(t.elapsed().as_secs_f64()*1000.0);}
         let t=Instant::now();
         doc.replace(doc.revision(),source)?;
-        if i>=5{incremental.push(t.elapsed().as_secs_f64()*1000.0);parsed+=doc.parsed_sheets();}
+        if i>=5{incremental.push(t.elapsed().as_secs_f64()*1000.0);parsed+=doc.parsed_sheets();blocks+=doc.parsed_blocks();}
     }
     full.sort_by(f64::total_cmp);incremental.sort_by(f64::total_cmp);
-    println!("{}",serde_json::json!({"fullMs":full[14],"incrementalMs":incremental[14],"averageParsedSheets":parsed as f64/30.0,"sheets":doc.sheet_count()}));
+    println!("{}",serde_json::json!({"fullMs":full[14],"incrementalMs":incremental[14],"averageParsedSheets":parsed as f64/30.0,"sheets":doc.sheet_count(),"blocks":doc.block_count(),"averageParsedBlocks":blocks as f64/30.0}));
     Ok(())
 }
