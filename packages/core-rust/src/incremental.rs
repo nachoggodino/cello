@@ -50,7 +50,7 @@ fn build(source:&str,old:&[Rc<ParsedSheet>])->Result<(Vec<Rc<ParsedSheet>>,usize
             Rc::new(ParsedSheet::try_new(chunk.to_owned(),|s|parse_document(s))?)
         };
         let name=sheet.borrow_dependent().independent_sheet_name().ok_or("sheet is not independent native input")?;
-        if !names.insert(name.to_owned()){return Err("duplicate sheet identity");}
+        if !names.insert(crate::semantic::identity(name)){return Err("duplicate sheet identity");}
         result.push(sheet);
     }
     Ok((result,parsed))

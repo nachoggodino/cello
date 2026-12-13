@@ -23,8 +23,8 @@ test("uses Rust formatting only when opted in, preserves undo and falls back on 
   await editor.click();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(editor).toContainText("| 1 | 22 |");
-  // This is a valid TS sheet identity which the Rust parser currently rejects.
-  await editor.fill("@sheet Métricas\n| 1 | 2 |");
+  // The reference parser tolerates unknown sheet modifiers; Rust fails closed.
+  await editor.fill("@sheet Métricas [unknown]\n| 1 | 2 |");
   await page.getByRole("button", { name: "Format", exact: true }).click();
   await expect(page.getByText("Source formatted.", { exact: true })).toBeVisible();
   await expect(editor).toContainText("Métricas");

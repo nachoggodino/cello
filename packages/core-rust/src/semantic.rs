@@ -2,6 +2,9 @@
 //! some diagnostic recovery remain outside this slice.
 use std::fmt::Write as _;
 use std::borrow::Cow;
+use unicode_normalization::UnicodeNormalization;
+
+pub(crate) fn identity(name:&str)->String{ name.nfc().collect() }
 use crate::foreign::{Format, ExternalInput, fields, external_path, external_text};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -337,7 +340,7 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
         if line.is_empty() { previous.clear(); continue; }
         if let Some(body) = declaration(line) {
             let (name, modifiers) = trailing(body, false);
-            if name.is_empty() || !name.is_ascii() || name.contains(['[', ']', '|']) || book.sheets.iter().any(|s| s.name == name) {
+            if name.is_empty() || name.contains(['[', ']', '|']) || book.sheets.iter().any(|s| identity(s.name)==identity(name)) {
                 return Err("unsupported sheet declaration or identity");
             }
             let mut sheet = new_sheet(name);
@@ -360,7 +363,7 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
         }
         if let Some((namespace, body)) = alias_declaration(line) {
             let (name, modifiers) = trailing(body, false);
-            if name.is_empty() || !name.is_ascii() || modifiers.is_empty() || book.aliases.iter().any(|alias| alias.namespace == namespace && alias.name == name) {
+            if name.is_empty() || modifiers.is_empty() || book.aliases.iter().any(|alias| alias.namespace == namespace && identity(alias.name)==identity(name)) {
                 return Err("unsupported alias declaration or identity");
             }
             book.aliases.push(Alias { namespace, name, modifiers });
@@ -822,8 +825,8 @@ impl Workbook<'_> {
 
 impl<'a> Workbook<'a>{
     pub(crate) fn expect_rename(&mut self,sheet:usize,name:&'a str)->Result<(),&'static str>{
-        if !self.diagnostics.is_empty() || name.is_empty() || !name.is_ascii() || trim(name)!=name || name.contains(['|','[',']','\r','\n']){return Err("unsupported name");}
-        if self.sheets.iter().enumerate().any(|(i,s)|i!=sheet&&s.name.eq_ignore_ascii_case(name)){return Err("duplicate sheet identity");}
+        if !self.diagnostics.is_empty() || name.is_empty() || trim(name)!=name || name.contains(['|','[',']','\r','\n']){return Err("unsupported name");}
+        if self.sheets.iter().enumerate().any(|(i,s)|i!=sheet&&identity(s.name)==identity(name)){return Err("duplicate sheet identity");}
         self.sheets.get_mut(sheet).ok_or("sheet address")?.name=name;
         Ok(())
     }

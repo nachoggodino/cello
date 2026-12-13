@@ -166,3 +166,7 @@ The native renderer emits the non-interactive workbook body with exact reference
 ## Phase 32
 
 Generalize retained cell patch planning to complete explicit cell-source tokens, including formula expressions, scalar values, styles and clearing. Formula tokens are parsed using the active header context but are never evaluated in Rust. This preserves the existing source-authoritative command contract; the host can supply HyperFormula results after each revision. Tokens with merges, inherited defaults or header geometry are still rejected. The ordinary scalar API and its benchmarks retain their previous restrictions. Tests compare formula and modifier edits with the TypeScript source-mode command and exercise undo and HyperFormula snapshot publication.
+
+## Phase 33
+
+Support Unicode sheet and alias names using NFC normalization for collision checks, retaining original spelling and case as the TypeScript identity contract requires. The incremental sheet parser uses the same normalized keys. Ambiguous identities still fail closed rather than attempting to produce a misleading workbook; full tolerant identity diagnostics remain a parser migration item. The pinned unicode-normalization dependency is shared by native and WASM builds. Browser fallback coverage uses an unknown sheet modifier instead of a valid non-ASCII name.
