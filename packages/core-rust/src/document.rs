@@ -364,8 +364,17 @@ pub fn update_scalar(source: &str, sheet: usize, row: usize, col: usize, replace
 /// Apply independent scalar updates atomically. Parse and validate the document
 /// once per stage, not once per cell. Duplicate addresses fail closed.
 pub fn update_scalars(source: &str, edits: &[ScalarEdit<'_>], layout: Layout) -> Result<String, &'static str> {
+    Ok(with_scalar_update(source, edits, layout, |next, expected| {
+        if !parse_document(&next)?.matches_workbook(expected) { return Err("semantic postcondition failed"); }
+        Ok(next)
+    })?.unwrap_or_else(|| source.to_owned()))
+}
+
+/// Construct and validate the final parsed state once. The retained editor can
+/// install this exact state instead of parsing again after verification.
+pub(crate) fn with_scalar_update<T>(source: &str, edits: &[ScalarEdit<'_>], layout: Layout, finish: impl FnOnce(String, &Workbook<'_>) -> Result<T, &'static str>) -> Result<Option<T>, &'static str> {
     if edits.len() > 10_000 { return Err("batch limit"); }
-    if edits.is_empty() { return Ok(source.to_owned()); }
+    if edits.is_empty() { return Ok(None); }
     let mut original = parse_document(source)?;
     let mut seen = std::collections::BTreeSet::new();
     let mut locations = Vec::with_capacity(edits.len());
@@ -406,7 +415,7 @@ pub fn update_scalars(source: &str, edits: &[ScalarEdit<'_>], layout: Layout) ->
         } else { end };
         patches.push((start,end,replacement));
     }
-    if patches.is_empty() { return Ok(source.to_owned()); }
+    if patches.is_empty() { return Ok(None); }
     patches.sort_unstable_by_key(|patch| patch.0);
     let mut patched = String::with_capacity(source.len());
     let mut position = 0;
@@ -422,8 +431,13 @@ pub fn update_scalars(source: &str, edits: &[ScalarEdit<'_>], layout: Layout) ->
     let prefix = old.iter().zip(&new).take_while(|(a,b)| a == b).count();
     let suffix = old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a,b)| a == b).count();
     let next = format_native(&patched, layout, Some((prefix, new.len() - suffix)))?;
-    if parse_document(&next)?.workbook != original.workbook { return Err("semantic postcondition failed"); }
-    Ok(next)
+    finish(next, &original.workbook).map(Some)
+}
+
+impl Document<'_> {
+    pub(crate) fn matches_workbook(&self, expected: &Workbook<'_>) -> bool {
+        &self.workbook == expected
+    }
 }
 
 impl Document<'_> {

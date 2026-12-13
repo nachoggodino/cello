@@ -1,6 +1,6 @@
 //! Retained document and optimistic revision contract. Owns source and borrowed
 //! semantic data without copying every token or exposing internal pointers.
-use crate::{document::{parse_document, update_scalars, ScalarEdit, Document}, Layout};
+use crate::{document::{parse_document, with_scalar_update, ScalarEdit, Document}, Layout};
 use self_cell::self_cell;
 
 self_cell!(
@@ -75,8 +75,14 @@ impl Session {
 
     pub fn edit_batch(&mut self, expected: u32, edits: &[ScalarEdit<'_>], layout: Layout) -> Result<(), &'static str> {
         if expected != self.revision { return Err("stale revision"); }
-        let source = update_scalars(self.source(), edits, layout)?;
-        if let Some((document, revision)) = self.prepare(expected, source)? {
+        let document = with_scalar_update(self.source(), edits, layout, |next, expected_workbook| {
+            let document = OwnedDocument::try_new(next, |source| parse_document(source))?;
+            if !document.borrow_dependent().matches_workbook(expected_workbook) { return Err("semantic postcondition failed"); }
+            Ok(document)
+        })?;
+        if let Some(document) = document {
+            if document.borrow_owner() == self.source() { return Ok(()); }
+            let revision = self.revision.checked_add(1).ok_or("revision exhausted")?;
             self.push_past(Change::between(self.source(), document.borrow_owner()));
             self.future.clear();
             self.install(document, revision);

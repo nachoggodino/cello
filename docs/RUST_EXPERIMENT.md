@@ -86,3 +86,7 @@ The retained Rust model can execute saved or ad-hoc scalar views without exporti
 ## Phase 13
 
 Visual undo/redo stores reversible UTF-8-safe source deltas instead of whole-document snapshots. The changed interval uses a common prefix and suffix, validates the old fragment on application, and retains bounded history with monotonic revisions. This is most effective on already formatted documents with localized edits; distant edits or initial reformatting can yield large intervals. Tests compare 35 changes, undo and redo against the TypeScript session at each scale and verify a 100-entry bound, Unicode boundaries, redo invalidation and exact source recovery. Reported history bytes compare logical UTF-8 payload sizes, not JS heap, allocator overhead or RSS.
+
+## Phase 14
+
+The retained editor installs the exact parsed document that passed the semantic postcondition instead of parsing its source again. Standalone scalar updates retain the same postcondition, and retained edits keep atomic revision/history publication. This removes one complete parse from successful retained scalar batches. The earlier batch, history and retained-browser benchmarks are repeated without changing the workload. It is not incremental parsing: the original, intermediate layout and final semantic checks still parse their respective documents.
