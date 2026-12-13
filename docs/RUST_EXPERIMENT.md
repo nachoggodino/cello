@@ -178,3 +178,7 @@ Add sheet lifecycle commands to the retained native editor with the same generat
 ## Phase 35
 
 Introduce block-granular incremental parsing inside one native sheet. For a single explicit declaration, one header and rectangular independent data rows, the original parser parses chunks of 128 rows with their header context. Only changed chunks are rebuilt; a header change invalidates all chunks. Full export reuses the established source-map and AST contract, rebasing row indexes, cell coordinates, source lines and UTF-16 offsets. Unsupported stateful syntax (defaults, merged cells, additional headers/directives, nonrectangular rows and comments) is rejected. Tests compare complete documents, including Unicode, CRLF and formula source context. Timed replacements exclude full JSON export, just like the sheet-level experiment. This is a separate incremental representation; it is not yet a replacement for the retained editor.
+
+## Phase 36
+
+Expose the existing atomic full-token edit planner over the batch ABI, sharing decoding and validation with scalar batches. This enables paste, fill and clear-all operations on existing explicitly mapped cells, including formula source and modifiers, with a single revision and reversible history entry. Malformed tokens, merged targets, default-derived cells, structural expansion and stale revisions fail atomically. Differential tests compare source and history with the actual TypeScript range commands and publish evaluated HyperFormula snapshots after edits.

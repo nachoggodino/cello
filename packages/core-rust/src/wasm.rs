@@ -106,7 +106,15 @@ pub unsafe extern "C" fn document_edit_scalar(id: u32, expected: u32, sheet: usi
 
 #[no_mangle]
 pub unsafe extern "C" fn document_edit_batch(id: u32, expected: u32, ptr: *const u8, len: usize, pretty: u32) -> u32 {
+    edit_batch(id,expected,ptr,len,pretty,false)
+}
+#[no_mangle]
+pub unsafe extern "C" fn document_edit_token_batch(id:u32,expected:u32,ptr:*const u8,len:usize,pretty:u32)->u32{
+    edit_batch(id,expected,ptr,len,pretty,true)
+}
+unsafe fn edit_batch(id:u32,expected:u32,ptr:*const u8,len:usize,pretty:u32,token:bool)->u32{
     use crate::document::ScalarEdit;
+    if len>64*1024*1024{return 0;}
     let Ok(input) = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) else { return 0; };
     let layout = match pretty { 0 => Layout::Compact, 1 => Layout::Pretty, _ => return 0 };
     let mut edits = Vec::new();
@@ -122,7 +130,7 @@ pub unsafe extern "C" fn document_edit_batch(id: u32, expected: u32, ptr: *const
     SESSIONS.with(|sessions| {
         let mut sessions = sessions.borrow_mut();
         let Some(session) = sessions.get_mut(&id) else { return 0; };
-        u32::from(session.edit_batch(expected, &edits, layout).is_ok())
+        u32::from(if token {session.edit_tokens(expected,&edits,layout)} else {session.edit_batch(expected,&edits,layout)}.is_ok())
     })
 }
 

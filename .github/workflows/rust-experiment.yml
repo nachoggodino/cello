@@ -97,6 +97,8 @@ jobs:
         run: node tests/performance/rust-sheets.mjs
       - name: Row-block incremental parser parity
         run: node tests/performance/rust-row-blocks.mjs
+      - name: Atomic token range parity
+        run: node tests/performance/rust-ranges.mjs
       - name: Summary
         if: always()
         run: |
