@@ -5,8 +5,8 @@
 use crate::{document::{OwnedDocument,ScalarEdit},Layout};
 #[cfg(test)]
 use crate::document::parse_document;
-use crate::incremental::{rebase_number as add,rebase_map as rebase};
 use std::rc::Rc;
+#[cfg(test)]
 use serde_json::Value;
 
 const BLOCK_ROWS:usize=128;
@@ -171,42 +171,37 @@ impl RowBlocks{
         out.push_str(&self.prefix);
         for b in &self.blocks{out.push_str(b.data());}
     }
+    #[cfg(test)]
     pub(crate) fn source(&self)->String{
         let mut source=String::new();
         self.append_source(&mut source);
         source
     }
-    /// Export only on request. The cached blocks remain borrowed from their
-    /// individual source allocations; local indexes and spans are not mutated.
+    pub(crate) fn write_workbook_sheet(&self,out:&mut String,lines:usize){
+        self.blocks[0].parsed.borrow_dependent().write_workbook_sheet(out,0,|out|{
+            let mut rows=0;
+            for (index,block) in self.blocks.iter().enumerate(){
+                block.parsed.borrow_dependent().append_workbook_rows(out,0,usize::from(index>0),rows,lines+rows);
+                rows+=block.rows;
+            }
+        });
+    }
+    pub(crate) fn write_sheet_map(&self,out:&mut String,offset:usize,lines:usize){
+        let prior_width=self.blocks[..self.blocks.len()-1].iter().map(|b|b.data().encode_utf16().count()).sum::<usize>();
+        let end=prior_width+self.blocks.last().unwrap().parsed.borrow_dependent().map_end(0);
+        self.blocks[0].parsed.borrow_dependent().write_sheet_map(out,0,offset,lines,Some(end),|out|{
+            let mut local_offset=offset;
+            let mut rows=0;
+            for (index,block) in self.blocks.iter().enumerate(){
+                block.parsed.borrow_dependent().append_map_rows(out,0,usize::from(index>0),local_offset,lines+rows);
+                local_offset+=block.data().encode_utf16().count();
+                rows+=block.rows;
+            }
+        });
+    }
+    #[cfg(test)]
     pub fn json(&self)->Result<String,&'static str>{
-        let mut combined:Option<Value>=None;
-        let mut offset=0usize;
-        let mut rows=0usize;
-        for block in &self.blocks{
-            let mut local:Value=serde_json::from_str(&block.parsed.borrow_dependent().json()).map_err(|_|"block JSON")?;
-            let n=local["workbook"]["sheets"][0]["rows"].as_array().ok_or("row export")?.len().checked_sub(1).ok_or("header row")?;
-            if let Some(result)=combined.as_mut(){
-                let local_rows=local["workbook"]["sheets"][0]["rows"].as_array_mut().ok_or("rows")?;
-                for mut row in local_rows.drain(1..){
-                    add(&mut row["index"],rows)?;
-                    add(&mut row["sourceLine"],rows)?;
-                    for cell in row["cells"].as_array_mut().ok_or("cells")?{add(&mut cell["row"],rows)?;}
-                    result["workbook"]["sheets"][0]["rows"].as_array_mut().ok_or("combined rows")?.push(row);
-                }
-                let map=&mut local["sourceMap"]["sheets"][0];
-                for mut row in map["rows"].as_array_mut().ok_or("row maps")?.drain(1..){
-                    rebase(&mut row,offset,rows)?;
-                    result["sourceMap"]["sheets"][0]["rows"].as_array_mut().ok_or("combined maps")?.push(row);
-                }
-                add(&mut map["sheetSpan"]["end"],offset)?;
-                result["sourceMap"]["sheets"][0]["sheetSpan"]["end"]=map["sheetSpan"]["end"].clone();
-            }else{combined=Some(local);}
-            offset+=block.data().encode_utf16().count();
-            rows+=n;
-        }
-        let mut result=combined.ok_or("no blocks")?;
-        result["source"]=Value::from(self.source());
-        serde_json::to_string(&result).map_err(|_|"export")
+        Ok(crate::document::independent_json(&self.source(),|out|self.write_workbook_sheet(out,0),|out|self.write_sheet_map(out,0,0)))
     }
 }
 #[cfg(test)]

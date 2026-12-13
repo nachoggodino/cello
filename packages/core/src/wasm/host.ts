@@ -18,7 +18,7 @@ const numericExports = [
   "document_rename_sheet", "document_undo", "document_redo", "document_set_computed"
 ] as const;
 const packedExports = [
-  "format_semantic", "parse_native_document", "document_revision", "document_source",
+  "format_semantic", "parse_native_document", "document_revision", "document_source", "document_snapshot",
   "document_window", "document_project", "document_project_saved", "document_project_collated",
   "document_sort_keys", "document_saved_rules", "document_project_evaluated", "document_render_body",
   "document_parsed_blocks", "document_history_bytes"
@@ -131,6 +131,10 @@ export async function createWasmHost(bytes: BufferSource) {
       get parsedBlocks() { live(); return Number(e.document_parsed_blocks(id)); },
       historyBytes() { live(); return Number(e.document_history_bytes(id)); },
       source() { live(); return output(e.document_source(id)); },
+      snapshot(expected = revision()) {
+        live(); requireIndexes(expected);
+        return json<ParsedCelloDocument>(e.document_snapshot(id, expected));
+      },
       window(sheet: number, start: number, count: number) {
         live(); requireIndexes(sheet, start, count);
         return json<WasmViewportRow[]>(e.document_window(id, sheet, start, count));

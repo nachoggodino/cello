@@ -172,27 +172,39 @@ pub fn parse_document_with_external<'a>(source: &'a str, external: &[ExternalInp
     Ok(Document { source, workbook, sheets })
 }
 
-fn span_json(out: &mut String, span: Span) { write!(out, r#"{{"start":{},"end":{}}}"#, span.start, span.end).unwrap(); }
+fn span_json(out: &mut String, span: Span, offset:usize) { write!(out, r#"{{"start":{},"end":{}}}"#, span.start+offset, span.end+offset).unwrap(); }
 
-fn row_json(out: &mut String, row: &RowLocation) {
-    write!(out, r#"{{"line":{},"sourceKind":"{}","lineSpan":"#, row.line, row.kind).unwrap();
-    span_json(out, row.span);
+fn row_json(out: &mut String, row: &RowLocation, offset:usize, lines:usize) {
+    write!(out, r#"{{"line":{},"sourceKind":"{}","lineSpan":"#, row.line+lines, row.kind).unwrap();
+    span_json(out, row.span,offset);
     out.push_str(r#","cells":"#);
-    cells_json(out, &row.cells);
+    cells_json(out, &row.cells,offset);
     out.push('}');
 }
 
-fn cells_json(out: &mut String, cells: &[CellLocation]) {
+fn cells_json(out: &mut String, cells: &[CellLocation],offset:usize) {
     out.push('[');
     for (i, cell) in cells.iter().enumerate() {
         if i > 0 { out.push(','); }
-        out.push_str(r#"{"span":"#); span_json(out, cell.span);
-        out.push_str(r#","tokenSpan":"#); span_json(out, cell.token);
+        out.push_str(r#"{"span":"#); span_json(out, cell.span,offset);
+        out.push_str(r#","tokenSpan":"#); span_json(out, cell.token,offset);
         write!(out, r#","sourceKind":"{}","valueOrigin":"{}""#, cell.kind, cell.origin).unwrap();
-        if let Some(span) = cell.default { out.push_str(r#","defaultSpan":"#); span_json(out, span); }
+        if let Some(span) = cell.default { out.push_str(r#","defaultSpan":"#); span_json(out, span,offset); }
         out.push('}');
     }
     out.push(']');
+}
+
+/// Shared native-independent document envelope for incremental storage.
+pub(crate) fn independent_json(source:&str,write_sheets:impl FnOnce(&mut String),write_maps:impl FnOnce(&mut String))->String{
+    let mut out=String::from(r#"{"source":"#);
+    string(&mut out,source);
+    out.push_str(r#","workbook":{"version":"1.0","aliases":[],"diagnostics":[],"sheets":["#);
+    write_sheets(&mut out);
+    out.push_str(r#"]},"sourceMap":{"sheets":["#);
+    write_maps(&mut out);
+    out.push_str(r#"]},"dependencies":[]}"#);
+    out
 }
 
 impl Document<'_> {
@@ -202,42 +214,9 @@ impl Document<'_> {
         string(&mut out, self.source);
         out.push_str(r#","workbook":"#); out.push_str(&self.workbook.json());
         out.push_str(r#","sourceMap":{"sheets":["#);
-        for (i, sheet) in self.sheets.iter().enumerate() {
-            if i > 0 { out.push(','); }
-            out.push_str(r#"{"sheetSpan":"#); span_json(&mut out, sheet.span);
-            out.push_str(if sheet.external.is_some() { r#","editable":false,"format":"# } else { r#","editable":true,"format":"# });
-            sheet.format.write_json(&mut out);
-            out.push_str(r#","views":["#);
-            for (j, view) in sheet.views.iter().enumerate() {
-                if j > 0 { out.push(','); }
-                out.push_str(r#"{"name":"#); string(&mut out, &view.name);
-                write!(out, r#","line":{},"lineSpan":"#, view.row.line).unwrap();
-                span_json(&mut out, view.row.span);
-                out.push_str(r#","nameSpan":"#); span_json(&mut out, view.name_span);
-                out.push_str(r#","cells":"#); cells_json(&mut out, &view.row.cells);
-                out.push('}');
-            }
-            out.push_str(r#"],"externalSources":["#);
-            if let Some(external) = &sheet.external {
-                out.push_str(r#"{"path":"#); string(&mut out, &external.path);
-                write!(out, r#","line":{},"lineSpan":"#, external.line).unwrap();
-                span_json(&mut out, external.span);
-                out.push('}');
-            }
-            out.push_str(r#"],"rows":["#);
-            for (j, row) in sheet.rows.iter().enumerate() {
-                if j > 0 { out.push(','); }
-                row_json(&mut out, row);
-            }
-            out.push(']');
-            if let Some(d) = &sheet.declaration {
-                write!(out, r#","declaration":{{"line":{},"lineSpan":"#, d.line).unwrap();
-                span_json(&mut out, d.span);
-                out.push_str(r#","nameSpan":"#); span_json(&mut out, d.name);
-                out.push('}');
-            }
-            if let Some(row) = &sheet.defaults { out.push_str(r#","defaults":"#); row_json(&mut out, row); }
-            out.push('}');
+        for i in 0..self.sheets.len(){
+            if i>0{out.push(',');}
+            self.write_sheet_map(&mut out,i,0,0,None,|out|self.append_map_rows(out,i,0,0,0));
         }
         out.push_str(r#"]},"dependencies":["#);
         let mut first = true;
@@ -253,6 +232,58 @@ impl Document<'_> {
         }
         out.push_str("]}");
         out
+    }
+
+    pub(crate) fn write_workbook_sheet(&self,out:&mut String,index:usize,write_rows:impl FnOnce(&mut String)){
+        self.workbook.write_sheet_json(out,index,write_rows);
+    }
+    pub(crate) fn append_workbook_rows(&self,out:&mut String,index:usize,start:usize,row_offset:usize,line_offset:usize){
+        self.workbook.append_sheet_rows(out,index,start,row_offset,line_offset);
+    }
+    pub(crate) fn map_end(&self,index:usize)->usize{self.sheets[index].span.end}
+
+    /// All coordinates are rebased while emitting, without constructing
+    /// another JSON AST or mutating the retained source map.
+    pub(crate) fn write_sheet_map(&self,out:&mut String,index:usize,offset:usize,lines:usize,end:Option<usize>,write_rows:impl FnOnce(&mut String)){
+        let sheet=&self.sheets[index];
+        out.push_str(r#"{"sheetSpan":"#);
+        span_json(out,Span{start:sheet.span.start,end:end.unwrap_or(sheet.span.end)},offset);
+        out.push_str(if sheet.external.is_some() { r#","editable":false,"format":"# } else { r#","editable":true,"format":"# });
+        sheet.format.write_json(out);
+        out.push_str(r#","views":["#);
+        for (j, view) in sheet.views.iter().enumerate() {
+            if j > 0 { out.push(','); }
+            out.push_str(r#"{"name":"#); string(out, &view.name);
+            write!(out, r#","line":{},"lineSpan":"#, view.row.line+lines).unwrap();
+            span_json(out, view.row.span,offset);
+            out.push_str(r#","nameSpan":"#); span_json(out, view.name_span,offset);
+            out.push_str(r#","cells":"#); cells_json(out, &view.row.cells,offset);
+            out.push('}');
+        }
+        out.push_str(r#"],"externalSources":["#);
+        if let Some(external) = &sheet.external {
+            out.push_str(r#"{"path":"#); string(out, &external.path);
+            write!(out, r#","line":{},"lineSpan":"#, external.line+lines).unwrap();
+            span_json(out, external.span,offset);
+            out.push('}');
+        }
+        out.push_str(r#"],"rows":["#);
+        write_rows(out);
+        out.push(']');
+        if let Some(d) = &sheet.declaration {
+            write!(out, r#","declaration":{{"line":{},"lineSpan":"#, d.line+lines).unwrap();
+            span_json(out, d.span,offset);
+            out.push_str(r#","nameSpan":"#); span_json(out, d.name,offset);
+            out.push('}');
+        }
+        if let Some(row) = &sheet.defaults { out.push_str(r#","defaults":"#); row_json(out, row,offset,lines); }
+        out.push('}');
+    }
+    pub(crate) fn append_map_rows(&self,out:&mut String,index:usize,start:usize,offset:usize,lines:usize){
+        for row in self.sheets[index].rows.iter().skip(start){
+            if !out.ends_with('['){out.push(',');}
+            row_json(out,row,offset,lines);
+        }
     }
 }
 

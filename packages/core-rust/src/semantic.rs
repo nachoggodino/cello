@@ -629,7 +629,16 @@ impl Workbook<'_> {
             out.push('}');
         });
         out.push_str(r#","sheets":"#);
-        array(&mut out, &self.sheets, |out, _, sheet| {
+        array(&mut out, &self.sheets, |out, i, _| {
+            self.write_sheet_json(out,i,|out|self.append_sheet_rows(out,i,0,0,0));
+        });
+        out.push('}');
+        out
+    }
+
+    /// The same sheet/row serializer is used for full and partitioned storage.
+    pub(crate) fn write_sheet_json(&self,out:&mut String,index:usize,write_rows:impl FnOnce(&mut String)){
+        let sheet=&self.sheets[index];
             out.push_str(r#"{"name":"#); string(out, sheet.name);
             out.push_str(r#","format":"#); sheet.format.write_json(out);
             out.push_str(r#","layout":{"#);
@@ -648,14 +657,20 @@ impl Workbook<'_> {
                 out.push_str(r#","modifiers":"#); modifiers(out, &h.modifiers);
                 write!(out, r#","hidden":{}}}"#, h.modifiers.iter().any(|m| m.key == "hidden")).unwrap();
             });
-            out.push_str(r#","rows":"#);
-            array(out, &sheet.rows, |out, r, row| {
-                write!(out, r#"{{"index":{},"sourceLine":{},"kind":"#, r + 1, row.line).unwrap();
+        out.push_str(r#","rows":["#);
+        write_rows(out);
+        out.push_str("]}");
+    }
+
+    pub(crate) fn append_sheet_rows(&self,out:&mut String,index:usize,start:usize,row_offset:usize,line_offset:usize){
+        for (r,row) in self.sheets[index].rows.iter().enumerate().skip(start){
+            if !out.ends_with('['){out.push(',');}
+                write!(out, r#"{{"index":{},"sourceLine":{},"kind":"#, r + 1 + row_offset, row.line + line_offset).unwrap();
                 string(out, if row.header { "header" } else { "data" });
                 out.push_str(r#","modifiers":"#); modifiers(out, &row.modifiers);
                 out.push_str(r#","cells":"#);
                 array(out, &row.cells, |out, c, cell| {
-                    write!(out, r#"{{"row":{},"col":{},"raw":"#, r + 1, c + 1).unwrap(); string(out, &cell.raw);
+                    write!(out, r#"{{"row":{},"col":{},"raw":"#, r + 1 + row_offset, c + 1).unwrap(); string(out, &cell.raw);
                     out.push_str(r#","kind":"#); string(out, cell.kind);
                     out.push_str(r#","inferredType":"#); string(out, cell.inferred);
                     out.push_str(r#","value":"#);
@@ -674,11 +689,7 @@ impl Workbook<'_> {
                     write!(out, r#","colspan":{},"rowspan":{}}}"#, cell.colspan, cell.rowspan).unwrap();
                 });
                 out.push('}');
-            });
-            out.push('}');
-        });
-        out.push('}');
-        out
+        }
     }
 }
 

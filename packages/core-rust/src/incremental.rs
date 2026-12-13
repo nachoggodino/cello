@@ -7,6 +7,7 @@ use crate::document::parse_document;
 use std::rc::Rc;
 use std::collections::BTreeSet;
 use crate::row_blocks::RowBlocks;
+#[cfg(test)]
 use serde_json::Value;
 
 
@@ -51,10 +52,22 @@ impl SheetStorage {
             Self::Blocks(blocks)=>blocks.append_source(out),
         }
     }
-    fn json(&self)->Result<String,&'static str>{
+    fn write_workbook_sheet(&self,out:&mut String,lines:usize){
         match self{
-            Self::Whole(doc)=>Ok(doc.borrow_dependent().json()),
-            Self::Blocks(blocks)=>blocks.json(),
+            Self::Whole(doc)=>{
+                let doc=doc.borrow_dependent();
+                doc.write_workbook_sheet(out,0,|out|doc.append_workbook_rows(out,0,0,0,lines));
+            }
+            Self::Blocks(blocks)=>blocks.write_workbook_sheet(out,lines),
+        }
+    }
+    fn write_sheet_map(&self,out:&mut String,offset:usize,lines:usize){
+        match self{
+            Self::Whole(doc)=>{
+                let doc=doc.borrow_dependent();
+                doc.write_sheet_map(out,0,offset,lines,None,|out|doc.append_map_rows(out,0,0,offset,lines));
+            }
+            Self::Blocks(blocks)=>blocks.write_sheet_map(out,offset,lines),
         }
     }
     fn window(&self,start:usize,count:usize)->Option<String>{
@@ -154,47 +167,29 @@ impl IncrementalDocument{
     /// Export the ordinary full-document contract, with coordinate rebasing
     /// only at the host boundary rather than during each incremental update.
     pub fn json(&self)->Result<String,&'static str>{
-        let mut sheets=Vec::new();
-        let mut maps=Vec::new();
-        let mut offset=0;
-        let mut lines=0;
+        let mut source=String::new();
+        let mut offsets=Vec::with_capacity(self.sheets.len());
+        let(mut offset,mut lines)=(0,0);
         for sheet in &self.sheets{
-            let mut local:Value=serde_json::from_str(&sheet.json()?).map_err(|_|"local JSON")?;
-            let mut ast=local["workbook"]["sheets"].as_array_mut().ok_or("sheet export")?.pop().ok_or("sheet export")?;
-            for row in ast["rows"].as_array_mut().ok_or("row export")?{
-                rebase_number(&mut row["sourceLine"],lines)?;
-            }
-            let mut map=local["sourceMap"]["sheets"].as_array_mut().ok_or("map export")?.pop().ok_or("map export")?;
-            rebase_map(&mut map,offset,lines)?;
-            sheets.push(ast);maps.push(map);
-            let source=local["source"].as_str().ok_or("local source")?;
-            offset+=source.encode_utf16().count();
-            lines+=source.bytes().filter(|b|*b==b'\n').count();
+            offsets.push((offset,lines));
+            let start=source.len();
+            sheet.append_source(&mut source);
+            let text=&source[start..];
+            offset+=text.encode_utf16().count();
+            lines+=text.bytes().filter(|b|*b==b'\n').count();
         }
-        serde_json::to_string(&serde_json::json!({"source":self.source(),"workbook":{"version":"1.0","aliases":[],"diagnostics":[],"sheets":sheets},"sourceMap":{"sheets":maps},"dependencies":[]})).map_err(|_|"incremental export")
-    }
-}
-
-pub(crate) fn rebase_number(value:&mut Value,offset:usize)->Result<(),&'static str>{
-    let n=value.as_u64().ok_or("invalid coordinate")?;
-    *value=Value::from(n.checked_add(offset as u64).ok_or("coordinate overflow")?);
-    Ok(())
-}
-pub(crate) fn rebase_map(value:&mut Value,offset:usize,lines:usize)->Result<(),&'static str>{
-    match value{
-        Value::Array(values)=>for v in values{rebase_map(v,offset,lines)?;},
-        Value::Object(obj)=>{
-            for (key,v) in obj{
-                match key.as_str(){
-                    "start"|"end"=>rebase_number(v,offset)?,
-                    "line"=>rebase_number(v,lines)?,
-                    _=>rebase_map(v,offset,lines)?,
-                }
+        Ok(crate::document::independent_json(&source,|out|{
+            for (i,(sheet,(_,lines))) in self.sheets.iter().zip(&offsets).enumerate(){
+                if i>0{out.push(',');}
+                sheet.write_workbook_sheet(out,*lines);
             }
-        }
-        _=>{}
+        },|out|{
+            for (i,(sheet,(offset,lines))) in self.sheets.iter().zip(&offsets).enumerate(){
+                if i>0{out.push(',');}
+                sheet.write_sheet_map(out,*offset,*lines);
+            }
+        }))
     }
-    Ok(())
 }
 
 #[cfg(test)]

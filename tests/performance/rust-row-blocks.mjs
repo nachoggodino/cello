@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync,writeFileSync,appendFileSync } from "node:fs";
 import { createNativeWorkbook } from "./fixtures.mjs";
-import { formatSource } from "../../dist/core/src/index.js";
+import { formatSource,parseDocument } from "../../dist/core/src/index.js";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 const results=[];
@@ -20,7 +20,12 @@ for(const rows of [250,1500,6250]){
     for(const start of [0,126,127,128,255,rows-1,rows,rows+1].filter(n=>n<=rows+1)){
       assert.deepEqual(incremental.window(0,start,40),full.window(0,start,40));
     }
+    assert.deepEqual(incremental.snapshot(),full.snapshot());
+    assert.deepEqual(incremental.snapshot(),parseDocument(source));
     assert.equal(incremental.replace(0,next),true);
+    assert.throws(()=>incremental.snapshot(0));
+    assert.deepEqual(incremental.snapshot(),parseDocument(next));
+    assert.equal(incremental.parsedBlocks,1);
     assert.equal(incremental.parsedBlocks,1);
     assert.equal(incremental.revision,1);
     assert.equal(incremental.replace(0,source),false);
@@ -101,7 +106,18 @@ for(const rows of [250,1500,6250]){
     }
     assert.equal(incremental.source(),full.source());
     const p50=a=>a.sort((x,y)=>x-y)[12];
-    editResults.push({rows,cells:rows*16,fullMs:p50(times.full),incrementalMs:p50(times.incremental)});
+    assert.deepEqual(incremental.snapshot(),full.snapshot());
+    const snapshotTimes={full:[],incremental:[]};
+    for(let i=0;i<8;i++){
+      for(const [name,session] of [["full",full],["incremental",incremental]]){
+        const t=performance.now();
+        const snapshot=session.snapshot();
+        if(i>=2)snapshotTimes[name].push(performance.now()-t);
+        assert.equal(snapshot.workbook.sheets[0].rows.length,rows+1);
+      }
+    }
+    const median=a=>a.sort((x,y)=>x-y)[Math.floor(a.length/2)];
+    editResults.push({rows,cells:rows*16,fullMs:p50(times.full),incrementalMs:p50(times.incremental),fullSnapshotMs:median(snapshotTimes.full),incrementalSnapshotMs:median(snapshotTimes.incremental)});
   }finally{full.close();incremental.close();}
 }
 writeFileSync("rust-experiment-results/row-blocks.json",JSON.stringify(results,null,2));
@@ -110,4 +126,6 @@ const lines=["","## Phase 35: row-block incremental parsing","","| Rows | Blocks
 for(const r of results)lines.push(`| ${r.rows} | ${r.blocks} | ${r.fullMs.toFixed(3)} | ${r.incrementalMs.toFixed(3)} | ${r.averageParsedBlocks} | ${r.wasmUpdateWindowMs.toFixed(3)} |`);
 lines.push("","## Retained compact command + viewport (WASM)","","| Cells | Full p50 ms | Incremental p50 ms |","| ---: | ---: | ---: |");
 for(const r of editResults)lines.push(`| ${r.cells} | ${r.fullMs.toFixed(3)} | ${r.incrementalMs.toFixed(3)} |`);
+lines.push("","## Retained full snapshot export (WASM)","","| Cells | Full p50 ms | Incremental p50 ms |","| ---: | ---: | ---: |");
+for(const r of editResults)lines.push(`| ${r.cells} | ${r.fullSnapshotMs.toFixed(3)} | ${r.incrementalSnapshotMs.toFixed(3)} |`);
 const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("rust-experiment-results/summary.md",summary);

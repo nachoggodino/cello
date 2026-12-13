@@ -29,6 +29,9 @@ impl Storage {
             Self::Partitioned(document)=>Cow::Owned(document.source()),
         }
     }
+    fn json(&self)->Result<String,&'static str>{
+        match self{Self::Full(doc)=>Ok(doc.borrow_dependent().json()),Self::Partitioned(doc)=>doc.json()}
+    }
     fn full(&self)->Result<&Document<'_>,&'static str>{
         match self{Self::Full(document)=>Ok(document.borrow_dependent()),_=>Err("full document required")}
     }
@@ -73,6 +76,8 @@ impl Session {
 
     pub fn source(&self)->Cow<'_,str>{self.document.source()}
     pub fn revision(&self)->u32{self.revision}
+    /// Export the current revision without reparsing or promoting storage.
+    pub fn snapshot_json(&self)->Result<String,&'static str>{self.document.json()}
     pub fn parsed_blocks(&self)->usize{self.last_parsed_blocks}
     pub fn window(&self,sheet:usize,start:usize,count:usize)->Option<String>{
         self.document.window(sheet,start,count)
