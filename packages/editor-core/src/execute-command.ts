@@ -6,11 +6,21 @@ import type { TableViewProjection } from "../../core/src/shared/table-view-engin
 import type { ComputedCellValues } from "./model.js";
 export type ProjectEditorView = (source: string, sheet: number, rules: readonly ViewColumnRule[], computed: ComputedCellValues) => TableViewProjection | undefined;
 
+import type { EditorHistoryRecording, EditorSessionMode } from "./session-model.js";
+export interface EditorHistoryBackend {
+  record(before: string, after: string, mode: EditorSessionMode, recording?: EditorHistoryRecording, group?: string): boolean;
+  travel(source: string, mode: EditorSessionMode, redo: boolean): string | undefined;
+  depth(mode: EditorSessionMode): { undoDepth: number; redoDepth: number };
+  clear(): void;
+  close(): void;
+}
+
 export interface ExperimentalCommandBackend {
   tryCommand(source: string, command: EditorDocumentCommand, layout: CelloSourceLayout): string | undefined;
   tryParse?: ParseEditorDocument;
   tryWorkbook?(source: string): WorkbookAst | undefined;
   tryProject?: ProjectEditorView;
+  createHistory?(limit: number): EditorHistoryBackend | undefined;
   onAccepted?(): void;
 }
 import { reduceEditorDocumentCommand } from "./document-command-reducer.js";

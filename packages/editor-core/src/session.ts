@@ -2,7 +2,7 @@ import type { CelloSourceLayout, WorkbookAst } from "../../core/src/internal.js"
 import { createEditorDocument } from "./document.js";
 import { hasEditorVerticalMerges } from "./table-view.js";
 import { executeWithViewLocks } from "./execute-command.js";
-import type { ExperimentalCommandBackend, ProjectEditorView } from "./execute-command.js";
+import type { ExperimentalCommandBackend, ProjectEditorView, EditorHistoryBackend } from "./execute-command.js";
 import { formatEditorDocument } from "./layout.js";
 import type { EditorDocumentCommand } from "./document-command-model.js";
 import type { EditorCommandResult, EditorDocument, SheetTableViewState } from "./model.js";
@@ -53,6 +53,7 @@ class EditorSessionStore implements EditorSession {
   #snapshot: EditorSessionSnapshot;
   #tableViews: Record<string, SheetTableViewState>;
   #sourceHistoryGroup: string | undefined;
+  #rustHistory: EditorHistoryBackend | undefined;
 
   constructor(options: CreateEditorSessionOptions) {
     this.#historyLimit = normalizeHistoryLimit(options.historyLimit);
@@ -87,9 +88,41 @@ class EditorSessionStore implements EditorSession {
   // Rebuild only the UI projection after asynchronous WASM initialization.
   // Source, semantic revision and both histories remain unchanged.
   refreshBackend(): void {
+    this.#activateHistory();
     if (!this.#experimentalBackend?.tryParse) return;
     const document = this.#createDocument(this.#snapshot.source);
     this.#replaceSnapshot(this.#makeSnapshot(document, this.#snapshot.revision, this.#snapshot.activeSheetName, this.#snapshot.sourceLayout));
+  }
+
+  #activateHistory(): void {
+    if (this.#rustHistory) return;
+    const history=this.#experimentalBackend?.createHistory?.(this.#historyLimit);
+    if (!history) return;
+    try {
+      // Preserve source edits made while WASM was loading, including redo
+      // and the current typing group. Release all reference snapshots once
+      // the single canonical delta history has been seeded.
+      for (const mode of ["source","visual"] as const) {
+        const current=this.#histories[mode];
+        const states=[...current.past,this.#snapshot.source,...current.future];
+        for (let i=0;i+1<states.length;i++) {
+          const group=mode==="source" && i===current.past.length-1 ? this.#sourceHistoryGroup : undefined;
+          if (!history.record(states[i]!,states[i+1]!,mode,"push",group)) throw new Error("history transfer failed");
+        }
+        let source=states.at(-1)!;
+        for (let i=0;i<current.future.length;i++) {
+          const previous=history.travel(source,mode,false);
+          if(previous===undefined)throw new Error("history transfer failed");
+          source=previous;
+        }
+        if(source!==this.#snapshot.source)throw new Error("history transfer mismatch");
+      }
+      this.#rustHistory=history;
+      this.#clearHistory("source");
+      this.#clearHistory("visual");
+    } catch {
+      history.close();
+    }
   }
 
   #createDocument(source: string): EditorDocument {
@@ -177,6 +210,11 @@ class EditorSessionStore implements EditorSession {
   }
 
   undo(mode: EditorSessionMode): boolean {
+    if(this.#rustHistory){
+      const source=this.#rustHistory.travel(this.#snapshot.source,mode,false);
+      if(source===undefined)return false;
+      this.#publishWithoutHistory(source);return true;
+    }
     const history = this.#histories[mode];
     const source = history.past.at(-1);
     if (source === undefined) {
@@ -190,6 +228,11 @@ class EditorSessionStore implements EditorSession {
   }
 
   redo(mode: EditorSessionMode): boolean {
+    if(this.#rustHistory){
+      const source=this.#rustHistory.travel(this.#snapshot.source,mode,true);
+      if(source===undefined)return false;
+      this.#publishWithoutHistory(source);return true;
+    }
     const history = this.#histories[mode];
     const source = history.future[0];
     if (source === undefined) {
@@ -234,11 +277,17 @@ class EditorSessionStore implements EditorSession {
   #publish(options: PublishOptions): void {
     const previousSource = this.#snapshot.source;
     if (options.mode === "external") {
+      this.#rustHistory?.clear();
       this.#clearHistory("source");
       this.#clearHistory("visual");
       this.#tableViews = createInitialTableViews(options.document);
     } else {
       this.#tableViews = reconcileTableViews(options.document, this.#tableViews);
+      if(this.#rustHistory){
+        if(!this.#rustHistory.record(previousSource,options.document.source,options.mode,options.recording,options.historyGroup)){
+          throw new Error("Rust history rejected a published edit");
+        }
+      } else {
       const history = this.#histories[options.mode];
       const merge =
         options.mode === "source" &&
@@ -252,6 +301,7 @@ class EditorSessionStore implements EditorSession {
       history.future = [];
       this.#clearHistory(options.mode === "source" ? "visual" : "source");
       this.#sourceHistoryGroup = options.mode === "source" ? options.historyGroup : undefined;
+      }
     }
     const activeSheetName = resolveActiveSheetName(options.document, this.#snapshot.activeSheetName);
     this.#replaceSnapshot(this.#makeSnapshot(options.document, this.#snapshot.revision + 1, activeSheetName, this.#documentOptions.sourceLayout ?? "compact"));
@@ -279,10 +329,16 @@ class EditorSessionStore implements EditorSession {
       activeSheetName,
       tableViews: cloneTableViews(this.#tableViews),
       histories: {
-        source: historyState(this.#histories.source),
-        visual: historyState(this.#histories.visual)
+        source: this.#historyState("source"),
+        visual: this.#historyState("visual")
       }
     };
+  }
+
+  #historyState(mode: EditorSessionMode): EditorSessionHistoryState {
+    const depths=this.#rustHistory?.depth(mode);
+    if(!depths)return historyState(this.#histories[mode]);
+    return {...depths,canUndo:depths.undoDepth>0,canRedo:depths.redoDepth>0};
   }
 
   #replaceSnapshot(snapshot: EditorSessionSnapshot): void {

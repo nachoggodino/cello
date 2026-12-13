@@ -193,3 +193,19 @@ test("Rust projects actual visual filters and evaluated cells", async ({ page })
   await expect(grid).not.toContainText("Small");
   await expect.poll(() => page.locator("html").getAttribute("data-rust-projections").then(Number)).toBeGreaterThan(0);
 });
+
+test("Rust history retains incomplete source across parser fallback", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.addEventListener("cello:rust-history", () => {document.documentElement.dataset.rustHistory="ready";});
+  });
+  await page.goto("/?engine=rust");
+  await expect(page.locator("html")).toHaveAttribute("data-rust-history","ready");
+  const editor=page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
+  await editor.fill("@sheet S\n|1|");
+  await editor.fill("@sheet S\n|1|2");
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor).toContainText("|1|");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(editor).toContainText("|1|2");
+});

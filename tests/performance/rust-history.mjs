@@ -82,6 +82,33 @@ for(const incremental of [false,true]){
     assert.equal(session.replace(session.revision,original),true);parity();
   }finally{session.close();}
 }
+// Host history is independent of parser support and preserves every UTF-16
+// code unit, even during incomplete source edits and grouped no-op changes.
+const detached=host.open("@sheet S\n|1|");
+try{
+  assert.equal(detached.detachHistory(),true);
+  assert.equal(detached.edit(0,0,0,0,"2"),true);
+  assert.equal(detached.historyBytes(),0);
+  assert.equal(detached.undo(1),false);
+}finally{detached.close();}
+const history=host.createHistory(3);
+try{
+  const a="@sheet S\n|😀|",b="@sheet S\n|\ud83d",c="@sheet S\n|";
+  assert.equal(history.record(a,b,"source","push","typing"),true);
+  assert.equal(history.record(b,c,"source","merge","typing"),true);
+  assert.deepEqual(history.depth("source"),{undoDepth:1,redoDepth:0});
+  assert.equal(history.travel(c,"source",false),a);
+  assert.equal(history.travel(a,"source",true),c);
+  assert.equal(history.record(c,b,"visual"),true);
+  assert.deepEqual(history.depth("source"),{undoDepth:0,redoDepth:0});
+  assert.equal(history.travel(b,"visual",false),c);
+  assert.equal(history.travel(c,"visual",true),b);
+  assert.equal(history.record(b,"","source"),true);
+  assert.equal(history.travel("","source",false),b);
+  assert.equal(history.travel(b,"source",true),"");
+  history.clear();
+  assert.equal(history.travel("","source",false),undefined);
+}finally{history.close();}
 writeFileSync("rust-experiment-results/history.json",JSON.stringify(results,null,2));
 const lines=["","## Phase 13: reversible source deltas","","Logical UTF-8 history payload, not measured JS heap or process RSS.","","| Cells | Edits | Full snapshots bytes | Delta bytes | Reduction |","| ---: | ---: | ---: | ---: | ---: |"];
 for(const r of results)lines.push(`| ${r.cells} | ${r.edits} | ${r.snapshotUtf8Bytes} | ${r.deltaUtf8Bytes} | ${(100*(1-r.deltaUtf8Bytes/r.snapshotUtf8Bytes)).toFixed(3)}% |`);

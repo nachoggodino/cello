@@ -1,9 +1,9 @@
 // Temporary cutover adapter: Rust owns parsing and supported commands; the
-// reference editor still checks command semantics and owns UI/history state.
+// reference editor still checks command semantics and owns UI state.
 import type { EditorDocumentCommand } from "@cello/editor-core";
 import type { ParsedCelloDocument, WorkbookAst } from "@cello/core";
 import { createWasmHost } from "../../../packages/core/src/wasm/host.js";
-import type { WasmHost, WasmDocument, WasmCellEdit, WasmComputedCell } from "../../../packages/core/src/wasm/host.js";
+import type { WasmHost, WasmDocument, WasmCellEdit, WasmComputedCell, WasmHistory } from "../../../packages/core/src/wasm/host.js";
 
 import type { ProjectEditorView } from "../../../packages/editor-core/src/execute-command.js";
 
@@ -14,6 +14,7 @@ export interface RustCommandBackend {
   tryParse(source: string): ParsedCelloDocument | undefined;
   tryWorkbook(source: string): WorkbookAst | undefined;
   tryProject: ProjectEditorView;
+  createHistory(limit: number): WasmHistory | undefined;
   dispose(): void;
 }
 let loading: Promise<WasmHost> | undefined;
@@ -127,7 +128,8 @@ export async function loadRustCommandBackend(): Promise<RustCommandBackend | und
   let computedRevision = -1;
   let computedDocument: WasmDocument | undefined;
   let computedInput: Parameters<ProjectEditorView>[3] | undefined;
-  const dispose = () => {
+  let history: WasmHistory | undefined;
+  const disposeDocument = () => {
     session?.close();
     session = undefined;
     currentSource = undefined;
@@ -138,26 +140,31 @@ export async function loadRustCommandBackend(): Promise<RustCommandBackend | und
   const synchronize = (source: string): WasmDocument | undefined => {
     if (session && source !== currentSource) {
       if (!session.replace(session.revision, source)) {
-        dispose();
+        disposeDocument();
         return undefined;
       }
       currentSource = source;
     }
     if (!session) {
       session = host.open(source, true);
+      if(!session.detachHistory()){disposeDocument();return undefined;}
       currentSource = source;
     }
     return session;
   };
   return {
-    dispose,
+    dispose() {disposeDocument();history?.close();history=undefined;},
+    createHistory(limit) {
+      try {history?.close();history=host.createHistory(limit);return history;}
+      catch {history=undefined;return undefined;}
+    },
     tryParse(source) {
       try { return synchronize(source)?.snapshot(); }
-      catch { dispose(); return undefined; }
+      catch { disposeDocument(); return undefined; }
     },
     tryWorkbook(source) {
       try { return synchronize(source)?.workbook(); }
-      catch { dispose(); return undefined; }
+      catch { disposeDocument(); return undefined; }
     },
     tryProject(source, sheet, rules, computed) {
       try {
@@ -191,7 +198,7 @@ export async function loadRustCommandBackend(): Promise<RustCommandBackend | und
         currentSource = document.source();
         return currentSource;
       } catch {
-        dispose();
+        disposeDocument();
         return undefined;
       }
     }

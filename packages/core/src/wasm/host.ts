@@ -18,13 +18,14 @@ const numericExports = [
   "document_edit_scalar", "document_edit_token", "document_edit_batch", "document_edit_token_batch",
   "document_insert_row", "document_insert_column", "document_append_sheet", "document_remove_sheet",
   "document_rename_sheet", "document_save_view", "document_undo", "document_redo", "document_set_computed",
-  "document_set_source", "document_set_history_limit"
+  "document_set_source", "document_set_history_limit", "document_detach_history",
+  "history_open", "history_close", "history_clear", "history_record"
 ] as const;
 const packedExports = [
   "format_semantic", "parse_native_document", "document_revision", "document_source", "document_snapshot", "document_workbook",
   "document_window", "document_project", "document_project_saved", "document_project_collated",
   "document_sort_keys", "document_saved_rules", "document_project_evaluated", "document_render_body",
-  "document_parsed_blocks", "document_history_bytes", "document_history_depth"
+  "document_parsed_blocks", "document_history_bytes", "document_history_depth", "history_depth", "history_travel"
 ] as const;
 type Wasm = { memory: WebAssembly.Memory; release: (pointer: number, length: number) => void }
   & Record<(typeof numericExports)[number], (...args: number[]) => number>
@@ -63,7 +64,9 @@ export async function createWasmHost(bytes: BufferSource) {
 
   function input<T>(value: string, fn: (pointer: number, length: number) => T): T {
     if (!wellFormed(value)) throw new Error("ill-formed UTF-16 source");
-    const bytes = encoder.encode(value);
+    return inputBytes(encoder.encode(value),fn);
+  }
+  function inputBytes<T>(bytes: Uint8Array, fn: (pointer: number, length: number) => T): T {
     const ptr = e.allocate(bytes.length) >>> 0;
     try {
       new Uint8Array(e.memory.buffer, ptr, bytes.length).set(bytes);
@@ -79,6 +82,54 @@ export async function createWasmHost(bytes: BufferSource) {
     } finally { e.release(ptr, len); }
   }
   const json = <T>(packed: bigint): T => JSON.parse(output(packed)) as T;
+  function encodeUnits(value: string): Uint8Array {
+    const bytes = new Uint8Array(value.length * 2);
+    const view = new DataView(bytes.buffer);
+    for (let i=0;i<value.length;i++) view.setUint16(i*2,value.charCodeAt(i),true);
+    return bytes;
+  }
+  function decodeUnits(packed: bigint): string {
+    const ptr = Number(packed & 0xffffffffn), len = Number(packed >> 32n & 0xffffffffn);
+    try {
+      if (len % 2 !== 0) throw new Error("invalid UTF-16 history");
+      const view = new DataView(e.memory.buffer,ptr,len);
+      const pieces: string[] = [];
+      for (let i=0;i<len;i+=8192) {
+        const units: number[] = [];
+        for (let j=i;j<Math.min(i+8192,len);j+=2) units.push(view.getUint16(j,true));
+        pieces.push(String.fromCharCode(...units));
+      }
+      return pieces.join("");
+    } finally { e.release(ptr,len); }
+  }
+  function createHistory(limit: number) {
+    requireIndexes(limit);
+    const id=e.history_open(limit)>>>0;
+    if (!id) throw new Error("invalid history limit");
+    let closed=false;
+    const live=()=>{if(closed)throw new Error("closed history");};
+    return {
+      record(before: string, after: string, mode: HistoryMode, recording: "push" | "merge" = "push", group?: string) {
+        live();
+        const flags=(group===undefined?0:1)|(recording==="merge"?2:0);
+        return inputBytes(encodeUnits(before),(bp,bl)=>inputBytes(encodeUnits(after),(ap,al)=>
+          inputBytes(encodeUnits(group??""),(gp,gl)=>Boolean(e.history_record(id,bp,bl,ap,al,historyMode(mode),gp,gl,flags)))));
+      },
+      travel(source: string, mode: HistoryMode, redo: boolean) {
+        live();
+        const packed=inputBytes(encodeUnits(source),(ptr,len)=>e.history_travel(id,ptr,len,historyMode(mode),Number(redo)));
+        return packed===0n?undefined:decodeUnits(packed);
+      },
+      depth(mode: HistoryMode) {
+        live();
+        const value=e.history_depth(id,historyMode(mode));
+        if(value===-1n||value===0xffffffffffffffffn)throw new Error("invalid history");
+        return {undoDepth:Number(value&0xffffffffn),redoDepth:Number((value>>32n)&0xffffffffn)};
+      },
+      clear() {live();if(!e.history_clear(id))throw new Error("invalid history");},
+      close() {if(!closed){e.history_close(id);closed=true;}}
+    };
+  }
   const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
   function open(source: string, incremental = false) {
     const id = input(source, incremental ? e.open_document_incremental : e.open_document) >>> 0;
@@ -142,6 +193,7 @@ export async function createWasmHost(bytes: BufferSource) {
         return { undoDepth: Number(value & 0xffffffffn), redoDepth: Number((value >> 32n) & 0xffffffffn) };
       },
       setHistoryLimit(limit: number) { return mutate(e.document_set_history_limit, limit); },
+      detachHistory() { return mutate(e.document_detach_history); },
       source() { live(); return output(e.document_source(id)); },
       workbook(expected = revision()) {
         live(); requireIndexes(expected);
@@ -222,7 +274,7 @@ export async function createWasmHost(bytes: BufferSource) {
     };
   }
   return {
-    open, initializationMs,
+    open, createHistory, initializationMs,
     memoryBytes: () => e.memory.buffer.byteLength,
     formatSource(source: string, layout: Layout) {
       return output(input(source, (ptr, len) => e.format_semantic(ptr, len, layoutFlag(layout))));
@@ -234,3 +286,4 @@ export async function createWasmHost(bytes: BufferSource) {
 }
 export type WasmHost = Awaited<ReturnType<typeof createWasmHost>>;
 export type WasmDocument = ReturnType<WasmHost["open"]>;
+export type WasmHistory = ReturnType<WasmHost["createHistory"]>;

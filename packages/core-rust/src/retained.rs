@@ -60,19 +60,17 @@ impl Storage {
         match self{Self::Partitioned(document)=>document.parsed_blocks(),Self::Full(_)=>0}
     }
 }
-#[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub enum HistoryMode { Visual, Source }
+pub use crate::history::HistoryMode;
+use crate::history::History;
+#[cfg(test)]
+use crate::history::Change;
 
 pub struct Session {
     document: Storage,
     prefer_incremental:bool,
     last_parsed_blocks:usize,
     revision: u32,
-    past: std::collections::VecDeque<Change>,
-    future: Vec<Change>,
-    history_mode: Option<HistoryMode>,
-    history_group: Option<String>,
-    history_limit: usize,
+    history: Option<History>,
     collation: Option<CollationCache>,
     computed: Option<crate::computed::ComputedValues>,
 }
@@ -88,11 +86,7 @@ impl Session {
             prefer_incremental,
             last_parsed_blocks,
             revision: 0,
-            past: std::collections::VecDeque::new(),
-            future: Vec::new(),
-            history_mode: None,
-            history_group: None,
-            history_limit: 100,
+            history: Some(History::new(100)?),
             collation: None,
             computed: None,
         })
@@ -135,31 +129,13 @@ impl Session {
         self.computed = None;
     }
 
-    fn push_past(&mut self, change: Change) {
-        if self.past.len() == self.history_limit { self.past.pop_front(); }
-        self.past.push_back(change);
-    }
-
-    fn clear_history(&mut self){
-        self.past.clear();self.future.clear();self.history_mode=None;self.history_group=None;
-    }
-
-    pub fn history_depth(&self,mode:HistoryMode)->(usize,usize){
-        if self.history_mode==Some(mode){(self.past.len(),self.future.len())}else{(0,0)}
-    }
-
-    pub fn set_history_limit(&mut self,limit:usize)->Result<(),&'static str>{
-        if limit==0{return Err("invalid history limit");}
-        self.history_limit=limit;
-        while self.past.len()>limit{self.past.pop_front();}
-        if self.future.len()>limit{self.future.drain(..self.future.len()-limit);}
-        Ok(())
-    }
-
-    /// Bytes of changed text retained by the active history (excludes metadata/capacity).
-    pub fn history_bytes(&self) -> usize {
-        self.past.iter().chain(&self.future).map(|c| c.before.len()+c.after.len()).sum()
-    }
+    /// Browser composition hosts can own the same delta engine separately
+    /// from speculative parsing/commands. Never retain two history stacks.
+    pub fn detach_history(&mut self){self.history=None;}
+    fn clear_history(&mut self){if let Some(h)=&mut self.history{h.clear();}}
+    pub fn history_depth(&self,mode:HistoryMode)->(usize,usize){self.history.as_ref().map_or((0,0),|h|h.depth(mode))}
+    pub fn set_history_limit(&mut self,limit:usize)->Result<(),&'static str>{self.history.as_mut().ok_or("history detached")?.set_limit(limit)}
+    pub fn history_bytes(&self)->usize{self.history.as_ref().map_or(0,History::bytes)}
 
     /// External replacement resets both mode histories, like the existing editor.
     pub fn replace(&mut self, expected: u32, source: String) -> Result<(), &'static str> {
@@ -226,17 +202,12 @@ impl Session {
 
     fn move_history(&mut self,expected:u32,mode:HistoryMode,forward:bool)->Result<bool,&'static str>{
         if expected!=self.revision{return Err("stale revision");}
-        if self.history_mode!=Some(mode){return Ok(false);}
-        let change=if forward{self.future.last()}else{self.past.back()};
-        let Some(change)=change else{return Ok(false);};
-        let source=change.apply(self.source().as_ref(),forward)?;
+        let Some(history)=self.history.as_ref()else{return Ok(false);};
+        let Some(bytes)=history.preview(self.source().as_bytes(),mode,forward)?else{return Ok(false);};
+        let source=String::from_utf8(bytes).map_err(|_|"invalid UTF-8 history")?;
         let prepared=self.prepare(expected,source)?;
         let revision=self.revision.checked_add(1).ok_or("revision exhausted")?;
-        if forward{
-            let change=self.future.pop().unwrap();
-            self.push_past(change);
-        }else{self.future.push(self.past.pop_back().unwrap());}
-        self.history_group=None;
+        self.history.as_mut().unwrap().advance(forward);
         if let Some((document,revision))=prepared{self.install(document,revision);}
         else{
             // A typing group may return to its starting text. Undo/redo still
@@ -304,32 +275,6 @@ impl Session {
     }}
 }
 
-/// Reversible source delta, bounded to UTF-8 scalar boundaries. The source remains
-/// authoritative; applying a delta validates the exact replaced fragment.
-struct Change {
-    offset: usize,
-    before: String,
-    after: String,
-}
-impl Change {
-    fn between(before: &str, after: &str) -> Self {
-        let mut start = before.as_bytes().iter().zip(after.as_bytes()).take_while(|(a,b)|a==b).count();
-        while !before.is_char_boundary(start) || !after.is_char_boundary(start) { start -= 1; }
-        let mut suffix = before.as_bytes()[start..].iter().rev().zip(after.as_bytes()[start..].iter().rev()).take_while(|(a,b)|a==b).count();
-        while !before.is_char_boundary(before.len()-suffix) || !after.is_char_boundary(after.len()-suffix) { suffix -= 1; }
-        Self { offset:start,before:before[start..before.len()-suffix].into(),after:after[start..after.len()-suffix].into() }
-    }
-
-    fn apply(&self, source:&str, forward:bool)->Result<String,&'static str>{
-        let (old,new)=if forward{(&self.before,&self.after)}else{(&self.after,&self.before)};
-        let end=self.offset.checked_add(old.len()).ok_or("history offset")?;
-        if source.get(self.offset..end)!=Some(old.as_str()){return Err("history source mismatch");}
-        let mut next=String::with_capacity(source.len()-old.len()+new.len());
-        next.push_str(&source[..self.offset]);next.push_str(new);next.push_str(&source[end..]);
-        Ok(next)
-    }
-}
-
 #[cfg(test)]
 mod delta_tests {
     use super::*;
@@ -374,9 +319,9 @@ mod delta_tests {
     #[test]
     fn reversible_unicode_and_history_bound() {
         for (a,b) in [("a😀z","a😎z"),("é","e"),("","😀"),("abc","ab"),("xéx","yéy"),("a\r\nb","a\r\n😀b")] {
-            let change=Change::between(a,b);
-            assert_eq!(change.apply(a,true).unwrap(),b);
-            assert_eq!(change.apply(b,false).unwrap(),a);
+            let change=Change::between(a.as_bytes(),b.as_bytes());
+            assert_eq!(change.apply(a.as_bytes(),true).unwrap(),b.as_bytes());
+            assert_eq!(change.apply(b.as_bytes(),false).unwrap(),a.as_bytes());
         }
         let original="@sheet S\n|1|";
         let mut session=Session::open(original.into()).unwrap();
@@ -384,7 +329,7 @@ mod delta_tests {
             let next=if i%2==0{"2"}else{"1"};
             session.edit(session.revision(),0,0,0,next,Layout::Compact).unwrap();
         }
-        assert_eq!(session.past.len(),100);
+        assert_eq!(session.history_depth(HistoryMode::Visual).0,100);
         assert_eq!(session.history_bytes(),200);
         for _ in 0..100 {assert!(session.undo(session.revision()).unwrap());}
         assert!(!session.undo(session.revision()).unwrap());
@@ -517,21 +462,11 @@ impl Session{
     }
 
     fn record_change(&mut self,document:Storage,revision:u32,mode:HistoryMode,merge:bool,group:Option<&str>)->Result<(),&'static str>{
-        let before=self.source();
-        let after=document.source();
-        let compose=mode==HistoryMode::Source&&self.history_mode==Some(mode)&&merge&&group.is_some()
-            &&self.history_group.as_deref()==group&&!self.past.is_empty();
-        let change=if compose{
-            let original=self.past.back().unwrap().apply(before.as_ref(),false)?;
-            Change::between(&original,after.as_ref())
-        }else{Change::between(before.as_ref(),after.as_ref())};
-        drop(before);drop(after);
-        if self.history_mode!=Some(mode){self.clear_history();}
-        if compose{self.past.pop_back();}
-        self.push_past(change);
-        self.future.clear();
-        self.history_mode=Some(mode);
-        self.history_group=group.map(str::to_owned);
+        if let Some(history)=&mut self.history{
+            let before=self.document.source();
+            let after=document.source();
+            history.record(before.as_bytes(),after.as_bytes(),mode,merge,group.map(str::as_bytes))?;
+        }
         self.install(document,revision);
         Ok(())
     }

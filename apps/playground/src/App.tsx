@@ -58,6 +58,11 @@ export function App() {
               if (projection) window.dispatchEvent(new Event("cello:rust-projection"));
               return projection;
             },
+            createHistory: (limit: number) => {
+              const history=rustBackend.current?.createHistory(limit);
+              if(history)window.dispatchEvent(new Event("cello:rust-history"));
+              return history;
+            },
             onAccepted: () => { window.dispatchEvent(new Event("cello:rust-command")); }
           } }
         : {}),

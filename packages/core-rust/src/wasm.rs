@@ -25,11 +25,13 @@ use std::collections::BTreeMap;
 
 thread_local! {
     static SESSIONS: RefCell<BTreeMap<u32, Session>> = RefCell::new(BTreeMap::new());
+    static HISTORIES: RefCell<BTreeMap<u32, crate::history::History>> = RefCell::new(BTreeMap::new());
     static NEXT_HANDLE: Cell<u32> = const { Cell::new(1) };
 }
 
-fn packed_string(output: String) -> u64 {
-    let output = output.into_bytes().into_boxed_slice();
+fn packed_string(output: String) -> u64 {packed_bytes(output.into_bytes())}
+fn packed_bytes(output:Vec<u8>)->u64{
+    let output = output.into_boxed_slice();
     let len = output.len() as u64;
     let ptr = Box::into_raw(output) as *mut u8 as u32;
     (len << 32) | u64::from(ptr)
@@ -47,14 +49,17 @@ pub unsafe extern "C" fn open_document_incremental(ptr:*const u8,len:usize)->u32
     let Ok(session)=Session::open_incremental(source.to_owned())else{return 0;};
     register(session)
 }
-fn register(session:Session)->u32{
-    NEXT_HANDLE.with(|next| {
-        let id = next.get();
-        let Some(following) = id.checked_add(1) else { return 0; };
-        next.set(following);
-        SESSIONS.with(|sessions| sessions.borrow_mut().insert(id, session));
-        id
+fn next_handle()->u32{
+    NEXT_HANDLE.with(|next|{
+        let id=next.get();
+        let Some(following)=id.checked_add(1)else{return 0;};
+        next.set(following);id
     })
+}
+fn register(session:Session)->u32{
+    let id=next_handle();
+    if id!=0{SESSIONS.with(|sessions|sessions.borrow_mut().insert(id,session));}
+    id
 }
 
 #[no_mangle]
@@ -125,6 +130,56 @@ unsafe fn edit_batch(id:u32,expected:u32,ptr:*const u8,len:usize,pretty:u32,toke
         let mut sessions = sessions.borrow_mut();
         let Some(session) = sessions.get_mut(&id) else { return 0; };
         u32::from(if token {session.edit_tokens(expected,&edits,layout)} else {session.edit_batch(expected,&edits,layout)}.is_ok())
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn document_detach_history(id:u32)->u32{
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|{s.detach_history();1}))
+}
+
+#[no_mangle]
+pub extern "C" fn history_open(limit:usize)->u32{
+    let Ok(history)=crate::history::History::new(limit)else{return 0;};
+    let id=next_handle();
+    if id!=0{HISTORIES.with(|histories|histories.borrow_mut().insert(id,history));}
+    id
+}
+#[no_mangle]
+pub extern "C" fn history_close(id:u32)->u32{
+    HISTORIES.with(|histories|u32::from(histories.borrow_mut().remove(&id).is_some()))
+}
+#[no_mangle]
+pub extern "C" fn history_clear(id:u32)->u32{
+    HISTORIES.with(|histories|histories.borrow_mut().get_mut(&id).map_or(0,|h|{h.clear();1}))
+}
+#[no_mangle]
+pub extern "C" fn history_depth(id:u32,mode:u32)->u64{
+    let Some(mode)=history_mode(mode)else{return u64::MAX;};
+    HISTORIES.with(|histories|histories.borrow().get(&id).map_or(u64::MAX,|h|{
+        let (undo,redo)=h.depth(mode);((redo as u64)<<32)|undo as u64
+    }))
+}
+#[no_mangle]
+pub unsafe extern "C" fn history_record(id:u32,before:*const u8,before_len:usize,after:*const u8,after_len:usize,mode:u32,group:*const u8,group_len:usize,flags:u32)->u32{
+    let Some(mode)=history_mode(mode)else{return 0;};
+    if flags>3||before_len%2!=0||after_len%2!=0||group_len%2!=0{return 0;}
+    let before=std::slice::from_raw_parts(before,before_len);
+    let after=std::slice::from_raw_parts(after,after_len);
+    let group=std::slice::from_raw_parts(group,group_len);
+    HISTORIES.with(|histories|histories.borrow_mut().get_mut(&id).map_or(0,|h|
+        u32::from(h.record(before,after,mode,flags&2!=0,(flags&1!=0).then_some(group)).is_ok())))
+}
+#[no_mangle]
+pub unsafe extern "C" fn history_travel(id:u32,source:*const u8,len:usize,mode:u32,forward:u32)->u64{
+    let Some(mode)=history_mode(mode)else{return 0;};
+    if len%2!=0||forward>1{return 0;}
+    let source=std::slice::from_raw_parts(source,len);
+    HISTORIES.with(|histories|{
+        let mut histories=histories.borrow_mut();
+        let Some(history)=histories.get_mut(&id)else{return 0;};
+        let Ok(Some(next))=history.preview(source,mode,forward!=0)else{return 0;};
+        history.advance(forward!=0);packed_bytes(next)
     })
 }
 

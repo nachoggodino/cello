@@ -10,6 +10,7 @@ pub mod computed;
 pub mod document;
 pub mod foreign;
 pub mod incremental;
+mod history;
 pub mod projection;
 pub mod render;
 pub mod retained;
