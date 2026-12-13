@@ -3,11 +3,12 @@ import { realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { evaluate } from "../../core/src/evaluator/evaluate.js";
+import { evaluate, evaluateOwned } from "../../core/src/evaluator/evaluate.js";
+import type { WorkbookAst } from "../../core/src/shared/types.js";
 import { formatSource } from "../../core/src/formatter/source-layout.js";
 import { parse } from "../../core/src/parser/parse.js";
 import { render } from "../../core/src/renderer/render.js";
-import { validate } from "../../core/src/validator/validate.js";
+import { validate, validateDiagnostics } from "../../core/src/validator/validate.js";
 import { VERSION } from "../../core/src/version.js";
 import { createNodeExternalSourceOptions } from "../../core/src/node.js";
 import { startServe } from "./serve.js";
@@ -39,6 +40,9 @@ export function createCliDeps(overrides: Partial<CliDeps> = {}): CliDeps {
 }
 
 export async function runCli(argv: string[], deps: CliDeps = createCliDeps()): Promise<number> {
+  if (argv[2] === "--internal-rust-ast") {
+    return runRustAstHost(argv.slice(3), deps);
+  }
   const request = parseCliRequest(argv, deps.cwd);
   if (request && "error" in request) {
     deps.stderrWrite(`${request.error}\n`);
@@ -140,6 +144,38 @@ async function runCliRequest(request: CliRequest | HelpRequest | VersionRequest,
   };
 
   return handlers[request.command]();
+}
+
+// Private subprocess protocol. Do not resolve or read a CEL file here: the
+// native parser has already produced the workbook, including diagnostics.
+async function runRustAstHost(args: string[], deps: CliDeps): Promise<number> {
+  const [command, ...options] = args;
+  if (command !== "evaluate" && command !== "validate" && command !== "render") {
+    throw new Error("Unsupported Rust AST host operation");
+  }
+  const request = parseCliRequest(["node", "cello", command, "__rust_ast__", ...options], deps.cwd);
+  if (!request || "error" in request || !("inputPath" in request)) {
+    throw new Error(request && "error" in request ? request.error : "Invalid Rust AST host options");
+  }
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of process.stdin) {
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += bytes.length;
+    if (size > 128 * 1024 * 1024) throw new Error("Rust AST host input exceeds 128 MiB");
+    chunks.push(bytes);
+  }
+  const ast = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size))) as WorkbookAst;
+  if (!ast || ast.version !== "1.0" || !Array.isArray(ast.sheets) || !Array.isArray(ast.aliases) || !Array.isArray(ast.diagnostics)) {
+    throw new Error("Invalid Rust workbook AST");
+  }
+  if (command === "evaluate") return writeStdoutJson(await evaluateOwned(ast), deps.stdoutWrite);
+  if (command === "validate") return writeValidationResult(validateDiagnostics(await evaluateOwned(ast)), deps.stdoutWrite);
+  const evaluated = request.evaluate ? await evaluateOwned(ast) : ast;
+  return writeCliOutput(await render(evaluated, {
+    evaluate: false,
+    ...(request.renderFormat ? { format: request.renderFormat } : {})
+  }), request.outPath, deps);
 }
 
 async function runServeRequest(request: CliRequest, deps: CliDeps): Promise<number> {

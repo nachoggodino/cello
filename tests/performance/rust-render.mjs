@@ -42,7 +42,36 @@ try{
   assert.deepEqual(JSON.parse(ok(run(["validate",input],env))),await validate(readFileSync(input,"utf8")));
   const html=ok(run(["render",input,"--format","fragment"],env));
   assert(html.includes("cello-workbook"));
+  // The host can only see the AST, not the original CEL path.
+  const spy=join(dir,"host-spy.mjs");
+  writeFileSync(spy,`import {readFileSync} from "node:fs";const ast=JSON.parse(readFileSync(0,"utf8"));console.log(JSON.stringify({args:process.argv.slice(2),ast}));`);
+  const observed=JSON.parse(ok(run(["evaluate",input],{...process.env,CELLO_HOST_CLI:spy})));
+  assert.deepEqual(observed.args,["--internal-rust-ast","evaluate"]);
+  assert.deepEqual(observed.ast,parse(readFileSync(input,"utf8")));
+  // Non-formula evaluation and validation are completely native.
+  writeFileSync(input,"@sheet Literal\\n| TRUE | 42 |");
+  const noHost={...process.env,CELLO_HOST_CLI:""};
+  assert.deepEqual(JSON.parse(ok(run(["evaluate",input],noHost))),await evaluate(parse(readFileSync(input,"utf8"))));
+  assert.deepEqual(JSON.parse(ok(run(["validate",input],noHost))),await validate(readFileSync(input,"utf8")));
+  // Errors and named references are produced by the same HyperFormula host.
+  for(const source of [
+    "@sheet S\\n@header | Price | Qty | Total |\\n| 2 | 3 | =Price*Qty |\\n| 4 | 5 | =SUM(Total) |",
+    "@sheet S\\n| =1/0 | =MISSING() | =1+ |",
+    "@sheet Café\\n|1|\\n@sheet Café\\n|2|"
+  ]){
+    writeFileSync(input,source);
+    assert.deepEqual(JSON.parse(ok(run(["evaluate",input],env))),await evaluate(parse(source)));
+    const validation=run(["validate",input],env),expectedValidation=await validate(source);
+    assert.equal(validation.status,expectedValidation.valid?0:1,validation.stderr);
+    assert.deepEqual(JSON.parse(validation.stdout),expectedValidation);
+  }
+  writeFileSync(input,"@sheet S\\n| =1+2 |");
+  const notEvaluated=ok(run(["render",input,"--no-eval","--format","fragment"],env));
+  assert(notEvaluated.includes("=1+2"));
+  const renderedFile=join(dir,"rendered.html");
+  ok(run(["render",input,"-o",renderedFile],env));
+  assert(readFileSync(renderedFile,"utf8").includes("cello-workbook"));
   writeFileSync(input,"@sheet S\n| 1 [bg:red] |");
   assert.equal(run(["render-body",input]).status,1);
 }finally{rmSync(dir,{recursive:true,force:true});}
-console.log("Native static workbook-body parity, escaping, merges and HyperFormula CLI delegation passed.");
+console.log("Native static workbook-body parity, escaping, merges and Rust AST-only HyperFormula CLI boundary passed.");

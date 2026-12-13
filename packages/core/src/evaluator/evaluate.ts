@@ -5,8 +5,11 @@ import { resolveWorkbookIdentity } from "../shared/identity.js";
 
 /** Evaluates formula cells in a cloned workbook and returns structured diagnostics. */
 export async function evaluate(ast: WorkbookAst, options: EvaluateOptions = {}): Promise<WorkbookAst> {
-  const output = deepClone(ast);
+  return evaluateOwned(deepClone(ast), options);
+}
 
+/** Evaluates an exclusively owned AST received from the Rust boundary. */
+export async function evaluateOwned(output: WorkbookAst, options: EvaluateOptions = {}): Promise<WorkbookAst> {
   const identity = resolveWorkbookIdentity(output);
   if (identity.ambiguous) {
     if (!output.diagnostics.some((diagnostic) => diagnostic.code === "duplicate-sheet-identity" || diagnostic.code === "duplicate-alias-identity")) {

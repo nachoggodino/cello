@@ -587,7 +587,13 @@ impl Workbook<'_> {
     pub fn cell_count(&self) -> usize {
         self.sheets.iter().flat_map(|s| &s.rows).map(|r| r.cells.len()).sum()
     }
-    /// JSON adapter for differential tests; not part of the timed parser.
+    /// A literal-only unambiguous workbook needs no external evaluation.
+    pub fn requires_evaluation_host(&self)->bool{
+        self.diagnostics.iter().any(|d|matches!(d.location,DiagnosticLocation::Identity{..}))
+            || self.sheets.iter().flat_map(|s|&s.rows).flat_map(|r|&r.cells).any(|c|c.kind=="formula")
+    }
+
+    /// Canonical host JSON contract; not part of the timed parser.
     pub fn json(&self) -> String {
         let mut out = String::from(r#"{"version":"1.0","aliases":"#);
         array(&mut out, &self.aliases, |out, _, a| {

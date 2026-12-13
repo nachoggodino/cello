@@ -1,9 +1,23 @@
-//! Experimental native CLI. Filesystem authority is restricted to explicit CLI
-//! arguments: a CEL declaration never implicitly reads another file.
+//! Native CLI for the canonical Rust core. Filesystem authority is restricted
+//! to explicit CLI arguments; formulas cross the host boundary as an AST.
 use cello_core_experiment::{document::{parse_document,format_native},semantic::parse,Layout};
-use std::{env,fs,io::{self,Write},path::Path,process::ExitCode};
+use std::{env,fs,io::{self,Write},path::Path,process::{ExitCode,Command,Stdio}};
 
-const HELP:&str="Usage: cello-rust version | parse <file.cel> | document <file.cel> | render-body <file.cel> | validate-structure <file.cel> | format <file.cel> --check | format <file.cel> -o <new-file.cel> [--compact]\nExperimental native subset; formulas are not evaluated. Output files must not exist.\n";
+const HELP:&str="Usage: cello-rust version | parse <file.cel> | document <file.cel> | evaluate <file.cel> | validate <file.cel> | render <file.cel> | render-body <file.cel> | validate-structure <file.cel> | format <file.cel> --check | format <file.cel> -o <new-file.cel> [--compact]\nFormula evaluation requires the HyperFormula host. Native format output files must not exist.\n";
+
+fn host_cli()->Result<std::ffi::OsString,&'static str>{
+    env::var_os("CELLO_HOST_CLI").filter(|p|!p.is_empty()).ok_or("set CELLO_HOST_CLI to the Cello Node host path")
+}
+
+/// The host receives parsed semantic data, never the source path or CEL text.
+/// Its stdout/stderr are inherited so no second copy of the output is buffered.
+fn host_ast(command:&str,options:&[String],workbook:&cello_core_experiment::semantic::Workbook<'_>)->Result<u8,Box<dyn std::error::Error>>{
+    let mut child=Command::new("node").arg(host_cli()?).arg("--internal-rust-ast").arg(command).args(options).stdin(Stdio::piped()).spawn()?;
+    let result=child.stdin.take().ok_or("host stdin unavailable")?.write_all(workbook.json().as_bytes());
+    let status=child.wait()?;
+    if status.success(){result?;}
+    Ok(status.code().and_then(|code|u8::try_from(code).ok()).unwrap_or(1))
+}
 
 fn run(args:&[String],out:&mut impl Write)->Result<u8,Box<dyn std::error::Error>>{
     match args {
@@ -17,14 +31,12 @@ fn run(args:&[String],out:&mut impl Write)->Result<u8,Box<dyn std::error::Error>
         _=>{}
     }
     let command=args.first().ok_or("missing command")?.as_str();
-    // Formula-aware operations use the existing Node CLI explicitly. No
-    // implicit shell, lookup of a source-provided command or second evaluator.
-    if matches!(command,"evaluate"|"validate"|"render"|"serve"){
-        let cli=env::var_os("CELLO_HOST_CLI").filter(|p|!p.is_empty()).ok_or("set CELLO_HOST_CLI to the existing Cello Node CLI path")?;
-        let status=std::process::Command::new("node").arg(cli).args(args).status()?;
+    // The live file watcher remains a host integration pending native reload.
+    if command=="serve"{
+        let status=Command::new("node").arg(host_cli()?).args(args).status()?;
         return Ok(status.code().and_then(|code|u8::try_from(code).ok()).unwrap_or(1));
     }
-    if !matches!(command,"parse"|"document"|"format"|"render-body"|"validate-structure"){return Err("unsupported native command".into());}
+    if !matches!(command,"parse"|"document"|"format"|"render-body"|"validate-structure"|"evaluate"|"validate"|"render"){return Err("unsupported native command".into());}
     let path=args.get(1).ok_or("missing input file")?;
     if path.starts_with('-'){return Err("missing input file".into());}
     let rest=&args[2..];
@@ -48,9 +60,27 @@ fn run(args:&[String],out:&mut impl Write)->Result<u8,Box<dyn std::error::Error>
             i+=1;
         }
         if check==destination.is_some(){return Err("use exactly one of --check or -o; in-place writes are disabled in this experiment".into());}
-    }else if !rest.is_empty(){return Err("unexpected option".into());}
+    }else if command!="render"&&!rest.is_empty(){return Err("unexpected option".into());}
     let source=fs::read_to_string(path)?;
     match command{
+        "evaluate"|"validate"|"render"=>{
+            let workbook=parse(&source)?;
+            if command=="render"||workbook.requires_evaluation_host(){
+                out.flush()?;
+                return host_ast(command,rest,&workbook);
+            }
+            // No formulas or ambiguous identity: avoid starting Node entirely.
+            let value:serde_json::Value=serde_json::from_str(&workbook.json())?;
+            if command=="validate"{
+                let diagnostics=value.get("diagnostics").ok_or("missing diagnostics")?;
+                let valid=!diagnostics.as_array().ok_or("invalid diagnostics")?.iter().any(|d|d["severity"]=="error");
+                serde_json::to_writer_pretty(&mut *out,&serde_json::json!({"valid":valid,"diagnostics":diagnostics}))?;
+                writeln!(out)?;
+                return Ok(u8::from(!valid));
+            }
+            serde_json::to_writer_pretty(&mut *out,&value)?;
+            writeln!(out)?;
+        }
         "parse"=>{
             let workbook=parse(&source)?;
             // Emit the same JSON data contract as the TypeScript CLI.
