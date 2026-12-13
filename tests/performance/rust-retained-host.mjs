@@ -27,6 +27,7 @@ export async function makeRetainedHost(bytes) {
     let closed = false;
     function live() { if (closed) throw new Error("closed document"); }
     return {
+      historyBytes() { live(); return Number(e.document_history_bytes(id)); },
       get revision() { live(); return Number(e.document_revision(id)); },
       source() { live(); return output(e.document_source(id)); },
       window(sheet, start, count) { live(); return JSON.parse(output(e.document_window(id, sheet, start, count))); },

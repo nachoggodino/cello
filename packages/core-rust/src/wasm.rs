@@ -155,3 +155,8 @@ pub unsafe extern "C" fn document_project(id:u32,sheet:usize,ptr:*const u8,len:u
 pub extern "C" fn document_project_saved(id:u32,sheet:usize,view:usize)->u64{
     SESSIONS.with(|sessions|sessions.borrow().get(&id).and_then(|s|s.saved_projection_json(sheet,view).ok()).map_or(0,packed_string))
 }
+
+#[no_mangle]
+pub extern "C" fn document_history_bytes(id:u32)->u64 {
+    SESSIONS.with(|sessions|sessions.borrow().get(&id).map_or(u64::MAX,|s|s.history_bytes() as u64))
+}

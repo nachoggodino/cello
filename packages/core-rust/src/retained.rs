@@ -15,8 +15,8 @@ self_cell!(
 pub struct Session {
     document: OwnedDocument,
     revision: u32,
-    past: std::collections::VecDeque<String>,
-    future: Vec<String>,
+    past: std::collections::VecDeque<Change>,
+    future: Vec<Change>,
 }
 
 impl Session {
@@ -49,9 +49,14 @@ impl Session {
         self.revision = revision;
     }
 
-    fn push_past(&mut self, source: String) {
+    fn push_past(&mut self, change: Change) {
         if self.past.len() == 100 { self.past.pop_front(); }
-        self.past.push_back(source);
+        self.past.push_back(change);
+    }
+
+    /// Bytes of changed text retained by visual history (excludes metadata/capacity).
+    pub fn history_bytes(&self) -> usize {
+        self.past.iter().chain(&self.future).map(|c| c.before.len()+c.after.len()).sum()
     }
 
     /// External replacement resets visual history, like the existing editor.
@@ -72,7 +77,7 @@ impl Session {
         if expected != self.revision { return Err("stale revision"); }
         let source = update_scalars(self.source(), edits, layout)?;
         if let Some((document, revision)) = self.prepare(expected, source)? {
-            self.push_past(self.source().to_owned());
+            self.push_past(Change::between(self.source(), document.borrow_owner()));
             self.future.clear();
             self.install(document, revision);
         }
@@ -81,20 +86,21 @@ impl Session {
 
     pub fn undo(&mut self, expected: u32) -> Result<bool, &'static str> {
         if expected != self.revision { return Err("stale revision"); }
-        let Some(source) = self.past.back().cloned() else { return Ok(false); };
+        let Some(change) = self.past.back() else { return Ok(false); };
+        let source = change.apply(self.source(), false)?;
         let Some((document, revision)) = self.prepare(expected, source)? else { return Ok(false); };
-        self.past.pop_back();
-        self.future.push(self.source().to_owned());
+        self.future.push(self.past.pop_back().unwrap());
         self.install(document, revision);
         Ok(true)
     }
 
     pub fn redo(&mut self, expected: u32) -> Result<bool, &'static str> {
         if expected != self.revision { return Err("stale revision"); }
-        let Some(source) = self.future.last().cloned() else { return Ok(false); };
+        let Some(change) = self.future.last() else { return Ok(false); };
+        let source = change.apply(self.source(), true)?;
         let Some((document, revision)) = self.prepare(expected, source)? else { return Ok(false); };
-        self.future.pop();
-        self.push_past(self.source().to_owned());
+        let change = self.future.pop().unwrap();
+        self.push_past(change);
         self.install(document, revision);
         Ok(true)
     }
@@ -151,4 +157,59 @@ mod batch_tests {
 impl Session {
     pub fn projection_json(&self,sheet:usize,rules:&[crate::projection::Rule])->Result<String,&'static str>{self.document.borrow_dependent().projection_json(sheet,rules)}
     pub fn saved_projection_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{self.document.borrow_dependent().saved_projection_json(sheet,view)}
+}
+
+/// Reversible source delta, bounded to UTF-8 scalar boundaries. The source remains
+/// authoritative; applying a delta validates the exact replaced fragment.
+struct Change {
+    offset: usize,
+    before: String,
+    after: String,
+}
+impl Change {
+    fn between(before: &str, after: &str) -> Self {
+        let mut start = before.as_bytes().iter().zip(after.as_bytes()).take_while(|(a,b)|a==b).count();
+        while !before.is_char_boundary(start) || !after.is_char_boundary(start) { start -= 1; }
+        let mut suffix = before.as_bytes()[start..].iter().rev().zip(after.as_bytes()[start..].iter().rev()).take_while(|(a,b)|a==b).count();
+        while !before.is_char_boundary(before.len()-suffix) || !after.is_char_boundary(after.len()-suffix) { suffix -= 1; }
+        Self { offset:start,before:before[start..before.len()-suffix].into(),after:after[start..after.len()-suffix].into() }
+    }
+
+    fn apply(&self, source:&str, forward:bool)->Result<String,&'static str>{
+        let (old,new)=if forward{(&self.before,&self.after)}else{(&self.after,&self.before)};
+        let end=self.offset.checked_add(old.len()).ok_or("history offset")?;
+        if source.get(self.offset..end)!=Some(old.as_str()){return Err("history source mismatch");}
+        let mut next=String::with_capacity(source.len()-old.len()+new.len());
+        next.push_str(&source[..self.offset]);next.push_str(new);next.push_str(&source[end..]);
+        Ok(next)
+    }
+}
+
+#[cfg(test)]
+mod delta_tests {
+    use super::*;
+    #[test]
+    fn reversible_unicode_and_history_bound() {
+        for (a,b) in [("a😀z","a😎z"),("é","e"),("","😀"),("abc","ab"),("xéx","yéy"),("a\r\nb","a\r\n😀b")] {
+            let change=Change::between(a,b);
+            assert_eq!(change.apply(a,true).unwrap(),b);
+            assert_eq!(change.apply(b,false).unwrap(),a);
+        }
+        let original="@sheet S\n|1|";
+        let mut session=Session::open(original.into()).unwrap();
+        for i in 0..105 {
+            let next=if i%2==0{"2"}else{"1"};
+            session.edit(session.revision(),0,0,0,next,Layout::Compact).unwrap();
+        }
+        assert_eq!(session.past.len(),100);
+        assert_eq!(session.history_bytes(),200);
+        for _ in 0..100 {assert!(session.undo(session.revision()).unwrap());}
+        assert!(!session.undo(session.revision()).unwrap());
+        assert_eq!(session.history_bytes(),200);
+        for _ in 0..100 {assert!(session.redo(session.revision()).unwrap());}
+        assert!(!session.redo(session.revision()).unwrap());
+        session.undo(session.revision()).unwrap();
+        session.edit(session.revision(),0,0,0,"9",Layout::Compact).unwrap();
+        assert!(!session.redo(session.revision()).unwrap());
+    }
 }

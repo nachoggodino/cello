@@ -82,3 +82,7 @@ The foreign-data model uses copy-on-write text: ordinary source tokens remain bo
 ## Phase 12
 
 The retained Rust model can execute saved or ad-hoc scalar views without exporting the AST. Filtering supports decimal numeric comparisons, exact and substring matching, wildcard matching, blank checks, multiple filters, and per-header sections. Sorting is stable for numeric and boolean values with blanks last. Text collation, contextual Unicode casing, styled display text, formula values and vertical merges fail closed pending full host/evaluator parity; no locale approximation is used. Chromium measures the operation including rule/result transfer against already materialized TypeScript rows.
+
+## Phase 13
+
+Visual undo/redo stores reversible UTF-8-safe source deltas instead of whole-document snapshots. The changed interval uses a common prefix and suffix, validates the old fragment on application, and retains bounded history with monotonic revisions. This is most effective on already formatted documents with localized edits; distant edits or initial reformatting can yield large intervals. Tests compare 35 changes, undo and redo against the TypeScript session at each scale and verify a 100-entry bound, Unicode boundaries, redo invalidation and exact source recovery. Reported history bytes compare logical UTF-8 payload sizes, not JS heap, allocator overhead or RSS.

@@ -67,6 +67,8 @@ jobs:
         run: node tests/performance/rust-json.mjs
       - name: Retained scalar view projection
         run: node tests/performance/rust-projection.mjs
+      - name: Reversible delta history parity
+        run: node tests/performance/rust-history.mjs
       - name: Summary
         if: always()
         run: |
