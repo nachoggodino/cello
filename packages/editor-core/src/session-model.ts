@@ -56,7 +56,7 @@ export interface EditorSession {
   setSource: (source: string, options?: EditorSessionSourceOptions) => EditorSessionSourceResult;
   replaceExternalSource: (source: string) => EditorSessionSnapshot;
   execute: (command: EditorDocumentCommand, options?: EditorSessionCommandOptions) => EditorCommandResult;
-  format: (layout: CelloSourceLayout) => EditorCommandResult;
+  format: (layout: CelloSourceLayout, experimentalFormatter?: (source: string, layout: CelloSourceLayout) => string | undefined) => EditorCommandResult;
   undo: (mode: EditorSessionMode) => boolean;
   redo: (mode: EditorSessionMode) => boolean;
   setActiveSheetName: (sheetName: string) => boolean;

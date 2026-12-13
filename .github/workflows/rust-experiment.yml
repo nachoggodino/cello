@@ -73,6 +73,12 @@ jobs:
         run: node tests/performance/rust-collation.mjs
       - name: Native CLI cold process and file parity
         run: node tests/performance/rust-cli.mjs
+      - name: Opt-in playground integration
+        run: |
+          cp packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm apps/playground/public/cello-core-experiment.wasm
+          npm run playground:typecheck
+          npm run playground:build
+          CELLO_RUST_BROWSER=1 npx playwright test tests/browser/rust-experiment.spec.ts --project=chromium
       - name: Summary
         if: always()
         run: |

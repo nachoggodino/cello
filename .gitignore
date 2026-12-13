@@ -8,3 +8,5 @@ playwright-report
 .vscode-test
 
 rust-experiment-results/
+
+apps/playground/public/cello-core-experiment.wasm

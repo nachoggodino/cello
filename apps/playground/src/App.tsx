@@ -95,12 +95,42 @@ export function App() {
   };
 
   const formatSource = () => {
-    const result = session.format("pretty");
-    if (result.ok) {
-      setActionMessage("Source formatted.");
-    } else {
-      setActionMessage(`Format failed: ${result.message}`);
+    const finish = (result: ReturnType<EditorSession["format"]>, rust = false) => {
+      if (result.ok) {
+        setActionMessage(rust ? "Source formatted (Rust experimental)." : "Source formatted.");
+      } else {
+        setActionMessage(`Format failed: ${result.message}`);
+      }
+    };
+    if (new URLSearchParams(window.location.search).get("engine") !== "rust") {
+      finish(session.format("pretty"));
+      return;
     }
+    const revision = session.getSnapshot().revision;
+    void (async () => {
+      const { loadRustFormatter } = await import("./rustFormatter");
+      const formatter = await loadRustFormatter();
+      // Never apply an asynchronously loaded formatter to a newer document.
+      if (!session.isCurrentRevision(revision)) return;
+      let usedRust = false;
+      const result = session.format("pretty", (source, layout) => {
+        try {
+          const formatted = formatter?.(source, layout);
+          usedRust = formatted !== undefined;
+          return formatted;
+        } catch {
+          return undefined;
+        }
+      });
+      // The existing TypeScript semantic postcondition remains authoritative.
+      if (!result.ok && usedRust) {
+        finish(session.format("pretty"));
+        return;
+      }
+      finish(result, usedRust);
+    })().catch(() => {
+      if (session.isCurrentRevision(revision)) finish(session.format("pretty"));
+    });
   };
 
   const navigateToPage = (nextPage: PlaygroundPage) => {

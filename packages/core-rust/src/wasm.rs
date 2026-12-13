@@ -191,3 +191,11 @@ pub unsafe extern "C" fn document_project_collated(id:u32,sheet:usize,expected:u
     }
     SESSIONS.with(|sessions|sessions.borrow().get(&id).filter(|s|s.revision()==expected).and_then(|s|s.projection_with_ranks(sheet,&rules,&map).ok()).map_or(0,packed_string))
 }
+
+#[no_mangle]
+pub unsafe extern "C" fn format_semantic(ptr:*const u8,len:usize,pretty:u32)->u64{
+    let Ok(source)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
+    let layout=match pretty{0=>Layout::Compact,1=>Layout::Pretty,_=>return 0};
+    let Ok(output)=crate::document::format_native(source,layout,None)else{return 0;};
+    packed_string(output)
+}

@@ -6,8 +6,13 @@ import type { EditorCommandResult, EditorDocument } from "./model.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
 
 /** Formats every recognized native table block and verifies semantic preservation. */
-export function formatEditorDocument(document: EditorDocument, layout: CelloSourceLayout, options: CreateEditorWorkbookOptions = {}): EditorCommandResult {
-  const nextSource = formatSource(document.source, { layout });
+export function formatEditorDocument(
+  document: EditorDocument,
+  layout: CelloSourceLayout,
+  options: CreateEditorWorkbookOptions = {},
+  experimentalFormatter?: (source: string, layout: CelloSourceLayout) => string | undefined
+): EditorCommandResult {
+  const nextSource = experimentalFormatter?.(document.source, layout) ?? formatSource(document.source, { layout });
   const nextDocument = createEditorDocument(nextSource, options);
   if (!persistedWorkbooksEqual(nextDocument.workbook, document.workbook)) {
     return {

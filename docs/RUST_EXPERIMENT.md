@@ -98,3 +98,7 @@ Text sorting delegates only distinct keys to the same Intl.Collator("en", {numer
 ## Phase 16
 
 The standalone native `cello-rust` binary supports version, parse, document (including source map), format --check and format -o with optional compact layout. Version comes from the same package manifest; parse emits pretty JSON and is compared as structured data against the existing CLI. This experiment requires an explicit new output path and rejects in-place writes or existing destinations. CEL external declarations cannot implicitly read files. Full validate/evaluate/render/serve and npm/VS Code packaging remain pending. Cold process wall time includes process startup, file reads, parsing, pretty JSON serialization and stdout transfer.
+
+## Phase 17
+
+The actual playground exposes an opt-in experimental format path at `?engine=rust`. The branch workflow copies the generated WASM artifact into the playground public directory (not committed). The adapter is loaded lazily, refuses unpaired UTF-16 surrogates, releases buffers, and falls back to the existing formatter on unsupported input/load failure. A source revision check protects against stale asynchronous loads. The editor session's existing TypeScript semantic postcondition is retained; failed Rust results are discarded and retried with TypeScript. This is a first integration seam, not a fully Rust-powered editor. Default application behavior is unchanged; browser tests verify opt-in, actual WASM loading, undo and fallback.
