@@ -48,6 +48,9 @@ impl Storage {
         match self{Self::Partitioned(document)=>document.parsed_blocks(),Self::Full(_)=>0}
     }
 }
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum HistoryMode { Visual, Source }
+
 pub struct Session {
     document: Storage,
     prefer_incremental:bool,
@@ -55,6 +58,9 @@ pub struct Session {
     revision: u32,
     past: std::collections::VecDeque<Change>,
     future: Vec<Change>,
+    history_mode: Option<HistoryMode>,
+    history_group: Option<String>,
+    history_limit: usize,
     collation: Option<CollationCache>,
     computed: Option<crate::computed::ComputedValues>,
 }
@@ -72,6 +78,9 @@ impl Session {
             revision: 0,
             past: std::collections::VecDeque::new(),
             future: Vec::new(),
+            history_mode: None,
+            history_group: None,
+            history_limit: 100,
             collation: None,
             computed: None,
         })
@@ -115,23 +124,45 @@ impl Session {
     }
 
     fn push_past(&mut self, change: Change) {
-        if self.past.len() == 100 { self.past.pop_front(); }
+        if self.past.len() == self.history_limit { self.past.pop_front(); }
         self.past.push_back(change);
     }
 
-    /// Bytes of changed text retained by visual history (excludes metadata/capacity).
+    fn clear_history(&mut self){
+        self.past.clear();self.future.clear();self.history_mode=None;self.history_group=None;
+    }
+
+    pub fn history_depth(&self,mode:HistoryMode)->(usize,usize){
+        if self.history_mode==Some(mode){(self.past.len(),self.future.len())}else{(0,0)}
+    }
+
+    pub fn set_history_limit(&mut self,limit:usize)->Result<(),&'static str>{
+        if limit==0{return Err("invalid history limit");}
+        self.history_limit=limit;
+        while self.past.len()>limit{self.past.pop_front();}
+        if self.future.len()>limit{self.future.drain(..self.future.len()-limit);}
+        Ok(())
+    }
+
+    /// Bytes of changed text retained by the active history (excludes metadata/capacity).
     pub fn history_bytes(&self) -> usize {
         self.past.iter().chain(&self.future).map(|c| c.before.len()+c.after.len()).sum()
     }
 
-    /// External replacement resets visual history, like the existing editor.
+    /// External replacement resets both mode histories, like the existing editor.
     pub fn replace(&mut self, expected: u32, source: String) -> Result<(), &'static str> {
         if let Some((document, revision)) = self.prepare(expected, source)? {
             self.install(document, revision);
-            self.past.clear();
-            self.future.clear();
+            self.clear_history();
         }else{self.last_parsed_blocks=0;}
         Ok(())
+    }
+
+    /// Source typing/formatting uses the same canonical storage and delta
+    /// history as visual editing. A matching group composes the prior delta.
+    pub fn set_source(&mut self,expected:u32,source:String,merge:bool,group:Option<&str>)->Result<(),&'static str>{
+        let Some((document,revision))=self.prepare(expected,source)?else{self.last_parsed_blocks=0;return Ok(());};
+        self.record_change(document,revision,HistoryMode::Source,merge,group)
     }
 
     pub fn edit(&mut self, expected: u32, sheet: usize, row: usize, col: usize, value: &str, layout: Layout) -> Result<(), &'static str> {
@@ -171,24 +202,35 @@ impl Session {
         Ok(())
     }
 
-    pub fn undo(&mut self, expected: u32) -> Result<bool, &'static str> {
-        if expected != self.revision { return Err("stale revision"); }
-        let Some(change) = self.past.back() else { return Ok(false); };
-        let source = change.apply(self.source().as_ref(), false)?;
-        let Some((document, revision)) = self.prepare(expected, source)? else { return Ok(false); };
-        self.future.push(self.past.pop_back().unwrap());
-        self.install(document, revision);
-        Ok(true)
+    pub fn undo(&mut self,expected:u32)->Result<bool,&'static str>{self.undo_mode(expected,HistoryMode::Visual)}
+    pub fn redo(&mut self,expected:u32)->Result<bool,&'static str>{self.redo_mode(expected,HistoryMode::Visual)}
+
+    pub fn undo_mode(&mut self,expected:u32,mode:HistoryMode)->Result<bool,&'static str>{
+        self.move_history(expected,mode,false)
+    }
+    pub fn redo_mode(&mut self,expected:u32,mode:HistoryMode)->Result<bool,&'static str>{
+        self.move_history(expected,mode,true)
     }
 
-    pub fn redo(&mut self, expected: u32) -> Result<bool, &'static str> {
-        if expected != self.revision { return Err("stale revision"); }
-        let Some(change) = self.future.last() else { return Ok(false); };
-        let source = change.apply(self.source().as_ref(), true)?;
-        let Some((document, revision)) = self.prepare(expected, source)? else { return Ok(false); };
-        let change = self.future.pop().unwrap();
-        self.push_past(change);
-        self.install(document, revision);
+    fn move_history(&mut self,expected:u32,mode:HistoryMode,forward:bool)->Result<bool,&'static str>{
+        if expected!=self.revision{return Err("stale revision");}
+        if self.history_mode!=Some(mode){return Ok(false);}
+        let change=if forward{self.future.last()}else{self.past.back()};
+        let Some(change)=change else{return Ok(false);};
+        let source=change.apply(self.source().as_ref(),forward)?;
+        let prepared=self.prepare(expected,source)?;
+        let revision=self.revision.checked_add(1).ok_or("revision exhausted")?;
+        if forward{
+            let change=self.future.pop().unwrap();
+            self.push_past(change);
+        }else{self.future.push(self.past.pop_back().unwrap());}
+        self.history_group=None;
+        if let Some((document,revision))=prepared{self.install(document,revision);}
+        else{
+            // A typing group may return to its starting text. Undo/redo still
+            // consumes that history entry and advances the semantic revision.
+            self.revision=revision;self.last_parsed_blocks=0;self.collation=None;self.computed=None;
+        }
         Ok(true)
     }
 
@@ -275,6 +317,44 @@ impl Change {
 #[cfg(test)]
 mod delta_tests {
     use super::*;
+    #[test]
+    fn grouped_source_history_and_mode_switches_are_atomic(){
+        use HistoryMode::*;
+        let initial="@sheet S\n|😀|";
+        let a="@sheet S\n|é|";
+        let b="@sheet S\n|東京|";
+        let mut session=Session::open(initial.into()).unwrap();
+        session.set_history_limit(2).unwrap();
+        session.set_source(0,a.into(),false,Some("typing")).unwrap();
+        session.set_source(1,b.into(),true,Some("typing")).unwrap();
+        assert_eq!(session.history_depth(Source),(1,0));
+        assert_eq!(session.history_depth(Visual),(0,0));
+        assert!(!session.undo_mode(2,Visual).unwrap());
+        assert!(session.undo_mode(2,Source).unwrap());
+        assert_eq!(session.source(),initial);
+        assert!(session.redo_mode(3,Source).unwrap());
+        assert_eq!(session.source(),b);
+        assert!(session.set_source(0,a.into(),false,None).is_err());
+        assert!(session.set_source(4,"@sheet X [csv]\n@sheet X [csv]".into(),false,None).is_err());
+        assert_eq!(session.revision(),4);
+        assert_eq!(session.history_depth(Source),(1,0));
+        session.edit(4,0,0,0,"9",Layout::Compact).unwrap();
+        assert_eq!(session.history_depth(Source),(0,0));
+        assert_eq!(session.history_depth(Visual),(1,0));
+        assert!(session.undo(5).unwrap());
+        assert_eq!(session.source(),b);
+        session.set_source(6,a.into(),false,Some("return")).unwrap();
+        session.set_source(7,b.into(),true,Some("return")).unwrap();
+        assert_eq!(session.history_depth(Source),(1,0));
+        assert!(session.undo_mode(8,Source).unwrap());
+        assert_eq!(session.source(),b);
+        assert_eq!(session.revision(),9);
+        assert!(session.redo_mode(9,Source).unwrap());
+        assert_eq!(session.revision(),10);
+        session.replace(10,initial.into()).unwrap();
+        assert_eq!(session.history_depth(Source),(0,0));
+        assert_eq!(session.history_depth(Visual),(0,0));
+    }
     #[test]
     fn reversible_unicode_and_history_bound() {
         for (a,b) in [("a😀z","a😎z"),("é","e"),("","😀"),("abc","ab"),("xéx","yéy"),("a\r\nb","a\r\n😀b")] {
@@ -385,14 +465,28 @@ impl Session{
         self.commit_visual_storage(Storage::Full(document))
     }
     fn commit_visual_storage(&mut self,document:Storage)->Result<(),&'static str>{
+        if self.source()==document.source(){return Ok(());}
+        let revision=self.revision.checked_add(1).ok_or("revision exhausted")?;
+        self.record_change(document,revision,HistoryMode::Visual,false,None)
+    }
+
+    fn record_change(&mut self,document:Storage,revision:u32,mode:HistoryMode,merge:bool,group:Option<&str>)->Result<(),&'static str>{
         let before=self.source();
         let after=document.source();
-        if before==after{return Ok(());}
-        let revision=self.revision.checked_add(1).ok_or("revision exhausted")?;
-        let change=Change::between(before.as_ref(),after.as_ref());
+        let compose=mode==HistoryMode::Source&&self.history_mode==Some(mode)&&merge&&group.is_some()
+            &&self.history_group.as_deref()==group&&!self.past.is_empty();
+        let change=if compose{
+            let original=self.past.back().unwrap().apply(before.as_ref(),false)?;
+            Change::between(&original,after.as_ref())
+        }else{Change::between(before.as_ref(),after.as_ref())};
         drop(before);drop(after);
+        if self.history_mode!=Some(mode){self.clear_history();}
+        if compose{self.past.pop_back();}
         self.push_past(change);
-        self.future.clear();self.install(document,revision);
+        self.future.clear();
+        self.history_mode=Some(mode);
+        self.history_group=group.map(str::to_owned);
+        self.install(document,revision);
         Ok(())
     }
     pub fn rename_sheet(&mut self,expected:u32,sheet:usize,name:&str)->Result<(),&'static str>{

@@ -19,7 +19,7 @@ pub unsafe extern "C" fn parse_native_document(ptr: *const u8, len: usize) -> u6
     packed_string(document.json())
 }
 
-use crate::retained::Session;
+use crate::retained::{Session,HistoryMode};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
@@ -128,14 +128,43 @@ unsafe fn edit_batch(id:u32,expected:u32,ptr:*const u8,len:usize,pretty:u32,toke
     })
 }
 
-#[no_mangle]
-pub extern "C" fn document_undo(id: u32, expected: u32) -> u32 {
-    SESSIONS.with(|sessions| sessions.borrow_mut().get_mut(&id).map_or(0, |s| u32::from(s.undo(expected).unwrap_or(false))))
+fn history_mode(mode:u32)->Option<HistoryMode>{
+    match mode{0=>Some(HistoryMode::Visual),1=>Some(HistoryMode::Source),_=>None}
 }
 
 #[no_mangle]
-pub extern "C" fn document_redo(id: u32, expected: u32) -> u32 {
-    SESSIONS.with(|sessions| sessions.borrow_mut().get_mut(&id).map_or(0, |s| u32::from(s.redo(expected).unwrap_or(false))))
+pub extern "C" fn document_undo(id:u32,expected:u32,mode:u32)->u32{
+    let Some(mode)=history_mode(mode)else{return 0;};
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.undo_mode(expected,mode).unwrap_or(false))))
+}
+
+#[no_mangle]
+pub extern "C" fn document_redo(id:u32,expected:u32,mode:u32)->u32{
+    let Some(mode)=history_mode(mode)else{return 0;};
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.redo_mode(expected,mode).unwrap_or(false))))
+}
+
+#[no_mangle]
+pub extern "C" fn document_history_depth(id:u32,mode:u32)->u64{
+    let Some(mode)=history_mode(mode)else{return u64::MAX;};
+    SESSIONS.with(|sessions|sessions.borrow().get(&id).map_or(u64::MAX,|s|{
+        let (undo,redo)=s.history_depth(mode);
+        ((redo as u64)<<32)|(undo as u64)
+    }))
+}
+
+#[no_mangle]
+pub extern "C" fn document_set_history_limit(id:u32,limit:usize)->u32{
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.set_history_limit(limit).is_ok())))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn document_set_source(id:u32,expected:u32,ptr:*const u8,len:usize,group_ptr:*const u8,group_len:usize,flags:u32)->u32{
+    if flags>3{return 0;}
+    let Ok(source)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
+    let Ok(group)=std::str::from_utf8(std::slice::from_raw_parts(group_ptr,group_len))else{return 0;};
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|
+        u32::from(s.set_source(expected,source.to_owned(),flags&2!=0,(flags&1!=0).then_some(group)).is_ok())))
 }
 
 

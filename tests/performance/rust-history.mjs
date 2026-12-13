@@ -36,6 +36,52 @@ for(const [name,shape] of Object.entries({...PERFORMANCE_SCENARIOS,stress:{rows:
     results.push({name,cells:shape.rows*shape.columns,edits:35,snapshotUtf8Bytes,deltaUtf8Bytes:before});
   }finally{session.close();}
 }
+// The canonical delta history implements both editor modes, grouped typing,
+ // explicit revision checks and the same history limit as the reference store.
+for(const incremental of [false,true]){
+  const original="@sheet S\n@header |A|B|\n|😀|2|";
+  const ts=createEditorSession({source:original,historyLimit:2});
+  const session=host.open(original,incremental);
+  try{
+    assert.equal(session.setHistoryLimit(2),true);
+    function parity(){
+      const snapshot=ts.getSnapshot();
+      assert.equal(session.source(),snapshot.source);
+      assert.equal(session.revision,snapshot.revision);
+      for(const mode of ["source","visual"]){
+        const {undoDepth,redoDepth}=snapshot.histories[mode];
+        assert.deepEqual(session.historyDepth(mode),{undoDepth,redoDepth});
+      }
+    }
+    function source(value,history="push",historyGroup){
+      const next=original.replace("😀",value);
+      assert.equal(session.setSource(session.revision,next,history,historyGroup),true);
+      assert.equal(ts.setSource(next,{history,historyGroup}).ok,true);
+      parity();
+    }
+    function travel(mode,redo=false){
+      const action=redo?"redo":"undo";
+      assert.equal(session[action](session.revision,mode),ts[action](mode));
+      parity();
+    }
+    source("é","push","typing");source("東京","merge","typing");
+    travel("visual");travel("source");travel("source",true);
+    source("abc");source("def");source("ghi");
+    travel("source");travel("source");travel("source");
+    travel("source",true);
+    const command={type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:0},source:"9",mode:"content"};
+    assert.equal(ts.execute(command).ok,true);
+    assert.equal(session.edit(session.revision,0,1,0,"9"),true);
+    parity();travel("visual");travel("visual",true);
+    source("abc","push","same");source("9","merge","same");
+    travel("source");travel("source",true);
+    assert.equal(session.setSource(0,original),false);
+    assert.equal(session.setSource(session.revision,"@sheet X [csv]\n@sheet X [csv]"),false);
+    parity();
+    ts.replaceExternalSource(original);
+    assert.equal(session.replace(session.revision,original),true);parity();
+  }finally{session.close();}
+}
 writeFileSync("rust-experiment-results/history.json",JSON.stringify(results,null,2));
 const lines=["","## Phase 13: reversible source deltas","","Logical UTF-8 history payload, not measured JS heap or process RSS.","","| Cells | Edits | Full snapshots bytes | Delta bytes | Reduction |","| ---: | ---: | ---: | ---: | ---: |"];
 for(const r of results)lines.push(`| ${r.cells} | ${r.edits} | ${r.snapshotUtf8Bytes} | ${r.deltaUtf8Bytes} | ${(100*(1-r.deltaUtf8Bytes/r.snapshotUtf8Bytes)).toFixed(3)}% |`);

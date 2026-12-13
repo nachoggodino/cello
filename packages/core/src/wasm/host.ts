@@ -3,6 +3,8 @@ import type { CellKind, ParsedCelloDocument, RowKind, ViewColumnRule, WorkbookAs
 import type { TableViewProjection } from "../shared/table-view-engine.js";
 
 type Layout = "compact" | "pretty";
+type HistoryMode = "source" | "visual";
+const historyMode = (mode: HistoryMode): number => mode === "source" ? 1 : 0;
 export interface WasmCellEdit { sheet: number; row: number; col: number; replacement: string }
 export interface WasmComputedCell { sheet: number; row: number; col: number; value: string | number | boolean | null }
 export interface WasmViewportRow {
@@ -15,13 +17,14 @@ const numericExports = [
   "allocate", "open_document", "open_document_incremental", "close_document", "document_replace",
   "document_edit_scalar", "document_edit_token", "document_edit_batch", "document_edit_token_batch",
   "document_insert_row", "document_insert_column", "document_append_sheet", "document_remove_sheet",
-  "document_rename_sheet", "document_undo", "document_redo", "document_set_computed"
+  "document_rename_sheet", "document_undo", "document_redo", "document_set_computed",
+  "document_set_source", "document_set_history_limit"
 ] as const;
 const packedExports = [
   "format_semantic", "parse_native_document", "document_revision", "document_source", "document_snapshot", "document_workbook",
   "document_window", "document_project", "document_project_saved", "document_project_collated",
   "document_sort_keys", "document_saved_rules", "document_project_evaluated", "document_render_body",
-  "document_parsed_blocks", "document_history_bytes"
+  "document_parsed_blocks", "document_history_bytes", "document_history_depth"
 ] as const;
 type Wasm = { memory: WebAssembly.Memory; release: (pointer: number, length: number) => void }
   & Record<(typeof numericExports)[number], (...args: number[]) => number>
@@ -130,6 +133,13 @@ export async function createWasmHost(bytes: BufferSource) {
       get revision() { return revision(); },
       get parsedBlocks() { live(); return Number(e.document_parsed_blocks(id)); },
       historyBytes() { live(); return Number(e.document_history_bytes(id)); },
+      historyDepth(mode: HistoryMode) {
+        live();
+        const value = e.document_history_depth(id, historyMode(mode));
+        if (value === -1n || value === 0xffffffffffffffffn) throw new Error("invalid history");
+        return { undoDepth: Number(value & 0xffffffffn), redoDepth: Number((value >> 32n) & 0xffffffffn) };
+      },
+      setHistoryLimit(limit: number) { return mutate(e.document_set_history_limit, limit); },
       source() { live(); return output(e.document_source(id)); },
       workbook(expected = revision()) {
         live(); requireIndexes(expected);
@@ -144,6 +154,12 @@ export async function createWasmHost(bytes: BufferSource) {
         return json<WasmViewportRow[]>(e.document_window(id, sheet, start, count));
       },
       replace(expected: number, source: string) { return mutateText(e.document_replace, source, [expected]); },
+      setSource(expected: number, source: string, recording: "push" | "merge" = "push", group?: string) {
+        live(); requireIndexes(expected);
+        const flags = (group === undefined ? 0 : 1) | (recording === "merge" ? 2 : 0);
+        return Boolean(input(source, (ptr, len) => input(group ?? "", (groupPtr, groupLen) =>
+          e.document_set_source(id, expected, ptr, len, groupPtr, groupLen, flags))));
+      },
       edit(expected: number, sheet: number, row: number, col: number, value: string, layout: Layout = "compact") {
         return mutateText(e.document_edit_scalar, value, [expected, sheet, row, col], [layoutFlag(layout)]);
       },
@@ -175,8 +191,8 @@ export async function createWasmHost(bytes: BufferSource) {
       renameSheet(expected: number, sheet: number, name: string) {
         return mutateText(e.document_rename_sheet, name, [expected, sheet]);
       },
-      undo(expected: number) { return mutate(e.document_undo, expected); },
-      redo(expected: number) { return mutate(e.document_redo, expected); },
+      undo(expected: number, mode: HistoryMode = "visual") { return mutate(e.document_undo, expected, historyMode(mode)); },
+      redo(expected: number, mode: HistoryMode = "visual") { return mutate(e.document_redo, expected, historyMode(mode)); },
       setComputed(expected: number, values: readonly WasmComputedCell[]) {
         return mutateText(e.document_set_computed, JSON.stringify(values), [expected]);
       },
