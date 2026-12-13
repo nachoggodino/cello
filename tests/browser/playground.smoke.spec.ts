@@ -244,6 +244,26 @@ for (const [format, body] of [
   });
 }
 
+test("keeps a filtered source edit on its original cell until commit", async ({ page }) => {
+  await openWorkbook(page, "@sheet D\n@view Yes [default] | @where =yes | |\n@header | Flag | Name |\n| yes | Alice |\n| yes | Bob |");
+  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  const first = page.getByRole("gridcell", { name: "A2", exact: true });
+  await first.click();
+  const bar = page.getByRole("textbox", { name: "Selected cell source" });
+  await bar.selectText();
+  await bar.pressSequentially("no");
+  await expect(first.locator(".celloVisualCellDisplay")).toHaveText("yes");
+  await bar.press("Escape");
+  await expect(bar).toHaveValue("yes");
+  await bar.selectText();
+  await bar.pressSequentially("no");
+  await page.getByRole("gridcell", { name: "B3", exact: true }).click();
+  await expect(first).toHaveCount(0);
+  await expect(page.getByRole("gridcell", { name: "A3", exact: true }).locator(".celloVisualCellDisplay")).toHaveText("yes");
+  await navigationButton(page, "Source").click();
+  await expect(sourceEditor(page).locator(".cm-line").nth(3)).toHaveText(/\|\s*no\s*\|\s*Alice\s*\|/);
+});
+
 test("uses visible text for exact matching and rejects merge markers in the visual editor", async ({ page }) => {
   await openWorkbook(page, "@sheet Sales\n@view Exact [default] | @where =Madrid | |\n@header | City | Amount |\n| *Madrid* | 120 |\n| Madrid | 90 |\n| Bilbao | 80 |");
   const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]').locator('.cello-sheet[data-sheet="Sales"]');
@@ -253,7 +273,9 @@ test("uses visible text for exact matching and rejects merge markers in the visu
   await expect(page.locator(".celloVisualViewCount")).toHaveText("2 of 3 rows");
 
   await page.getByRole("gridcell", { name: "B2", exact: true }).click();
-  await page.getByRole("textbox", { name: "Selected cell source" }).fill("<");
+  const bar = page.getByRole("textbox", { name: "Selected cell source" });
+  await bar.fill("<");
+  await bar.press("Enter");
   await expect(page.locator(".celloVisualCommandError")).toContainText("Turn off the active table view");
   await expect(page.getByRole("gridcell", { name: "B2", exact: true })).toContainText("120");
 });

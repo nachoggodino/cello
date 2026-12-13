@@ -1,5 +1,57 @@
 import { useEffect, useRef, useState } from "react";
 import { EditorIcon } from "../icons.js";
+import { renderFormulaHighlight } from "../textPresentation.js";
+
+export function FormulaEditor({
+  label,
+  value,
+  disabled,
+  deferCommit,
+  onChange
+}: {
+  label: string;
+  value: string;
+  disabled: boolean;
+  deferCommit: boolean;
+  onChange: (value: string) => void;
+}) {
+  // A partial edit can hide this row and move the selection to another record.
+  const [draft, setDraft] = useState<string>();
+  const content = disabled ? "" : (draft ?? value);
+  return (
+    <div className="celloVisualFormulaEditor">
+      <div className="celloVisualFormulaHighlight" aria-hidden="true">
+        {renderFormulaHighlight(content)}
+      </div>
+      <textarea
+        className={["celloVisualFormulaInput", "celloVisualFormulaArea", content.startsWith("=") ? "hasHighlight" : ""].filter(Boolean).join(" ")}
+        aria-label={label}
+        rows={1}
+        value={content}
+        disabled={disabled}
+        onChange={(event) => {
+          if (deferCommit) setDraft(event.target.value);
+          else onChange(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          if (!deferCommit || event.nativeEvent.isComposing) return;
+          if (event.key === "Escape") {
+            event.preventDefault();
+            setDraft(undefined);
+          } else if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+        }}
+        onBlur={() => {
+          if (draft === undefined) return;
+          setDraft(undefined);
+          if (draft !== value) onChange(draft);
+        }}
+      />
+    </div>
+  );
+}
 
 export function IconButton({
   className,

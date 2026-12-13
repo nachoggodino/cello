@@ -756,7 +756,7 @@ function ControlledCelloVisualEditor({
     columnsMode: activeSheet.layout?.columns ?? "normal",
     rowsMode: activeSheet.layout?.rows ?? "wrap",
     canAddColumn: visibleRowCount > 0 && !tableViewEnabled,
-    structureDisabled: tableViewEnabled,
+    viewEnabled: tableViewEnabled,
     selectedColumnResolvedFit,
     selectedWidthDisplay,
     selectedColumnWidth,

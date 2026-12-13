@@ -1,5 +1,6 @@
 import { canonicalizeViewColumns } from "../../core/src/internal.js";
 import type { AliasDeclaration, Modifier, SheetFormat, SheetLayout, SheetView } from "../../core/src/internal.js";
+import { isJsonNumber } from "./source.js";
 import type { EditorCell, EditorRow, EditorSheet, EditorWorkbook } from "./model.js";
 
 export function sheetsEqual(left: EditorSheet[], right: EditorSheet[]): boolean {
@@ -26,8 +27,8 @@ function trimTrailingBlankCells(cells: EditorCell[]): EditorCell[] {
   return cells.slice(0, end);
 }
 
-// Reparsed native text loses surrounding padding. Foreign fields and patch
-// planning always compare exact strings, including whitespace.
+// Patch planning compares exact text. Only account for parser normalization
+// when checking the persisted document against the requested edit.
 export function sheetEqual(left: EditorSheet | undefined, right: EditorSheet | undefined, persisted = false): boolean {
   return Boolean(
     left &&
@@ -36,13 +37,13 @@ export function sheetEqual(left: EditorSheet | undefined, right: EditorSheet | u
     sheetFormatsEqual(left.format, right.format) &&
     sheetLayoutsEqual(left.layout, right.layout) &&
     viewsEqual(left.views, right.views) &&
-    rowsEqual(left.rows, right.rows, persisted && left.format.kind === "cello") &&
+    rowsEqual(left.rows, right.rows, persisted ? left.format.kind : undefined) &&
     defaultsEqual(left.defaults, right.defaults, persisted)
   );
 }
 
 function defaultsEqual(left: EditorCell[], right: EditorCell[], persisted: boolean): boolean {
-  return persisted ? cellsEqual(trimTrailingBlankCells(left), trimTrailingBlankCells(right), true) : cellsEqual(left, right);
+  return persisted ? cellsEqual(trimTrailingBlankCells(left), trimTrailingBlankCells(right), "cello") : cellsEqual(left, right);
 }
 
 export function viewsEqual(left: readonly SheetView[], right: readonly SheetView[]): boolean {
@@ -63,20 +64,23 @@ export function viewsEqual(left: readonly SheetView[], right: readonly SheetView
   );
 }
 
-export function rowsEqual(left: EditorRow[], right: EditorRow[], trim = false): boolean {
-  return left.length === right.length && left.every((row, index) => rowEqual(row, right[index], trim));
+export function rowsEqual(left: EditorRow[], right: EditorRow[], format?: SheetFormat["kind"]): boolean {
+  return left.length === right.length && left.every((row, index) => rowEqual(row, right[index], format));
 }
 
-export function rowEqual(left: EditorRow | undefined, right: EditorRow | undefined, trim = false): boolean {
-  return Boolean(left && right && (left === right || (left.kind === right.kind && modifiersEqual(left.modifiers, right.modifiers) && cellsEqual(left.cells, right.cells, trim))));
+export function rowEqual(left: EditorRow | undefined, right: EditorRow | undefined, format?: SheetFormat["kind"]): boolean {
+  return Boolean(left && right && (left === right || (left.kind === right.kind && modifiersEqual(left.modifiers, right.modifiers) && cellsEqual(left.cells, right.cells, format))));
 }
 
-export function cellsEqual(left: EditorCell[], right: EditorCell[], trim = false): boolean {
-  return left.length === right.length && left.every((cell, index) => cellEqual(cell, right[index], trim));
+export function cellsEqual(left: EditorCell[], right: EditorCell[], format?: SheetFormat["kind"]): boolean {
+  return left.length === right.length && left.every((cell, index) => cellEqual(cell, right[index], format));
 }
 
-export function cellEqual(left: EditorCell | undefined, right: EditorCell | undefined, trim = false): boolean {
-  return Boolean(left && right && (trim ? left.raw.trim() === right.raw.trim() : left.raw === right.raw) && modifiersEqual(left.modifiers, right.modifiers));
+export function cellEqual(left: EditorCell | undefined, right: EditorCell | undefined, format?: SheetFormat["kind"]): boolean {
+  if (!left || !right || !modifiersEqual(left.modifiers, right.modifiers)) return false;
+  if (left.raw === right.raw) return true;
+  if (format === "cello") return left.raw.trim() === right.raw.trim();
+  return format === "json" && Number.isFinite(left.literalValue) && isJsonNumber(right.raw) && left.literalValue === Number(right.raw);
 }
 
 export function modifiersEqual(left: Modifier[], right: Modifier[]): boolean {

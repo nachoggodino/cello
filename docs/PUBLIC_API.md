@@ -86,6 +86,13 @@ document state for which their addresses and semantic preconditions remain
 valid. Session callers should also pass `expectedRevision`; a stale revision
 fails without mutating source or history.
 
+Schema v1 keeps the same command shape. The two layout toggles now invert
+the effective setting, including inherited values. On a row wrapped by default,
+`toggle-row-wrap` now writes `[ellipsis]` where earlier versions wrote `[wrap]`.
+On a column inheriting Fit, `toggle-column-fit` now writes `[width:normal]`
+where earlier versions wrote `[fit]`. For exact replay of historical command
+logs, use the editor version that recorded them.
+
 ## React editor
 
 `@nachoggodino/cello/editor-react` exposes the intentionally supported views

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createEditorSession,
+  evaluateEditorWorkbookSource,
   getVisualCellSpan,
   getCellFormattedDisplayText,
   hasEditorVerticalMerges,
@@ -25,6 +26,37 @@ describe("literal table edits", () => {
     expect(session.execute({ type: "update-cell", address, mode: "content", source: "8" })).toMatchObject({ ok: true, source: source.replace("4\n", "8\n").replace(":4}", ":8}") });
     expect(session.execute({ type: "paste-matrix", start: address, matrix: [["ABC[bold]"]] }).ok).toBe(true);
     expect(session.getSnapshot().source).toContain("ABC[bold]");
+  });
+
+  it.each([
+    ["12.50", 17.5],
+    ["1e2", 105],
+    ["-0", 5]
+  ] as const)("preserves JSON numeric edits written as %s in source and totals", async (input, total) => {
+    const source = '@sheet D [json]\n[{"id":"0012","qty":5},{"id":"0023","qty":10}]\n@sheet Summary\n| =SUM(D!B2:B3) |';
+    const session = createEditorSession({ source });
+    expect(session.execute({ type: "update-cell", address, mode: "content", source: input })).toMatchObject({ ok: true, source: source.replace(":10}", ":" + input + "}") });
+    const snapshot = session.getSnapshot();
+    expect(snapshot.document.workbook.sheets[0]?.rows[2]?.cells[1]?.literalValue).toBe(Number(input));
+    expect((await evaluateEditorWorkbookSource(snapshot.source))["1:0:0"]).toBe(total);
+    expect(session.undo("visual")).toBe(true);
+    expect(session.getSnapshot().source).toBe(source);
+  });
+
+  it("rejects a JSON edit that would overflow to infinity", () => {
+    const source = '@sheet D [json]\n[{"qty":5}]';
+    const session = createEditorSession({ source });
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, mode: "content", source: "1e999" }).ok).toBe(false);
+    expect(session.getSnapshot().source).toBe(source);
+  });
+
+  it("keeps numeric-looking edits to JSON strings quoted", () => {
+    const source = '@sheet D [json]\n[{"id":"original"}]';
+    const session = createEditorSession({ source });
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, mode: "content", source: "1e2" })).toMatchObject({
+      ok: true,
+      source: source.replace("original", "1e2")
+    });
   });
 
   it("only patches the requested JSON scalar, even with heterogeneous records and escaped keys", () => {

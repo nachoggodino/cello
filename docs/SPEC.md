@@ -612,7 +612,9 @@ The package also exports editor-oriented helpers from `@nachoggodino/cello/edito
 and session-backed source, HTML preview, visual editor, and optional workbench React
 components from `@nachoggodino/cello/editor-react`.
 The source component provides Cello-aware code editing while delegating undo/redo and
-all source changes to the shared editor session.
+all source changes to the shared editor session. In the visual editor, the
+selected-cell source bar applies a whole edit on Enter or blur while a table
+view is active. Escape discards that draft.
 
 ### 17.2 Parser design
 

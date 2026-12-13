@@ -4,6 +4,10 @@ import type { EditorCell } from "./model.js";
 const mergeLeftToken = "<";
 const mergeUpToken = "^";
 
+export function isJsonNumber(raw: string): boolean {
+  return /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(raw);
+}
+
 export function getCellSourceText(cell: EditorCell): string {
   return cell.raw + getCellModifierSourceText(cell);
 }

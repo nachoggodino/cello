@@ -802,7 +802,7 @@ describe("CelloVisualEditor", () => {
     await renderEditor("@sheet Sales\n@view Madrid [default] | @where Madrid | |\n| Madrid | 2 |\n| Bilbao | 3 |", onSourceChange, { onCommandFailure });
 
     clickElement(screenCell("B1"));
-    changeInput(screenTextArea("Selected cell source"), "<");
+    commitFilteredContent("<");
     expect(onSourceChange).not.toHaveBeenCalled();
     expect(screenCellText("B1")).toBe("2");
     expect(onCommandFailure).toHaveBeenLastCalledWith(expect.objectContaining({ reason: "invalid-command", message: expect.stringContaining("Turn off") }));
@@ -813,7 +813,7 @@ describe("CelloVisualEditor", () => {
     expect(onSourceChange).not.toHaveBeenCalled();
     expect(screenCellText("B1")).toBe("2");
 
-    changeInput(screenTextArea("Selected cell source"), "9");
+    commitFilteredContent("9");
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Sales\n@view Madrid [default] | @where Madrid | |\n| Madrid | 9 |\n| Bilbao | 3 |");
   });
 
@@ -839,7 +839,7 @@ describe("CelloVisualEditor", () => {
     expect(filterInput).toBeTruthy();
     changeInput(filterInput!, "ma");
     clickOutside();
-    changeInput(screenTextArea("Selected cell source"), "Bilbao");
+    commitFilteredContent("Bilbao");
 
     expect(document.querySelector('[role="gridcell"][aria-label="A1"]')).toBeNull();
     expect(screenCellText("A2")).toBe("Malaga");
@@ -862,7 +862,7 @@ describe("CelloVisualEditor", () => {
     clickOutside();
     expect(screenCellText("A2")).toBe("2");
 
-    changeInput(screenTextArea("Selected cell source"), "0");
+    commitFilteredContent("0");
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
@@ -1064,6 +1064,13 @@ function clickElement(element: HTMLElement | null, init: MouseEventInit = {}): v
   act(() => {
     element?.dispatchEvent(new MouseEvent("click", { bubbles: true, ...init }));
   });
+}
+
+function commitFilteredContent(value: string): void {
+  const bar = screenTextArea("Selected cell source");
+  focusInput(bar);
+  changeInput(bar, value);
+  pressKey(bar, "Enter");
 }
 
 function focusInput(input: HTMLInputElement | HTMLTextAreaElement): void {

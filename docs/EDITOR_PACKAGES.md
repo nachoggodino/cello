@@ -195,11 +195,19 @@ underlying data; saving a named view is available only in native Cello sheets.
 Turn off the active view before inserting a row or column or merging cells.
 The session also checks this restriction for batches and range edits.
 
+With a filter or sort active, the selected-cell source bar keeps a draft while
+you type. Press Enter or leave the field to apply the entire edit before the
+row moves or disappears. Escape cancels the draft. Shift+Enter inserts a line
+break. With the view off, the bar continues to apply edits as you type.
+
 ### Editing imported data
 
 CSV and TSV cell edits preserve other rows, comments and line endings. Quoted
 fields spanning multiple lines produce a diagnostic and block visual rewrites.
-JSON cell edits patch existing scalar values in place. Unrelated fields retain
+JSON cell edits patch existing scalar values in place. When editing a number,
+finite JSON numbers such as `12.50` and `1e2` retain their spelling in source
+and participate in calculations. Editing a string keeps it a string, even
+when the new text looks numeric. Unrelated fields retain
 their types, spelling and order, including properties outside the first record's
 columns. Use source mode to change the JSON structure or add missing properties.
 External files remain read-only in the visual editor.

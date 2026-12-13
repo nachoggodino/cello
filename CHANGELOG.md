@@ -6,6 +6,12 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+- Kept decimal and exponent edits to JSON numbers numeric in formulas.
+- Applied source bar edits once per edit in active table views so filtering
+  cannot redirect keystrokes to another row.
+- Updated Fit and Wrap commands to toggle effective layout settings. See
+  [command replay compatibility](docs/PUBLIC_API.md) for schema-v1 logs.
+
 - Fixed filtered table copies with fitted columns, chained and rectangular merges,
   empty cell display, and HTML rendering for large sheets.
 - Preserved literal imports and quoted text during evaluation. Bare aggregate

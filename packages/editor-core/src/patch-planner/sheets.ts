@@ -1,5 +1,6 @@
 import type { SheetFormat } from "../../../core/src/internal.js";
 import type { EditorCell, EditorDocument, EditorSheet, EditorSheetSourceLocation, EditorWorkbook } from "../model.js";
+import { isJsonNumber } from "../source.js";
 import { rowEqual, sheetEqual, sheetFormatsEqual, sheetLayoutsEqual, sheetsEqual } from "../equality.js";
 import { emitDelimitedRow, emitEditorSheet, emitEditorSheetDeclaration, emitEditorSheetName, emitForeignEditorSheet } from "../syntax-emitter.js";
 import { expandRemovedSheetSpan, getSourceLineEnding, toLineEndings } from "./source.js";
@@ -227,7 +228,7 @@ function changedScalar(cell: EditorCell | undefined, raw: string | undefined): s
 }
 
 function emitJsonScalar(previous: unknown, raw: string): string {
-  if (typeof previous === "number" && Number.isFinite(Number(raw)) && String(Number(raw)) === raw) return raw;
+  if (typeof previous === "number" && isJsonNumber(raw)) return raw;
   if (typeof previous === "boolean" && (raw === "true" || raw === "false")) return raw;
   if (raw === "" && typeof previous !== "string") return "null";
   return JSON.stringify(raw);
