@@ -157,6 +157,15 @@ impl Session {
         self.edit_batch(expected, &[ScalarEdit { sheet, row, col, replacement: value }], layout)
     }
 
+    pub fn edit_cell(&mut self,expected:u32,sheet:usize,row:usize,col:usize,source:&str,mode:u32,layout:Layout)->Result<(),&'static str>{
+        if expected!=self.revision{return Err("stale revision");}
+        // Keep the fast local path for ordinary, unstyled scalar edits.
+        if mode==1&&self.edit(expected,sheet,row,col,source,layout).is_ok(){return Ok(());}
+        self.ensure_full()?;
+        let replacement=self.document.full()?.compose_edit(sheet,row,col,source,mode)?;
+        self.edit_tokens(expected,&[ScalarEdit{sheet,row,col,replacement:&replacement}],layout)
+    }
+
     pub fn edit_batch(&mut self, expected: u32, edits: &[ScalarEdit<'_>], layout: Layout) -> Result<(), &'static str> {
         self.edit_batch_kind(expected,edits,layout,false)
     }

@@ -424,14 +424,20 @@ pub(crate) fn edit_source(&self, edits: &[ScalarEdit<'_>], layout: Layout, token
     let source=self.source;
     let mut seen = std::collections::BTreeSet::new();
     let mut locations = Vec::with_capacity(edits.len());
+    let mut omitted=std::collections::BTreeMap::<(usize,usize),Vec<(usize,&str)>>::new();
     for edit in edits {
         if !seen.insert((edit.sheet, edit.row, edit.col)) { return Err("duplicate batch address"); }
         let loc = self.sheets.get(edit.sheet).and_then(|s| s.rows.get(edit.row)).and_then(|r| r.cells.get(edit.col)).ok_or("cell address")?;
-        if !matches!((loc.kind,loc.origin),("explicit-value","explicit")|("explicit-empty","empty")) { return Err("not an explicit scalar"); }
-        if token && self.sheets[edit.sheet].defaults.is_some(){return Err("token edit with defaults requires full provenance");}
+        if !token&&!matches!((loc.kind,loc.origin),("explicit-value","explicit")|("explicit-empty","empty")) { return Err("not an explicit scalar"); }
         self.workbook.validate_edit(edit.sheet, edit.row, edit.col, edit.replacement,token)?;
-        if edit.replacement.is_empty() && loc.default.is_some(){return Err("clear would inherit default");}
-        locations.push((loc.span.start, loc.span.end, loc.token.end, edit.replacement));
+        if token&&self.workbook.token_unchanged(edit.sheet,edit.row,edit.col,edit.replacement)?{continue;}
+        if edit.replacement.is_empty() && loc.origin=="default-derived"{return Err("clear would inherit default");}
+        if loc.kind=="omitted"{
+            if !token{return Err("omitted scalar");}
+            omitted.entry((edit.sheet,edit.row)).or_default().push((edit.col,edit.replacement));
+        }else{
+            locations.push((loc.span.start, loc.span.end, loc.token.end, edit.replacement));
+        }
     }
     let ascii = source.is_ascii();
     // Map requested UTF-16 offsets to byte offsets in a single traversal.
@@ -461,7 +467,18 @@ pub(crate) fn edit_source(&self, edits: &[ScalarEdit<'_>], layout: Layout, token
         let end = if width(trailing) > 1 && trailing.chars().all(ws) {
             end + trailing.char_indices().last().map_or(0, |(i,_)| i)
         } else { end };
-        patches.push((start,end,replacement));
+        patches.push((start,end,replacement.to_owned()));
+    }
+    for ((sheet,row),changes) in omitted{
+        let row=&self.sheets[sheet].rows[row];
+        let first=row.cells.iter().position(|c|c.kind=="omitted").ok_or("missing omitted cell")?;
+        let last=changes.iter().map(|(col,_)|*col).max().ok_or("empty omitted edits")?;
+        let point=byte_at_utf16(source,row.cells[first].span.start)?;
+        if source.as_bytes().get(point)!=Some(&b'|'){return Err("missing closing pipe");}
+        let mut tokens=vec!["";last-first+1];
+        for (col,replacement) in changes{tokens[col-first]=replacement;}
+        let text=format!("| {} ",tokens.join(" | "));
+        patches.push((point,point,text));
     }
     if patches.is_empty() { return Ok(None); }
     patches.sort_unstable_by_key(|patch| patch.0);
@@ -470,7 +487,7 @@ pub(crate) fn edit_source(&self, edits: &[ScalarEdit<'_>], layout: Layout, token
     for (start,end,replacement) in patches {
         if start < position { return Err("overlapping edits"); }
         patched.push_str(&source[position..start]);
-        patched.push_str(replacement);
+        patched.push_str(&replacement);
         position = end;
     }
     patched.push_str(&source[position..]);
@@ -482,6 +499,10 @@ pub(crate) fn edit_source(&self, edits: &[ScalarEdit<'_>], layout: Layout, token
     }
     let next = format_native(&patched, layout, Some(changed_utf16_range(source, &patched)))?;
     Ok(Some(next))
+}
+
+pub(crate) fn compose_edit(&self,sheet:usize,row:usize,col:usize,source:&str,mode:u32)->Result<String,&'static str>{
+    self.workbook.compose_edit(sheet,row,col,source,mode)
 }
 
 pub(crate) fn matches_scalar_update(&self,before:&Document<'_>,edits:&[ScalarEdit<'_>])->Result<bool,&'static str>{

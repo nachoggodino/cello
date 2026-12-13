@@ -15,7 +15,7 @@ export interface WasmViewportRow {
 
 const numericExports = [
   "allocate", "open_document", "open_document_incremental", "close_document", "document_replace",
-  "document_edit_scalar", "document_edit_token", "document_edit_batch", "document_edit_token_batch",
+  "document_edit_scalar", "document_edit_token", "document_edit_cell", "document_edit_batch", "document_edit_token_batch",
   "document_insert_row", "document_insert_column", "document_append_sheet", "document_remove_sheet",
   "document_rename_sheet", "document_set_sheet_layout", "document_save_view", "document_undo", "document_redo", "document_set_computed",
   "document_set_source", "document_set_history_limit", "document_detach_history",
@@ -229,6 +229,9 @@ export async function createWasmHost(bytes: BufferSource) {
           return [sheet, row, col, replacement].join("\t");
         }).join("\n");
         return mutateText(token ? e.document_edit_token_batch : e.document_edit_batch, encoded, [expected], [layoutFlag(layout)]);
+      },
+      editCell(expected: number, sheet: number, row: number, col: number, value: string, mode: "source" | "content" | "raw", layout: Layout = "compact") {
+        return mutateText(e.document_edit_cell,value,[expected,sheet,row,col],[mode==="source"?0:mode==="content"?1:2,layoutFlag(layout)]);
       },
       insertRow(expected: number, sheet: number, after?: number, layout: Layout = "compact") {
         return mutate(e.document_insert_row, expected, sheet, after ?? MAX_INDEX, layoutFlag(layout));

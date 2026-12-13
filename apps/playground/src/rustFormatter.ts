@@ -49,7 +49,7 @@ const validOptionalIndex = (value: number | undefined): boolean => value === und
 function supportsCommand(command: EditorDocumentCommand): boolean {
   switch (command.type) {
     case "update-cell":
-      return command.mode !== "raw" && [command.address.sheetIndex, command.address.rowIndex, command.address.colIndex].every(validIndex);
+      return [command.address.sheetIndex, command.address.rowIndex, command.address.colIndex].every(validIndex);
     case "add-row":
       return validIndex(command.sheetIndex) && validOptionalIndex(command.afterRowIndex);
     case "add-column":
@@ -111,9 +111,7 @@ function executeCommand(session: WasmDocument, command: EditorDocumentCommand, l
     case "rename-sheet": return session.renameSheet(revision, command.sheetIndex, command.name);
     case "update-cell": {
       const { sheetIndex, rowIndex, colIndex } = command.address;
-      return command.mode === "source"
-        ? session.editToken(revision, sheetIndex, rowIndex, colIndex, command.source, layout)
-        : session.edit(revision, sheetIndex, rowIndex, colIndex, command.source, layout);
+      return session.editCell(revision,sheetIndex,rowIndex,colIndex,command.source,command.mode,layout);
     }
     case "fill-range":
     case "clear-range":

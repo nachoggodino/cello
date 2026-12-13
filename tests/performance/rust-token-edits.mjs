@@ -22,4 +22,29 @@ for(const layout of ["compact","pretty"]){
     for(let i=0;i<tokens.length;i++){assert.equal(rs.undo(rs.revision),ts.undo("visual"));assert.equal(rs.source(),ts.getSnapshot().source);}
   }finally{rs.close();}
 }
-console.log("Formula source and styled cell edits: TypeScript source/history parity with HyperFormula evaluation.");
+for(const layout of ["compact","pretty"]){
+  const source="@sheet S\r\n@header | Qty | Value |\r\n@defaults | 2[bold] | 7 |\r\n| | 3 |\r\n| 4[italic][tone:ok] |\r\n| 8 | < |";
+  const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+  try{
+    const cases=[
+      {rowIndex:1,colIndex:0,source:"5",mode:"content"},
+      {rowIndex:2,colIndex:0,source:"=Qty+1[tone:info]",mode:"content"},
+      {rowIndex:2,colIndex:1,source:"9",mode:"source"},
+      {rowIndex:3,colIndex:0,source:"6[bold]",mode:"source"},
+      {rowIndex:2,colIndex:0,source:"3",mode:"raw"}
+    ];
+    for(const {rowIndex,colIndex,source,mode} of cases){
+      const expected=ts.execute({type:"update-cell",address:{sheetIndex:0,rowIndex,colIndex},source,mode});
+      assert.equal(expected.ok,true,expected.message);
+      assert.equal(rs.editCell(rs.revision,0,rowIndex,colIndex,source,mode,layout),true,JSON.stringify({rowIndex,colIndex,source,mode}));
+      assert.equal(rs.source(),expected.source);
+      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(parse(expected.source))));
+    }
+    const before=rs.source(),revision=rs.revision;
+    assert.equal(rs.editCell(revision,0,1,0,"","source",layout),false);
+    assert.equal(rs.source(),before);
+    assert.equal(rs.revision,revision);
+    for(let i=0;i<cases.length;i++){assert.equal(rs.undo(rs.revision),ts.undo("visual"));assert.equal(rs.source(),ts.getSnapshot().source);}
+  }finally{rs.close();}
+}
+console.log("Formula source, styled content/raw edits and inherited cell materialization: TypeScript and HyperFormula parity.");

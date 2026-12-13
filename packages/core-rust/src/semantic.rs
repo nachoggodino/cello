@@ -707,6 +707,39 @@ mod tests {
 
 impl<'a> Workbook<'a> {
     /// Conservative first editor command: replace one explicit unstyled scalar.
+    /// Translate the editor's three content contracts to a single native
+    /// token. Preserve unrelated modifiers rather than reconstructing them
+    /// in JavaScript. The canonical token parser verifies the result.
+    pub(crate) fn compose_edit(&self,sheet:usize,row:usize,col:usize,source:&str,mode:u32)->Result<String,&'static str>{
+        let sheet=self.sheets.get(sheet).ok_or("sheet address")?;
+        if sheet.format!=Format::Native||sheet.external||!self.diagnostics.is_empty(){return Err("native edit required");}
+        let row=sheet.rows.get(row).ok_or("row address")?;
+        let target=row.cells.get(col).ok_or("cell address")?;
+        if row.header||target.kind.starts_with("merge-"){return Err("header or merge token requires structural edit");}
+        if source.contains(['|','\n','\r']){return Err("unsupported replacement");}
+        let (base,incoming)=trailing(source,source.starts_with('='));
+        let (raw,mods)=match mode{
+            0=>(base,incoming),
+            1 if !incoming.is_empty()=>{
+                let mut mods:Vec<_>=target.modifiers.iter().filter(|m|!incoming.iter().any(|i|i.key==m.key)).cloned().collect();
+                mods.extend(incoming);(base,mods)
+            },
+            1|2=>(trim(source),target.modifiers.clone()),
+            _=>return Err("invalid content mode")
+        };
+        if matches!(raw,"<"|"^"){return Err("merge command required");}
+        let mut token=raw.to_owned();
+        for m in &mods{write!(token,"[{}]",m.raw).unwrap();}
+        let (parsed,parsed_mods)=trailing(&token,token.starts_with('='));
+        if parsed!=raw||parsed_mods!=mods{return Err("ambiguous content/modifier boundary");}
+        Ok(token)
+    }
+
+    pub(crate) fn token_unchanged(&self,sheet:usize,row:usize,col:usize,replacement:&str)->Result<bool,&'static str>{
+        let expected=self.expected_edit(sheet,row,col,replacement,true)?;
+        Ok(self.sheets.get(sheet).and_then(|s|s.rows.get(row)).and_then(|r|r.cells.get(col))==Some(&expected))
+    }
+
     fn expected_scalar<'b>(&self, sheet: usize, row: usize, col: usize, replacement: &'b str) -> Result<Cell<'b>, &'static str> {
         let sheet = self.sheets.get(sheet).ok_or("sheet address")?;
         if sheet.format != Format::Native { return Err("foreign editing unsupported"); }
@@ -728,10 +761,12 @@ impl<'a> Workbook<'a> {
         if sheet.format!=Format::Native || !self.diagnostics.is_empty(){return Err("unsupported token edit");}
         let target_row=sheet.rows.get(row).ok_or("row address")?;
         let target=target_row.cells.get(col).ok_or("cell address")?;
-        if target_row.header || target.kind.starts_with("merge-") || target.colspan!=1 || target.rowspan!=1{return Err("unsupported cell geometry");}
+        if target_row.header || target.kind.starts_with("merge-"){return Err("unsupported cell geometry");}
         if replacement.contains(['|','\n','\r']) || matches!(replacement,"<"|"^") || trim(replacement)!=replacement{return Err("unsupported token replacement");}
         let headers:Vec<Header<'b>>=sheet.rows[..row].iter().rfind(|r|r.header).map_or_else(Vec::new,|r|r.cells.iter().map(|c|Header{name:Cow::Owned(c.raw.to_string()),modifiers:Vec::new(),default:None}).collect());
-        cell(replacement,&headers)
+        let mut expected=cell(replacement,&headers)?;
+        expected.colspan=target.colspan;expected.rowspan=target.rowspan;
+        Ok(expected)
     }
 
     pub(crate) fn validate_edit(&self,sheet:usize,row:usize,col:usize,replacement:&str,token:bool)->Result<(),&'static str>{
