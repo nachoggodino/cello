@@ -174,7 +174,7 @@ export function heightOuterToCss(height: ResolvedHeight, metrics: CellLayoutMetr
   return `calc(${contentHeight} + ${verticalPadding}px)`;
 }
 
-function findLastModifier(modifiers: Modifier[], key: string): Modifier | undefined {
+export function findLastModifier(modifiers: Modifier[], key: string): Modifier | undefined {
   for (let index = modifiers.length - 1; index >= 0; index -= 1) {
     if (modifiers[index]?.key === key) {
       return modifiers[index];

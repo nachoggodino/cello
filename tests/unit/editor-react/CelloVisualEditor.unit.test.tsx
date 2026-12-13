@@ -120,8 +120,11 @@ describe("CelloVisualEditor", () => {
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report [columns:fit]\n| Ada | Long note |");
 
     clickElement(screenCell("B1"));
+    expect(screenButton("Fit").getAttribute("aria-pressed")).toBe("true");
     clickButton("Fit");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report [columns:fit]\n@header |  | [fit] |\n| Ada | Long note |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report [columns:fit]\n@header |  | [width:normal] |\n| Ada | Long note |");
+    expect(screenButton("Fit").getAttribute("aria-pressed")).toBe("false");
+    clickButton("Fit");
     expect(screenButton("Width").textContent).toBe("fit: 18px");
 
     setMenuCustomValue("Width", "24");
@@ -129,11 +132,40 @@ describe("CelloVisualEditor", () => {
 
     clickButton("Wrap");
     chooseMenuOption("Height", "auto");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report [columns:fit]\n@header |  | [width:24] |\n[wrap][height:auto] | Ada | Long note |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report [columns:fit]\n@header |  | [width:24] |\n[ellipsis][height:auto] | Ada | Long note |");
 
     chooseMenuOption("Columns", "Normal");
     chooseMenuOption("Rows", "Ellipsis");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report [rows:ellipsis]\n@header |  | [width:24] |\n[wrap][height:auto] | Ada | Long note |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report [rows:ellipsis]\n@header |  | [width:24] |\n[ellipsis][height:auto] | Ada | Long note |");
+  });
+
+  it("toggles effective row modes without writing unsupported header prefixes", async () => {
+    const onSourceChange = vi.fn();
+    await renderEditor("@sheet D\n@header | Name[fit] |\n[ellipsis][height:2] | Test |", onSourceChange);
+    expect(screenButton("Wrap").disabled).toBe(true);
+    expect(screenButton("Height").disabled).toBe(true);
+    clickElement(screenCell("A2"));
+    expect(screenButton("Wrap").getAttribute("aria-pressed")).toBe("false");
+    clickButton("Wrap");
+    expect(screenButton("Wrap").getAttribute("aria-pressed")).toBe("true");
+    clickButton("Wrap");
+    expect(screenButton("Wrap").getAttribute("aria-pressed")).toBe("false");
+    expect(screenButton("Height").textContent).toBe("2");
+    chooseMenuOption("Width", "Default");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet D\n@header | Name |\n[height:2][ellipsis] | Test |");
+  });
+
+  it("measures formatted fit content once across row selections", async () => {
+    const read = mockMeasuredTextWidths();
+    await renderEditor("@sheet D\n@header | Name[fit] |\n| *Bold* text |\n| Test |", vi.fn());
+    expect(screenButton("Width").textContent).toBe("fit: 108px");
+    expect(read).toHaveBeenCalled();
+    read.mockClear();
+    clickElement(screenCell("A2"));
+    clickElement(screenCell("A3"));
+    expect(read).not.toHaveBeenCalled();
+    expect(screenButton("Height").textContent).toBe("auto");
+    expect(screenButton("Wrap").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("applies row-scoped formatting and merge-up commands", async () => {
@@ -919,9 +951,12 @@ async function renderEditor(
   });
 }
 
-function mockMeasuredTextWidths(charWidth = 10): void {
+function mockMeasuredTextWidths(charWidth = 10) {
+  const read = vi.fn();
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    const textWidth = this.classList.contains("celloVisualFitMeasureItem") ? (this.textContent ?? "").length * charWidth : 0;
+    const measuring = this.classList.contains("celloVisualFitMeasureItem");
+    if (measuring) read();
+    const textWidth = measuring ? (this.textContent ?? "").length * charWidth : 0;
     return {
       x: 0,
       y: 0,
@@ -934,6 +969,7 @@ function mockMeasuredTextWidths(charWidth = 10): void {
       toJSON: () => ({})
     } as DOMRect;
   });
+  return read;
 }
 
 function screenInput(label: string): HTMLInputElement | HTMLTextAreaElement {

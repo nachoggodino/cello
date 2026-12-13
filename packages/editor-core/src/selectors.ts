@@ -1,8 +1,8 @@
 import {
   CELLO_HEADING_STYLES,
-  DEFAULT_COLUMN_WIDTH,
   cleanInlineDisplayText,
   expandAliasModifiers,
+  findLastModifier,
   fitCandidateValue,
   formatDisplayValue,
   getInlineTextStyle,
@@ -64,7 +64,7 @@ export function getCellStyle(sheet: EditorSheet | undefined, rowIndex: number, c
 export function getVisualCellStyle(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): EditorCellStyle {
   return {
     ...getCellStyle(sheet, rowIndex, colIndex, workbook),
-    ...getVisualColumnStyle(workbook, sheet, rowIndex, colIndex),
+    ...getVisualColumnStyle(workbook, sheet, colIndex),
     ...getVisualRowStyle(workbook, sheet, rowIndex)
   };
 }
@@ -73,9 +73,9 @@ export function getCellToneClass(sheet: EditorSheet | undefined, rowIndex: numbe
   return getToneClasses(getEffectiveModifiers(sheet, rowIndex, colIndex, workbook), "celloVisualTone").join(" ");
 }
 
-export function getVisualColumnStyle(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): EditorCellStyle {
-  const width = getVisualColumnWidth(workbook, sheet, rowIndex, colIndex);
-  const cssWidth = columnWidthToCss(width);
+export function getVisualColumnStyle(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, colIndex: number): EditorCellStyle {
+  const width = getVisualColumnWidth(workbook, sheet, colIndex);
+  const cssWidth = widthOuterToCss(width);
   return {
     width: cssWidth,
     minWidth: cssWidth,
@@ -83,8 +83,8 @@ export function getVisualColumnStyle(workbook: Pick<EditorWorkbook, "aliases"> |
   };
 }
 
-export function getVisualColumnWidth(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): ResolvedWidth {
-  return resolveColumnModifiers(workbook ?? {}, sheet?.layout ?? {}, getColumnModifiers(sheet, rowIndex, colIndex));
+export function getVisualColumnWidth(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, colIndex: number): ResolvedWidth {
+  return resolveColumnModifiers(workbook ?? {}, sheet?.layout ?? {}, getLayoutModifiers(sheet, colIndex));
 }
 
 export function getVisualRowStyle(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, rowIndex: number): EditorCellStyle {
@@ -114,13 +114,11 @@ export function getVisualCellContentStyle(workbook: Pick<EditorWorkbook, "aliase
     };
     return rowLayout.height.kind === "auto" ? wrapStyle : { ...wrapStyle, overflow: "auto" };
   }
-  const ellipsisStyle: EditorCellStyle = {
+  return {
     whiteSpace: "nowrap",
     overflow: "hidden",
     textOverflow: "ellipsis"
   };
-  const contentHeight = heightContentToCss(rowLayout.height);
-  return contentHeight ? { ...ellipsisStyle, maxHeight: contentHeight } : ellipsisStyle;
 }
 
 export function hasScopedModifier(sheet: EditorSheet | undefined, address: CellAddress, scope: ModifierScope, key: string): boolean {
@@ -135,20 +133,18 @@ export function getScopedToneValue(sheet: EditorSheet | undefined, address: Cell
   return getScopeModifiers(sheet, address, scope).find((modifier) => modifier.key === "tone")?.value;
 }
 
-export function getColumnWidthValue(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): string {
-  return getColumnModifiers(sheet, rowIndex, colIndex).find((modifier) => modifier.key === "width")?.value ?? "";
-}
-
-export function isColumnFit(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): boolean {
-  return getColumnModifiers(sheet, rowIndex, colIndex).some((modifier) => modifier.key === "fit");
+export function getColumnWidthValue(sheet: EditorSheet | undefined, colIndex: number): string {
+  const modifiers = getLayoutModifiers(sheet, colIndex);
+  if (modifiers.some((modifier) => modifier.key === "fit")) return "fit";
+  return findLastModifier(modifiers, "width")?.value ?? "";
 }
 
 export function isRowWrap(sheet: EditorSheet | undefined, rowIndex: number): boolean {
-  return Boolean(sheet?.rows[rowIndex]?.modifiers.some((modifier) => modifier.key === "wrap"));
+  return getResolvedVisualRowLayout(undefined, sheet, rowIndex).mode === "wrap";
 }
 
 export function getRowHeightValue(sheet: EditorSheet | undefined, rowIndex: number): string {
-  return sheet?.rows[rowIndex]?.modifiers.find((modifier) => modifier.key === "height")?.value ?? "";
+  return findLastModifier(sheet?.rows[rowIndex]?.modifiers ?? [], "height")?.value ?? "";
 }
 
 export function getCellHeadingPrefix(cell: EditorCell): string | undefined {
@@ -225,7 +221,8 @@ export function getCellFitMeasureText(
     value: cell.raw,
     ...(computed === undefined ? {} : { computed })
   };
-  return fitCandidateValue(candidate, getEffectiveModifiers(sheet, rowIndex, colIndex, workbook));
+  const value = fitCandidateValue(candidate, getEffectiveModifiers(sheet, rowIndex, colIndex, workbook));
+  return value === undefined ? undefined : cleanInlineDisplayText(cell.raw, value);
 }
 
 function getEffectiveModifiers(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number, workbook?: Pick<EditorWorkbook, "aliases">): Modifier[] {
@@ -247,19 +244,39 @@ function getScopeModifiers(sheet: EditorSheet | undefined, address: CellAddress,
   return getColumnModifiers(sheet, address.rowIndex, address.colIndex);
 }
 
-// Rows are immutable within a document. Resolve each header once per snapshot.
-const headersByRows = new WeakMap<EditorRow[], Array<EditorRow | undefined>>();
+// A section inherits its preceding header. Physical widths follow the parser's
+// sheet.columns instead: each header replaces just the columns it declares.
+const headersByRows = new WeakMap<EditorRow[], { sections: Array<EditorRow | undefined>; columns: number[] }>();
+
+function getHeaders(rows: EditorRow[]) {
+  const cached = headersByRows.get(rows);
+  if (cached) return cached;
+  const columns: number[] = [];
+  let current: EditorRow | undefined;
+  const sections = rows.map((row, index) => {
+    if (row.kind === "header") {
+      current = row;
+      for (let col = 0; col < row.cells.length; col++) columns[col] = index;
+    }
+    return current;
+  });
+  const headers = { sections, columns };
+  headersByRows.set(rows, headers);
+  return headers;
+}
+
+export function getLayoutHeaderIndex(sheet: EditorSheet | undefined, colIndex: number): number | undefined {
+  return sheet && getHeaders(sheet.rows).columns[colIndex];
+}
+
+function getLayoutModifiers(sheet: EditorSheet | undefined, colIndex: number): Modifier[] {
+  const index = getLayoutHeaderIndex(sheet, colIndex);
+  return index === undefined ? [] : (sheet?.rows[index]?.cells[colIndex]?.modifiers ?? []);
+}
+
 function getColumnModifiers(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): Modifier[] {
   if (!sheet) return [];
-  let headers = headersByRows.get(sheet.rows);
-  if (!headers) {
-    let current: EditorRow | undefined;
-    headers = sheet.rows.map((row) => {
-      if (row.kind === "header") current = row;
-      return current;
-    });
-    headersByRows.set(sheet.rows, headers);
-  }
+  const headers = getHeaders(sheet.rows).sections;
   return headers[Math.min(rowIndex, headers.length - 1)]?.cells[colIndex]?.modifiers ?? [];
 }
 
@@ -288,14 +305,6 @@ function getRawDisplayValue(cell: EditorCell, computed?: ComputedCellValue): str
     }
   }
   return cell.raw;
-}
-
-function columnWidthToCss(width: ResolvedWidth): string {
-  const resolved = width.kind === "fit" ? DEFAULT_COLUMN_WIDTH : width;
-  if (resolved.value === undefined || resolved.unit === undefined) {
-    return columnWidthToCss(DEFAULT_COLUMN_WIDTH);
-  }
-  return widthOuterToCss(resolved);
 }
 
 function getResolvedVisualRowLayout(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, rowIndex: number): ResolvedRowLayout {

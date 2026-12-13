@@ -34,7 +34,7 @@ import {
   getVisualCellStyle,
   getVisualCellContentStyle,
   hasScopedModifier,
-  isColumnFit,
+  getVisualColumnWidth,
   isRowWrap,
   isMergeToken,
   mergeCell,
@@ -78,7 +78,7 @@ describe("editor core", () => {
     const sheet = workbook.sheets[0];
 
     expect(sheet?.layout).toEqual({ columns: "fit", rows: "wrap" });
-    expect(getColumnWidthValue(sheet, 1, 1)).toBe("large");
+    expect(getColumnWidthValue(sheet, 1)).toBe("large");
     expect(isRowWrap(sheet, 1)).toBe(true);
     expect(getRowHeightValue(sheet, 1)).toBe("3");
 
@@ -101,12 +101,12 @@ describe("editor core", () => {
       "ellipsis"
     );
 
-    expect(isColumnFit(updated.sheets[0], 1, 0)).toBe(true);
+    expect(getVisualColumnWidth(updated, updated.sheets[0], 0).kind).toBe("fixed");
     expect(emitWorkbookForTest(updated)).toContain("@sheet Report");
     expect(emitWorkbookForTest(updated)).not.toContain("[columns:normal]");
     expect(emitWorkbookForTest(updated)).toContain("[rows:ellipsis]");
-    expect(emitWorkbookForTest(updated)).toContain("@header | Name[fit] | Notes[width:24] |");
-    expect(emitWorkbookForTest(updated)).toContain("[height:5] | Ada | Long note |");
+    expect(emitWorkbookForTest(updated)).toContain("@header | Name[width:normal] | Notes[width:24] |");
+    expect(emitWorkbookForTest(updated)).toContain("[ellipsis][height:5] | Ada | Long note |");
   });
 
   it("loads all workbook sheets into the visual model", () => {

@@ -264,6 +264,10 @@ Column widths are header modifiers. Values accept presets (`xshort`, `short`, `n
 @header | Status[width:xshort] | Title[width:normal] | Description[fit] |
 ```
 
+Each physical column uses the last header that declares that column, including for rows above the first header. Selecting a cell leaves widths and automatic heights unchanged. The visual editor sizes rows from formatted values and measures fitted columns from unmerged cells.
+
+Fit and Wrap toggle the effective mode. When the requested mode matches the sheet default, the editor removes the local override. Width → Default also clears a column width or fit override. Row controls are unavailable on header rows.
+
 Row display controls are row-prefix modifiers. Rows default to `[wrap][height:auto]`; explicit `[height:...]` limits the visible area.
 
 ```

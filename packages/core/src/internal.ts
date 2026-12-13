@@ -18,6 +18,7 @@ export {
   WIDTH_PRESETS,
   WIDTH_PRESET_NAMES,
   expandAliasModifiers,
+  findLastModifier,
   fitCandidateValue,
   heightContentToCss,
   heightOuterToCss,

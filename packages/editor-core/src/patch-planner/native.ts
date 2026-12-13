@@ -156,7 +156,9 @@ function planCellPatch(
   if (sourceCell.sourceKind === "explicit-empty") {
     const token = source.slice(sourceCell.tokenSpan.start, sourceCell.tokenSpan.end);
     const emitted = emitEditorCell(nextCell);
-    patches.push({ span: sourceCell.tokenSpan, text: token.length > 0 ? `${token}${emitted} ` : emitted });
+    // Reuse the trailing padding when toggling a width on an unnamed header.
+    const padding = sourceRow.sourceKind === "header" && token.length > 1 ? token.slice(0, -1) : token;
+    patches.push({ span: sourceCell.tokenSpan, text: padding ? `${padding}${emitted} ` : emitted });
     return undefined;
   }
   patches.push({ span: expandCellPatchSpan(source, sourceRow, sourceCell.span), text: emitEditorCell(nextCell) });

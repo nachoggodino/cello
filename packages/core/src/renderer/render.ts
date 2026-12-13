@@ -109,10 +109,11 @@ function renderStyles(interactive: boolean): string {
     table { border-collapse: collapse; width: max-content; max-width: none; table-layout: auto; }
     th, td { border: 1px solid #e5e7eb; padding: var(--cello-cell-padding-block) var(--cello-cell-padding-inline); text-align: left; vertical-align: middle; white-space: nowrap; box-sizing: border-box; line-height: var(--cello-line-height); }
     .cello-cell-content { display: block; min-width: 0; }
+    tbody .cello-ellipsis .cello-cell-content { contain: inline-size; }
     .cello-ellipsis:not(.cello-line-clamp) .cello-cell-content { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .cello-wrap .cello-cell-content { white-space: normal; overflow-wrap: anywhere; }
     .cello-fixed-height .cello-cell-content { max-height: var(--cello-content-height); overflow: auto; }
-    .cello-line-clamp.cello-ellipsis .cello-cell-content { display: -webkit-box; line-height: var(--cello-line-height); -webkit-box-orient: vertical; -webkit-line-clamp: var(--cello-line-clamp); overflow: hidden; }
+    .cello-line-clamp.cello-ellipsis .cello-cell-content { display: -webkit-box; white-space: normal; overflow-wrap: anywhere; line-height: var(--cello-line-height); -webkit-box-orient: vertical; -webkit-line-clamp: var(--cello-line-clamp); overflow: hidden; }
     .cello-fit-measure-row { visibility: collapse; }
     .cello-fit-measure-row th { height: 0; padding-block: 0; border-block: 0; line-height: 0; }
     .cello-fit-measure-row .cello-cell-content { line-height: var(--cello-line-height); }

@@ -283,3 +283,70 @@ test("reports only current formula errors alongside parse diagnostics", async ({
   await expect(page.frameLocator('iframe[title="Rendered Cello workbook"]').locator("td.cello-wrap .cello-cell-content")).toHaveText(["4"]);
   await expect(page.locator(".diagnosticSummary strong")).toHaveText("No issues");
 });
+
+test("keeps a single click on the intended cell when leaving a wrapped header", async ({ page }) => {
+  await openWorkbook(page, (await readFile("docs/examples/layout_controls.cel", "utf8")).trimEnd());
+  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  const cell = (name: string) => page.getByRole("gridcell", { name, exact: true });
+  const header = await cell("A1").boundingBox();
+  await cell("C2").click();
+  await expect(page.locator("td[aria-selected=true]")).toHaveCount(1);
+  await expect(cell("C2")).toHaveClass(/activeCell/);
+  expect(await cell("A1").boundingBox()).toEqual(header);
+  await page.getByRole("textbox", { name: "Selected cell source" }).fill("Changed");
+  await expect(cell("C2").locator(".celloVisualCellDisplay")).toHaveText("Changed");
+  await expect(cell("C3")).toContainText("Fit columns");
+  await cell("B2").dragTo(cell("C3"));
+  await expect(page.locator("td[aria-selected=true]")).toHaveCount(4);
+  await cell("B2").click();
+  await cell("C3").click({ modifiers: ["Shift"] });
+  await expect(page.locator("td[aria-selected=true]")).toHaveCount(4);
+});
+
+test("sizes rows from displayed values and preserves fixed widths in preview", async ({ page }) => {
+  const long = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron";
+  await openWorkbook(
+    page,
+    `@sheet D [columns:fit]\n@header | Id | V | Notes[width:100px] |\n| 1 | =SUM(1,2,3,4,5,6,7,8,9,10,11,12) | ok |\n| 2 | 23 | ${long} |\n[ellipsis] | 3 | 42 | ${long} |\n[ellipsis][height:2] | 4 | 1 | ${long} |\n[wrap][height:2] | 5 | 1 | ${long} |`
+  );
+  const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]').locator("tbody tr");
+  const width = await preview
+    .nth(3)
+    .locator("td")
+    .last()
+    .evaluate((el) => el.getBoundingClientRect().width);
+  expect(width).toBeCloseTo(116, -1);
+  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  const formula = page.getByRole("gridcell", { name: "B2", exact: true });
+  await expect(formula.locator(".celloVisualCellDisplay")).toHaveText("78");
+  const rows = page.locator("tbody tr[role=row]");
+  const heights = () => rows.evaluateAll((elements) => elements.map((row) => row.getBoundingClientRect().height));
+  const initial = await heights();
+  expect(initial[2]).toBeGreaterThan(initial[1]! * 2);
+  expect(initial[4]).toBeGreaterThan(initial[3]!);
+  expect(initial[4]).toBeLessThan(initial[2]!);
+  expect(initial[5]).toEqual(initial[4]);
+  const wrapped = page.getByRole("gridcell", { name: "C6", exact: true }).locator(".celloVisualWrappedContent");
+  expect(await wrapped.evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBe(2);
+  await formula.click();
+  expect(await heights()).toEqual(initial);
+  await page.keyboard.press("F2");
+  await page.keyboard.press("Escape");
+  await page.getByRole("gridcell", { name: "C3", exact: true }).click();
+  expect(await heights()).toEqual(initial);
+});
+
+test("keeps fit widths stable across a title and repeated headers", async ({ page }) => {
+  await openWorkbook(page, "@sheet D\n| Title | < |\n@header | Name[width:80px] | Id |\n| test | 1 |\n@header | Name[fit] | Id |\n| alpha beta gamma delta epsilon | 2 |");
+  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  const target = page.getByRole("gridcell", { name: "B5", exact: true });
+  const before = await target.boundingBox();
+  await target.click();
+  await expect(target).toHaveClass(/activeCell/);
+  expect(await target.boundingBox()).toEqual(before);
+  await page.keyboard.press("ArrowLeft");
+  await page.getByRole("button", { name: "Fit", exact: true }).click();
+  await navigationButton(page, "Source").click();
+  await expect(sourceEditor(page)).toContainText("Name[width:80px]");
+  await expect(sourceEditor(page)).not.toContainText("Name[fit]");
+});

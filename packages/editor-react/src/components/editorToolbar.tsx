@@ -38,6 +38,7 @@ export interface EditorToolbarModel {
   selectedColumnResolvedFit: boolean;
   selectedWidthDisplay: string;
   selectedColumnWidth: string | undefined;
+  rowLayoutDisabled: boolean;
   selectedRowWrap: boolean;
   selectedRowHeight: string | undefined;
   showSourceButton: boolean;
@@ -195,6 +196,7 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
             type="button"
             className={["celloVisualButton", model.selectedColumnResolvedFit ? "active" : ""].filter(Boolean).join(" ")}
             aria-label={labels.fit}
+            aria-pressed={model.selectedColumnResolvedFit}
             disabled={model.controlsDisabled}
             onClick={actions.toggleColumnFit}
           >
@@ -204,10 +206,7 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
             ariaLabel={labels.width}
             displayValue={model.selectedWidthDisplay}
             customPlaceholder={labels.width}
-            options={WIDTH_PRESET_NAMES.map((value) => ({
-              label: value,
-              value
-            }))}
+            options={[{ label: labels.defaultOption, value: "" }, ...WIDTH_PRESET_NAMES.map((value) => ({ label: value, value }))]}
             value={model.selectedColumnWidth}
             disabled={model.controlsDisabled}
             onChange={(value) => {
@@ -222,21 +221,22 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
             type="button"
             className={["celloVisualButton", model.selectedRowWrap ? "active" : ""].filter(Boolean).join(" ")}
             aria-label={labels.wrap}
-            disabled={model.controlsDisabled}
+            aria-pressed={model.selectedRowWrap}
+            disabled={model.rowLayoutDisabled}
             onClick={actions.toggleRowWrap}
           >
             {labels.wrap}
           </button>
           <ValueMenu
             ariaLabel={labels.height}
-            displayValue={model.selectedRowHeight ?? "auto"}
+            displayValue={model.selectedRowHeight || "auto"}
             customPlaceholder={labels.height}
             options={ROW_HEIGHT_PRESETS.map((value) => ({
               label: value,
               value
             }))}
-            value={model.selectedRowHeight}
-            disabled={model.controlsDisabled}
+            value={model.selectedRowHeight || "auto"}
+            disabled={model.rowLayoutDisabled}
             onChange={(value) => {
               actions.setRowHeight(value.trim() || undefined);
             }}

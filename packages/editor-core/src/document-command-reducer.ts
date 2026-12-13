@@ -25,7 +25,7 @@ import {
 import type { EditorCommandTarget, EditorDocumentCommand } from "./document-command-model.js";
 import type { CellAddress, EditorWorkbook } from "./model.js";
 import { clearRange, clearRangeAll, fillRange, pasteMatrixAt } from "./ranges.js";
-import { getCellAt } from "./selectors.js";
+import { getCellAt, getLayoutHeaderIndex } from "./selectors.js";
 import { composeCellSource, getCellContentText } from "./source.js";
 
 // Exhaustive command dispatch is clearer here than scattering one discriminated union across handlers.
@@ -164,7 +164,7 @@ function updateHeaderColumn(
   const resolution = ensureColumnHeaderRow(workbook, sheetIndex);
   return update(resolution.workbook, {
     sheetIndex,
-    rowIndex: resolution.headerRowIndex,
+    rowIndex: getLayoutHeaderIndex(resolution.workbook.sheets[sheetIndex], colIndex) ?? resolution.headerRowIndex,
     colIndex
   });
 }

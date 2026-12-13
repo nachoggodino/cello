@@ -14,7 +14,7 @@ import type {
   ToggleModifierKey
 } from "./model.js";
 import { GENERATED_SHEET_NAME_PREFIX } from "./options.js";
-import { getVisibleColumnCount } from "./selectors.js";
+import { getVisibleColumnCount, getVisualColumnWidth, isRowWrap } from "./selectors.js";
 import { getMergeToken, isMergeToken, parseCellSource } from "./source.js";
 import { createBlankCell, createBlankRow, createBlankSheet, createHeaderRow } from "./workbook.js";
 
@@ -110,10 +110,16 @@ export function setSheetRowsMode(workbook: EditorWorkbook, sheetIndex: number, m
 }
 
 export function toggleColumnFit(workbook: EditorWorkbook, sheetIndex: number, headerRowIndex: number, colIndex: number): EditorWorkbook {
-  return updateCell(workbook, { sheetIndex, rowIndex: headerRowIndex, colIndex }, (cell) => ({
-    ...cell,
-    modifiers: toggleExclusiveLayoutModifier(cell.modifiers, "fit", ["fit", "width"])
-  }));
+  const sheet = workbook.sheets[sheetIndex];
+  const fit = getVisualColumnWidth(workbook, sheet, colIndex).kind === "fit";
+  if (fit) {
+    return setColumnWidth(workbook, sheetIndex, headerRowIndex, colIndex, sheet?.layout?.columns === "fit" ? "normal" : undefined);
+  }
+  return updateCell(workbook, { sheetIndex, rowIndex: headerRowIndex, colIndex }, (cell) => {
+    const modifiers = cell.modifiers.filter((modifier) => modifier.key !== "width");
+    if (sheet?.layout?.columns !== "fit") modifiers.push({ raw: "fit", key: "fit" });
+    return { ...cell, modifiers };
+  });
 }
 
 export function setColumnWidth(workbook: EditorWorkbook, sheetIndex: number, headerRowIndex: number, colIndex: number, value: string | undefined): EditorWorkbook {
@@ -125,19 +131,17 @@ export function setColumnWidth(workbook: EditorWorkbook, sheetIndex: number, hea
           "width",
           value
         )
-      : cell.modifiers.filter((modifier) => modifier.key !== "width")
+      : cell.modifiers.filter((modifier) => modifier.key !== "width" && modifier.key !== "fit")
   }));
 }
 
 export function toggleRowWrap(workbook: EditorWorkbook, address: CellAddress): EditorWorkbook {
+  const sheet = workbook.sheets[address.sheetIndex];
+  const mode = isRowWrap(sheet, address.rowIndex) ? "ellipsis" : "wrap";
   return updateRow(workbook, address.sheetIndex, address.rowIndex, (row) => {
-    const hasWrap = row.modifiers.some((modifier) => modifier.key === "wrap");
-    return {
-      ...row,
-      modifiers: hasWrap
-        ? row.modifiers.filter((modifier) => modifier.key !== "wrap")
-        : [...row.modifiers.filter((modifier) => modifier.key !== "ellipsis"), { raw: "wrap", key: "wrap" }]
-    };
+    const modifiers = row.modifiers.filter((modifier) => modifier.key !== "wrap" && modifier.key !== "ellipsis");
+    if (mode !== (sheet?.layout?.rows ?? "wrap")) modifiers.push({ raw: mode, key: mode });
+    return { ...row, modifiers };
   });
 }
 
@@ -338,11 +342,6 @@ export function setModifierValue(modifiers: Modifier[], key: ColorModifierKey | 
     value
   };
   return [...modifiers.filter((existing) => existing.key !== key), modifier];
-}
-
-function toggleExclusiveLayoutModifier(modifiers: Modifier[], key: "fit", exclusiveKeys: string[]): Modifier[] {
-  const hasModifier = modifiers.some((modifier) => modifier.key === key);
-  return hasModifier ? modifiers.filter((modifier) => modifier.key !== key) : [...modifiers.filter((modifier) => !exclusiveKeys.includes(modifier.key)), { raw: key, key }];
 }
 
 function withoutLayoutKey(layout: EditorSheet["layout"], key: "columns" | "rows"): NonNullable<EditorSheet["layout"]> {
