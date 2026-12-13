@@ -48,7 +48,7 @@ test("real visual scalar edits use Rust and fall back without losing source or h
   await page.getByRole("textbox", { name: "A2", exact: true }).fill("9");
   await page.getByRole("textbox", { name: "A2", exact: true }).press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-rust-commands", "1");
-  await page.getByRole("button", { name: "Source", exact: true }).click();
+  await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
   await expect(editor).toContainText("// preserve");
   await expect(editor).toContainText("|9|2|");
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
@@ -56,7 +56,7 @@ test("real visual scalar edits use Rust and fall back without losing source or h
   await page.getByRole("textbox", { name: "A2", exact: true }).fill("=1+2");
   await page.getByRole("textbox", { name: "A2", exact: true }).press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-rust-commands", "1");
-  await page.getByRole("button", { name: "Source", exact: true }).click();
+  await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
   await expect(editor).toContainText("=1+2");
   await expect(editor).toContainText("// preserve");
 });
