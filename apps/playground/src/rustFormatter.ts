@@ -19,7 +19,15 @@ async function initialize(): Promise<Formatter> {
   const decoder = new TextDecoder("utf-8", { fatal: true });
   return (source, layout) => {
     // JS can contain unpaired UTF-16 surrogates, which UTF-8 would silently replace.
-    if (!source.isWellFormed()) return undefined;
+    for (let index = 0; index < source.length; index += 1) {
+      const code = source.charCodeAt(index);
+      if (code >= 0xd800 && code <= 0xdbff) {
+        const next = source.charCodeAt(++index);
+        if (!(next >= 0xdc00 && next <= 0xdfff)) return undefined;
+      } else if (code >= 0xdc00 && code <= 0xdfff) {
+        return undefined;
+      }
+    }
     const input = encoder.encode(source);
     const pointer = wasm.allocate(input.length);
     try {

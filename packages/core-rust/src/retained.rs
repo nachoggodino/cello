@@ -17,6 +17,7 @@ pub struct Session {
     revision: u32,
     past: std::collections::VecDeque<Change>,
     future: Vec<Change>,
+    collation: Option<CollationCache>,
 }
 
 impl Session {
@@ -26,6 +27,7 @@ impl Session {
             revision: 0,
             past: std::collections::VecDeque::new(),
             future: Vec::new(),
+            collation: None,
         })
     }
 
@@ -47,6 +49,7 @@ impl Session {
     fn install(&mut self, document: OwnedDocument, revision: u32) {
         self.document = document;
         self.revision = revision;
+        self.collation = None;
     }
 
     fn push_past(&mut self, change: Change) {
@@ -225,4 +228,47 @@ impl Session {
     pub fn projection_with_ranks(&self,sheet:usize,rules:&[crate::projection::Rule],ranks:&std::collections::BTreeMap<String,usize>)->Result<String,&'static str>{self.document.borrow_dependent().projection_with_ranks(sheet,rules,ranks)}
     pub fn sort_keys_json(&self,sheet:usize,col:usize)->Result<String,&'static str>{self.document.borrow_dependent().sort_keys_json(sheet,col)}
     pub fn saved_rules_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{self.document.borrow_dependent().saved_rules_json(sheet,view)}
+}
+
+struct CollationCache {
+    sheet: usize,
+    col: usize,
+    ranks: std::collections::BTreeMap<String,usize>,
+}
+
+impl Session {
+    /// Retain the active sort column's host-computed ranks for this revision.
+    /// A failed projection never publishes a replacement cache.
+    pub fn project_cached(&mut self,expected:u32,sheet:usize,rules:&[crate::projection::Rule],ranks:Option<std::collections::BTreeMap<String,usize>>)->Result<String,&'static str>{
+        if expected!=self.revision{return Err("stale revision");}
+        let col=rules.iter().position(|r|r.sort.is_some()).ok_or("missing sort")?;
+        if let Some(ranks)=ranks{
+            let result=self.projection_with_ranks(sheet,rules,&ranks)?;
+            self.collation=Some(CollationCache{sheet,col,ranks});
+            return Ok(result);
+        }
+        let cached=self.collation.as_ref().filter(|c|c.sheet==sheet&&c.col==col).ok_or("sort ranks not cached")?;
+        self.projection_with_ranks(sheet,rules,&cached.ranks)
+    }
+}
+
+#[cfg(test)]
+mod collation_cache_tests {
+    use super::*;
+    use crate::projection::Rule;
+    #[test]
+    fn cache_is_revision_and_column_bound() {
+        let mut s=Session::open("@sheet S\n| b | 2 |\n| a | 1 |".into()).unwrap();
+        let rules=[Rule{sort:Some("asc".into()),filter:None}];
+        let ranks=[("a".to_owned(),0),("b".to_owned(),1)].into_iter().collect();
+        let result=s.project_cached(0,0,&rules,Some(ranks)).unwrap();
+        assert_eq!(s.project_cached(0,0,&rules,None).unwrap(),result);
+        let other=[Rule{sort:None,filter:None},Rule{sort:Some("asc".into()),filter:None}];
+        assert!(s.project_cached(0,0,&other,None).is_err());
+        s.edit(0,0,0,0,"c",Layout::Compact).unwrap();
+        assert!(s.project_cached(0,0,&rules,None).is_err());
+        assert!(s.project_cached(1,0,&rules,None).is_err());
+        assert!(s.undo(1).unwrap());
+        assert!(s.project_cached(2,0,&rules,None).is_err());
+    }
 }

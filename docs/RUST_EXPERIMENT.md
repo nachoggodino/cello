@@ -102,3 +102,7 @@ The standalone native `cello-rust` binary supports version, parse, document (inc
 ## Phase 17
 
 The actual playground exposes an opt-in experimental format path at `?engine=rust`. The branch workflow copies the generated WASM artifact into the playground public directory (not committed). The adapter is loaded lazily, refuses unpaired UTF-16 surrogates, releases buffers, and falls back to the existing formatter on unsupported input/load failure. A source revision check protects against stale asynchronous loads. The editor session's existing TypeScript semantic postcondition is retained; failed Rust results are discarded and retried with TypeScript. This is a first integration seam, not a fully Rust-powered editor. Default application behavior is unchanged; browser tests verify opt-in, actual WASM loading, undo and fallback.
+
+## Phase 18
+
+Cache the active text sort column's collation ranks inside the retained Rust session. Only the initial projection transfers distinct keys and ranks; subsequent projections of the same column/revision transfer rules only. A successful new sort replaces the single cache, and each installed revision invalidates it. Failed projections leave existing ranks intact. Native tests verify revision and column binding. The same Phase 15 Chromium benchmark is repeated unchanged to measure the transfer elimination. The opt-in playground adapter also checks well-formed UTF-16 without relying on ES2024 string methods, matching its ES2022 target.

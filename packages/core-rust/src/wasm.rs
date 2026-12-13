@@ -182,14 +182,20 @@ pub unsafe extern "C" fn document_project_collated(id:u32,sheet:usize,expected:u
         let (Ok(filter),Ok(sort))=(get("filter"),get("sort"))else{return 0;};
         rules.push(crate::projection::Rule{filter,sort});
     }
-    let Some(ranks)=payload.get("ranks").and_then(|x|x.as_object())else{return 0;};
-    if ranks.len()>100_000{return 0;}
-    let mut map=std::collections::BTreeMap::new();
-    for (key,value) in ranks{
-        let Some(rank)=value.as_u64().and_then(|n|usize::try_from(n).ok())else{return 0;};
-        map.insert(key.clone(),rank);
-    }
-    SESSIONS.with(|sessions|sessions.borrow().get(&id).filter(|s|s.revision()==expected).and_then(|s|s.projection_with_ranks(sheet,&rules,&map).ok()).map_or(0,packed_string))
+    let map=match payload.get("ranks"){
+        None|Some(serde_json::Value::Null)=>None,
+        Some(serde_json::Value::Object(ranks))=>{
+            if ranks.len()>100_000{return 0;}
+            let mut map=std::collections::BTreeMap::new();
+            for (key,value) in ranks{
+                let Some(rank)=value.as_u64().and_then(|n|usize::try_from(n).ok())else{return 0;};
+                map.insert(key.clone(),rank);
+            }
+            Some(map)
+        }
+        _=>return 0,
+    };
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).and_then(|s|s.project_cached(expected,sheet,&rules,map).ok()).map_or(0,packed_string))
 }
 
 #[no_mangle]
