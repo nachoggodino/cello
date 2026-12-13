@@ -860,6 +860,13 @@ describe("editor core", () => {
     expect(result.ok ? result.document.workbook.sheets.map((sheet) => sheet.name) : []).toEqual(["Sheet1", "Sheet2"]);
   });
 
+  it("leaves shorter rows and earlier headers untouched when changing a physical width", () => {
+    const source = "@sheet Report\n@header | Id | Name[width:80px] |\n| 1 |\n@header | Key | Title[fit] |\n| 2 | Parser |";
+    const document = createEditorDocument(source);
+    const result = executeEditorCommand(document, { type: "set-column-width", sheetIndex: 0, colIndex: 1, value: "120px" });
+    expect(result.ok && result.source).toBe(source.replace("Title[fit]", "Title[width:120px]"));
+  });
+
   it("preserves implicit sheets when column controls insert a header", () => {
     const document = createEditorDocument("| Ada |");
     const resolution = ensureColumnHeaderRow(document.workbook, 0);

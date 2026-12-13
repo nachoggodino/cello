@@ -10,39 +10,7 @@ export function persistedWorkbooksEqual(left: EditorWorkbook, right: EditorWorkb
   return (
     aliasesEqual(left.aliases ?? [], right.aliases ?? []) &&
     left.sheets.length === right.sheets.length &&
-    left.sheets.every((sheet, index) => persistedSheetEqual(sheet, right.sheets[index]))
-  );
-}
-
-function persistedSheetEqual(left: EditorSheet, right: EditorSheet | undefined): boolean {
-  return Boolean(
-    right &&
-    left.name === right.name &&
-    sheetFormatsEqual(left.format, right.format) &&
-    sheetLayoutsEqual(left.layout, right.layout) &&
-    viewsEqual(left.views, right.views) &&
-    (left.format.kind === "cello" ? persistedRowsEqual(left.rows, right.rows) : rowsEqual(left.rows, right.rows)) &&
-    persistedCellsEqual(trimTrailingBlankCells(left.defaults), trimTrailingBlankCells(right.defaults))
-  );
-}
-
-function persistedRowsEqual(left: EditorRow[], right: EditorRow[]): boolean {
-  return (
-    left.length === right.length &&
-    left.every((row, index) => {
-      const candidate = right[index];
-      return Boolean(candidate && row.kind === candidate.kind && modifiersEqual(row.modifiers, candidate.modifiers) && persistedCellsEqual(row.cells, candidate.cells));
-    })
-  );
-}
-
-function persistedCellsEqual(left: EditorCell[], right: EditorCell[]): boolean {
-  return (
-    left.length === right.length &&
-    left.every((cell, index) => {
-      const candidate = right[index];
-      return Boolean(candidate && cell.raw.trim() === candidate.raw.trim() && modifiersEqual(cell.modifiers, candidate.modifiers));
-    })
+    left.sheets.every((sheet, index) => sheetEqual(sheet, right.sheets[index], true))
   );
 }
 
@@ -58,7 +26,9 @@ function trimTrailingBlankCells(cells: EditorCell[]): EditorCell[] {
   return cells.slice(0, end);
 }
 
-export function sheetEqual(left: EditorSheet | undefined, right: EditorSheet | undefined): boolean {
+// Reparsed native text loses surrounding padding. Foreign fields and patch
+// planning always compare exact strings, including whitespace.
+export function sheetEqual(left: EditorSheet | undefined, right: EditorSheet | undefined, persisted = false): boolean {
   return Boolean(
     left &&
     right &&
@@ -66,9 +36,13 @@ export function sheetEqual(left: EditorSheet | undefined, right: EditorSheet | u
     sheetFormatsEqual(left.format, right.format) &&
     sheetLayoutsEqual(left.layout, right.layout) &&
     viewsEqual(left.views, right.views) &&
-    rowsEqual(left.rows, right.rows) &&
-    cellsEqual(left.defaults, right.defaults)
+    rowsEqual(left.rows, right.rows, persisted && left.format.kind === "cello") &&
+    defaultsEqual(left.defaults, right.defaults, persisted)
   );
+}
+
+function defaultsEqual(left: EditorCell[], right: EditorCell[], persisted: boolean): boolean {
+  return persisted ? cellsEqual(trimTrailingBlankCells(left), trimTrailingBlankCells(right), true) : cellsEqual(left, right);
 }
 
 export function viewsEqual(left: readonly SheetView[], right: readonly SheetView[]): boolean {
@@ -89,20 +63,20 @@ export function viewsEqual(left: readonly SheetView[], right: readonly SheetView
   );
 }
 
-export function rowsEqual(left: EditorRow[], right: EditorRow[]): boolean {
-  return left.length === right.length && left.every((row, index) => rowEqual(row, right[index]));
+export function rowsEqual(left: EditorRow[], right: EditorRow[], trim = false): boolean {
+  return left.length === right.length && left.every((row, index) => rowEqual(row, right[index], trim));
 }
 
-export function rowEqual(left: EditorRow | undefined, right: EditorRow | undefined): boolean {
-  return Boolean(left && right && left.kind === right.kind && modifiersEqual(left.modifiers, right.modifiers) && cellsEqual(left.cells, right.cells));
+export function rowEqual(left: EditorRow | undefined, right: EditorRow | undefined, trim = false): boolean {
+  return Boolean(left && right && (left === right || (left.kind === right.kind && modifiersEqual(left.modifiers, right.modifiers) && cellsEqual(left.cells, right.cells, trim))));
 }
 
-export function cellsEqual(left: EditorCell[], right: EditorCell[]): boolean {
-  return left.length === right.length && left.every((cell, index) => cellEqual(cell, right[index]));
+export function cellsEqual(left: EditorCell[], right: EditorCell[], trim = false): boolean {
+  return left.length === right.length && left.every((cell, index) => cellEqual(cell, right[index], trim));
 }
 
-export function cellEqual(left: EditorCell | undefined, right: EditorCell | undefined): boolean {
-  return Boolean(left && right && left.raw === right.raw && modifiersEqual(left.modifiers, right.modifiers));
+export function cellEqual(left: EditorCell | undefined, right: EditorCell | undefined, trim = false): boolean {
+  return Boolean(left && right && (trim ? left.raw.trim() === right.raw.trim() : left.raw === right.raw) && modifiersEqual(left.modifiers, right.modifiers));
 }
 
 export function modifiersEqual(left: Modifier[], right: Modifier[]): boolean {

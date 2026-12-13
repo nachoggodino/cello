@@ -32,6 +32,8 @@ export {
   resolveColumnWidth,
   resolveColumnModifiers,
   resolveRowLayout,
+  resolveRowMode,
+  resolveWidthToken,
   widthContentToCss,
   widthOuterToCss
 } from "./shared/layout.js";

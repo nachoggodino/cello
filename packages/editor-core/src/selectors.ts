@@ -13,6 +13,8 @@ import {
   isFitCandidateCell,
   resolveColumnModifiers,
   resolveRowLayout,
+  resolveRowMode,
+  resolveWidthToken,
   widthOuterToCss,
   type Modifier,
   type ResolvedRowLayout,
@@ -134,13 +136,11 @@ export function getScopedToneValue(sheet: EditorSheet | undefined, address: Cell
 }
 
 export function getColumnWidthValue(sheet: EditorSheet | undefined, colIndex: number): string {
-  const modifiers = getLayoutModifiers(sheet, colIndex);
-  if (modifiers.some((modifier) => modifier.key === "fit")) return "fit";
-  return findLastModifier(modifiers, "width")?.value ?? "";
+  return resolveWidthToken(undefined, {}, getLayoutModifiers(sheet, colIndex)) ?? "";
 }
 
 export function isRowWrap(sheet: EditorSheet | undefined, rowIndex: number): boolean {
-  return getResolvedVisualRowLayout(undefined, sheet, rowIndex).mode === "wrap";
+  return resolveRowMode(sheet?.layout ?? {}, sheet?.rows[rowIndex]?.modifiers ?? []) === "wrap";
 }
 
 export function getRowHeightValue(sheet: EditorSheet | undefined, rowIndex: number): string {

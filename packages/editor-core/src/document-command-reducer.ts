@@ -18,15 +18,13 @@ import {
   updateCellContentSource,
   updateCellRaw,
   updateCellSource,
-  updateColumnModifierSource,
-  updateDefaultCellSource,
-  updateRowModifierSource
+  updateDefaultCellSource
 } from "./commands.js";
 import type { EditorCommandTarget, EditorDocumentCommand } from "./document-command-model.js";
-import type { CellAddress, EditorWorkbook } from "./model.js";
+import type { EditorWorkbook } from "./model.js";
 import { clearRange, clearRangeAll, fillRange, pasteMatrixAt } from "./ranges.js";
 import { getCellAt, getLayoutHeaderIndex } from "./selectors.js";
-import { composeCellSource, getCellContentText } from "./source.js";
+import { composeCellSource, getCellContentText, parseCellSource } from "./source.js";
 
 // Exhaustive command dispatch is clearer here than scattering one discriminated union across handlers.
 // eslint-disable-next-line complexity
@@ -62,13 +60,14 @@ export function reduceEditorDocumentCommand(workbook: EditorWorkbook, command: E
     case "set-sheet-rows":
       return setSheetRowsMode(workbook, command.sheetIndex, command.mode);
     case "toggle-column-fit":
-      return updateHeaderColumn(workbook, command.sheetIndex, command.colIndex, (current, address) =>
-        toggleColumnFit(current, address.sheetIndex, address.rowIndex, address.colIndex)
-      );
-    case "set-column-width":
-      return updateHeaderColumn(workbook, command.sheetIndex, command.colIndex, (current, address) =>
-        setColumnWidth(current, address.sheetIndex, address.rowIndex, address.colIndex, command.value)
-      );
+    case "set-column-width": {
+      const { sheetIndex, colIndex } = command;
+      const header = ensureColumnHeaderRow(workbook, sheetIndex);
+      const row = getLayoutHeaderIndex(header.workbook.sheets[sheetIndex], colIndex) ?? header.headerRowIndex;
+      return command.type === "toggle-column-fit"
+        ? toggleColumnFit(header.workbook, sheetIndex, row, colIndex)
+        : setColumnWidth(header.workbook, sheetIndex, row, colIndex, command.value);
+    }
     case "toggle-row-wrap":
       return toggleRowWrap(workbook, command.address);
     case "set-row-height":
@@ -113,58 +112,24 @@ function reduceCellUpdate(workbook: EditorWorkbook, command: Extract<EditorDocum
   return command.mode === "content" ? updateCellContentSource(workbook, command.address, command.source) : updateCellSource(workbook, command.address, command.source);
 }
 
-interface TargetReducers {
-  cell: (workbook: EditorWorkbook, address: CellAddress) => EditorWorkbook;
-  row: (workbook: EditorWorkbook, address: CellAddress) => EditorWorkbook;
-  column: (workbook: EditorWorkbook, address: CellAddress) => EditorWorkbook;
-}
-
-function updateTarget(workbook: EditorWorkbook, target: EditorCommandTarget, reducers: TargetReducers): EditorWorkbook {
-  if (target.scope === "cell" || target.scope === "row") {
-    const reducer = target.scope === "cell" ? reducers.cell : reducers.row;
-    return target.addresses.reduce(reducer, workbook);
+function applyScopedModifierChange(workbook: EditorWorkbook, target: EditorCommandTarget, transform: Parameters<typeof changeScopedModifiers>[3]): EditorWorkbook {
+  if (target.scope !== "column") {
+    return target.addresses.reduce((current, address) => changeScopedModifiers(current, target.scope, address, transform), workbook);
   }
-  const resolution = ensureColumnHeaderRow(workbook, target.sheetIndex);
+  const header = ensureColumnHeaderRow(workbook, target.sheetIndex);
   return target.colIndexes.reduce(
-    (current, colIndex) =>
-      reducers.column(current, {
-        sheetIndex: target.sheetIndex,
-        rowIndex: resolution.headerRowIndex,
-        colIndex
-      }),
-    resolution.workbook
+    (current, colIndex) => changeScopedModifiers(current, "column", { sheetIndex: target.sheetIndex, rowIndex: header.headerRowIndex, colIndex }, transform),
+    header.workbook
   );
 }
 
-function applyScopedModifierChange(workbook: EditorWorkbook, target: EditorCommandTarget, transform: Parameters<typeof changeScopedModifiers>[3]): EditorWorkbook {
-  return updateTarget(workbook, target, {
-    cell: (current, address) => changeScopedModifiers(current, "cell", address, transform),
-    row: (current, address) => changeScopedModifiers(current, "row", address, transform),
-    column: (current, address) => changeScopedModifiers(current, "column", address, transform)
-  });
-}
-
 function updateTargetModifiers(workbook: EditorWorkbook, target: EditorCommandTarget, source: string): EditorWorkbook {
-  return updateTarget(workbook, target, {
-    cell: (current, address) => {
-      const content = getCellContentText(getCellAt(current.sheets[address.sheetIndex], address.rowIndex, address.colIndex));
-      return updateCellSource(current, address, composeCellSource(content, source));
-    },
-    row: (current, address) => updateRowModifierSource(current, address, source),
-    column: (current, address) => updateColumnModifierSource(current, address.sheetIndex, address.rowIndex, address.colIndex, source)
-  });
-}
-
-function updateHeaderColumn(
-  workbook: EditorWorkbook,
-  sheetIndex: number,
-  colIndex: number,
-  update: (workbook: EditorWorkbook, address: CellAddress) => EditorWorkbook
-): EditorWorkbook {
-  const resolution = ensureColumnHeaderRow(workbook, sheetIndex);
-  return update(resolution.workbook, {
-    sheetIndex,
-    rowIndex: getLayoutHeaderIndex(resolution.workbook.sheets[sheetIndex], colIndex) ?? resolution.headerRowIndex,
-    colIndex
-  });
+  if (target.scope !== "cell") {
+    const { modifiers } = parseCellSource(`cell${source}`);
+    return applyScopedModifierChange(workbook, target, () => modifiers);
+  }
+  return target.addresses.reduce((current, address) => {
+    const content = getCellContentText(getCellAt(current.sheets[address.sheetIndex], address.rowIndex, address.colIndex));
+    return updateCellSource(current, address, composeCellSource(content, source));
+  }, workbook);
 }
