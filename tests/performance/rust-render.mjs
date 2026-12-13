@@ -49,15 +49,15 @@ try{
   assert.deepEqual(observed.args,["--internal-rust-ast","evaluate"]);
   assert.deepEqual(observed.ast,parse(readFileSync(input,"utf8")));
   // Non-formula evaluation and validation are completely native.
-  writeFileSync(input,"@sheet Literal\\n| TRUE | 42 |");
+  writeFileSync(input,"@sheet Literal\n| TRUE | 42 |");
   const noHost={...process.env,CELLO_HOST_CLI:""};
   assert.deepEqual(JSON.parse(ok(run(["evaluate",input],noHost))),await evaluate(parse(readFileSync(input,"utf8"))));
   assert.deepEqual(JSON.parse(ok(run(["validate",input],noHost))),await validate(readFileSync(input,"utf8")));
   // Errors and named references are produced by the same HyperFormula host.
   for(const source of [
-    "@sheet S\\n@header | Price | Qty | Total |\\n| 2 | 3 | =Price*Qty |\\n| 4 | 5 | =SUM(Total) |",
-    "@sheet S\\n| =1/0 | =MISSING() | =1+ |",
-    "@sheet Café\\n|1|\\n@sheet Café\\n|2|"
+    "@sheet S\n@header | Price | Qty | Total |\n| 2 | 3 | =Price*Qty |\n| 4 | 5 | =SUM(Total) |",
+    "@sheet S\n| =1/0 | =MISSING() | =1+ |",
+    "@sheet Café\n|1|\n@sheet Café\n|2|"
   ]){
     writeFileSync(input,source);
     assert.deepEqual(JSON.parse(ok(run(["evaluate",input],env))),await evaluate(parse(source)));
@@ -65,7 +65,7 @@ try{
     assert.equal(validation.status,expectedValidation.valid?0:1,validation.stderr);
     assert.deepEqual(JSON.parse(validation.stdout),expectedValidation);
   }
-  writeFileSync(input,"@sheet S\\n| =1+2 |");
+  writeFileSync(input,"@sheet S\n| =1+2 |");
   const notEvaluated=ok(run(["render",input,"--no-eval","--format","fragment"],env));
   assert(notEvaluated.includes("=1+2"));
   const renderedFile=join(dir,"rendered.html");
