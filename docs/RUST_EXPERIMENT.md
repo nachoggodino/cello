@@ -122,3 +122,7 @@ Resolve each row's sort key to a typed scalar or numeric collation rank once bef
 ## Phase 22
 
 Retained scalar editing now reuses the current parsed document and source map for patch planning instead of reparsing the original source. The postcondition compares every semantic field against the original model, replacing only the requested cells with independently validated expected values. Ordered edit addresses make this a linear comparison of rows/cells rather than a map lookup per cell. The final parsed document is still installed atomically. Standalone editing keeps the same check; retained editing removes another complete original-document parse, but intermediate formatting and final parsing remain global.
+
+## Phase 23
+
+Buffer native CLI stdout in 64 KiB chunks with explicit error-propagating flush. The initial cold CLI benchmark exposed a regression on large pretty JSON output despite fast parsing; the Rust stdout lock was line-buffered. This preserves the JSON contract and measures the same end-to-end cold process workload, including stdout capture, without weakening parity.

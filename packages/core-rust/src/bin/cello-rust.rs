@@ -84,6 +84,6 @@ fn run(args:&[String],out:&mut impl Write)->Result<u8,Box<dyn std::error::Error>
 fn main()->ExitCode{
     let args:Vec<_>=env::args().skip(1).collect();
     let stdout=io::stdout();
-    let mut out=stdout.lock();
-    match run(&args,&mut out){Ok(code)=>ExitCode::from(code),Err(error)=>{eprintln!("{error}");ExitCode::FAILURE}}
+    let mut out=io::BufWriter::with_capacity(64*1024,stdout.lock());
+    match run(&args,&mut out).and_then(|code|{out.flush()?;Ok(code)}){Ok(code)=>ExitCode::from(code),Err(error)=>{eprintln!("{error}");ExitCode::FAILURE}}
 }
