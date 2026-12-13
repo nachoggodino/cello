@@ -3,7 +3,9 @@
 import type { EditorDocumentCommand } from "@cello/editor-core";
 import type { ParsedCelloDocument, WorkbookAst } from "@cello/core";
 import { createWasmHost } from "../../../packages/core/src/wasm/host.js";
-import type { WasmHost, WasmDocument, WasmCellEdit } from "../../../packages/core/src/wasm/host.js";
+import type { WasmHost, WasmDocument, WasmCellEdit, WasmComputedCell } from "../../../packages/core/src/wasm/host.js";
+
+import type { ProjectEditorView } from "../../../packages/editor-core/src/execute-command.js";
 
 type Layout = "compact" | "pretty";
 type Formatter = (source: string, layout: Layout) => string | undefined;
@@ -11,6 +13,7 @@ export interface RustCommandBackend {
   tryCommand(source: string, command: EditorDocumentCommand, layout: Layout): string | undefined;
   tryParse(source: string): ParsedCelloDocument | undefined;
   tryWorkbook(source: string): WorkbookAst | undefined;
+  tryProject: ProjectEditorView;
   dispose(): void;
 }
 let loading: Promise<WasmHost> | undefined;
@@ -121,10 +124,16 @@ export async function loadRustCommandBackend(): Promise<RustCommandBackend | und
   if (!host) return undefined;
   let session: WasmDocument | undefined;
   let currentSource: string | undefined;
+  let computedRevision = -1;
+  let computedDocument: WasmDocument | undefined;
+  let computedInput: Parameters<ProjectEditorView>[3] | undefined;
   const dispose = () => {
     session?.close();
     session = undefined;
     currentSource = undefined;
+    computedDocument = undefined;
+    computedInput = undefined;
+    computedRevision = -1;
   };
   const synchronize = (source: string): WasmDocument | undefined => {
     if (session && source !== currentSource) {
@@ -149,6 +158,30 @@ export async function loadRustCommandBackend(): Promise<RustCommandBackend | und
     tryWorkbook(source) {
       try { return synchronize(source)?.workbook(); }
       catch { dispose(); return undefined; }
+    },
+    tryProject(source, sheet, rules, computed) {
+      try {
+        const document = synchronize(source);
+        if (!document) return undefined;
+        // Only formula results cross this boundary, and only once for a
+        // particular revision and evaluation result. Missing results fail
+        // atomically (the UI may still be waiting for HyperFormula).
+        const evaluated = Object.keys(computed).length > 0;
+        if (evaluated && (computedDocument !== document || computedRevision !== document.revision || computedInput !== computed)) {
+          const values: WasmComputedCell[] = Object.entries(computed).map(([key, value]) => {
+            const [sheet, row, col] = key.split(":").map(Number);
+            return { sheet: sheet!, row: row!, col: col!, value };
+          });
+          if (!document.setComputed(document.revision, values)) return undefined;
+          computedDocument = document;
+          computedRevision = document.revision;
+          computedInput = computed;
+        }
+        return document.projectCollated(sheet, rules, evaluated);
+      } catch {
+        // Unsupported projection must not destroy the live document/history.
+        return undefined;
+      }
     },
     tryCommand(source, command, layout) {
       if (!supportsCommand(command)) return undefined;

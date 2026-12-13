@@ -1,12 +1,16 @@
 import { applyWorkbookPatch, createEditorDocument } from "./document.js";
 import { persistedWorkbooksEqual } from "./equality.js";
-import type { CelloSourceLayout, WorkbookAst } from "../../core/src/internal.js";
+import type { CelloSourceLayout, WorkbookAst, ViewColumnRule } from "../../core/src/internal.js";
 import type { ParseEditorDocument } from "./document.js";
+import type { TableViewProjection } from "../../core/src/shared/table-view-engine.js";
+import type { ComputedCellValues } from "./model.js";
+export type ProjectEditorView = (source: string, sheet: number, rules: readonly ViewColumnRule[], computed: ComputedCellValues) => TableViewProjection | undefined;
 
 export interface ExperimentalCommandBackend {
   tryCommand(source: string, command: EditorDocumentCommand, layout: CelloSourceLayout): string | undefined;
   tryParse?: ParseEditorDocument;
   tryWorkbook?(source: string): WorkbookAst | undefined;
+  tryProject?: ProjectEditorView;
   onAccepted?(): void;
 }
 import { reduceEditorDocumentCommand } from "./document-command-reducer.js";

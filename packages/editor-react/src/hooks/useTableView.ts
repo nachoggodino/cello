@@ -4,10 +4,13 @@ import { hasEditorVerticalMerges, projectEditorSheetView, reconcileSheetTableVie
 import type { EditorSheet, SheetTableViewState, ViewColumnRule } from "../../../editor-core/src/internal.js";
 import { createCellSelection } from "../selection.js";
 import type { GridSelection } from "../selection.js";
+import type { ProjectEditorView } from "../../../editor-core/src/execute-command.js";
 import { reconcileSelectionWithDisplayedRows, withoutViewRuleKey } from "../table-view-selection.js";
 
 interface TableViewOptions {
   activeSheet: EditorSheet;
+  source: string;
+  projectView: ProjectEditorView | undefined;
   activeSheetIndex: number;
   computedValues: Parameters<typeof projectEditorSheetView>[3];
   visibleRowCount: number;
@@ -19,7 +22,7 @@ interface TableViewOptions {
 }
 
 export function useTableView(options: TableViewOptions) {
-  const { activeSheet, activeSheetIndex, computedValues, visibleRowCount, selection, providedTableViewState } = options;
+  const { activeSheet, activeSheetIndex, computedValues, visibleRowCount, selection, providedTableViewState, source, projectView } = options;
   const [localTableViews, setLocalTableViews] = useState<Record<string, SheetTableViewState>>({});
   const storedTableViewState = providedTableViewState ?? (Object.hasOwn(localTableViews, activeSheet.name) ? localTableViews[activeSheet.name] : undefined);
   const tableViewState = useMemo(() => reconcileSheetTableViewState(activeSheet.views, storedTableViewState), [activeSheet.views, storedTableViewState]);
@@ -28,9 +31,10 @@ export function useTableView(options: TableViewOptions) {
   const tableProjection = useMemo(
     () =>
       tableViewEnabled
-        ? projectEditorSheetView(activeSheet, activeSheetIndex, tableViewState.columns, computedValues)
+        ? projectView?.(source, activeSheetIndex, tableViewState.columns, computedValues)
+          ?? projectEditorSheetView(activeSheet, activeSheetIndex, tableViewState.columns, computedValues)
         : { visibleRowIndices: Array.from({ length: visibleRowCount }, (_, index) => index), hiddenRowCount: 0 },
-    [activeSheet, activeSheetIndex, computedValues, tableViewEnabled, tableViewState.columns, visibleRowCount]
+    [activeSheet, activeSheetIndex, computedValues, tableViewEnabled, tableViewState.columns, visibleRowCount, source, projectView]
   );
   const displayedRowIndices = tableProjection.visibleRowIndices;
   const resolvedSelection = reconcileSelectionWithDisplayedRows(selection, displayedRowIndices, activeSheet);
@@ -61,7 +65,8 @@ export function useTableView(options: TableViewOptions) {
 function updateSelectionForView(options: TableViewOptions, state: SheetTableViewState, disabled: boolean, selection: GridSelection): void {
   if (!state.enabled || disabled) return;
   const { activeSheet, activeSheetIndex, computedValues, setSelection, clearEditingDraft } = options;
-  const nextProjection = projectEditorSheetView(activeSheet, activeSheetIndex, state.columns, computedValues);
+  const nextProjection = options.projectView?.(options.source, activeSheetIndex, state.columns, computedValues)
+    ?? projectEditorSheetView(activeSheet, activeSheetIndex, state.columns, computedValues);
   if (!nextProjection.visibleRowIndices.includes(selection.active.rowIndex) && nextProjection.visibleRowIndices.length > 0) {
     const rowIndex = nextProjection.visibleRowIndices.find((index) => activeSheet.rows[index]?.kind === "data") ?? nextProjection.visibleRowIndices[0] ?? 0;
     setSelection(createCellSelection({ ...selection.active, rowIndex }));

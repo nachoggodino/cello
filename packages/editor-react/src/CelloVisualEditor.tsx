@@ -103,9 +103,12 @@ const fallbackSheet: EditorSheet = { name: DEFAULT_SHEET_NAME, format: { kind: "
 const inlineStrikeMarker = "~~";
 
 type GridMode = "navigate" | "edit";
+import type { ProjectEditorView } from "../../editor-core/src/execute-command.js";
+
 interface InternalCelloVisualEditorProps extends ControlledCelloVisualEditorProps {
   document?: EditorDocument;
   getSemanticWorkbook?: (source: string) => WorkbookAst | undefined;
+  projectView?: ProjectEditorView;
   executeCommand?: (command: EditorDocumentCommand) => EditorCommandResult;
   historyController?: VisualHistoryController;
   tableViewState?: SheetTableViewState;
@@ -137,12 +140,17 @@ function SessionCelloVisualEditor({
     if (source !== snapshot.source || baseDir !== undefined || readExternalSource !== undefined || strict === true) return undefined;
     return session.getSemanticWorkbook?.(snapshot.revision);
   }, [session, snapshot.source, snapshot.revision, baseDir, readExternalSource, strict]);
+  const projectView: ProjectEditorView = useCallback((source, sheet, rules, computed) => {
+    if (source !== snapshot.source || baseDir !== undefined || readExternalSource !== undefined || strict === true) return undefined;
+    return session.projectView?.(source, sheet, rules, computed);
+  }, [session, snapshot.source, snapshot.document, baseDir, readExternalSource, strict]);
   return (
     <ControlledCelloVisualEditor
       source={snapshot.source}
       onSourceChange={ignoreSourceChange}
       document={snapshot.document}
       getSemanticWorkbook={getSemanticWorkbook}
+      projectView={projectView}
       executeCommand={(command) => session.execute(command)}
       activeSheetName={snapshot.activeSheetName}
       onActiveSheetChange={(sheetName) => {
@@ -190,6 +198,7 @@ function ControlledCelloVisualEditor({
   strict,
   document: providedDocument,
   getSemanticWorkbook,
+  projectView,
   executeCommand,
   historyController,
   tableViewState: providedTableViewState,
@@ -295,6 +304,8 @@ function ControlledCelloVisualEditor({
     updateColumnViewRule,
     selectSavedView
   } = useTableView({
+    source: editorDocument.source,
+    projectView,
     activeSheet,
     activeSheetIndex,
     computedValues,

@@ -53,6 +53,11 @@ export function App() {
               if (workbook) window.dispatchEvent(new Event("cello:rust-workbook"));
               return workbook;
             },
+            tryProject: (...args: Parameters<RustCommandBackend["tryProject"]>) => {
+              const projection = rustBackend.current?.tryProject(...args);
+              if (projection) window.dispatchEvent(new Event("cello:rust-projection"));
+              return projection;
+            },
             onAccepted: () => { window.dispatchEvent(new Event("cello:rust-command")); }
           } }
         : {}),

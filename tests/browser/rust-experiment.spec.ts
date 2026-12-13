@@ -168,3 +168,28 @@ test("the session consumes Rust document snapshots for source edits and visual c
   await expect.poll(workbookCount).toBeGreaterThan(priorWorkbooks);
   await expect(page.getByRole("gridcell", { name: "B2", exact: true })).toContainText("16");
 });
+
+test("Rust projects actual visual filters and evaluated cells", async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      document.documentElement.dataset.rustProjections = "0";
+      window.addEventListener("cello:rust-projection", () => {
+        document.documentElement.dataset.rustProjections = String(Number(document.documentElement.dataset.rustProjections) + 1);
+      });
+    });
+  });
+  await page.goto("/?engine=rust");
+  await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
+  const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
+  await editor.fill("@sheet Sales\n@header | Item | Amount |\n@defaults | | 11 |\n| Inherited | |\n| Formula | =6+7 |\n| Small | 2 |");
+  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  await expect(page.getByRole("gridcell", { name: "B3", exact: true })).toContainText("13");
+  await page.getByRole("button", { name: "Filter & sort", exact: true }).click();
+  await page.getByRole("button", { name: "Filter column B", exact: true }).click();
+  await page.locator(".celloVisualFilterPopover input").fill(">10");
+  const grid = page.getByRole("grid");
+  await expect(grid).toContainText("Inherited");
+  await expect(grid).toContainText("Formula");
+  await expect(grid).not.toContainText("Small");
+  await expect.poll(() => page.locator("html").getAttribute("data-rust-projections").then(Number)).toBeGreaterThan(0);
+});
