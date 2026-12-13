@@ -23,7 +23,7 @@ for(const rows of [250,1500,6250]){
     assert.equal(incremental.parsedBlocks,1);
     assert.equal(incremental.revision,1);
     assert.equal(incremental.replace(0,source),false);
-    assert.equal(incremental.replace(1,"@sheet X\n@sheet X"),false);
+    assert.equal(incremental.replace(1,"@sheet X [csv]\n@sheet X [csv]"),false);
     assert.equal(incremental.revision,1);
     const expected=host.open(next);
     try{assert.deepEqual(incremental.window(0,0,40),expected.window(0,0,40));}finally{expected.close();}
@@ -54,6 +54,25 @@ for(const rows of [250,1500,6250]){
     assert.equal(incremental.parsedBlocks,data.blocks);
   }finally{incremental.close();full.close();}
   assert.throws(()=>incremental.window(0,0,1));
+}
+// A recoverable native identity error must remain editable. Partitioning
+// cannot represent cross-sheet diagnostics, so the same session uses full
+// storage until the user resolves the collision.
+{
+  const source="@sheet X\n|1|";
+  const ambiguous=source+"\n@sheet X\n|2|";
+  const incremental=host.open(source,true),full=host.open(ambiguous);
+  try{
+    assert.equal(incremental.replace(0,ambiguous),true);
+    assert.equal(incremental.revision,1);
+    assert.equal(incremental.parsedBlocks,0);
+    assert.equal(incremental.source(),ambiguous);
+    assert.deepEqual(incremental.window(0,0,1),full.window(0,0,1));
+    assert.deepEqual(incremental.window(1,0,1),full.window(1,0,1));
+    assert.equal(incremental.replace(1,source),true);
+    assert.equal(incremental.revision,2);
+    assert.equal(incremental.parsedBlocks,1);
+  }finally{incremental.close();full.close();}
 }
 writeFileSync("rust-experiment-results/row-blocks.json",JSON.stringify(results,null,2));
 const lines=["","## Phase 35: row-block incremental parsing","","| Rows | Blocks | Full parse ms | Incremental ms | Blocks reparsed | WASM replace + 40 rows ms |","| ---: | ---: | ---: | ---: | ---: | ---: |"];
