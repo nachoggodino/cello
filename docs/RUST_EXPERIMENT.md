@@ -174,3 +174,7 @@ Support Unicode sheet and alias names using NFC normalization for collision chec
 ## Phase 34
 
 Add sheet lifecycle commands to the retained native editor with the same generated name policy, explicit source provenance, revision checks, semantic postconditions and reversible history. Removal currently restricts itself to explicit native sheets with LF line endings and no global aliases; unsupported or ambiguous spans fail closed. Append preserves the original line ending convention. Differential tests compare generated names, exact source and undo with the TypeScript editor. No application defaults or HyperFormula behavior change.
+
+## Phase 35
+
+Introduce block-granular incremental parsing inside one native sheet. For a single explicit declaration, one header and rectangular independent data rows, the original parser parses chunks of 128 rows with their header context. Only changed chunks are rebuilt; a header change invalidates all chunks. Full export reuses the established source-map and AST contract, rebasing row indexes, cell coordinates, source lines and UTF-16 offsets. Unsupported stateful syntax (defaults, merged cells, additional headers/directives, nonrectangular rows and comments) is rejected. Tests compare complete documents, including Unicode, CRLF and formula source context. Timed replacements exclude full JSON export, just like the sheet-level experiment. This is a separate incremental representation; it is not yet a replacement for the retained editor.

@@ -95,6 +95,8 @@ jobs:
         run: node tests/performance/rust-token-edits.mjs
       - name: Sheet lifecycle parity
         run: node tests/performance/rust-sheets.mjs
+      - name: Row-block incremental parser parity
+        run: node tests/performance/rust-row-blocks.mjs
       - name: Summary
         if: always()
         run: |
