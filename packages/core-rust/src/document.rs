@@ -450,3 +450,10 @@ impl Document<'_> {
     pub fn projection_json(&self,sheet:usize,rules:&[crate::projection::Rule])->Result<String,&'static str>{ self.workbook.projection_json(sheet,rules) }
     pub fn saved_projection_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{ self.workbook.saved_projection_json(sheet,view) }
 }
+
+impl Document<'_> {
+
+    pub fn projection_with_ranks(&self,sheet:usize,rules:&[crate::projection::Rule],ranks:&std::collections::BTreeMap<String,usize>)->Result<String,&'static str>{self.workbook.projection_with_ranks(sheet,rules,Some(ranks))}
+    pub fn sort_keys_json(&self,sheet:usize,col:usize)->Result<String,&'static str>{self.workbook.sort_keys_json(sheet,col)}
+    pub fn saved_rules_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{self.workbook.saved_rules_json(sheet,view)}
+}

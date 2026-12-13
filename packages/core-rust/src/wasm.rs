@@ -160,3 +160,34 @@ pub extern "C" fn document_project_saved(id:u32,sheet:usize,view:usize)->u64{
 pub extern "C" fn document_history_bytes(id:u32)->u64 {
     SESSIONS.with(|sessions|sessions.borrow().get(&id).map_or(u64::MAX,|s|s.history_bytes() as u64))
 }
+
+#[no_mangle]
+pub extern "C" fn document_sort_keys(id:u32,sheet:usize,col:usize)->u64{
+    SESSIONS.with(|sessions|sessions.borrow().get(&id).and_then(|s|s.sort_keys_json(sheet,col).ok()).map_or(0,packed_string))
+}
+#[no_mangle]
+pub extern "C" fn document_saved_rules(id:u32,sheet:usize,view:usize)->u64{
+    SESSIONS.with(|sessions|sessions.borrow().get(&id).and_then(|s|s.saved_rules_json(sheet,view).ok()).map_or(0,packed_string))
+}
+#[no_mangle]
+pub unsafe extern "C" fn document_project_collated(id:u32,sheet:usize,expected:u32,ptr:*const u8,len:usize)->u64{
+    let bytes=std::slice::from_raw_parts(ptr,len);
+    let Ok(payload)=serde_json::from_slice::<serde_json::Value>(bytes)else{return 0;};
+    let Some(values)=payload.get("rules").and_then(|x|x.as_array())else{return 0;};
+    if values.len()>1024{return 0;}
+    let mut rules=Vec::with_capacity(values.len());
+    for v in values{
+        let Some(obj)=v.as_object()else{return 0;};
+        let get=|key:&str|match obj.get(key){None=>Ok(None),Some(v)=>v.as_str().map(|s|Some(s.to_owned())).ok_or(())};
+        let (Ok(filter),Ok(sort))=(get("filter"),get("sort"))else{return 0;};
+        rules.push(crate::projection::Rule{filter,sort});
+    }
+    let Some(ranks)=payload.get("ranks").and_then(|x|x.as_object())else{return 0;};
+    if ranks.len()>100_000{return 0;}
+    let mut map=std::collections::BTreeMap::new();
+    for (key,value) in ranks{
+        let Some(rank)=value.as_u64().and_then(|n|usize::try_from(n).ok())else{return 0;};
+        map.insert(key.clone(),rank);
+    }
+    SESSIONS.with(|sessions|sessions.borrow().get(&id).filter(|s|s.revision()==expected).and_then(|s|s.projection_with_ranks(sheet,&rules,&map).ok()).map_or(0,packed_string))
+}

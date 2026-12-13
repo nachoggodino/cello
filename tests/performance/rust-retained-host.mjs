@@ -21,12 +21,39 @@ export async function makeRetainedHost(bytes) {
       return decoder.decode(new Uint8Array(e.memory.buffer, ptr, len));
     } finally { e.release(ptr, len); }
   }
+  const collator = new Intl.Collator("en", {numeric:true,sensitivity:"base"});
   function open(source) {
     const id = input(source, e.open_document);
     if (!id) throw new Error("unsupported source");
     let closed = false;
     function live() { if (closed) throw new Error("closed document"); }
+    const sortCache = new Map();
+    let cachedRevision = -1;
+    function projectCollated(sheet,rules) {
+      live();
+      const col=rules.findIndex(r=>r.sort);
+      if(col<0)return JSON.parse(output(input(JSON.stringify(rules),(ptr,len)=>e.document_project(id,sheet,ptr,len))));
+      const rev=Number(e.document_revision(id));
+      if(rev!==cachedRevision){sortCache.clear();cachedRevision=rev;}
+      const key=sheet+":"+col;
+      let ranks=sortCache.get(key);
+      if(!ranks){
+        const keys=JSON.parse(output(e.document_sort_keys(id,sheet,col)));
+        keys.sort(collator.compare);
+        ranks=Object.create(null);
+        let rank=0;
+        for(let i=0;i<keys.length;i++){
+          if(i&&collator.compare(keys[i-1],keys[i])!==0)rank++;
+          ranks[keys[i]]=rank;
+        }
+        if(sortCache.size>=8)sortCache.delete(sortCache.keys().next().value);
+        sortCache.set(key,ranks);
+      }
+      return JSON.parse(output(input(JSON.stringify({rules,ranks}),(ptr,len)=>e.document_project_collated(id,sheet,rev,ptr,len))));
+    }
     return {
+      projectCollated,
+      projectSavedCollated(sheet,view){live();return projectCollated(sheet,JSON.parse(output(e.document_saved_rules(id,sheet,view))));},
       historyBytes() { live(); return Number(e.document_history_bytes(id)); },
       get revision() { live(); return Number(e.document_revision(id)); },
       source() { live(); return output(e.document_source(id)); },

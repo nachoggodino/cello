@@ -90,3 +90,7 @@ Visual undo/redo stores reversible UTF-8-safe source deltas instead of whole-doc
 ## Phase 14
 
 The retained editor installs the exact parsed document that passed the semantic postcondition instead of parsing its source again. Standalone scalar updates retain the same postcondition, and retained edits keep atomic revision/history publication. This removes one complete parse from successful retained scalar batches. The earlier batch, history and retained-browser benchmarks are repeated without changing the workload. It is not incremental parsing: the original, intermediate layout and final semantic checks still parse their respective documents.
+
+## Phase 15
+
+Text sorting delegates only distinct keys to the same Intl.Collator("en", {numeric:true,sensitivity:"base"}) used by the TypeScript implementation. Equal collation keys receive equal ranks so the original row order breaks ties. The retained model uses numeric ranks while preserving numeric/boolean/blank ordering and per-header sections. A bounded host cache (eight columns) is invalidated on revision changes. The rank map is sent for each projection; future caching inside WASM could reduce that transfer. This is a hybrid collation experiment, not pure Rust Unicode collation. Styled text and evaluated formulas still fail closed. Chromium compares cold and warm projection costs for low and high cardinality.

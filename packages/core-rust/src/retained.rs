@@ -219,3 +219,10 @@ mod delta_tests {
         assert!(!session.redo(session.revision()).unwrap());
     }
 }
+
+impl Session {
+
+    pub fn projection_with_ranks(&self,sheet:usize,rules:&[crate::projection::Rule],ranks:&std::collections::BTreeMap<String,usize>)->Result<String,&'static str>{self.document.borrow_dependent().projection_with_ranks(sheet,rules,ranks)}
+    pub fn sort_keys_json(&self,sheet:usize,col:usize)->Result<String,&'static str>{self.document.borrow_dependent().sort_keys_json(sheet,col)}
+    pub fn saved_rules_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{self.document.borrow_dependent().saved_rules_json(sheet,view)}
+}

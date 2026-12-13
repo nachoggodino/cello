@@ -69,6 +69,8 @@ jobs:
         run: node tests/performance/rust-projection.mjs
       - name: Reversible delta history parity
         run: node tests/performance/rust-history.mjs
+      - name: Host-assisted text collation
+        run: node tests/performance/rust-collation.mjs
       - name: Summary
         if: always()
         run: |

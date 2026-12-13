@@ -653,6 +653,10 @@ pub(crate) fn view_name(source: &str) -> Result<(&str, bool), &'static str> {
 
 impl Workbook<'_> {
     pub fn projection_json(&self, sheet: usize, rules: &[crate::projection::Rule]) -> Result<String, &'static str> {
+        self.projection_with_ranks(sheet,rules,None)
+    }
+
+    pub fn projection_with_ranks(&self, sheet: usize, rules: &[crate::projection::Rule], ranks: Option<&std::collections::BTreeMap<String,usize>>) -> Result<String, &'static str> {
         use crate::projection::{project,Scalar};
         let sheet = self.sheets.get(sheet).ok_or("sheet address")?;
         if sheet.rows.iter().any(|r| r.cells.iter().any(|c| c.kind == "merge-up")) { return Err("vertical merge view unsupported"); }
@@ -670,7 +674,7 @@ impl Workbook<'_> {
                 }
             })
         };
-        let (visible,hidden)=project(sheet.rows.len(),|i|sheet.rows[i].header,value,rules)?;
+        let (visible,hidden)=project(sheet.rows.len(),|i|sheet.rows[i].header,value,rules,ranks)?;
         Ok(format!(r#"{{"visibleRowIndices":{},"hiddenRowCount":{hidden}}}"#,serde_json::to_string(&visible).map_err(|_|"projection serialization")?))
     }
 
@@ -678,5 +682,34 @@ impl Workbook<'_> {
         let view=self.sheets.get(sheet).and_then(|s|s.views.get(view)).ok_or("view address")?;
         let rules:Vec<_>=view.columns.iter().map(|r|crate::projection::Rule{filter:r.filter.clone(),sort:r.sort.map(str::to_owned)}).collect();
         self.projection_json(sheet,&rules)
+    }
+}
+
+impl Workbook<'_> {
+    /// Transfer only unique text keys in the active sort column, not rows/AST.
+    pub fn sort_keys_json(&self,sheet:usize,col:usize)->Result<String,&'static str>{
+        let sheet=self.sheets.get(sheet).ok_or("sheet address")?;
+        let mut keys=std::collections::BTreeSet::new();
+        for row in &sheet.rows {
+            if row.header {continue;}
+            if let Some(cell)=row.cells.get(col) {
+                if cell.kind=="formula" {return Err("formula evaluation requires host");}
+                if let Value::Text(value)=&cell.value {
+                    if value.contains(['*','_','~']) || value.starts_with("# ") || value.starts_with("## ") || value.starts_with("### ") {return Err("styled text requires host");}
+                    if !value.trim_matches(ws).is_empty(){keys.insert(value.as_ref());}
+                }
+            }
+        }
+        serde_json::to_string(&keys).map_err(|_|"sort keys serialization")
+    }
+    pub fn saved_rules_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{
+        let view=self.sheets.get(sheet).and_then(|s|s.views.get(view)).ok_or("view address")?;
+        let rules:Vec<_>=view.columns.iter().map(|r|{
+            let mut obj=serde_json::Map::new();
+            if let Some(f)=&r.filter {obj.insert("filter".into(),serde_json::Value::String(f.clone()));}
+            if let Some(s)=r.sort {obj.insert("sort".into(),serde_json::Value::String(s.into()));}
+            serde_json::Value::Object(obj)
+        }).collect();
+        serde_json::to_string(&rules).map_err(|_|"saved rule serialization")
     }
 }

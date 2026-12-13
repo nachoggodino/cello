@@ -3,6 +3,7 @@
 use crate::semantic::ws;
 use std::borrow::Cow;
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Scalar<'a> { Blank, Number(f64), Boolean(bool), Text(&'a str) }
@@ -89,7 +90,7 @@ fn matches(value: Scalar<'_>, filter: &Filter) -> Result<bool, &'static str> {
     })
 }
 
-pub fn project<'a>(row_count: usize, header: impl Fn(usize)->bool, value: impl Fn(usize,usize)->Result<Scalar<'a>, &'static str>, rules: &[Rule]) -> Result<(Vec<usize>,usize), &'static str> {
+pub fn project<'a>(row_count: usize, header: impl Fn(usize)->bool, value: impl Fn(usize,usize)->Result<Scalar<'a>, &'static str>, rules: &[Rule], ranks: Option<&BTreeMap<String,usize>>) -> Result<(Vec<usize>,usize), &'static str> {
     let mut filters = Vec::new();
     let mut sort = None;
     for (col,rule) in rules.iter().enumerate() {
@@ -114,6 +115,7 @@ pub fn project<'a>(row_count: usize, header: impl Fn(usize)->bool, value: impl F
                     let cmp=rank(*a).cmp(&rank(*b)).then_with(||match (a,b) {
                         (Scalar::Number(a),Scalar::Number(b))=>a.partial_cmp(b).unwrap_or(Ordering::Equal),
                         (Scalar::Boolean(a),Scalar::Boolean(b))=>a.cmp(b),
+                        (Scalar::Text(a),Scalar::Text(b))=>ranks.and_then(|r|r.get(*a).zip(r.get(*b))).map_or(Ordering::Equal,|(a,b)|a.cmp(b)),
                         _=>Ordering::Equal,
                     });
                     if desc {cmp.reverse()}else{cmp}
@@ -131,7 +133,9 @@ pub fn project<'a>(row_count: usize, header: impl Fn(usize)->bool, value: impl F
         }
         if !matched {hidden+=1;continue;}
         let key=if let Some((col,_))=sort {value(row,col)?}else{Scalar::Blank};
-        if matches!(key,Scalar::Text(_)) && !blank(key) {return Err("text collation requires host");}
+        if let Scalar::Text(text)=key {
+            if !blank(key) && ranks.is_none_or(|r|!r.contains_key(text)) {return Err("text collation requires host");}
+        }
         section.push((row,key));
     }
     flush(&mut section,&mut output);
