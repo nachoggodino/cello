@@ -21,13 +21,10 @@ export default defineConfig({
     manifest: true,
     emptyOutDir: true,
     chunkSizeWarningLimit: 600,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks(id) {
-          if (id.includes("/node_modules/hyperformula/")) {
-            return "spreadsheet";
-          }
-          return undefined;
+        codeSplitting: {
+          groups: [{ name: "spreadsheet", test: /node_modules[/\\]hyperformula[/\\]/ }]
         }
       }
     }

@@ -1,3 +1,4 @@
+import { diagnosticSeverity } from "../shared/types.js";
 import type { Diagnostic, SheetNode, SheetView, ViewColumnRule, WorkbookAst } from "../shared/types.js";
 import { columnLetter, parseTrailingModifiers } from "../shared/utils.js";
 import { parseViewFilter } from "../shared/table-view.js";
@@ -17,8 +18,7 @@ export function tryHandleViewDirective(runtime: ViewParseRuntime, sheet: SheetNo
   if (!/^@view(?:\s|$)/.test(trimmed)) return false;
   const warn: Warn = (message) => {
     runtime.pushDiagnostic({
-      level: "warning",
-      severity: "warning",
+      ...diagnosticSeverity("warning"),
       code: "invalid-view-directive",
       stage: "parse",
       category: "syntax",

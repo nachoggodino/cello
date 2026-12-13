@@ -1,3 +1,4 @@
+import { diagnosticSeverity } from "../shared/types.js";
 import type { EvaluateOptions, WorkbookAst } from "../shared/types.js";
 import { deepClone, workbookHasFormulas } from "../shared/utils.js";
 import { resolveWorkbookIdentity } from "../shared/identity.js";
@@ -12,8 +13,7 @@ export async function evaluate(ast: WorkbookAst, options: EvaluateOptions = {}):
       output.diagnostics.push(...identity.diagnostics);
     }
     output.diagnostics.push({
-      level: "error",
-      severity: "error",
+      ...diagnosticSeverity("error"),
       code: "ambiguous-workbook-identity",
       stage: "evaluate",
       category: "identity",

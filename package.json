@@ -106,7 +106,9 @@
   },
   "homepage": "https://github.com/nachoggodino/cello#readme",
   "overrides": {
-    "glob": "^13.0.0"
+    "@vscode/vsce": {
+      "minimatch": "^11.0.13"
+    }
   },
   "dependencies": {
     "@codemirror/language": "^6.12.4",
@@ -127,9 +129,9 @@
     "@types/react-dom": "^19.2.4",
     "@typescript/native": "npm:typescript@^7.0.2",
     "@vitejs/plugin-react": "^6.0.5",
-    "@vitest/coverage-v8": "^4.1.10",
+    "@vitest/coverage-v8": "^4.1.12",
     "esbuild": "^0.28.1",
-    "eslint": "^10.8.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.6.0",
@@ -139,9 +141,9 @@
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "typescript-eslint": "^8.65.0",
-    "vite": "^8.2.0",
-    "vitest": "^4.1.10"
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.4.2",
+    "vitest": "^4.1.12"
   },
   "workspaces": [
     "apps/vscode"

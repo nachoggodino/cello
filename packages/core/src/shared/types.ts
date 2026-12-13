@@ -110,6 +110,12 @@ export interface SheetNode {
 }
 
 export type DiagnosticLevel = "warning" | "error";
+
+// Emit the legacy level field alongside severity through 1.x.
+export function diagnosticSeverity(severity: DiagnosticLevel) {
+  return { level: severity, severity };
+}
+
 export type DiagnosticStage = "parse" | "evaluate" | "validate" | "render";
 export type DiagnosticCategory = "syntax" | "identity" | "reference" | "runtime" | "external" | "format";
 export type DiagnosticContextValue = string | number | boolean | null;

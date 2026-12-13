@@ -1,6 +1,7 @@
 // Repository-internal composition surface. This module is intentionally absent
 // from package.json exports and has no compatibility guarantee.
 export * from "./index.js";
+export { diagnosticSeverity } from "./shared/types.js";
 export { resolveWorkbookIdentity } from "./shared/identity.js";
 export type { WorkbookIdentity, WorkbookIdentityLocations } from "./shared/identity.js";
 export type { ResolvedHeight, ResolvedRowLayout, ResolvedWidth } from "./shared/layout.js";

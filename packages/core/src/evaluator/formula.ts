@@ -1,3 +1,4 @@
+import { diagnosticSeverity } from "../shared/types.js";
 import type { Diagnostic, SheetNode, WorkbookAst } from "../shared/types.js";
 import { columnLetter } from "../shared/utils.js";
 
@@ -152,8 +153,7 @@ function toFullColumnRange(
 ): string {
   if (target.firstDataRow === 0 || target.lastDataRow === 0) {
     diagnostics.push({
-      level: "warning",
-      severity: "warning",
+      ...diagnosticSeverity("warning"),
       code: "formula-empty-reference",
       stage: "evaluate",
       category: "reference",

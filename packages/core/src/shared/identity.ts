@@ -1,3 +1,4 @@
+import { diagnosticSeverity } from "./types.js";
 import type { AliasDeclaration, Diagnostic, DiagnosticCode, WorkbookAst } from "./types.js";
 
 export interface WorkbookIdentityLocations {
@@ -62,8 +63,7 @@ export function resolveWorkbookIdentity(workbook: Pick<WorkbookAst, "sheets" | "
 
 function createIdentityDiagnostic(code: DiagnosticCode, message: string, line: number | undefined, sheet?: string): Diagnostic {
   return {
-    level: "error",
-    severity: "error",
+    ...diagnosticSeverity("error"),
     code,
     stage: "parse",
     category: "identity",

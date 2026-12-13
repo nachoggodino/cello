@@ -180,10 +180,10 @@
     "@nachoggodino/cello": "0.2.0",
     "@types/node": "^24",
     "@types/vscode": "^1.125.0",
-    "@vitest/coverage-v8": "^4.1.10",
+    "@vitest/coverage-v8": "^4.1.12",
     "@vscode/test-electron": "^3.1.0",
-    "@vscode/vsce": "^3.9.2",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.1",
-    "vitest": "^4.1.10"
+    "vitest": "^4.1.12"
   }
 }

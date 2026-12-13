@@ -1,3 +1,4 @@
+import { diagnosticSeverity } from "../shared/types.js";
 import type { CellNode, DiagnosticCategory, DiagnosticCode, DiagnosticLevel, EvaluateOptions, WorkbookAst } from "../shared/types.js";
 import { buildWorkbookRefIndex, translateFormulaForEngine } from "./formula.js";
 
@@ -11,7 +12,7 @@ interface HyperFormulaCtor {
 }
 
 function pushEvaluationDiagnostic(workbook: WorkbookAst, severity: DiagnosticLevel, code: DiagnosticCode, category: DiagnosticCategory, message: string): void {
-  workbook.diagnostics.push({ level: severity, severity, code, stage: "evaluate", category, message });
+  workbook.diagnostics.push({ ...diagnosticSeverity(severity), code, stage: "evaluate", category, message });
 }
 
 let hyperFormulaCtor: HyperFormulaCtor | null = null;
@@ -164,8 +165,7 @@ function recordFormulaError(workbook: WorkbookAst, sheet: string, line: number, 
   const code = syntaxError ? "formula-syntax-error" : referenceError ? "formula-reference-error" : "formula-runtime-error";
   const category = syntaxError ? "syntax" : referenceError ? "reference" : "runtime";
   workbook.diagnostics.push({
-    level: "error",
-    severity: "error",
+    ...diagnosticSeverity("error"),
     code,
     stage: "evaluate",
     category,
