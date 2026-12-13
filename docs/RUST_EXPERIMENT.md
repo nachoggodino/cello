@@ -74,3 +74,7 @@ Delimited CSV, TSV, Excel and custom ASCII delimiter sheets and inline Markdown 
 ## Phase 10
 
 Atomic independent scalar batches use one semantic validation per stage, a single UTF-16 offset traversal, and a single source reconstruction rather than repeated per-cell reparsing. Duplicate addresses and unsupported cells fail closed. Native and WASM retained sessions support bounded (100) visual undo/redo snapshots with monotonic revision checks and atomic failure. External replacement resets visual history; source-mode history and grouping remain out of scope. The benchmark compares equivalent TypeScript batch commands against native Rust with history enabled; WASM parity and revision behavior are checked separately.
+
+## Phase 11
+
+The foreign-data model uses copy-on-write text: ordinary source tokens remain borrowed; decoded CSV quotes and JSON scalar values can own strings. JSON decoding uses a pinned serde_json with insertion-order preservation, ECMAScript integer-key ordering, finite IEEE-754 values, and ryu-js for JavaScript-compatible numeric raw text. Flat-object arrays, inline or supplied by the host, enforce existing table limits. Nested or invalid JSON, JSON path modifiers and tolerant error recovery remain unsupported. Differential gates cover native and WASM AST, source maps, formatting, escaped CSV and externally supplied JSON. Earlier benchmarks are repeated to detect overhead in native workloads.

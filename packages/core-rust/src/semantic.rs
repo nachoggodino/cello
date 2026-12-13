@@ -1,6 +1,7 @@
 //! Native-sheet semantic parser experiment. Foreign sources, saved views and
 //! some diagnostic recovery remain outside this slice.
 use std::fmt::Write as _;
+use std::borrow::Cow;
 use crate::foreign::{Format, ExternalInput, fields, external_path, external_text};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -12,14 +13,14 @@ struct Modifier {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Header<'a> {
-    name: &'a str,
+    name: Cow<'a, str>,
     modifiers: Vec<Modifier>,
     default: Option<&'a str>,
 }
 
 #[derive(Debug, PartialEq)]
 enum Value<'a> {
-    Text(&'a str),
+    Text(Cow<'a, str>),
     Number(f64),
     Boolean(bool),
     Null,
@@ -27,13 +28,13 @@ enum Value<'a> {
 
 #[derive(Debug, PartialEq)]
 struct Cell<'a> {
-    raw: &'a str,
+    raw: Cow<'a, str>,
     kind: &'static str,
     inferred: &'static str,
     value: Value<'a>,
     modifiers: Vec<Modifier>,
     formula: Option<&'a str>,
-    formula_headers: Vec<&'a str>,
+    formula_headers: Vec<Cow<'a, str>>,
     colspan: usize,
     rowspan: usize,
 }
@@ -135,13 +136,13 @@ fn trailing(mut s: &str, formula: bool) -> (&str, Vec<Modifier>) {
 fn value(raw: &str) -> Result<(&'static str, Value<'_>), &'static str> {
     if raw.is_empty() { return Ok(("empty", Value::Null)); }
     if raw.len() >= 2 && raw.starts_with('"') && raw.ends_with('"') {
-        return Ok(("text", Value::Text(&raw[1..raw.len() - 1])));
+        return Ok(("text", Value::Text(Cow::Borrowed(&raw[1..raw.len() - 1]))));
     }
     if raw == "TRUE" { return Ok(("boolean", Value::Boolean(true))); }
     if raw == "FALSE" { return Ok(("boolean", Value::Boolean(false))); }
     let b = raw.as_bytes();
     if b.len() == 10 && b[4] == b'-' && b[7] == b'-' && b.iter().enumerate().all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit()) {
-        return Ok(("date", Value::Text(raw)));
+        return Ok(("date", Value::Text(Cow::Borrowed(raw))));
     }
     // Radix-prefixed JS numbers have additional rounding rules, not covered here.
     if ["0x", "0X", "0b", "0B", "0o", "0O"].iter().any(|p| raw.starts_with(p)) {
@@ -150,12 +151,12 @@ fn value(raw: &str) -> Result<(&'static str, Value<'_>), &'static str> {
     if let Ok(n) = raw.parse::<f64>() {
         if n.is_finite() { return Ok(("number", Value::Number(n))); }
     }
-    Ok(("text", Value::Text(raw)))
+    Ok(("text", Value::Text(Cow::Borrowed(raw))))
 }
 
 fn literal<'a>(raw: &'a str, base: &'a str, modifiers: Vec<Modifier>, header: bool) -> Result<Cell<'a>, &'static str> {
-    let (inferred, value) = if header { ("text", Value::Text(base)) } else { value(base)? };
-    Ok(Cell { raw, kind: if inferred == "empty" { "empty" } else { "value" }, inferred, value, modifiers, formula: None, formula_headers: vec![], colspan: 1, rowspan: 1 })
+    let (inferred, value) = if header { ("text", Value::Text(Cow::Borrowed(base))) } else { value(base)? };
+    Ok(Cell { raw: Cow::Borrowed(raw), kind: if inferred == "empty" { "empty" } else { "value" }, inferred, value, modifiers, formula: None, formula_headers: vec![], colspan: 1, rowspan: 1 })
 }
 
 fn cell<'a>(raw: &'a str, headers: &[Header<'a>]) -> Result<Cell<'a>, &'static str> {
@@ -167,7 +168,7 @@ fn cell<'a>(raw: &'a str, headers: &[Header<'a>]) -> Result<Cell<'a>, &'static s
                 return Err("formula modifier diagnostic");
             }
         }
-        Ok(Cell { raw, kind: "formula", inferred: "text", value: Value::Text(base), modifiers, formula: Some(base), formula_headers: headers.iter().map(|h| h.name).collect(), colspan: 1, rowspan: 1 })
+        Ok(Cell { raw: Cow::Borrowed(raw), kind: "formula", inferred: "text", value: Value::Text(Cow::Borrowed(base)), modifiers, formula: Some(base), formula_headers: headers.iter().map(|h| h.name.clone()).collect(), colspan: 1, rowspan: 1 })
     } else {
         let (base, modifiers) = trailing(raw, false);
         literal(raw, base, modifiers, false)
@@ -175,7 +176,7 @@ fn cell<'a>(raw: &'a str, headers: &[Header<'a>]) -> Result<Cell<'a>, &'static s
 }
 
 fn merge(raw: &str) -> Cell<'_> {
-    Cell { raw, kind: if raw == "<" { "merge-left" } else { "merge-up" }, inferred: "empty", value: Value::Null, modifiers: vec![], formula: None, formula_headers: vec![], colspan: 0, rowspan: 0 }
+    Cell { raw: Cow::Borrowed(raw), kind: if raw == "<" { "merge-left" } else { "merge-up" }, inferred: "empty", value: Value::Null, modifiers: vec![], formula: None, formula_headers: vec![], colspan: 0, rowspan: 0 }
 }
 
 fn new_sheet(name: &str) -> Sheet<'_> {
@@ -239,21 +240,82 @@ pub(crate) fn sheet_format(body: &str) -> Result<Format, &'static str> {
     Ok(format)
 }
 
-fn append_foreign<'a>(sheet: &mut Sheet<'a>, headers: &mut Vec<Header<'a>>, line: &str, values: Vec<&'a str>, line_number: usize) -> Result<(), &'static str> {
+fn header_cell<'a>(h: &Header<'a>) -> Result<Cell<'a>, &'static str> {
+    Ok(Cell { raw: h.name.clone(), kind: "value", inferred: "text", value: Value::Text(h.name.clone()), modifiers: h.modifiers.clone(), formula: None, formula_headers: vec![], colspan: 1, rowspan: 1 })
+}
+
+fn foreign_cell(raw: Cow<'_, str>) -> Result<Cell<'_>, &'static str> {
+    match raw {
+        Cow::Borrowed(raw) => literal(raw, raw, vec![], false),
+        Cow::Owned(raw) => {
+            let (inferred, value) = value(&raw)?;
+            let owned = match value {
+                Value::Text(text) => Value::Text(Cow::Owned(text.into_owned())),
+                Value::Number(n) => Value::Number(n),
+                Value::Boolean(b) => Value::Boolean(b),
+                Value::Null => Value::Null,
+            };
+            Ok(Cell { raw: Cow::Owned(raw), kind: if inferred == "empty" { "empty" } else { "value" }, inferred, value: owned, modifiers: vec![], formula: None, formula_headers: vec![], colspan: 1, rowspan: 1 })
+        }
+    }
+}
+
+fn append_foreign<'a>(sheet: &mut Sheet<'a>, headers: &mut Vec<Header<'a>>, _line: &str, values: Vec<Cow<'a, str>>, line_number: usize) -> Result<(), &'static str> {
     let header = !sheet.format.no_header() && sheet.rows.is_empty();
     let cells = if header {
-        *headers = values.iter().map(|name| Header { name, modifiers: Vec::new(), default: None }).collect();
+        *headers = values.into_iter().map(|name| Header { name, modifiers: Vec::new(), default: None }).collect();
         update_columns(sheet, headers);
-        headers.iter().map(|h| literal(h.name, h.name, vec![], true)).collect::<Result<Vec<_>, _>>()?
+        headers.iter().map(header_cell).collect::<Result<Vec<_>, _>>()?
     } else {
-        let cells = values.iter().map(|raw| literal(raw, raw, vec![], false)).collect::<Result<Vec<_>, _>>()?;
+        let cells = values.into_iter().map(foreign_cell).collect::<Result<Vec<_>, _>>()?;
         if sheet.columns.len() < cells.len() {
             for col in sheet.columns.len()..cells.len() { sheet.columns.push(headers.get(col).cloned().unwrap_or_default()); }
         }
         cells
     };
-    let _ = line;
     sheet.rows.push(Row { line: line_number, header, modifiers: vec![], cells });
+    Ok(())
+}
+
+fn append_json<'a>(sheet: &mut Sheet<'a>, lines: &[&str]) -> Result<(), &'static str> {
+    let raw = lines.join("\n");
+    if raw.trim().is_empty() { return Ok(()); }
+    let parsed: serde_json::Value = serde_json::from_str(&raw).map_err(|_| "invalid JSON input")?;
+    let records = parsed.as_array().ok_or("JSON array required")?;
+    if records.iter().any(|record| record.as_object().is_none_or(|obj| obj.values().any(|v| v.is_array() || v.is_object()))) {
+        return Err("JSON flat objects required");
+    }
+    let mut keys: Vec<String> = records.first().and_then(|r| r.as_object()).map_or_else(Vec::new, |r| r.keys().cloned().collect());
+    // ECMAScript Object.keys emits array-index keys first, in numeric order.
+    let index = |s: &str| s.parse::<u32>().ok().filter(|n| *n != u32::MAX && n.to_string() == s);
+    keys.sort_by_key(|s| index(s).unwrap_or(u32::MAX));
+    let rows = records.len() + usize::from(!keys.is_empty());
+    if rows > 100_000 || keys.len() > 1024 || rows.saturating_mul(keys.len()) > 1_000_000 { return Err("JSON table limits"); }
+    let headers: Vec<_> = keys.iter().map(|name| Header { name: Cow::Owned(name.clone()), modifiers: vec![], default: None }).collect();
+    if !headers.is_empty() {
+        update_columns(sheet, &headers);
+        let cells = headers.iter().map(header_cell).collect::<Result<Vec<_>, _>>()?;
+        sheet.rows.push(Row { line: 0, header: true, modifiers: vec![], cells });
+    }
+    for record in records {
+        let obj = record.as_object().ok_or("JSON record")?;
+        let mut cells = Vec::with_capacity(keys.len());
+        for key in &keys {
+            let (inferred, value, raw) = match obj.get(key).unwrap_or(&serde_json::Value::Null) {
+                serde_json::Value::Null => ("empty", Value::Null, String::new()),
+                serde_json::Value::Bool(b) => ("boolean", Value::Boolean(*b), b.to_string()),
+                serde_json::Value::Number(n) => {
+                    let n = n.as_f64().filter(|n| n.is_finite()).ok_or("unsupported JSON number")?;
+                    let raw = ryu_js::Buffer::new().format(n).to_owned();
+                    ("number", Value::Number(n), raw)
+                }
+                serde_json::Value::String(text) => ("text", Value::Text(Cow::Owned(text.clone())), text.clone()),
+                _ => return Err("JSON scalar required"),
+            };
+            cells.push(Cell { raw: Cow::Owned(raw), kind: if inferred == "empty" { "empty" } else { "value" }, inferred, value, modifiers: vec![], formula: None, formula_headers: vec![], colspan: 1, rowspan: 1 });
+        }
+        sheet.rows.push(Row { line: 0, header: false, modifiers: vec![], cells });
+    }
     Ok(())
 }
 
@@ -261,6 +323,7 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
     let mut book = Workbook { sheets: Vec::new(), aliases: Vec::new(), diagnostics: Vec::new() };
     let mut headers: Vec<Header<'_>> = Vec::new();
     let mut previous: Vec<Anchor> = Vec::new();
+    let mut json_buffers: Vec<Vec<&'a str>> = Vec::new();
     for (line_index, raw_line) in source.split('\n').enumerate() {
         let line = trim(raw_line);
         if line.starts_with("//") { continue; }
@@ -283,6 +346,7 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
                 }
             }
             book.sheets.push(sheet);
+            json_buffers.push(Vec::new());
             headers.clear();
             previous.clear();
             continue;
@@ -295,12 +359,13 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
             book.aliases.push(Alias { namespace, name, modifiers });
             continue;
         }
-        if book.sheets.is_empty() { book.sheets.push(new_sheet("Sheet1")); }
+        if book.sheets.is_empty() { book.sheets.push(new_sheet("Sheet1")); json_buffers.push(Vec::new()); }
         let sheet = book.sheets.last_mut().unwrap();
         if let Some(path) = external_path(line) {
             if sheet.format == Format::Native || sheet.external || !sheet.rows.is_empty() { return Err("invalid external declaration"); }
             let input = external_text(sheet.format, path, external)?;
             sheet.external = true;
+            if sheet.format == Format::Json { json_buffers.last_mut().unwrap().push(input.text); continue; }
             let mut total = 0usize;
             for (index, raw) in input.text.split_terminator('\n').enumerate() {
                 if index >= 100_000 { return Err("external row limit"); }
@@ -314,6 +379,7 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
         }
         if sheet.format != Format::Native {
             if sheet.external { return Err("mixed external and inline rows"); }
+            if sheet.format == Format::Json { json_buffers.last_mut().unwrap().push(raw_line); continue; }
             if let Some(values) = fields(sheet.format, raw_line)? {
                 append_foreign(sheet, &mut headers, raw_line, values, line_index + 1)?;
             }
@@ -340,9 +406,9 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
             headers = raw_cells.iter().map(|raw| {
                 let (name, mut modifiers) = trailing(raw, false);
                 modifiers.retain(|m| m.key != "default");
-                Header { name, modifiers, default: None }
+                Header { name: Cow::Borrowed(name), modifiers, default: None }
             }).collect();
-            let cells = headers.iter().map(|h| literal(h.name, h.name, h.modifiers.clone(), true)).collect::<Result<Vec<_>, _>>()?;
+            let cells = headers.iter().map(|h| header_cell(h)).collect::<Result<Vec<_>, _>>()?;
             sheet.rows.push(Row { line: line_index + 1, header: true, modifiers: vec![], cells });
             update_columns(sheet, &headers);
             previous.clear();
@@ -396,6 +462,9 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
         }
         sheet.rows.push(Row { line: line_index + 1, header: false, modifiers, cells });
         previous = current;
+    }
+    for (sheet, lines) in book.sheets.iter_mut().zip(json_buffers) {
+        if sheet.format == Format::Json { append_json(sheet, &lines)?; }
     }
     Ok(book)
 }
@@ -481,7 +550,7 @@ impl Workbook<'_> {
             array(out, &sheet.columns, |out, i, h| {
                 write!(out, r#"{{"index":{},"letter":"#, i + 1).unwrap();
                 string(out, &letter(i + 1));
-                if !h.name.is_empty() { out.push_str(r#","name":"#); string(out, h.name); }
+                if !h.name.is_empty() { out.push_str(r#","name":"#); string(out, &h.name); }
                 out.push_str(r#","modifiers":"#); modifiers(out, &h.modifiers);
                 write!(out, r#","hidden":{}}}"#, h.modifiers.iter().any(|m| m.key == "hidden")).unwrap();
             });
@@ -492,13 +561,13 @@ impl Workbook<'_> {
                 out.push_str(r#","modifiers":"#); modifiers(out, &row.modifiers);
                 out.push_str(r#","cells":"#);
                 array(out, &row.cells, |out, c, cell| {
-                    write!(out, r#"{{"row":{},"col":{},"raw":"#, r + 1, c + 1).unwrap(); string(out, cell.raw);
+                    write!(out, r#"{{"row":{},"col":{},"raw":"#, r + 1, c + 1).unwrap(); string(out, &cell.raw);
                     out.push_str(r#","kind":"#); string(out, cell.kind);
                     out.push_str(r#","inferredType":"#); string(out, cell.inferred);
                     out.push_str(r#","value":"#);
-                    match cell.value {
+                    match &cell.value {
                         Value::Text(s) => string(out, s),
-                        Value::Number(n) => write!(out, "{}", if n == 0.0 { 0.0 } else { n }).unwrap(),
+                        Value::Number(n) => write!(out, "{}", if *n == 0.0 { 0.0 } else { *n }).unwrap(),
                         Value::Boolean(b) => write!(out, "{b}").unwrap(),
                         Value::Null => out.push_str("null"),
                     }
@@ -564,7 +633,7 @@ impl Workbook<'_> {
             string(out, if row.header { "header" } else { "data" });
             out.push_str(r#","cells":"#);
             array(out, &row.cells, |out, _, cell| {
-                out.push_str(r#"{"raw":"#); string(out, cell.raw);
+                out.push_str(r#"{"raw":"#); string(out, &cell.raw);
                 out.push_str(r#","kind":"#); string(out, cell.kind);
                 write!(out, r#","colspan":{},"rowspan":{}}}"#, cell.colspan, cell.rowspan).unwrap();
             });

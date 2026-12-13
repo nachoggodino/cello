@@ -63,6 +63,8 @@ jobs:
         run: node tests/performance/rust-foreign.mjs
       - name: Atomic batch edits and visual history
         run: node tests/performance/rust-batch.mjs
+      - name: JSON and escaped delimited field parity
+        run: node tests/performance/rust-json.mjs
       - name: Summary
         if: always()
         run: |

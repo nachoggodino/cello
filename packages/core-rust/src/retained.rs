@@ -115,7 +115,7 @@ mod tests {
         assert_eq!(session.revision(), 1);
         assert_eq!(session.source(), "@sheet S\n@header |A|\n|2|");
         assert!(session.window(0, 1, 1).unwrap().contains("\"raw\":\"2\""));
-        assert!(session.replace(1, "@sheet S [json]\n[]".into()).is_err());
+        assert!(session.replace(1, "@sheet S [csv]\n-> missing.csv".into()).is_err());
         assert_eq!(session.revision(), 1);
         assert!(session.window(0, 0, 1001).is_none());
     }

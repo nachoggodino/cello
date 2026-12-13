@@ -1,11 +1,13 @@
 //! Host-supplied, bounded delimited and Markdown inputs. No filesystem access.
 use crate::semantic::{string, ws};
+use std::borrow::Cow;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
     Native,
     Delimited { delimiter: char, no_header: bool, alias: Option<&'static str> },
     Markdown,
+    Json,
 }
 
 #[derive(Clone, Copy)]
@@ -22,6 +24,7 @@ impl Format {
         let raw = trim(raw);
         let lower = raw.to_ascii_lowercase();
         if lower == "markdown" { return Some(Self::Markdown); }
+        if lower == "json" { return Some(Self::Json); }
         for (alias, delimiter) in [("csv", ','), ("tsv", '\t'), ("excel", ';')] {
             if lower == alias || lower == format!("{alias}:noheader") {
                 return Some(Self::Delimited { delimiter, no_header: lower.ends_with(":noheader"), alias: Some(alias) });
@@ -41,6 +44,7 @@ impl Format {
         match self {
             Self::Native => out.push_str(r#"{"kind":"cello"}"#),
             Self::Markdown => out.push_str(r#"{"kind":"markdown"}"#),
+            Self::Json => out.push_str(r#"{"kind":"json"}"#),
             Self::Delimited { delimiter, no_header, alias } => {
                 out.push_str(r#"{"kind":"delimited","delimiter":"#);
                 string(out, &delimiter.to_string());
@@ -64,6 +68,7 @@ pub fn external_text<'a>(format: Format, path: &str, inputs: &[ExternalInput<'a>
     let valid_extension = match format {
         Format::Native => false,
         Format::Markdown => lower.ends_with(".md") || lower.ends_with(".markdown"),
+        Format::Json => lower.ends_with(".json"),
         Format::Delimited { alias: Some("csv"), .. } => lower.ends_with(".csv"),
         Format::Delimited { alias: Some("tsv"), .. } => lower.ends_with(".tsv"),
         Format::Delimited { .. } => [".txt", ".csv", ".tsv"].iter().any(|e| lower.ends_with(e)),
@@ -77,35 +82,49 @@ pub fn external_text<'a>(format: Format, path: &str, inputs: &[ExternalInput<'a>
     Ok(input)
 }
 
-fn delimited(line: &str, delimiter: char) -> Result<Vec<&str>, &'static str> {
-    // Borrow unquoted or completely quoted fields. Mixed/doubled quotes require
-    // owned decoded values and are deliberately rejected in this slice.
+fn delimited(line: &str, delimiter: char) -> Result<Vec<Cow<'_, str>>, &'static str> {
     let mut values = Vec::new();
     let mut start = 0;
     let mut quoted = false;
-    for (i, ch) in line.char_indices() {
-        if ch == '"' { quoted = !quoted; }
-        else if ch == delimiter && !quoted {
-            values.push(field(&line[start..i])?);
+    let mut owned: Option<String> = None;
+    let mut chars = line.char_indices().peekable();
+    while let Some((i, ch)) = chars.next() {
+        if ch == '"' {
+            let buffer = owned.get_or_insert_with(|| line[start..i].to_owned());
+            if quoted && chars.peek().is_some_and(|(_, next)| *next == '"') {
+                buffer.push('"');
+                chars.next();
+            } else {
+                quoted = !quoted;
+            }
+        } else if ch == delimiter && !quoted {
+            values.push(finish_field(owned.take(), &line[start..i]));
             start = i + ch.len_utf8();
+        } else if let Some(buffer) = owned.as_mut() {
+            buffer.push(ch);
         }
     }
     if quoted { return Err("unclosed delimited quote"); }
-    values.push(field(&line[start..])?);
+    values.push(finish_field(owned, &line[start..]));
     Ok(values)
 }
 
-fn field(raw: &str) -> Result<&str, &'static str> {
-    let raw = trim(raw);
-    if !raw.contains('"') { return Ok(raw); }
-    let inner = raw.strip_prefix('"').and_then(|s| s.strip_suffix('"')).ok_or("mixed quote field")?;
-    if inner.contains('"') { return Err("escaped quote field"); }
-    Ok(trim(inner))
+fn finish_field<'a>(owned: Option<String>, raw: &'a str) -> Cow<'a, str> {
+    match owned {
+        None => Cow::Borrowed(trim(raw)),
+        Some(mut buffer) => {
+            let end = buffer.trim_end_matches(ws).len();
+            buffer.truncate(end);
+            let start = buffer.len() - buffer.trim_start_matches(ws).len();
+            if start != 0 { buffer.drain(..start); }
+            Cow::Owned(buffer)
+        }
+    }
 }
 
-pub fn fields(format: Format, raw: &str) -> Result<Option<Vec<&str>>, &'static str> {
+pub fn fields(format: Format, raw: &str) -> Result<Option<Vec<Cow<'_, str>>>, &'static str> {
     match format {
-        Format::Native => Err("not a foreign format"),
+        Format::Native | Format::Json => Err("not a row-oriented foreign format"),
         Format::Delimited { delimiter, .. } => delimited(raw, delimiter).map(Some),
         Format::Markdown => {
             let line = trim(raw);
@@ -113,7 +132,7 @@ pub fn fields(format: Format, raw: &str) -> Result<Option<Vec<&str>>, &'static s
             let mut values: Vec<_> = line.split('|').map(trim).collect();
             if values.first() == Some(&"") { values.remove(0); }
             if values.last() == Some(&"") { values.pop(); }
-            Ok(Some(values))
+            Ok(Some(values.into_iter().map(Cow::Borrowed).collect()))
         }
     }
 }
