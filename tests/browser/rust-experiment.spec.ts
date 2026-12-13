@@ -100,7 +100,12 @@ test("the actual playground adapter connects structural and token commands and r
       const filled = run({ type: "fill-range", range, source: "9" });
       const cleared = run({ type: "clear-range", range, includeModifiers: true });
       const invalidPaste = backend.tryCommand(source, { type: "paste-matrix", start: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, matrix: [["5", "^"]] }, "compact") === undefined;
-      return { renamed, column, appended, removed, token, rejected, rawRejected, afterRejected, pasted, filled, cleared, invalidPaste };
+      const parsed = backend.tryParse(source);
+      if (!parsed || parsed.source !== source) throw new Error("Missing retained snapshot");
+      const workbook = backend.tryWorkbook(source);
+      const rejectedParse = backend.tryParse("@sheet S\n| 1 | 2") === undefined;
+      const recovered = backend.tryParse(source);
+      return { renamed, column, appended, removed, token, rejected, rawRejected, afterRejected, pasted, filled, cleared, invalidPaste, parsed, workbook, rejectedParse, recovered };
     } finally {
       backend.dispose();
     }
@@ -121,4 +126,34 @@ test("the actual playground adapter connects structural and token commands and r
   expect(results.filled).toContain("|9|9|");
   expect(results.cleared).toContain("|||");
   expect(results.invalidPaste).toBe(true);
+  expect(results.parsed.workbook).toEqual(results.workbook);
+  expect(results.rejectedParse).toBe(true);
+  expect(results.recovered).toEqual(results.parsed);
+});
+
+
+test("the session consumes Rust document snapshots for source edits and visual commands", async ({ page }) => {
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      document.documentElement.dataset.rustParses = "0";
+      window.addEventListener("cello:rust-parse", () => {
+        document.documentElement.dataset.rustParses = String(Number(document.documentElement.dataset.rustParses) + 1);
+      });
+    });
+  });
+  await page.goto("/?engine=rust");
+  await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
+  const count = () => page.locator("html").getAttribute("data-rust-parses").then(Number);
+  const initial = await count();
+  const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
+  await editor.fill("@sheet Native\n@header |A|B|\n|1|2|");
+  await expect.poll(count).toBeGreaterThan(initial);
+  const before = await count();
+  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("gridcell", { name: "A2", exact: true }).dblclick();
+  await page.getByRole("textbox", { name: "A2", exact: true }).fill("8");
+  await page.getByRole("textbox", { name: "A2", exact: true }).press("Enter");
+  await expect.poll(count).toBeGreaterThan(before);
+  await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
+  await expect(editor).toContainText("|8|2|");
 });

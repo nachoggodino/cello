@@ -1,6 +1,7 @@
 import { formatSource } from "../../core/src/internal.js";
 import type { CelloSourceLayout } from "../../core/src/internal.js";
 import { createEditorDocument } from "./document.js";
+import type { ParseEditorDocument } from "./document.js";
 import { persistedWorkbooksEqual } from "./equality.js";
 import type { EditorCommandResult, EditorDocument } from "./model.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
@@ -10,10 +11,11 @@ export function formatEditorDocument(
   document: EditorDocument,
   layout: CelloSourceLayout,
   options: CreateEditorWorkbookOptions = {},
-  experimentalFormatter?: (source: string, layout: CelloSourceLayout) => string | undefined
+  experimentalFormatter?: (source: string, layout: CelloSourceLayout) => string | undefined,
+  backend?: ParseEditorDocument
 ): EditorCommandResult {
   const nextSource = experimentalFormatter?.(document.source, layout) ?? formatSource(document.source, { layout });
-  const nextDocument = createEditorDocument(nextSource, options);
+  const nextDocument = createEditorDocument(nextSource, options, backend);
   if (!persistedWorkbooksEqual(nextDocument.workbook, document.workbook)) {
     return {
       ok: false,

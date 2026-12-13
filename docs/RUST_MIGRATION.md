@@ -4,7 +4,7 @@
 
 The eventual goal is **one Cello semantic core in Rust**, compiled natively for CLI consumers and to WebAssembly for JavaScript hosts. HyperFormula remains the single spreadsheet evaluator; JavaScript hosts retain filesystem/network capabilities, locale collation, formula evaluation and the UI. BYLAWS and the public TypeScript implementation are the compatibility oracle until cutover.
 
-This branch is a pre-integration migration, not a release. Default TypeScript behavior, main, npm and VS Code packaging are unchanged. The opt-in playground is a temporary compatibility harness for scalar/token edits and sheet/row/column commands, not a second production engine. Definitive integration and removal of the displaced TypeScript paths belong in this branch before merge. Do not merge until the release gates below are met.
+This branch is a pre-integration migration, not a release. Default TypeScript behavior, main, npm and VS Code packaging are unchanged. The opt-in playground now consumes canonical Rust document snapshots for supported source edits and visual commands, and exposes revision-bound semantic-only ASTs for host consumers. The TypeScript parser remains a temporary fallback for unsupported documents; the UI projection and command postconditions remain in TypeScript. This is a cutover seam, not a second production engine. Definitive integration and removal of the displaced TypeScript paths belong in this branch before merge. Do not merge until the release gates below are met.
 
 ## Canonical implementation
 

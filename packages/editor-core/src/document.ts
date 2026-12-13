@@ -1,4 +1,5 @@
 import { diagnosticSeverity, parseDocument } from "../../core/src/internal.js";
+import type { ParsedCelloDocument } from "../../core/src/internal.js";
 import type { EditorCommandResult, EditorDiagnostic, EditorDocument, EditorSheet, EditorSheetSourceLocation, EditorWorkbook } from "./model.js";
 import { rejectExternalSource } from "./options.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
@@ -11,9 +12,12 @@ import { applySourcePatches, getSourceLineEnding } from "./patch-planner/source.
 import { createImplicitSheetLocation, planForeignSheet, planSheetDeclaration, planSheetStructure, readonlySheetFailure } from "./patch-planner/sheets.js";
 import type { PatchPlan, SourcePatch } from "./patch-planner/types.js";
 
-/** Creates a source-authoritative editor document with source locations and diagnostics. */
-export function createEditorDocument(source: string, options: CreateEditorWorkbookOptions = {}): EditorDocument {
-  const parsed = parseDocument(source, createParseOptions(options));
+/** Temporary cutover seam: the Rust host can supply a canonical parsed document. */
+export type ParseEditorDocument = (source: string) => ParsedCelloDocument | undefined;
+
+export function createEditorDocument(source: string, options: CreateEditorWorkbookOptions = {}, backend?: ParseEditorDocument): EditorDocument {
+  const candidate = options.anonymousSheetName === undefined && options.strict !== true ? backend?.(source) : undefined;
+  const parsed = candidate?.source === source ? candidate : parseDocument(source, createParseOptions(options));
   const sourceMap = parsed.sourceMap.sheets.length > 0 ? parsed.sourceMap : { sheets: [createImplicitSheetLocation()] };
   const diagnostics = collectEditorDiagnostics(parsed.workbook.diagnostics, sourceMap.sheets, options.readExternalSource !== undefined);
   const workbook = createEditorWorkbookFromAst(parsed.workbook);
@@ -72,7 +76,7 @@ function applyExternalSourceMetadata(workbook: EditorWorkbook, sourceSheets: rea
   }
 }
 
-export function applyWorkbookPatch(document: EditorDocument, nextWorkbook: EditorWorkbook, options: CreateEditorWorkbookOptions = {}): EditorCommandResult {
+export function applyWorkbookPatch(document: EditorDocument, nextWorkbook: EditorWorkbook, options: CreateEditorWorkbookOptions = {}, backend?: ParseEditorDocument): EditorCommandResult {
   if (document.diagnostics.some((diagnostic) => diagnostic.code === "duplicate-sheet-identity" || diagnostic.code === "duplicate-alias-identity")) {
     return {
       ok: false,
@@ -93,7 +97,7 @@ export function applyWorkbookPatch(document: EditorDocument, nextWorkbook: Edito
 
   const patchedSource = applySourcePatches(document.source, patchesOrFailure);
   const nextSource = formatChangedSource(document.source, patchedSource, options.sourceLayout);
-  const nextDocument = createEditorDocument(nextSource, options);
+  const nextDocument = createEditorDocument(nextSource, options, backend);
   if (!persistedWorkbooksEqual(nextDocument.workbook, nextWorkbook)) {
     return {
       ok: false,

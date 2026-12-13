@@ -1,4 +1,4 @@
-import type { CelloSourceLayout } from "../../core/src/internal.js";
+import type { CelloSourceLayout, WorkbookAst } from "../../core/src/internal.js";
 import { createEditorDocument } from "./document.js";
 import { hasEditorVerticalMerges } from "./table-view.js";
 import { executeWithViewLocks } from "./execute-command.js";
@@ -64,12 +64,29 @@ class EditorSessionStore implements EditorSession {
       ...(options.strict === undefined ? {} : { strict: options.strict }),
       sourceLayout: options.sourceLayout ?? "compact"
     };
-    const document = createEditorDocument(options.source, this.#documentOptions);
+    const document = this.#createDocument(options.source);
     this.#tableViews = createInitialTableViews(document);
     this.#snapshot = this.#makeSnapshot(document, 0, resolveActiveSheetName(document, options.activeSheetName), this.#documentOptions.sourceLayout ?? "compact");
   }
 
   readonly getSnapshot = (): EditorSessionSnapshot => this.#snapshot;
+
+  readonly getSemanticWorkbook = (revision: number): WorkbookAst | undefined => {
+    if (!this.isCurrentRevision(revision) || this.#documentOptions.anonymousSheetName !== undefined || this.#documentOptions.strict === true) return undefined;
+    return this.#experimentalBackend?.tryWorkbook?.(this.#snapshot.source);
+  };
+
+  // Rebuild only the UI projection after asynchronous WASM initialization.
+  // Source, semantic revision and both histories remain unchanged.
+  refreshBackend(): void {
+    if (!this.#experimentalBackend?.tryParse) return;
+    const document = this.#createDocument(this.#snapshot.source);
+    this.#replaceSnapshot(this.#makeSnapshot(document, this.#snapshot.revision, this.#snapshot.activeSheetName, this.#snapshot.sourceLayout));
+  }
+
+  #createDocument(source: string): EditorDocument {
+    return createEditorDocument(source, this.#documentOptions, this.#experimentalBackend?.tryParse);
+  }
 
   readonly getDocumentOptions = (): Readonly<CreateEditorWorkbookOptions> => ({
     ...this.#documentOptions
@@ -94,7 +111,7 @@ class EditorSessionStore implements EditorSession {
     if (source === this.#snapshot.source) {
       return { ok: true, snapshot: this.#snapshot };
     }
-    const document = createEditorDocument(source, this.#documentOptions);
+    const document = this.#createDocument(source);
     this.#publish({
       document,
       mode: "source",
@@ -109,7 +126,7 @@ class EditorSessionStore implements EditorSession {
       return this.#snapshot;
     }
     this.#publish({
-      document: createEditorDocument(source, this.#documentOptions),
+      document: this.#createDocument(source),
       mode: "external"
     });
     return this.#snapshot;
@@ -138,7 +155,7 @@ class EditorSessionStore implements EditorSession {
   }
 
   format(layout: CelloSourceLayout, experimentalFormatter?: (source: string, layout: CelloSourceLayout) => string | undefined): EditorCommandResult {
-    const result = formatEditorDocument(this.#snapshot.document, layout, this.#documentOptions, experimentalFormatter);
+    const result = formatEditorDocument(this.#snapshot.document, layout, this.#documentOptions, experimentalFormatter, this.#experimentalBackend?.tryParse);
     if (!result.ok) {
       return result;
     }
@@ -233,7 +250,7 @@ class EditorSessionStore implements EditorSession {
   }
 
   #publishWithoutHistory(source: string): void {
-    const document = createEditorDocument(source, this.#documentOptions);
+    const document = this.#createDocument(source);
     this.#tableViews = reconcileTableViews(document, this.#tableViews);
     this.#replaceSnapshot(this.#makeSnapshot(document, this.#snapshot.revision + 1, resolveActiveSheetName(document, this.#snapshot.activeSheetName), this.#snapshot.sourceLayout));
   }

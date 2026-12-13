@@ -1,9 +1,12 @@
 import { applyWorkbookPatch, createEditorDocument } from "./document.js";
 import { persistedWorkbooksEqual } from "./equality.js";
-import type { CelloSourceLayout } from "../../core/src/internal.js";
+import type { CelloSourceLayout, WorkbookAst } from "../../core/src/internal.js";
+import type { ParseEditorDocument } from "./document.js";
 
 export interface ExperimentalCommandBackend {
   tryCommand(source: string, command: EditorDocumentCommand, layout: CelloSourceLayout): string | undefined;
+  tryParse?: ParseEditorDocument;
+  tryWorkbook?(source: string): WorkbookAst | undefined;
   onAccepted?(): void;
 }
 import { reduceEditorDocumentCommand } from "./document-command-reducer.js";
@@ -50,7 +53,7 @@ export function executeWithViewLocks(
     try {
       const source = experimentalBackend.tryCommand(document.source, command, options.sourceLayout);
       if (source !== undefined) {
-        const candidate = createEditorDocument(source, options);
+        const candidate = createEditorDocument(source, options, experimentalBackend.tryParse);
         if (candidate.diagnostics.length === 0 && persistedWorkbooksEqual(candidate.workbook, nextWorkbook)) {
           experimentalBackend.onAccepted?.();
           return { ok: true, source, document: candidate };
@@ -60,7 +63,7 @@ export function executeWithViewLocks(
       // The reference backend remains the fallback for unsupported input or failed postconditions.
     }
   }
-  return applyWorkbookPatch(document, nextWorkbook, options);
+  return applyWorkbookPatch(document, nextWorkbook, options, experimentalBackend?.tryParse);
 }
 
 function structureChanged(before: EditorSheet, after: EditorSheet): boolean {

@@ -1,4 +1,4 @@
-import type { CelloSourceLayout } from "../../core/src/internal.js";
+import type { CelloSourceLayout, WorkbookAst } from "../../core/src/internal.js";
 import type { EditorDocumentCommand } from "./document-command-model.js";
 import type { ExperimentalCommandBackend } from "./execute-command.js";
 import type { EditorCommandResult, EditorDocument } from "./model.js";
@@ -55,6 +55,9 @@ export type EditorSessionSourceResult =
 export interface EditorSession {
   getSnapshot: () => EditorSessionSnapshot;
   getDocumentOptions: () => Readonly<CreateEditorWorkbookOptions>;
+  /** Internal migration boundary for semantic consumers; returns a transient AST. */
+  getSemanticWorkbook?: (revision: number) => WorkbookAst | undefined;
+  refreshBackend?: () => void;
   subscribe: (listener: () => void) => () => void;
   setSource: (source: string, options?: EditorSessionSourceOptions) => EditorSessionSourceResult;
   replaceExternalSource: (source: string) => EditorSessionSnapshot;

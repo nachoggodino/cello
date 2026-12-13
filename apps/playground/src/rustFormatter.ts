@@ -1,5 +1,7 @@
-// Temporary compatibility adapter: the reference editor still owns its state.
+// Temporary cutover adapter: Rust owns parsing and supported commands; the
+// reference editor still checks command semantics and owns UI/history state.
 import type { EditorDocumentCommand } from "@cello/editor-core";
+import type { ParsedCelloDocument, WorkbookAst } from "@cello/core";
 import { createWasmHost } from "../../../packages/core/src/wasm/host.js";
 import type { WasmHost, WasmDocument, WasmCellEdit } from "../../../packages/core/src/wasm/host.js";
 
@@ -7,6 +9,8 @@ type Layout = "compact" | "pretty";
 type Formatter = (source: string, layout: Layout) => string | undefined;
 export interface RustCommandBackend {
   tryCommand(source: string, command: EditorDocumentCommand, layout: Layout): string | undefined;
+  tryParse(source: string): ParsedCelloDocument | undefined;
+  tryWorkbook(source: string): WorkbookAst | undefined;
   dispose(): void;
 }
 let loading: Promise<WasmHost> | undefined;
@@ -120,21 +124,36 @@ export async function loadRustCommandBackend(): Promise<RustCommandBackend | und
     session = undefined;
     currentSource = undefined;
   };
+  function synchronize(source: string): WasmDocument | undefined {
+    if (session && source !== currentSource) {
+      if (!session.replace(session.revision, source)) {
+        dispose();
+        return undefined;
+      }
+      currentSource = source;
+    }
+    if (!session) {
+      session = host.open(source, true);
+      currentSource = source;
+    }
+    return session;
+  }
   return {
     dispose,
+    tryParse(source) {
+      try { return synchronize(source)?.snapshot(); }
+      catch { dispose(); return undefined; }
+    },
+    tryWorkbook(source) {
+      try { return synchronize(source)?.workbook(); }
+      catch { dispose(); return undefined; }
+    },
     tryCommand(source, command, layout) {
       if (!supportsCommand(command)) return undefined;
       try {
-        if (session && source !== currentSource) {
-          if (!session.replace(session.revision, source)) dispose();
-          else currentSource = source;
-        }
-        if (!session) {
-          session = host.open(source, true);
-          currentSource = source;
-        }
-        if (!executeCommand(session, command, layout)) return undefined;
-        currentSource = session.source();
+        const document = synchronize(source);
+        if (!document || !executeCommand(document, command, layout)) return undefined;
+        currentSource = document.source();
         return currentSource;
       } catch {
         dispose();

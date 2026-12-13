@@ -43,6 +43,16 @@ export function App() {
       ...(new URLSearchParams(window.location.search).get("engine") === "rust"
         ? { experimentalBackend: {
             tryCommand: (...args: Parameters<RustCommandBackend["tryCommand"]>) => rustBackend.current?.tryCommand(...args),
+            tryParse: (source: string) => {
+              const parsed = rustBackend.current?.tryParse(source);
+              if (parsed) window.dispatchEvent(new Event("cello:rust-parse"));
+              return parsed;
+            },
+            tryWorkbook: (source: string) => {
+              const workbook = rustBackend.current?.tryWorkbook(source);
+              if (workbook) window.dispatchEvent(new Event("cello:rust-workbook"));
+              return workbook;
+            },
             onAccepted: () => { window.dispatchEvent(new Event("cello:rust-command")); }
           } }
         : {}),
@@ -58,6 +68,7 @@ export function App() {
     void import("./rustFormatter").then(({ loadRustCommandBackend }) => loadRustCommandBackend()).then((backend) => {
       if (cancelled) { backend?.dispose(); return; }
       rustBackend.current = backend;
+      if (backend) session.refreshBackend?.();
       setRustReady(backend !== undefined);
     }).catch(() => undefined);
     return () => {
@@ -65,7 +76,7 @@ export function App() {
       rustBackend.current?.dispose();
       rustBackend.current = undefined;
     };
-  }, []);
+  }, [session]);
   const [page, setPage] = useState<PlaygroundPage>(() => getPageFromHash(window.location.hash));
   const [selectedExampleId, setSelectedExampleId] = useState(initialState.exampleId);
   const [previewState, setPreviewState] = useState<CelloPreviewState>(initialPreviewState);
@@ -476,7 +487,7 @@ function useDownloadWorkbook(session: EditorSession, sourceRevision: number, pre
     try {
       // The script-free iframe is hosted by React; a downloaded workbook needs its own controls.
       const { strict, baseDir, readExternalSource } = session.getDocumentOptions();
-      const html = await render(source, {
+      const html = await render(session.getSemanticWorkbook?.(revision) ?? source, {
         ...(strict === undefined ? {} : { strict }),
         ...(baseDir === undefined ? {} : { baseDir }),
         ...(readExternalSource === undefined ? {} : { readExternalSource })
