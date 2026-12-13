@@ -16,7 +16,10 @@ try{
     "@sheet HTML\n| <script>alert(1)</script> | *bold* | _italic_ | ~~strike~~ |\n| # Heading | TRUE | 1.5 | &quot; |",
     "@sheet A [rows:ellipsis]\n| x | < |\n| ^ | ^ |\n@sheet B\n| 😀 | 0xff |",
     "@sheet Styled\n@header | A[bold] | B[tone:info] |\n[ellipsis][italic]| x[strike] | =1/3[tone:ok] |\n| TRUE | < |",
-    "@sheet S [csv]\nName,Value\nfoo,1"
+    "@sheet S [csv]\nName,Value\nfoo,1",
+    "@sheet Styled [rows:ellipsis]\n@header | A[width:large] | B[€][2d] | C[width:120px] |\n[height:2][bg:#aAbBcc] | red[color:RED] | 1.005 | 0.125[%][1d] |\n[wrap][height:30px] | <script>[bg:url(x)] | =1/3 | 2.5[0d] |",
+    "@tone alert [bg:#ffedd5][color:red][bold]\n@width name [width:24ch]\n@height tall [height:3]\n@sheet S [columns:fit]\n@header | Name[width:name] | Amount[€][2d] | Flag |\n[ellipsis][height:tall] | *hello*[tone:alert] | 2.675 | TRUE |\n| two | =1/3 | < |\n@view High | | @where >2 |",
+    "@sheet Rounding\n| 2.5[0d] | -2.5[0d] | -0.001[2d] | -0[2d] | 1e-300[5d] | 1e21[2d] |"
   ]){
     writeFileSync(input,source);
     const expected=await render(parse(source),{format:"fragment",interactive:false,evaluate:false});
@@ -72,6 +75,6 @@ try{
   ok(run(["render",input,"-o",renderedFile],env));
   assert(readFileSync(renderedFile,"utf8").includes("cello-workbook"));
   writeFileSync(input,"@sheet S\n| 1 [bg:red] |");
-  assert.equal(run(["render-body",input]).status,1);
+  assert(ok(run(["render-body",input])).includes("background:red"));
 }finally{rmSync(dir,{recursive:true,force:true});}
 console.log("Native static workbook-body parity, escaping, merges and Rust AST-only HyperFormula CLI boundary passed.");

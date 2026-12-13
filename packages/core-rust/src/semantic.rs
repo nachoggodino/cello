@@ -8,10 +8,10 @@ pub(crate) fn identity(name:&str)->String{ name.nfc().collect() }
 use crate::foreign::{Format, ExternalInput, fields, external_path, external_text};
 
 #[derive(Clone, Debug, PartialEq)]
-struct Modifier {
-    raw: String,
-    key: String,
-    value: Option<String>,
+pub(crate) struct Modifier {
+    pub(crate) raw: String,
+    pub(crate) key: String,
+    pub(crate) value: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -118,11 +118,10 @@ fn modifier(raw: &str) -> Modifier {
 
 fn cell_modifier(m: &Modifier) -> bool {
     let k = m.key.as_str();
-    const COLORS: &[&str] = &["aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black", "blanchedalmond", "blue", "blueviolet", "brown", "burlywood", "cadetblue", "chartreuse", "chocolate", "coral", "cornflowerblue", "cornsilk", "crimson", "cyan", "darkblue", "darkcyan", "darkgoldenrod", "darkgray", "darkgreen", "darkgrey", "darkkhaki", "darkmagenta", "darkolivegreen", "darkorange", "darkorchid", "darkred", "darksalmon", "darkseagreen", "darkslateblue", "darkslategray", "darkslategrey", "darkturquoise", "darkviolet", "deeppink", "deepskyblue", "dimgray", "dimgrey", "dodgerblue", "firebrick", "floralwhite", "forestgreen", "fuchsia", "gainsboro", "ghostwhite", "gold", "goldenrod", "gray", "green", "greenyellow", "grey", "honeydew", "hotpink", "indianred", "indigo", "ivory", "khaki", "lavender", "lavenderblush", "lawngreen", "lemonchiffon", "lightblue", "lightcoral", "lightcyan", "lightgoldenrodyellow", "lightgray", "lightgreen", "lightgrey", "lightpink", "lightsalmon", "lightseagreen", "lightskyblue", "lightslategray", "lightslategrey", "lightsteelblue", "lightyellow", "lime", "limegreen", "linen", "magenta", "maroon", "mediumaquamarine", "mediumblue", "mediumorchid", "mediumpurple", "mediumseagreen", "mediumslateblue", "mediumspringgreen", "mediumturquoise", "mediumvioletred", "midnightblue", "mintcream", "mistyrose", "moccasin", "navajowhite", "navy", "oldlace", "olive", "olivedrab", "orange", "orangered", "orchid", "palegoldenrod", "palegreen", "paleturquoise", "palevioletred", "papayawhip", "peachpuff", "peru", "pink", "plum", "powderblue", "purple", "rebeccapurple", "red", "rosybrown", "royalblue", "saddlebrown", "salmon", "sandybrown", "seagreen", "seashell", "sienna", "silver", "skyblue", "slateblue", "slategray", "slategrey", "snow", "springgreen", "steelblue", "tan", "teal", "thistle", "tomato", "turquoise", "violet", "wheat", "white", "whitesmoke", "yellow", "yellowgreen"];
     matches!(k, "bold" | "italic" | "strike" | "hidden" | "%" | "€" | "$" | "£" | "tone" | "bg" | "bgfg" | "color")
         || k.starts_with('#')
         || k.strip_suffix('d').is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
-        || COLORS.contains(&k)
+        || crate::render::named_color(k)
 }
 
 fn trailing(mut s: &str, formula: bool) -> (&str, Vec<Modifier>) {
@@ -1024,76 +1023,160 @@ impl Workbook<'_>{
     /// Render the same non-interactive workbook body as the reference renderer
     /// for the supported presentation subset. Formula values are host supplied.
     pub fn render_static_body(&self,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{
-        if !self.diagnostics.is_empty()||!self.aliases.is_empty(){return Err("diagnostics or aliases require reference renderer");}
-        let supported=|m:&Modifier|matches!(m.key.as_str(),"bold"|"italic"|"strike"|"tone"|"hidden"|"wrap"|"ellipsis"|"default");
+        self.render_body(computed,false,false)
+    }
+    fn alias_value<'b>(&'b self,namespace:&str,value:&'b str)->&'b str{
+        self.aliases.iter().find(|a|a.namespace==namespace&&a.name==value)
+            .and_then(|a|a.modifiers.iter().find(|m|m.key==namespace)).and_then(|m|m.value.as_deref()).unwrap_or(value)
+    }
+    fn effective_modifiers<'b>(&'b self,sheet:&'b Sheet<'_>,row:&'b Row<'_>,col:usize,cell:&'b Cell<'_>)->Vec<&'b Modifier>{
+        let columns=if row.header{&[][..]}else{sheet.columns.get(col).map(|h|h.modifiers.as_slice()).unwrap_or(&[])};
+        columns.iter().chain(&row.modifiers).chain(&cell.modifiers).flat_map(|m|{
+            if m.key=="tone"{
+                if let Some(alias)=self.aliases.iter().find(|a|a.namespace=="tone"&&Some(a.name)==m.value.as_deref()){
+                    return alias.modifiers.iter().collect::<Vec<_>>();
+                }
+            }
+            vec![m]
+        }).collect()
+    }
+    fn display_cell<'b>(&self,cell:&'b Cell<'_>,si:usize,ri:usize,ci:usize,computed:Option<&'b crate::computed::ComputedValues>)->Result<crate::projection::Scalar<'b>,&'static str>{
+        use crate::projection::Scalar;
+        if let Some(formula)=cell.formula{
+            if let Some(values)=computed{return Ok(crate::computed::scalar(values.get(&(si,ri,ci)).ok_or("missing formula value")?));}
+            return Ok(Scalar::Text(Cow::Borrowed(formula)));
+        }
+        Ok(match &cell.value{Value::Null=>Scalar::Blank,Value::Number(n)=>Scalar::Number(*n),Value::Boolean(b)=>Scalar::Boolean(*b),Value::Text(t)=>Scalar::Text(Cow::Borrowed(t))})
+    }
+    /// Emit the complete static/hosted workbook body. UI chrome, document
+    /// shell and nonce remain host responsibilities.
+    pub fn render_body(&self,computed:Option<&crate::computed::ComputedValues>,interactive:bool,hosted:bool)->Result<String,&'static str>{
+        use crate::render::{escape,inline,display,style_rules,width_token,height_token};
+        use crate::projection::Scalar;
+        if self.diagnostics.iter().any(|d|matches!(d.location,DiagnosticLocation::Identity{..})){return Err("ambiguous workbook identity");}
+        if interactive&&!hosted{return Err("standalone interactive chrome requires host");}
         if let Some(values)=computed{self.validate_computed(values)?;}
         let mut tabs=String::new();
         let mut sections=String::new();
         for (si,sheet) in self.sheets.iter().enumerate(){
-            if sheet.layout_columns==Some("fit") || sheet.columns.iter().any(|c|c.modifiers.iter().any(|m|!supported(m))) || !sheet.views.is_empty() {
-                return Err("unsupported column presentation");
-            }
-            let name=crate::render::escape(sheet.name);
+            let name=escape(sheet.name);
             let active=if si==0{"active"}else{""};
-            write!(tabs,r#"<button class="cello-tab {active}" data-sheet="{name}">{name}</button>"#).unwrap();
-            write!(sections,r#"<section class="cello-sheet {active}" data-sheet="{name}"><table><colgroup><col style="width:36px">"#).unwrap();
+            if !hosted{write!(tabs,r#"<button class="cello-tab {active}" data-sheet="{name}">{name}</button>"#).unwrap();}
+            write!(sections,r#"<section class="cello-sheet {active}" data-sheet="{name}""#).unwrap();
+            if hosted&&!sheet.views.is_empty(){
+                let mut views=String::new();
+                array(&mut views,&sheet.views,|out,_,v|v.write_json(out));
+                write!(sections,r#" data-views="{}""#,escape(&views)).unwrap();
+            }
+            sections.push_str(r#"><table><colgroup><col style="width:36px">"#);
             let columns=sheet.columns.len().max(sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(0));
-            for _ in 0..columns{sections.push_str(r#"<col style="width:calc(12ch + 16px)">"#);}
+            let mut widths=Vec::with_capacity(columns);
+            for ci in 0..columns{
+                let mods=sheet.columns.get(ci).map(|c|c.modifiers.as_slice()).unwrap_or(&[]);
+                let width=if mods.iter().any(|m|m.key=="fit"){None}else if let Some(v)=mods.iter().rev().find(|m|m.key=="width").and_then(|m|m.value.as_deref()).filter(|v|!v.is_empty()){
+                    width_token(self.alias_value("width",v))
+                }else if sheet.layout_columns==Some("fit"){None}else{Some("12ch".into())};
+                if let Some(ref width)=width{write!(sections,r#"<col style="width:calc({width} + 16px)">"#).unwrap();}
+                else{sections.push_str("<col>");}
+                widths.push(width);
+            }
             sections.push_str(r#"</colgroup><thead><tr><th class="cello-corner-index"></th>"#);
             for col in 1..=columns{write!(sections,r#"<th class="cello-column-index">{}</th>"#,letter(col)).unwrap();}
-            sections.push_str("</tr></thead><tbody>");
+            sections.push_str("</tr>");
+            if widths.iter().any(Option::is_none){
+                let mut candidates:Vec<Vec<String>>=(0..columns).map(|_|Vec::new()).collect();
+                for (ri,row) in sheet.rows.iter().enumerate(){
+                    for (ci,cell) in row.cells.iter().enumerate(){
+                        if widths.get(ci).is_none_or(Option::is_some)||cell.kind.starts_with("merge-")||cell.colspan!=1||cell.rowspan!=1{continue;}
+                        let modifiers=self.effective_modifiers(sheet,row,ci,cell);
+                        let text=if cell.formula.is_some(){
+                            if computed.is_none(){continue;}
+                            display(self.display_cell(cell,si,ri,ci,computed)?,&modifiers)?
+                        }else{
+                            let mut raw=cell.raw.trim_end_matches(ws);
+                            for m in cell.modifiers.iter().rev(){
+                                let suffix=format!("[{}]",m.raw);
+                                let Some(rest)=raw.strip_suffix(&suffix)else{break;};
+                                raw=rest.trim_end_matches(ws);
+                            }
+                            let mut text=raw.to_owned();
+                            for m in &cell.modifiers{
+                                if !cell_modifier(m)&&!matches!(m.key.as_str(),"fit"|"width"|"wrap"|"ellipsis"|"height"|"columns"|"rows"){
+                                    write!(text,"[{}]",m.raw).unwrap();
+                                }
+                            }
+                            if let Some(n)=finite_number(trim(&text)){display(Scalar::Number(n),&modifiers)?}else{text}
+                        };
+                        let mut styles=Vec::new();let mut classes=vec!["cello-ellipsis".to_owned()];
+                        for m in modifiers{style_rules(m,&mut styles,&mut classes);}
+                        let mut html=format!(r#"<th class="{}""#,classes.join(" "));
+                        if !styles.is_empty(){write!(html,r#" style="{}""#,styles.join(";")).unwrap();}
+                        write!(html,r#"><span class="cello-cell-content">{}</span></th>"#,inline(&text)).unwrap();
+                        candidates[ci].push(html);
+                    }
+                }
+                let count=candidates.iter().map(Vec::len).max().unwrap_or(0);
+                for i in 0..count{
+                    sections.push_str(r#"<tr class="cello-fit-measure-row"><th></th>"#);
+                    for col in &candidates{sections.push_str(col.get(i).map(String::as_str).unwrap_or("<th></th>"));}
+                    sections.push_str("</tr>");
+                }
+            }
+            sections.push_str("</thead><tbody>");
+            let can_filter=interactive&&!sheet.rows.iter().any(|r|r.cells.iter().any(|c|c.kind=="merge-up"));
             for (ri,row) in sheet.rows.iter().enumerate(){
-                if row.modifiers.iter().any(|m|!supported(m)){return Err("unsupported row presentation");}
                 let mode=row.modifiers.iter().rev().find_map(|m|match m.key.as_str(){"ellipsis"=>Some("cello-ellipsis"),"wrap"=>Some("cello-wrap"),_=>None})
                     .unwrap_or(if sheet.layout_rows==Some("ellipsis"){"cello-ellipsis"}else{"cello-wrap"});
-                write!(sections,r#"<tr><th class="cello-row-index" scope="row">{}</th>"#,ri+1).unwrap();
+                let height=row.modifiers.iter().rev().find(|m|m.key=="height").and_then(|m|m.value.as_deref()).filter(|v|!v.is_empty())
+                    .and_then(|v|height_token(self.alias_value("height",v)));
+                let mut rendered=String::new();
+                let mut types=String::new();
+                let mut numbers=Vec::new();
                 for (ci,cell) in row.cells.iter().enumerate(){
                     if cell.kind.starts_with("merge-"){continue;}
-                    if cell.modifiers.iter().any(|m|!supported(m)){return Err("unsupported cell presentation");}
-                    let columns=if row.header{&[][..]}else{sheet.columns.get(ci).map(|h|h.modifiers.as_slice()).unwrap_or(&[])};
-                    let mut classes=vec![mode];
-                    let mut styles=Vec::new();
-                    for m in columns.iter().chain(&row.modifiers).chain(&cell.modifiers){
-                        match m.key.as_str(){
-                            "bold"=>styles.push("font-weight:700"),
-                            "italic"=>styles.push("font-style:italic"),
-                            "strike"=>styles.push("text-decoration:line-through"),
-                            "tone"=>match m.value.as_deref(){
-                                Some("ok")=>classes.push("cello-tone-ok"),
-                                Some("warn")=>classes.push("cello-tone-warn"),
-                                Some("error")=>classes.push("cello-tone-error"),
-                                Some("info")=>classes.push("cello-tone-info"),
-                                Some("muted")=>classes.push("cello-tone-muted"),
-                                Some("accent")=>classes.push("cello-tone-accent"),
-                                _=>{}
-                            },
-                            _=>{}
-                        }
+                    let modifiers=self.effective_modifiers(sheet,row,ci,cell);
+                    let mut classes=vec![mode.to_owned()];
+                    if let Some((_,lines))=&height{
+                        classes.push("cello-fixed-height".into());
+                        if mode=="cello-ellipsis"&&lines.is_some(){classes.push("cello-line-clamp".into());}
                     }
-                    let value=if cell.formula.is_some() && computed.is_some(){
-                        crate::render::scalar_text(crate::computed::scalar(computed.unwrap().get(&(si,ri,ci)).ok_or("missing formula value")?))
-                    }else{
-                        crate::render::scalar_text(match &cell.value{
-                            Value::Null=>crate::projection::Scalar::Blank,
-                            Value::Number(n)=>crate::projection::Scalar::Number(*n),
-                            Value::Boolean(b)=>crate::projection::Scalar::Boolean(*b),
-                            Value::Text(t)=>crate::projection::Scalar::Text(Cow::Borrowed(t)),
-                        })
-                    };
-                    let html=if matches!(sheet.format,Format::Native|Format::Markdown){crate::render::inline(&value)}else{crate::render::escape(&value)};
+                    let mut styles=Vec::new();
+                    for m in &modifiers{style_rules(m,&mut styles,&mut classes);}
+                    if let Some((px,lines))=&height{
+                        styles.extend([format!("height:calc({px} + 16px)"),format!("max-height:calc({px} + 16px)"),format!("--cello-content-height:{px}")]);
+                        if let Some(lines)=lines{styles.push(format!("--cello-line-clamp:{lines}"));}
+                    }
+                    let value=self.display_cell(cell,si,ri,ci,computed)?;
+                    let text=display(value.clone(),&modifiers)?;
+                    if can_filter&&!row.header{
+                        types.push(match value{
+                            Scalar::Number(n)=>{
+                                if finite_number(trim(&text))==Some(n){'n'}else{numbers.push(ryu_js::Buffer::new().format(n).to_owned());'v'}
+                            },
+                            Scalar::Blank=>'0',Scalar::Boolean(true)=>'t',Scalar::Boolean(false)=>'f',Scalar::Text(_)=>'.'
+                        });
+                    }
+                    let html=if matches!(sheet.format,Format::Native|Format::Markdown){inline(&text)}else{escape(&text)};
                     let tag=if row.header{"th"}else{"td"};
-                    write!(sections,"<{tag}").unwrap();
-                    if cell.colspan>1{write!(sections,r#" colspan="{}""#,cell.colspan).unwrap();}
-                    if cell.rowspan>1{write!(sections,r#" rowspan="{}""#,cell.rowspan).unwrap();}
-                    write!(sections,r#" class="{}""#,classes.join(" ")).unwrap();
-                    if !styles.is_empty(){write!(sections,r#" style="{}""#,styles.join(";")).unwrap();}
-                    write!(sections,r#"><span class="cello-cell-content">{html}</span></{tag}>"#).unwrap();
+                    write!(rendered,"<{tag}").unwrap();
+                    if cell.colspan>1{write!(rendered,r#" colspan="{}""#,cell.colspan).unwrap();}
+                    if cell.rowspan>1{write!(rendered,r#" rowspan="{}""#,cell.rowspan).unwrap();}
+                    write!(rendered,r#" class="{}""#,classes.join(" ")).unwrap();
+                    if !styles.is_empty(){write!(rendered,r#" style="{}""#,styles.join(";")).unwrap();}
+                    write!(rendered,r#"><span class="cello-cell-content">{html}</span></{tag}>"#).unwrap();
                 }
-                sections.push_str("</tr>");
+                sections.push_str("<tr");
+                if types.bytes().any(|b|b!=b'.'){
+                    let mut typed=types;
+                    for number in numbers{typed.push(' ');typed.push_str(&number);}
+                    write!(sections,r#" data-v="{typed}""#).unwrap();
+                }
+                write!(sections,r#"><th class="cello-row-index" scope="row">{}</th>{rendered}</tr>"#,ri+1).unwrap();
             }
             sections.push_str("</tbody></table></section>");
         }
-        Ok(format!("<div class=\"cello-workbook\">\n    <div class=\"cello-tabs\">{tabs}</div>\n    {sections}\n  </div>"))
+        let (attrs,tabs)=if hosted{(" data-cello-host-views",String::new())}else{("",format!(r#"<div class="cello-tabs">{tabs}</div>"#))};
+        Ok(format!("<div class=\"cello-workbook\"{attrs}>\n    {tabs}\n    {sections}\n  </div>"))
     }
 }
 
