@@ -426,6 +426,12 @@ pub(crate) fn scalar_source(&self, edits: &[ScalarEdit<'_>], layout: Layout) -> 
         position = end;
     }
     patched.push_str(&source[position..]);
+    // Compact scalar tokens do not change alignment or row prefixes. When
+    // every recognized native row is already compact, the intermediate
+    // formatting parse cannot change the patched document.
+    if matches!(layout,Layout::Compact) && self.is_native_compact() {
+        return Ok(Some(patched));
+    }
     let old: Vec<_> = source.encode_utf16().collect();
     let new: Vec<_> = patched.encode_utf16().collect();
     let prefix = old.iter().zip(&new).take_while(|(a,b)| a == b).count();
@@ -505,5 +511,49 @@ impl Document<'_>{
     pub(crate) fn numeric_formulas(&self)->Result<crate::formula::NumericResults,&'static str>{self.workbook.numeric_formulas()}
     pub(crate) fn project_evaluated(&self,sheet:usize,rules:&[crate::projection::Rule],computed:&crate::formula::NumericResults)->Result<String,&'static str>{
         self.workbook.projection_with_values(sheet,rules,None,Some(computed))
+    }
+}
+
+impl Document<'_>{
+    fn is_native_compact(&self)->bool{
+        let lines:Vec<_>=self.source.split('\n').collect();
+        for sheet in &self.sheets{
+            if sheet.format!=Format::Native || sheet.external.is_some(){continue;}
+            for location in sheet.rows.iter().chain(sheet.defaults.iter()){
+                let Some(raw)=lines.get(location.line-1)else{return false;};
+                let line=raw.strip_suffix('\r').unwrap_or(raw);
+                let Some(first)=line.find('|')else{return false;};
+                let original=&line[..first];
+                let prefix=original.trim_matches(ws);
+                if !semantic::native_prefix(prefix){continue;}
+                let Some(body)=line[first+1..].strip_suffix('|')else{return false;};
+                // A valid empty token is still one cell, e.g. "||".
+                if prefix.starts_with('@'){
+                    if original.strip_suffix(' ')!=Some(prefix){return false;}
+                }else if original!=prefix{return false;}
+                if body.split('|').any(|cell|cell.trim_matches(ws)!=cell){return false;}
+            }
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod compact_fast_path_tests{
+    use super::*;
+    #[test]
+    fn only_already_compact_native_rows_take_fast_path(){
+        for source in ["@sheet S\n@header |A|B|\n|😀|2|","@sheet S\r\n|1|2|\r\n// preserve\r\n|3|4|","@sheet S\n[bold]|x|"]{
+            let doc=parse_document(source).unwrap();
+            assert!(doc.is_native_compact(),"{source}");
+            assert_eq!(format_native(source,Layout::Compact,None).unwrap(),source);
+        }
+        for source in ["@sheet S\n@header|A|B|\n|1|2|","@sheet S\n| 1 | 2 |","@sheet S\n|1|2|\n// preserve\n| 3 |4|"]{
+            assert!(!parse_document(source).unwrap().is_native_compact(),"{source}");
+        }
+        let source="@sheet S\n@header |A|B|\n|😀|2|\n// preserve\n|x|3|";
+        assert_eq!(update_scalar(source,0,1,0,"é",Layout::Compact).unwrap(),"@sheet S\n@header |A|B|\n|é|2|\n// preserve\n|x|3|");
+        let source="@sheet S\n@header | A | B |\n| 1 | 2 |";
+        assert_eq!(update_scalar(source,0,1,0,"9",Layout::Compact).unwrap(),"@sheet S\n@header |A|B|\n|9|2|");
     }
 }
