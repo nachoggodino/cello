@@ -1,0 +1,357 @@
+//! Native-sheet semantic parser experiment. Foreign sources, aliases, views and
+//! diagnostic recovery are explicitly outside this slice.
+use std::fmt::Write as _;
+
+#[derive(Clone, Debug)]
+struct Modifier {
+    raw: String,
+    key: String,
+    value: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Header<'a> {
+    name: &'a str,
+    modifiers: Vec<Modifier>,
+    default: Option<&'a str>,
+}
+
+#[derive(Debug)]
+enum Value<'a> {
+    Text(&'a str),
+    Number(f64),
+    Boolean(bool),
+    Null,
+}
+
+#[derive(Debug)]
+struct Cell<'a> {
+    raw: &'a str,
+    kind: &'static str,
+    inferred: &'static str,
+    value: Value<'a>,
+    modifiers: Vec<Modifier>,
+    formula: Option<&'a str>,
+    formula_headers: Vec<&'a str>,
+    colspan: usize,
+    rowspan: usize,
+}
+
+#[derive(Debug)]
+struct Row<'a> {
+    line: usize,
+    header: bool,
+    modifiers: Vec<Modifier>,
+    cells: Vec<Cell<'a>>,
+}
+
+#[derive(Debug)]
+struct Sheet<'a> {
+    name: &'a str,
+    rows: Vec<Row<'a>>,
+    columns: Vec<Header<'a>>,
+}
+
+#[derive(Debug)]
+pub struct Workbook<'a> {
+    sheets: Vec<Sheet<'a>>,
+}
+
+type Anchor = Option<(usize, usize)>;
+
+fn ws(ch: char) -> bool {
+    matches!(ch, '\u{0009}'..='\u{000D}' | '\u{0020}' | '\u{00A0}' | '\u{1680}' | '\u{2000}'..='\u{200A}' | '\u{2028}' | '\u{2029}' | '\u{202F}' | '\u{205F}' | '\u{3000}' | '\u{FEFF}')
+}
+
+fn trim(s: &str) -> &str {
+    s.trim_matches(ws)
+}
+
+fn modifier(raw: &str) -> Modifier {
+    if let Some(value) = raw.strip_prefix("#bg:") {
+        let mut parts = value.split(':').map(trim);
+        return Modifier {
+            raw: raw.into(),
+            key: "bgfg".into(),
+            value: Some(format!("{}:{}", parts.next().unwrap_or(""), parts.next().unwrap_or(""))),
+        };
+    }
+    let (key, value) = match raw.split_once(':') {
+        Some((key, value)) => (key, Some(trim(value).to_owned())),
+        None => (raw, None),
+    };
+    Modifier { raw: raw.into(), key: trim(key).to_lowercase(), value }
+}
+
+fn cell_modifier(m: &Modifier) -> bool {
+    let k = m.key.as_str();
+    const COLORS: &[&str] = &["aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black", "blanchedalmond", "blue", "blueviolet", "brown", "burlywood", "cadetblue", "chartreuse", "chocolate", "coral", "cornflowerblue", "cornsilk", "crimson", "cyan", "darkblue", "darkcyan", "darkgoldenrod", "darkgray", "darkgreen", "darkgrey", "darkkhaki", "darkmagenta", "darkolivegreen", "darkorange", "darkorchid", "darkred", "darksalmon", "darkseagreen", "darkslateblue", "darkslategray", "darkslategrey", "darkturquoise", "darkviolet", "deeppink", "deepskyblue", "dimgray", "dimgrey", "dodgerblue", "firebrick", "floralwhite", "forestgreen", "fuchsia", "gainsboro", "ghostwhite", "gold", "goldenrod", "gray", "green", "greenyellow", "grey", "honeydew", "hotpink", "indianred", "indigo", "ivory", "khaki", "lavender", "lavenderblush", "lawngreen", "lemonchiffon", "lightblue", "lightcoral", "lightcyan", "lightgoldenrodyellow", "lightgray", "lightgreen", "lightgrey", "lightpink", "lightsalmon", "lightseagreen", "lightskyblue", "lightslategray", "lightslategrey", "lightsteelblue", "lightyellow", "lime", "limegreen", "linen", "magenta", "maroon", "mediumaquamarine", "mediumblue", "mediumorchid", "mediumpurple", "mediumseagreen", "mediumslateblue", "mediumspringgreen", "mediumturquoise", "mediumvioletred", "midnightblue", "mintcream", "mistyrose", "moccasin", "navajowhite", "navy", "oldlace", "olive", "olivedrab", "orange", "orangered", "orchid", "palegoldenrod", "palegreen", "paleturquoise", "palevioletred", "papayawhip", "peachpuff", "peru", "pink", "plum", "powderblue", "purple", "rebeccapurple", "red", "rosybrown", "royalblue", "saddlebrown", "salmon", "sandybrown", "seagreen", "seashell", "sienna", "silver", "skyblue", "slateblue", "slategray", "slategrey", "snow", "springgreen", "steelblue", "tan", "teal", "thistle", "tomato", "turquoise", "violet", "wheat", "white", "whitesmoke", "yellow", "yellowgreen"];
+    matches!(k, "bold" | "italic" | "strike" | "hidden" | "%" | "€" | "$" | "£" | "tone" | "bg" | "bgfg" | "color")
+        || k.starts_with('#')
+        || k.strip_suffix('d').is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+        || COLORS.contains(&k)
+}
+
+fn trailing(mut s: &str, formula: bool) -> (&str, Vec<Modifier>) {
+    s = s.trim_end_matches(ws);
+    let mut modifiers = Vec::new();
+    while s.ends_with(']') {
+        let Some(open) = s.rfind('[') else { break; };
+        let raw = &s[open + 1..s.len() - 1];
+        if raw.contains(['[', ']']) { break; }
+        let m = modifier(raw);
+        if formula && !cell_modifier(&m) { break; }
+        modifiers.push(m);
+        s = s[..open].trim_end_matches(ws);
+    }
+    modifiers.reverse();
+    (trim(s), modifiers)
+}
+
+fn value(raw: &str) -> Result<(&'static str, Value<'_>), &'static str> {
+    if raw.is_empty() { return Ok(("empty", Value::Null)); }
+    if raw.len() >= 2 && raw.starts_with('"') && raw.ends_with('"') {
+        return Ok(("text", Value::Text(&raw[1..raw.len() - 1])));
+    }
+    if raw == "TRUE" { return Ok(("boolean", Value::Boolean(true))); }
+    if raw == "FALSE" { return Ok(("boolean", Value::Boolean(false))); }
+    let b = raw.as_bytes();
+    if b.len() == 10 && b[4] == b'-' && b[7] == b'-' && b.iter().enumerate().all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit()) {
+        return Ok(("date", Value::Text(raw)));
+    }
+    // Radix-prefixed JS numbers have additional rounding rules, not covered here.
+    if ["0x", "0X", "0b", "0B", "0o", "0O"].iter().any(|p| raw.starts_with(p)) {
+        return Err("radix number");
+    }
+    if let Ok(n) = raw.parse::<f64>() {
+        if n.is_finite() { return Ok(("number", Value::Number(n))); }
+    }
+    Ok(("text", Value::Text(raw)))
+}
+
+fn literal<'a>(raw: &'a str, base: &'a str, modifiers: Vec<Modifier>, header: bool) -> Result<Cell<'a>, &'static str> {
+    let (inferred, value) = if header { ("text", Value::Text(base)) } else { value(base)? };
+    Ok(Cell { raw, kind: if inferred == "empty" { "empty" } else { "value" }, inferred, value, modifiers, formula: None, formula_headers: vec![], colspan: 1, rowspan: 1 })
+}
+
+fn cell<'a>(raw: &'a str, headers: &[Header<'a>]) -> Result<Cell<'a>, &'static str> {
+    if raw.starts_with('=') {
+        let (base, modifiers) = trailing(raw, true);
+        if modifiers.is_empty() {
+            let (_, all) = trailing(raw, false);
+            if all.iter().any(|m| matches!(m.key.as_str(), "default" | "width" | "height" | "columns" | "rows" | "wrap" | "ellipsis" | "fit" | "normal")) {
+                return Err("formula modifier diagnostic");
+            }
+        }
+        Ok(Cell { raw, kind: "formula", inferred: "text", value: Value::Text(base), modifiers, formula: Some(base), formula_headers: headers.iter().map(|h| h.name).collect(), colspan: 1, rowspan: 1 })
+    } else {
+        let (base, modifiers) = trailing(raw, false);
+        literal(raw, base, modifiers, false)
+    }
+}
+
+fn merge(raw: &str) -> Cell<'_> {
+    Cell { raw, kind: if raw == "<" { "merge-left" } else { "merge-up" }, inferred: "empty", value: Value::Null, modifiers: vec![], formula: None, formula_headers: vec![], colspan: 0, rowspan: 0 }
+}
+
+fn new_sheet(name: &str) -> Sheet<'_> {
+    Sheet { name, rows: vec![], columns: vec![] }
+}
+
+fn update_columns<'a>(sheet: &mut Sheet<'a>, headers: &[Header<'a>]) {
+    if sheet.columns.len() < headers.len() { sheet.columns.resize(headers.len(), Header::default()); }
+    for (index, header) in headers.iter().enumerate() { sheet.columns[index] = header.clone(); }
+}
+
+fn tokens(body: &str) -> Result<Vec<&str>, &'static str> {
+    let body = body.strip_prefix('|').and_then(|b| b.strip_suffix('|')).ok_or("missing outer pipe")?;
+    Ok(body.split('|').map(trim).collect())
+}
+
+/// Parses well-formed native sheets with headers, defaults, values, modifiers,
+/// formulas and merge markers. Rejects unsupported constructs instead of recovering.
+pub fn parse(source: &str) -> Result<Workbook<'_>, &'static str> {
+    let mut book = Workbook { sheets: Vec::new() };
+    let mut headers: Vec<Header<'_>> = Vec::new();
+    let mut previous: Vec<Anchor> = Vec::new();
+    for (line_index, raw_line) in source.split('\n').enumerate() {
+        let line = trim(raw_line);
+        if line.starts_with("//") { continue; }
+        if line.is_empty() { previous.clear(); continue; }
+        if let Some(name) = line.strip_prefix("@sheet ") {
+            let name = trim(name);
+            if name.is_empty() || !name.is_ascii() || name.contains(['[', ']', '|']) || book.sheets.iter().any(|s| s.name == name) {
+                return Err("unsupported sheet declaration or identity");
+            }
+            book.sheets.push(new_sheet(name));
+            headers.clear();
+            previous.clear();
+            continue;
+        }
+        if book.sheets.is_empty() { book.sheets.push(new_sheet("Sheet1")); }
+        let sheet = book.sheets.last_mut().unwrap();
+        let pipe = line.find('|').ok_or("unsupported non-row line")?;
+        let prefix = trim(&line[..pipe]);
+        let raw_cells = tokens(&line[pipe..])?;
+        if prefix == "@header" {
+            headers = raw_cells.iter().map(|raw| {
+                let (name, mut modifiers) = trailing(raw, false);
+                modifiers.retain(|m| m.key != "default");
+                Header { name, modifiers, default: None }
+            }).collect();
+            let cells = headers.iter().map(|h| literal(h.name, h.name, h.modifiers.clone(), true)).collect::<Result<Vec<_>, _>>()?;
+            sheet.rows.push(Row { line: line_index + 1, header: true, modifiers: vec![], cells });
+            update_columns(sheet, &headers);
+            previous.clear();
+            continue;
+        }
+        if prefix == "@defaults" {
+            if headers.len() < raw_cells.len() { headers.resize(raw_cells.len(), Header::default()); }
+            for (index, raw) in raw_cells.iter().enumerate() {
+                if raw.is_empty() { continue; }
+                let h = &mut headers[index];
+                h.default = Some(raw);
+                h.modifiers.retain(|m| m.key != "default");
+                h.modifiers.push(Modifier { raw: format!("default:{raw}"), key: "default".into(), value: Some((*raw).into()) });
+            }
+            update_columns(sheet, &headers);
+            continue;
+        }
+        let (base, modifiers) = trailing(prefix, false);
+        if !base.is_empty() { return Err("unsupported directive or prefix"); }
+        let row_index = sheet.rows.len();
+        let last_default = headers.iter().rposition(|h| h.default.is_some()).map_or(0, |i| i + 1);
+        let width = raw_cells.len().max(last_default);
+        let mut cells: Vec<Cell<'_>> = Vec::with_capacity(width);
+        let mut current: Vec<Anchor> = Vec::with_capacity(width);
+        for col in 0..width {
+            let raw = raw_cells.get(col).copied().unwrap_or("");
+            if raw == "<" || raw == "^" {
+                let anchor = if raw == "<" { current.last().copied().flatten() } else { previous.get(col).copied().flatten() };
+                if let Some((r, c)) = anchor {
+                    let target = if r == row_index { &mut cells[c] } else { &mut sheet.rows[r].cells[c] };
+                    if raw == "<" { target.colspan = target.colspan.max(col - c + 1); }
+                    else { target.rowspan = row_index - r + 1; }
+                }
+                current.push(anchor);
+                cells.push(merge(raw));
+            } else {
+                let effective = if raw.is_empty() { headers.get(col).and_then(|h| h.default).unwrap_or(raw) } else { raw };
+                cells.push(cell(effective, &headers)?);
+                current.push(Some((row_index, col)));
+            }
+        }
+        if sheet.columns.len() < width {
+            for col in sheet.columns.len()..width { sheet.columns.push(headers.get(col).cloned().unwrap_or_default()); }
+        }
+        sheet.rows.push(Row { line: line_index + 1, header: false, modifiers, cells });
+        previous = current;
+    }
+    Ok(book)
+}
+
+fn string(out: &mut String, s: &str) {
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if c <= '\u{001f}' => write!(out, "\\u{:04x}", c as u32).unwrap(),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+fn array<T>(out: &mut String, values: &[T], mut emit: impl FnMut(&mut String, usize, &T)) {
+    out.push('[');
+    for (i, value) in values.iter().enumerate() {
+        if i > 0 { out.push(','); }
+        emit(out, i, value);
+    }
+    out.push(']');
+}
+
+fn modifiers(out: &mut String, values: &[Modifier]) {
+    array(out, values, |out, _, m| {
+        out.push_str(r#"{"raw":"#); string(out, &m.raw);
+        out.push_str(r#","key":"#); string(out, &m.key);
+        if let Some(v) = &m.value { out.push_str(r#","value":"#); string(out, v); }
+        out.push('}');
+    });
+}
+
+fn letter(mut i: usize) -> String {
+    let mut chars = Vec::new();
+    while i > 0 {
+        i -= 1;
+        chars.push((b'A' + (i % 26) as u8) as char);
+        i /= 26;
+    }
+    chars.into_iter().rev().collect()
+}
+
+impl Workbook<'_> {
+    pub fn cell_count(&self) -> usize {
+        self.sheets.iter().flat_map(|s| &s.rows).map(|r| r.cells.len()).sum()
+    }
+    /// JSON adapter for differential tests; not part of the timed parser.
+    pub fn json(&self) -> String {
+        let mut out = String::from(r#"{"version":"1.0","aliases":[],"diagnostics":[],"sheets":"#);
+        array(&mut out, &self.sheets, |out, _, sheet| {
+            out.push_str(r#"{"name":"#); string(out, sheet.name);
+            out.push_str(r#","format":{"kind":"cello"},"layout":{},"views":[],"columns":"#);
+            array(out, &sheet.columns, |out, i, h| {
+                write!(out, r#"{{"index":{},"letter":"#, i + 1).unwrap();
+                string(out, &letter(i + 1));
+                if !h.name.is_empty() { out.push_str(r#","name":"#); string(out, h.name); }
+                out.push_str(r#","modifiers":"#); modifiers(out, &h.modifiers);
+                write!(out, r#","hidden":{}}}"#, h.modifiers.iter().any(|m| m.key == "hidden")).unwrap();
+            });
+            out.push_str(r#","rows":"#);
+            array(out, &sheet.rows, |out, r, row| {
+                write!(out, r#"{{"index":{},"sourceLine":{},"kind":"#, r + 1, row.line).unwrap();
+                string(out, if row.header { "header" } else { "data" });
+                out.push_str(r#","modifiers":"#); modifiers(out, &row.modifiers);
+                out.push_str(r#","cells":"#);
+                array(out, &row.cells, |out, c, cell| {
+                    write!(out, r#"{{"row":{},"col":{},"raw":"#, r + 1, c + 1).unwrap(); string(out, cell.raw);
+                    out.push_str(r#","kind":"#); string(out, cell.kind);
+                    out.push_str(r#","inferredType":"#); string(out, cell.inferred);
+                    out.push_str(r#","value":"#);
+                    match cell.value {
+                        Value::Text(s) => string(out, s),
+                        Value::Number(n) => write!(out, "{}", if n == 0.0 { 0.0 } else { n }).unwrap(),
+                        Value::Boolean(b) => write!(out, "{b}").unwrap(),
+                        Value::Null => out.push_str("null"),
+                    }
+                    out.push_str(r#","modifiers":"#); modifiers(out, &cell.modifiers);
+                    if let Some(f) = cell.formula {
+                        out.push_str(r#","formula":"#); string(out, f);
+                        out.push_str(r#","formulaHeaders":"#);
+                        array(out, &cell.formula_headers, |out, _, h| string(out, h));
+                    }
+                    write!(out, r#","colspan":{},"rowspan":{}}}"#, cell.colspan, cell.rowspan).unwrap();
+                });
+                out.push('}');
+            });
+            out.push('}');
+        });
+        out.push('}');
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn native_defaults_merges_formulas() {
+        let book = parse("@sheet Native\n@header | A | B |\n@defaults | 7 | =A |\n| | |\n| ^ | < |").unwrap();
+        let rows = &book.sheets[0].rows;
+        assert_eq!(rows[1].cells[0].rowspan, 2);
+        assert_eq!(rows[1].cells[0].colspan, 2);
+        assert_eq!(rows[1].cells[1].formula, Some("=A"));
+        assert_eq!(book.cell_count(), 6);
+    }
+}
