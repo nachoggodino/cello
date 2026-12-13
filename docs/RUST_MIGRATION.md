@@ -4,7 +4,7 @@
 
 The eventual goal is **one Cello semantic core in Rust**, compiled natively for CLI consumers and to WebAssembly for JavaScript hosts. HyperFormula remains the single spreadsheet evaluator; JavaScript hosts retain filesystem/network capabilities, locale collation, formula evaluation and the UI. BYLAWS and the public TypeScript implementation are the compatibility oracle until cutover.
 
-This branch is a pre-integration migration, not a release. Default TypeScript behavior, main, npm and VS Code packaging are unchanged. The opt-in playground is a compatibility harness, not a second production engine. Do not merge until the release gates below are met.
+This branch is a pre-integration migration, not a release. Default TypeScript behavior, main, npm and VS Code packaging are unchanged. The opt-in playground is a temporary compatibility harness for scalar/token edits and sheet/row/column commands, not a second production engine. Definitive integration and removal of the displaced TypeScript paths belong in this branch before merge. Do not merge until the release gates below are met.
 
 ## Canonical implementation
 
@@ -21,7 +21,7 @@ The first ASCII-only formatter, independent lexical scanner and equivalent JS pr
 | Area | Remaining compatibility work |
 | --- | --- |
 | Editor | Merges, inherited/default cells, header edits, structural expansion of paste, row/column/sheet modifiers, saved-view edits, comments/CRLF for every structural change; source and visual history contract. |
-| Parser | Full tolerant recovery and diagnostic parity, NFC collision diagnostics, all external-source/foreign edge cases; no silent acceptance of invalid or unsupported source. |
+| Parser | Full tolerant recovery and diagnostic parity, foreign duplicate-identity and external-source edge cases; native sheet and alias NFC collisions preserve declarations and emit structured errors. No silent acceptance of invalid or unsupported source. |
 | Calculation boundary | HyperFormula stays. Preserve formula text, header translation and complete typed computed snapshot/diagnostic contracts, including formula errors and stale revisions. |
 | Incremental storage | Direct command/compute/projection support over the unified partitioned storage; promotion is a correctness fallback, not the final performance path. Benchmark real edit + viewport, not just parsing. |
 | Renderer / CLI | Exact style/layout/interactive HTML parity, complete CLI contract with explicit host delegation and release packaging later. |
@@ -32,7 +32,7 @@ The first ASCII-only formatter, independent lexical scanner and equivalent JS pr
 2. One canonical session/storage model and one host binding; no unused prototype engines or unrelated performance experiments. HyperFormula remains authoritative.
 3. End-to-end representative native and Chromium workloads, including initial load, steady-state editing, formatting, view changes and transfer costs; compare peak RAM/CPU and artifacts. No claim based on a narrower grammar or a cached operation vs a fresh calculation.
 4. Existing application regression and Rust differential CI green; security review and multiplatform build/distribution checks before definitive integration.
-5. Present a reviewable diff and migration decision to the maintainer. Do not switch default backends or merge automatically.
+5. Present a reviewable diff and migration decision to the maintainer. Switch the default backend inside this branch once parity is demonstrated; remove the temporary opt-in and displaced implementations. Do not merge automatically.
 
 ## Reproduce
 

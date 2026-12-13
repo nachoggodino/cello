@@ -80,9 +80,13 @@ struct Alias<'a> {
 struct Diagnostic<'a> {
     code: &'static str,
     message: String,
-    sheet: &'a str,
-    line: usize,
-    prefix: Option<&'a str>,
+    location: DiagnosticLocation<'a>,
+}
+
+#[derive(Debug, PartialEq)]
+enum DiagnosticLocation<'a> {
+    Syntax { sheet: &'a str, line: usize, prefix: Option<&'a str> },
+    Identity { sheet: Option<&'a str>, line: Option<usize> },
 }
 
 type Anchor = Option<(usize, usize)>;
@@ -334,14 +338,16 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
     let mut headers: Vec<Header<'_>> = Vec::new();
     let mut previous: Vec<Anchor> = Vec::new();
     let mut json_buffers: Vec<Vec<&'a str>> = Vec::new();
+    let mut sheet_lines = Vec::new();
+    let mut alias_lines = Vec::new();
     for (line_index, raw_line) in source.split('\n').enumerate() {
         let line = trim(raw_line);
         if line.starts_with("//") { continue; }
         if line.is_empty() { previous.clear(); continue; }
         if let Some(body) = declaration(line) {
             let (name, modifiers) = trailing(body, false);
-            if name.is_empty() || name.contains(['[', ']', '|']) || book.sheets.iter().any(|s| identity(s.name)==identity(name)) {
-                return Err("unsupported sheet declaration or identity");
+            if name.is_empty() || name.contains(['[', ']', '|']) {
+                return Err("unsupported sheet declaration");
             }
             let mut sheet = new_sheet(name);
             sheet.format = sheet_format(body)?;
@@ -356,6 +362,7 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
                 }
             }
             book.sheets.push(sheet);
+            sheet_lines.push(Some(line_index + 1));
             json_buffers.push(Vec::new());
             headers.clear();
             previous.clear();
@@ -363,13 +370,14 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
         }
         if let Some((namespace, body)) = alias_declaration(line) {
             let (name, modifiers) = trailing(body, false);
-            if name.is_empty() || modifiers.is_empty() || book.aliases.iter().any(|alias| alias.namespace == namespace && identity(alias.name)==identity(name)) {
-                return Err("unsupported alias declaration or identity");
+            if name.is_empty() || modifiers.is_empty() {
+                return Err("unsupported alias declaration");
             }
             book.aliases.push(Alias { namespace, name, modifiers });
+            alias_lines.push(line_index + 1);
             continue;
         }
-        if book.sheets.is_empty() { book.sheets.push(new_sheet("Sheet1")); json_buffers.push(Vec::new()); }
+        if book.sheets.is_empty() { book.sheets.push(new_sheet("Sheet1")); sheet_lines.push(None); json_buffers.push(Vec::new()); }
         let sheet = book.sheets.last_mut().unwrap();
         if let Some(path) = external_path(line) {
             if sheet.format == Format::Native || sheet.external || !sheet.rows.is_empty() { return Err("invalid external declaration"); }
@@ -405,13 +413,13 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
         let Some(pipe) = line.find('|') else {
             if ["@header","@defaults"].iter().any(|marker|line.strip_prefix(marker).is_some_and(|tail|tail.is_empty()||tail.starts_with(ws))){
                 let (code,message)=if line.starts_with("@header"){("invalid-header-directive","@header must be followed by a pipe-separated row.")}else{("invalid-defaults-directive","@defaults must be followed by a pipe-separated row.")};
-                book.diagnostics.push(Diagnostic{code,message:message.into(),sheet:sheet.name,line:line_index+1,prefix:None});
+                book.diagnostics.push(Diagnostic{code,message:message.into(),location:DiagnosticLocation::Syntax{sheet:sheet.name,line:line_index+1,prefix:None}});
                 continue;
             }
             if unsupported_directive(line) { return Err("unsupported directive"); }
             book.diagnostics.push(Diagnostic {
                 code: "skipped-non-row-line", message: format!("Skipped non-row line: {line}"),
-                sheet: sheet.name, line: line_index + 1, prefix: None,
+                location: DiagnosticLocation::Syntax { sheet: sheet.name, line: line_index + 1, prefix: None },
             });
             continue;
         };
@@ -446,7 +454,7 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
             if unsupported_directive(line) { return Err("unsupported directive"); }
             book.diagnostics.push(Diagnostic {
                 code: "unsupported-row-prefix", message: format!("Ignored unsupported row prefix \"{prefix}\". Row references are not supported."),
-                sheet: sheet.name, line: line_index + 1, prefix: Some(prefix),
+                location: DiagnosticLocation::Syntax { sheet: sheet.name, line: line_index + 1, prefix: Some(prefix) },
             });
             modifiers.clear();
         }
@@ -481,7 +489,47 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
     for (sheet, lines) in book.sheets.iter_mut().zip(json_buffers) {
         if sheet.format == Format::Json { append_json(sheet, &lines)?; }
     }
+    // Preserve all conflicting declarations and report every member of each
+    // NFC identity group in first-occurrence order, just like the editor.
+    // Foreign duplicate names still require parity for host/format state.
+    for indexes in identity_groups(book.sheets.iter().map(|sheet| identity(sheet.name))) {
+        if indexes.iter().any(|&i| book.sheets[i].format != Format::Native) {
+            return Err("duplicate foreign sheet identity");
+        }
+        for i in indexes {
+            let name = book.sheets[i].name;
+            book.diagnostics.push(Diagnostic {
+                code: "duplicate-sheet-identity",
+                message: format!("Sheet name \"{name}\" is declared more than once."),
+                location: DiagnosticLocation::Identity { sheet: Some(name), line: sheet_lines[i] },
+            });
+        }
+    }
+    for indexes in identity_groups(book.aliases.iter().map(|alias| format!("{}:{}", alias.namespace, identity(alias.name)))) {
+        for i in indexes {
+            let alias = &book.aliases[i];
+            book.diagnostics.push(Diagnostic {
+                code: "duplicate-alias-identity",
+                message: format!("@{} alias \"{}\" is declared more than once.", alias.namespace, alias.name),
+                location: DiagnosticLocation::Identity { sheet: None, line: Some(alias_lines[i]) },
+            });
+        }
+    }
     Ok(book)
+}
+
+fn identity_groups(keys: impl Iterator<Item = String>) -> Vec<Vec<usize>> {
+    let mut by_key = std::collections::HashMap::new();
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for (index, key) in keys.enumerate() {
+        let group = *by_key.entry(key).or_insert_with(|| {
+            groups.push(Vec::new());
+            groups.len() - 1
+        });
+        groups[group].push(index);
+    }
+    groups.retain(|group| group.len() > 1);
+    groups
 }
 
 pub(crate) fn string(out: &mut String, s: &str) {
@@ -540,13 +588,24 @@ impl Workbook<'_> {
         });
         out.push_str(r#","diagnostics":"#);
         array(&mut out, &self.diagnostics, |out, _, d| {
-            out.push_str(r#"{"level":"warning","severity":"warning","stage":"parse","category":"syntax","code":"#);
+            match &d.location {
+                DiagnosticLocation::Syntax { .. } => out.push_str(r#"{"level":"warning","severity":"warning","stage":"parse","category":"syntax","code":"#),
+                DiagnosticLocation::Identity { .. } => out.push_str(r#"{"level":"error","severity":"error","stage":"parse","category":"identity","code":"#),
+            }
             string(out, d.code);
             out.push_str(r#","message":"#); string(out, &d.message);
-            out.push_str(r#","sheet":"#); string(out, d.sheet);
-            write!(out, r#","line":{},"primary":{{"line":{},"sheet":"#, d.line, d.line).unwrap();
-            string(out, d.sheet); out.push('}');
-            if let Some(prefix) = d.prefix { out.push_str(r#","context":{"prefix":"#); string(out, prefix); out.push('}'); }
+            match &d.location {
+                DiagnosticLocation::Syntax { sheet, line, prefix } => {
+                    out.push_str(r#","sheet":"#); string(out, sheet);
+                    write!(out, r#","line":{},"primary":{{"line":{},"sheet":"#, line, line).unwrap();
+                    string(out, sheet); out.push('}');
+                    if let Some(prefix) = prefix { out.push_str(r#","context":{"prefix":"#); string(out, prefix); out.push('}'); }
+                }
+                DiagnosticLocation::Identity { sheet, line } => {
+                    if let Some(sheet) = sheet { out.push_str(r#","sheet":"#); string(out, sheet); }
+                    if let Some(line) = line { write!(out, r#","line":{}"#, line).unwrap(); }
+                }
+            }
             out.push('}');
         });
         out.push_str(r#","sheets":"#);
