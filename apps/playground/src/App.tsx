@@ -42,7 +42,7 @@ export function App() {
       source: initialState.source,
       ...(new URLSearchParams(window.location.search).get("engine") === "rust"
         ? { experimentalBackend: {
-            tryCommand: (source, command, layout) => rustBackend.current?.tryCommand(source, command, layout),
+            tryCommand: (...args: Parameters<RustCommandBackend["tryCommand"]>) => rustBackend.current?.tryCommand(...args),
             onAccepted: () => { window.dispatchEvent(new Event("cello:rust-command")); }
           } }
         : {}),
