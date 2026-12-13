@@ -59,8 +59,8 @@ for(const rows of [250,1500,6250]){
 // cannot represent cross-sheet diagnostics, so the same session uses full
 // storage until the user resolves the collision.
 {
-  const source="@sheet X\n|1|";
-  const ambiguous=source+"\n@sheet X\n|2|";
+  const source="@sheet X\n@header | A |\n|1|";
+  const ambiguous=source+"\n@sheet X\n@header | A |\n|2|";
   const incremental=host.open(source,true),full=host.open(ambiguous);
   try{
     assert.equal(incremental.replace(0,ambiguous),true);
