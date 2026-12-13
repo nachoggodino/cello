@@ -190,3 +190,5 @@ Expand static rendering to the basic presentation modifiers (bold, italic, strik
 ## Phase 38
 
 Remove the redundant copy of each block's data text: its original source allocation is authoritative. Add a retained row-block WASM handle with revision-checked replacement, bounded viewport retrieval and explicit close. A viewport crossing a block boundary restores global row indexes without exporting the complete document. Unit tests compare windows against the canonical retained document, including the header, boundary crossings and end-of-sheet windows. This is still an opt-in experimental backend, not application integration.
+
+The row-block viewport uses stored row counts rather than rescanning the entire document. Node/WASM tests compare boundary windows, stale-revision rejection and lifecycle with the canonical retained backend, and measure replacement plus a 40-row viewport including boundary transport.

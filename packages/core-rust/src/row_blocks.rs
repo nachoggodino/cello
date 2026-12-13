@@ -18,6 +18,7 @@ self_cell!(
 
 struct Block{
     prefix_len:usize,
+    rows:usize,
     parsed:ParsedBlock,
 }
 impl Block{
@@ -66,7 +67,7 @@ fn parse_block(prefix:&str,data:&str)->Result<Rc<Block>,&'static str>{
     source.push_str(prefix);source.push_str(data);
     let parsed=ParsedBlock::try_new(source,|s|parse_document(s))?;
     if parsed.borrow_dependent().independent_sheet_name().is_none(){return Err("unsupported block semantics");}
-    Ok(Rc::new(Block{prefix_len:prefix.len(),parsed}))
+    Ok(Rc::new(Block{prefix_len:prefix.len(),rows:data.lines().count(),parsed}))
 }
 fn build(source:&str,old:Option<&RowBlocks>)->Result<(String,Vec<Rc<Block>>,usize),&'static str>{
     let (prefix,parts)=split(source)?;
@@ -104,7 +105,7 @@ impl RowBlocks{
     /// retain their global viewport indexes across block boundaries.
     pub fn window(&self,start:usize,count:usize)->Result<String,&'static str>{
         if count>1000{return Err("viewport limit");}
-        let total=1+self.blocks.iter().map(|b|b.data().lines().count()).sum::<usize>();
+        let total=1+(self.blocks.len()-1)*BLOCK_ROWS+self.blocks.last().unwrap().rows;
         if start>total{return Err("viewport start");}
         let end=start.saturating_add(count).min(total);
         let mut rows=Vec::<Value>::new();
