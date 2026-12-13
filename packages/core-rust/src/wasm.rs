@@ -274,3 +274,41 @@ pub extern "C" fn document_render_body(id:u32,evaluated:u32)->u64{
     if evaluated>1{return 0;}
     SESSIONS.with(|sessions|sessions.borrow().get(&id).and_then(|s|s.render_static_body(evaluated==1).ok()).map_or(0,packed_string))
 }
+
+thread_local!{
+    static ROW_BLOCKS:std::cell::RefCell<std::collections::BTreeMap<u32,crate::row_blocks::RowBlocks>>=std::cell::RefCell::new(std::collections::BTreeMap::new());
+    static NEXT_ROW_BLOCK:std::cell::Cell<u32>=const{std::cell::Cell::new(1)};
+}
+#[no_mangle]
+pub unsafe extern "C" fn row_blocks_open(ptr:*const u8,len:usize)->u32{
+    let Ok(source)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
+    let Ok(document)=crate::row_blocks::RowBlocks::open(source)else{return 0;};
+    NEXT_ROW_BLOCK.with(|counter|{
+        let id=counter.get();
+        let Some(next)=id.checked_add(1)else{return 0;};
+        ROW_BLOCKS.with(|docs|docs.borrow_mut().insert(id,document));
+        counter.set(next);
+        id
+    })
+}
+#[no_mangle]
+pub extern "C" fn row_blocks_close(id:u32)->u32{
+    ROW_BLOCKS.with(|docs|u32::from(docs.borrow_mut().remove(&id).is_some()))
+}
+#[no_mangle]
+pub extern "C" fn row_blocks_revision(id:u32)->u64{
+    ROW_BLOCKS.with(|docs|docs.borrow().get(&id).map_or(u64::MAX,|d|u64::from(d.revision())))
+}
+#[no_mangle]
+pub unsafe extern "C" fn row_blocks_replace(id:u32,expected:u32,ptr:*const u8,len:usize)->u32{
+    let Ok(source)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
+    ROW_BLOCKS.with(|docs|docs.borrow_mut().get_mut(&id).map_or(0,|d|u32::from(d.replace(expected,source).is_ok())))
+}
+#[no_mangle]
+pub extern "C" fn row_blocks_window(id:u32,start:usize,count:usize)->u64{
+    ROW_BLOCKS.with(|docs|docs.borrow().get(&id).and_then(|d|d.window(start,count).ok()).map_or(0,packed_string))
+}
+#[no_mangle]
+pub extern "C" fn row_blocks_parsed_count(id:u32)->u64{
+    ROW_BLOCKS.with(|docs|docs.borrow().get(&id).map_or(u64::MAX,|d|d.parsed_blocks() as u64))
+}

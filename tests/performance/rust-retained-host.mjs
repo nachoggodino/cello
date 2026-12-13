@@ -90,5 +90,19 @@ export async function makeRetainedHost(bytes) {
       close() { if (!closed) { e.close_document(id); closed = true; } }
     };
   }
-  return { open, initializationMs, memoryBytes: () => e.memory.buffer.byteLength };
+
+  function openRowBlocks(source){
+    const id=input(source,e.row_blocks_open);
+    if(!id)throw new Error("unsupported row-block document");
+    let closed=false;
+    const live=()=>{if(closed)throw new Error("closed row-block document");};
+    return {
+      get revision(){live();return Number(e.row_blocks_revision(id));},
+      get parsedBlocks(){live();return Number(e.row_blocks_parsed_count(id));},
+      replace(expected,source){live();return Boolean(input(source,(ptr,len)=>e.row_blocks_replace(id,expected,ptr,len)));},
+      window(start,count){live();return JSON.parse(output(e.row_blocks_window(id,start,count)));},
+      close(){if(!closed){e.row_blocks_close(id);closed=true;}}
+    };
+  }
+  return { openRowBlocks, open, initializationMs, memoryBytes: () => e.memory.buffer.byteLength };
 }

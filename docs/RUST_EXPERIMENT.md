@@ -186,3 +186,7 @@ Expose the existing atomic full-token edit planner over the batch ABI, sharing d
 ## Phase 37
 
 Expand static rendering to the basic presentation modifiers (bold, italic, strike, tones, row wrapping/ellipsis and inherited column modifiers), preserving reference style order and escaping. Unsupported numeric formatting, arbitrary CSS colors, aliases, fit/height controls and interactive views still fail closed. Retained WASM rendering now consumes the same revision-bound HyperFormula snapshot used for evaluated views; evaluated rendering requires a published snapshot. Differential tests compare both raw and evaluated HTML with the original TypeScript renderer. This does not replace the production HTML wrapper, scripts or stylesheet.
+
+## Phase 38
+
+Remove the redundant copy of each block's data text: its original source allocation is authoritative. Add a retained row-block WASM handle with revision-checked replacement, bounded viewport retrieval and explicit close. A viewport crossing a block boundary restores global row indexes without exporting the complete document. Unit tests compare windows against the canonical retained document, including the header, boundary crossings and end-of-sheet windows. This is still an opt-in experimental backend, not application integration.

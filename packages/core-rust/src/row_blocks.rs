@@ -17,8 +17,11 @@ self_cell!(
 );
 
 struct Block{
-    data:String,
+    prefix_len:usize,
     parsed:ParsedBlock,
+}
+impl Block{
+    fn data(&self)->&str{&self.parsed.borrow_owner()[self.prefix_len..]}
 }
 pub struct RowBlocks{
     prefix:String,
@@ -63,7 +66,7 @@ fn parse_block(prefix:&str,data:&str)->Result<Rc<Block>,&'static str>{
     source.push_str(prefix);source.push_str(data);
     let parsed=ParsedBlock::try_new(source,|s|parse_document(s))?;
     if parsed.borrow_dependent().independent_sheet_name().is_none(){return Err("unsupported block semantics");}
-    Ok(Rc::new(Block{data:data.to_owned(),parsed}))
+    Ok(Rc::new(Block{prefix_len:prefix.len(),parsed}))
 }
 fn build(source:&str,old:Option<&RowBlocks>)->Result<(String,Vec<Rc<Block>>,usize),&'static str>{
     let (prefix,parts)=split(source)?;
@@ -71,7 +74,7 @@ fn build(source:&str,old:Option<&RowBlocks>)->Result<(String,Vec<Rc<Block>>,usiz
     let mut blocks=Vec::with_capacity(parts.len());
     let mut parsed=0;
     for (i,data) in parts.iter().enumerate(){
-        if let Some(old)=previous.and_then(|o|o.blocks.get(i)).filter(|b|b.data==*data){
+        if let Some(old)=previous.and_then(|o|o.blocks.get(i)).filter(|b|b.data()==*data){
             blocks.push(Rc::clone(old));
         }else{
             blocks.push(parse_block(prefix,data)?);
@@ -97,9 +100,37 @@ impl RowBlocks{
         self.prefix=prefix;self.blocks=blocks;self.revision=revision;self.parsed_blocks=parsed;
         Ok(())
     }
+    /// Fetch only the requested data rows. Header is row zero; data rows
+    /// retain their global viewport indexes across block boundaries.
+    pub fn window(&self,start:usize,count:usize)->Result<String,&'static str>{
+        if count>1000{return Err("viewport limit");}
+        let total=1+self.blocks.iter().map(|b|b.data().lines().count()).sum::<usize>();
+        if start>total{return Err("viewport start");}
+        let end=start.saturating_add(count).min(total);
+        let mut rows=Vec::<Value>::new();
+        if start==0&&end>0{
+            let json=self.blocks[0].parsed.borrow_dependent().window_json(0,0,1).ok_or("header viewport")?;
+            rows.extend(serde_json::from_str::<Vec<Value>>(&json).map_err(|_|"header JSON")?);
+        }
+        let mut at=start.max(1);
+        while at<end{
+            let block_index=(at-1)/BLOCK_ROWS;
+            let block_start=block_index*BLOCK_ROWS+1;
+            let local=at-block_start+1;
+            let limit=(block_start+BLOCK_ROWS).min(end);
+            let block=self.blocks.get(block_index).ok_or("viewport block")?;
+            let json=block.parsed.borrow_dependent().window_json(0,local,limit-at).ok_or("local viewport")?;
+            let mut chunk=serde_json::from_str::<Vec<Value>>(&json).map_err(|_|"viewport JSON")?;
+            if chunk.len()!=limit-at{return Err("viewport length");}
+            for row in &mut chunk{add(&mut row["rowIndex"],block_start-1)?;}
+            rows.extend(chunk);
+            at=limit;
+        }
+        serde_json::to_string(&rows).map_err(|_|"viewport export")
+    }
     pub fn source(&self)->String{
         let mut source=self.prefix.clone();
-        for b in &self.blocks{source.push_str(&b.data);}
+        for b in &self.blocks{source.push_str(b.data());}
         source
     }
     /// Export only on request. The cached blocks remain borrowed from their
@@ -127,7 +158,7 @@ impl RowBlocks{
                 add(&mut map["sheetSpan"]["end"],offset)?;
                 result["sourceMap"]["sheets"][0]["sheetSpan"]["end"]=map["sheetSpan"]["end"].clone();
             }else{combined=Some(local);}
-            offset+=block.data.encode_utf16().count();
+            offset+=block.data().encode_utf16().count();
             rows+=n;
         }
         let mut result=combined.ok_or("no blocks")?;
@@ -168,6 +199,11 @@ mod tests{
             serde_json::from_str::<Value>(&parse_document(source).unwrap().json()).unwrap()
         );
         parity(&b,&source);
+        for (start,count) in [(0,2),(127,4),(255,50),(301,2),(300,0)]{
+            let actual:Value=serde_json::from_str(&b.window(start,count).unwrap()).unwrap();
+            let expected:Value=serde_json::from_str(&parse_document(&source).unwrap().window_json(0,start,count).unwrap()).unwrap();
+            assert_eq!(actual,expected);
+        }
         let next=source.replace("| 150 |","| 😀 |");
         b.replace(0,&next).unwrap();
         assert_eq!(b.parsed_blocks(),1);
