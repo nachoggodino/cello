@@ -620,7 +620,7 @@ impl Document<'_>{
     }
 }
 
-pub(crate) fn with_append_sheet<T>(source:&str,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+pub(crate) fn with_append_sheet<T>(source:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
     if doc.sheets.is_empty()||doc.sheets.iter().any(|s|s.declaration.is_none()||s.external.is_some()){return Err("unsupported sheet addition");}
     let name=doc.workbook.next_sheet_name();
@@ -629,10 +629,10 @@ pub(crate) fn with_append_sheet<T>(source:&str,finish:impl FnOnce(String,&Workbo
     let mut next=source.to_owned();
     if !source.ends_with(ending){next.push_str(ending);}
     next.push_str(ending);next.push_str("@sheet ");next.push_str(&name);
-    finish(next,&doc.workbook)
+    finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
-pub(crate) fn with_remove_sheet<T>(source:&str,index:usize,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+pub(crate) fn with_remove_sheet<T>(source:&str,index:usize,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
     let sheet=doc.sheets.get(index).ok_or("sheet address")?;
     if doc.sheets.iter().any(|s|s.declaration.is_none())||source.contains('\r'){return Err("unsupported removal provenance");}
@@ -648,11 +648,20 @@ pub(crate) fn with_remove_sheet<T>(source:&str,index:usize,finish:impl FnOnce(St
     doc.workbook.expect_remove_sheet(index,first,removed_lines)?;
     let mut next=String::with_capacity(source.len()-(end-start));
     next.push_str(&source[..start]);next.push_str(&source[end..]);
-    finish(next,&doc.workbook)
+    finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
 impl Document<'_>{
     pub fn render_static_body(&self,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{
         self.workbook.render_static_body(computed)
     }
+}
+
+fn format_changed(previous:&str,next:&str,layout:Layout)->Result<String,&'static str>{
+    if previous==next{return Ok(next.to_owned());}
+    let old:Vec<_>=previous.encode_utf16().collect();
+    let new:Vec<_>=next.encode_utf16().collect();
+    let prefix=old.iter().zip(&new).take_while(|(a,b)|a==b).count();
+    let suffix=old[prefix..].iter().rev().zip(new[prefix..].iter().rev()).take_while(|(a,b)|a==b).count();
+    format_native(next,layout,Some((prefix,new.len()-suffix)))
 }
