@@ -685,12 +685,18 @@ impl Workbook<'_> {
     }
 
     pub fn projection_with_ranks(&self, sheet: usize, rules: &[crate::projection::Rule], ranks: Option<&std::collections::BTreeMap<String,usize>>) -> Result<String, &'static str> {
+        self.projection_with_values(sheet,rules,ranks,None)
+    }
+
+    pub(crate) fn projection_with_values(&self, sheet_index: usize, rules: &[crate::projection::Rule], ranks: Option<&std::collections::BTreeMap<String,usize>>, computed: Option<&crate::formula::NumericResults>) -> Result<String, &'static str> {
         use crate::projection::{project,Scalar};
-        let sheet = self.sheets.get(sheet).ok_or("sheet address")?;
+        let sheet = self.sheets.get(sheet_index).ok_or("sheet address")?;
         if sheet.rows.iter().any(|r| r.cells.iter().any(|c| c.kind == "merge-up")) { return Err("vertical merge view unsupported"); }
         let value = |row:usize,col:usize| {
             let Some(cell)=sheet.rows[row].cells.get(col) else { return Ok(Scalar::Blank); };
-            if cell.kind=="formula" { return Err("formula evaluation requires host"); }
+            if cell.kind=="formula" {
+                return computed.and_then(|values|values.get(&(sheet_index,row,col))).copied().map(Scalar::Number).ok_or("formula evaluation requires host");
+            }
             Ok(match &cell.value {
                 Value::Null=>Scalar::Blank,
                 Value::Number(n)=>Scalar::Number(*n),
@@ -772,10 +778,14 @@ impl<'a> Workbook<'a> {
 impl Workbook<'_>{
     /// Only computed numeric values cross the host boundary; no AST duplication.
     pub fn numeric_formulas_json(&self)->Result<String,&'static str>{
+        crate::formula::results_json(&self.numeric_formulas()?)
+    }
+
+    pub(crate) fn numeric_formulas(&self)->Result<crate::formula::NumericResults,&'static str>{
         use crate::formula::{Engine,Input};
         if !self.diagnostics.is_empty(){return Err("parse diagnostics present");}
         let mut names=std::collections::BTreeSet::new();
-        let mut result=Vec::new();
+        let mut result=crate::formula::NumericResults::new();
         for (sheet_index,sheet) in self.sheets.iter().enumerate(){
             if !names.insert(sheet.name.to_ascii_lowercase()){return Err("ambiguous sheet identity");}
             if sheet.format!=Format::Native && sheet.rows.iter().any(|r|r.cells.iter().any(|c|c.formula.is_some())){return Err("foreign formula");}
@@ -794,10 +804,10 @@ impl Workbook<'_>{
                 for (col_index,cell) in row.cells.iter().enumerate(){
                     if cell.formula.is_none(){continue;}
                     let value=engine.value((row_index,col_index))?;
-                    result.push(serde_json::json!({"sheet":sheet_index,"row":row_index,"col":col_index,"value":value}));
+                    result.insert((sheet_index,row_index,col_index),value);
                 }
             }
         }
-        serde_json::to_string(&result).map_err(|_|"formula result serialization")
+        Ok(result)
     }
 }

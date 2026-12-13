@@ -176,3 +176,16 @@ mod tests{
         assert!(e.value((3,0)).is_err());
     }
 }
+
+pub type NumericResults=BTreeMap<(usize,usize,usize),f64>;
+
+pub fn results_json(values:&NumericResults)->Result<String,&'static str>{
+    let mut out=String::from("[");
+    use std::fmt::Write as _;
+    for (i,(&(sheet,row,col),&value)) in values.iter().enumerate(){
+        if i>0{out.push(',');}
+        write!(out,r#"{{"sheet":{sheet},"row":{row},"col":{col},"value":{value}}}"#).map_err(|_|"formula serialization")?;
+    }
+    out.push(']');
+    Ok(out)
+}

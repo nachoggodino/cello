@@ -500,3 +500,10 @@ pub(crate) fn with_insert_row<T>(source:&str,sheet_index:usize,after:Option<usiz
 impl Document<'_>{
     pub fn numeric_formulas_json(&self)->Result<String,&'static str>{self.workbook.numeric_formulas_json()}
 }
+
+impl Document<'_>{
+    pub(crate) fn numeric_formulas(&self)->Result<crate::formula::NumericResults,&'static str>{self.workbook.numeric_formulas()}
+    pub(crate) fn project_evaluated(&self,sheet:usize,rules:&[crate::projection::Rule],computed:&crate::formula::NumericResults)->Result<String,&'static str>{
+        self.workbook.projection_with_values(sheet,rules,None,Some(computed))
+    }
+}

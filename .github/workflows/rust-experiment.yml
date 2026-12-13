@@ -83,6 +83,8 @@ jobs:
         run: node tests/performance/rust-structure.mjs
       - name: Numeric formula differential experiment
         run: node tests/performance/rust-formulas.mjs
+      - name: Evaluated view and formula cache parity
+        run: node tests/performance/rust-evaluated-views.mjs
       - name: Summary
         if: always()
         run: |

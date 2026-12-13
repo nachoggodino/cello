@@ -136,19 +136,30 @@ pub extern "C" fn document_redo(id: u32, expected: u32) -> u32 {
     SESSIONS.with(|sessions| sessions.borrow_mut().get_mut(&id).map_or(0, |s| u32::from(s.redo(expected).unwrap_or(false))))
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn document_project(id:u32,sheet:usize,ptr:*const u8,len:usize)->u64{
-    let bytes=std::slice::from_raw_parts(ptr,len);
-    let Ok(values)=serde_json::from_slice::<Vec<serde_json::Value>>(bytes) else{return 0;};
-    if values.len()>1024{return 0;}
+
+fn projection_rules(bytes:&[u8])->Option<Vec<crate::projection::Rule>>{
+    let values=serde_json::from_slice::<Vec<serde_json::Value>>(bytes).ok()?;
+    if values.len()>1024{return None;}
     let mut rules=Vec::with_capacity(values.len());
     for v in values{
-        let Some(obj)=v.as_object() else{return 0;};
+        let obj=v.as_object()?;
         let get=|key:&str|match obj.get(key){None=>Ok(None),Some(v)=>v.as_str().map(|s|Some(s.to_owned())).ok_or(())};
-        let (Ok(filter),Ok(sort))=(get("filter"),get("sort"))else{return 0;};
+        let (Ok(filter),Ok(sort))=(get("filter"),get("sort"))else{return None;};
         rules.push(crate::projection::Rule{filter,sort});
     }
+    Some(rules)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn document_project(id:u32,sheet:usize,ptr:*const u8,len:usize)->u64{
+    let Some(rules)=projection_rules(std::slice::from_raw_parts(ptr,len))else{return 0;};
     SESSIONS.with(|sessions|sessions.borrow().get(&id).and_then(|s|s.projection_json(sheet,&rules).ok()).map_or(0,packed_string))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn document_project_evaluated(id:u32,sheet:usize,ptr:*const u8,len:usize)->u64{
+    let Some(rules)=projection_rules(std::slice::from_raw_parts(ptr,len))else{return 0;};
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).and_then(|s|s.project_evaluated(sheet,&rules).ok()).map_or(0,packed_string))
 }
 
 #[no_mangle]
@@ -215,5 +226,5 @@ pub extern "C" fn document_insert_row(id:u32,expected:u32,sheet:usize,after:u32,
 
 #[no_mangle]
 pub extern "C" fn document_numeric_formulas(id:u32)->u64{
-    SESSIONS.with(|sessions|sessions.borrow().get(&id).and_then(|s|s.numeric_formulas_json().ok()).map_or(0,packed_string))
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).and_then(|s|s.numeric_formulas_json().ok()).map_or(0,packed_string))
 }
