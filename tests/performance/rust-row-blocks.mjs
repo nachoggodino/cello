@@ -111,6 +111,13 @@ for(const rows of [250,1500,6250]){
     const p50=a=>a.sort((x,y)=>x-y)[12];
     assert.deepEqual(incremental.snapshot(),full.snapshot());
     const snapshotTimes={full:[],incremental:[]};
+    // Sorting/filtering must preserve block storage for the next local edit.
+    const rules=[{sort:"desc",filter:">=0"}];
+    assert.deepEqual(incremental.projectCollated(0,rules),full.projectCollated(0,rules));
+    assert.equal(incremental.edit(incremental.revision,0,1,0,"12345"),true);
+    assert.equal(full.edit(full.revision,0,1,0,"12345"),true);
+    assert.equal(incremental.parsedBlocks,1);
+    assert.deepEqual(incremental.projectCollated(0,rules),full.projectCollated(0,rules));
     for(let i=0;i<8;i++){
       for(const [name,session] of [["full",full],["incremental",incremental]]){
         const t=performance.now();

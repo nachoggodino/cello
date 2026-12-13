@@ -35,6 +35,18 @@ impl Storage {
     fn json(&self)->Result<String,&'static str>{
         match self{Self::Full(doc)=>Ok(doc.borrow_dependent().json()),Self::Partitioned(doc)=>doc.json()}
     }
+    fn project_with_values(&self,sheet:usize,rules:&[crate::projection::Rule],ranks:Option<&std::collections::BTreeMap<String,usize>>,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{
+        match self{Self::Full(doc)=>doc.borrow_dependent().project_with_values(sheet,rules,ranks,computed),Self::Partitioned(doc)=>doc.project_with_values(sheet,rules,ranks,computed)}
+    }
+    fn sort_keys_json(&self,sheet:usize,col:usize,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{
+        match self{Self::Full(doc)=>doc.borrow_dependent().sort_keys_json(sheet,col,computed),Self::Partitioned(doc)=>doc.sort_keys_json(sheet,col,computed)}
+    }
+    fn validate_computed(&self,values:&crate::computed::ComputedValues)->Result<(),&'static str>{
+        match self{Self::Full(doc)=>doc.borrow_dependent().validate_computed(values),Self::Partitioned(doc)=>doc.validate_computed(values)}
+    }
+    fn saved_rules_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{
+        match self{Self::Full(doc)=>doc.borrow_dependent().saved_rules_json(sheet,view),Self::Partitioned(doc)=>doc.saved_rules_json(sheet,view)}
+    }
     fn full(&self)->Result<&Document<'_>,&'static str>{
         match self{Self::Full(document)=>Ok(document.borrow_dependent()),_=>Err("full document required")}
     }
@@ -284,8 +296,12 @@ mod batch_tests {
 }
 
 impl Session {
-    pub fn projection_json(&mut self,sheet:usize,rules:&[crate::projection::Rule])->Result<String,&'static str>{self.ensure_full()?;self.document.full()?.projection_json(sheet,rules)}
-    pub fn saved_projection_json(&mut self,sheet:usize,view:usize)->Result<String,&'static str>{self.ensure_full()?;self.document.full()?.saved_projection_json(sheet,view)}
+    pub fn projection_json(&mut self,sheet:usize,rules:&[crate::projection::Rule])->Result<String,&'static str>{self.document.project_with_values(sheet,rules,None,None)}
+    pub fn saved_projection_json(&mut self,sheet:usize,view:usize)->Result<String,&'static str>{{
+        let rules:Vec<serde_json::Value>=serde_json::from_str(&self.document.saved_rules_json(sheet,view)?).map_err(|_|"invalid saved rules")?;
+        let rules:Vec<_>=rules.iter().map(|r|crate::projection::Rule{filter:r.get("filter").and_then(|v|v.as_str()).map(str::to_owned),sort:r.get("sort").and_then(|v|v.as_str()).map(str::to_owned)}).collect();
+        self.document.project_with_values(sheet,&rules,None,None)
+    }}
 }
 
 /// Reversible source delta, bounded to UTF-8 scalar boundaries. The source remains
@@ -383,13 +399,12 @@ mod delta_tests {
 
 impl Session {
 
-    pub fn projection_with_ranks(&mut self,sheet:usize,rules:&[crate::projection::Rule],ranks:&std::collections::BTreeMap<String,usize>)->Result<String,&'static str>{self.ensure_full()?;self.document.full()?.projection_with_ranks(sheet,rules,ranks)}
+    pub fn projection_with_ranks(&mut self,sheet:usize,rules:&[crate::projection::Rule],ranks:&std::collections::BTreeMap<String,usize>)->Result<String,&'static str>{self.document.project_with_values(sheet,rules,Some(ranks),None)}
     pub fn sort_keys_json(&mut self,sheet:usize,col:usize,evaluated:bool)->Result<String,&'static str>{
-        self.ensure_full()?;
         let computed=if evaluated{Some(self.computed.as_ref().ok_or("computed snapshot not supplied")?)}else{None};
-        self.document.full()?.sort_keys_json(sheet,col,computed)
+        self.document.sort_keys_json(sheet,col,computed)
     }
-    pub fn saved_rules_json(&mut self,sheet:usize,view:usize)->Result<String,&'static str>{self.ensure_full()?;self.document.full()?.saved_rules_json(sheet,view)}
+    pub fn saved_rules_json(&mut self,sheet:usize,view:usize)->Result<String,&'static str>{self.document.saved_rules_json(sheet,view)}
 }
 
 struct CollationCache {
@@ -404,16 +419,42 @@ impl Session {
     /// A failed projection never publishes a replacement cache.
     pub fn project_cached(&mut self,expected:u32,sheet:usize,rules:&[crate::projection::Rule],ranks:Option<std::collections::BTreeMap<String,usize>>,evaluated:bool)->Result<String,&'static str>{
         if expected!=self.revision{return Err("stale revision");}
-        self.ensure_full()?;
         let col=rules.iter().position(|r|r.sort.is_some()).ok_or("missing sort")?;
         let computed=if evaluated{Some(self.computed.as_ref().ok_or("computed snapshot not supplied")?)}else{None};
         if let Some(ranks)=ranks{
-            let result=self.document.full()?.project_with_values(sheet,rules,Some(&ranks),computed)?;
+            let result=self.document.project_with_values(sheet,rules,Some(&ranks),computed)?;
             self.collation=Some(CollationCache{sheet,col,evaluated,ranks});
             return Ok(result);
         }
         let cached=self.collation.as_ref().filter(|c|c.sheet==sheet&&c.col==col&&c.evaluated==evaluated).ok_or("sort ranks not cached")?;
-        self.document.full()?.project_with_values(sheet,rules,Some(&cached.ranks),computed)
+        self.document.project_with_values(sheet,rules,Some(&cached.ranks),computed)
+    }
+}
+
+#[cfg(test)]
+mod partitioned_projection_tests{
+    use super::*;
+    use crate::projection::Rule;
+    #[test]
+    fn computed_and_collated_projections_do_not_promote_blocks(){
+        let source=format!("@sheet A\n| =1 |\n@sheet B\n@header |Name|Value|\n{}",(0..300).map(|i|format!("|Item {}|=1+1|",i%10)).collect::<Vec<_>>().join("\n"));
+        let mut full=Session::open(source.clone()).unwrap();
+        let mut partitioned=Session::open_incremental(source).unwrap();
+        let mut values=crate::computed::ComputedValues::new();
+        values.insert((0,0,0),serde_json::json!(1));
+        for row in 1..=300{values.insert((1,row,1),serde_json::json!(row));}
+        let mut invalid=values.clone();invalid.remove(&(1,129,1));invalid.insert((1,301,1),serde_json::json!(2));
+        assert!(partitioned.set_computed(0,invalid).is_err());
+        full.set_computed(0,values.clone()).unwrap();
+        partitioned.set_computed(0,values).unwrap();
+        let rules=[Rule{filter:None,sort:Some("asc".into())},Rule{filter:Some(">128".into()),sort:None}];
+        let keys=partitioned.sort_keys_json(1,0,true).unwrap();
+        assert_eq!(keys,full.sort_keys_json(1,0,true).unwrap());
+        let keys:Vec<String>=serde_json::from_str(&keys).unwrap();
+        let ranks=keys.into_iter().enumerate().map(|(i,k)|(k,i)).collect::<std::collections::BTreeMap<_,_>>();
+        assert_eq!(partitioned.project_cached(0,1,&rules,Some(ranks.clone()),true).unwrap(),full.project_cached(0,1,&rules,Some(ranks),true).unwrap());
+        assert_eq!(partitioned.project_cached(0,1,&rules,None,true).unwrap(),full.project_cached(0,1,&rules,None,true).unwrap());
+        assert!(matches!(&partitioned.document,Storage::Partitioned(_)));
     }
 }
 
@@ -448,17 +489,15 @@ impl Session {
 impl Session{
     pub fn set_computed(&mut self,expected:u32,values:crate::computed::ComputedValues)->Result<(),&'static str>{
         if expected!=self.revision{return Err("stale revision");}
-        self.ensure_full()?;
-        self.document.full()?.validate_computed(&values)?;
+        self.document.validate_computed(&values)?;
         self.computed=Some(values);
         self.collation=None;
         Ok(())
     }
 
     pub fn project_evaluated(&mut self,sheet:usize,rules:&[crate::projection::Rule])->Result<String,&'static str>{
-        self.ensure_full()?;
         let values=self.computed.as_ref().ok_or("computed snapshot not supplied")?;
-        self.document.full()?.project_evaluated(sheet,rules,values)
+        self.document.project_with_values(sheet,rules,None,Some(values))
     }
 }
 

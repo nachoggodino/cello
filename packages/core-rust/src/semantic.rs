@@ -813,12 +813,9 @@ impl Workbook<'_> {
     }
 
     pub(crate) fn projection_with_values(&self, sheet_index: usize, rules: &[crate::projection::Rule], ranks: Option<&std::collections::BTreeMap<String,usize>>, computed: Option<&crate::computed::ComputedValues>) -> Result<String, &'static str> {
-        use crate::projection::project;
-        let sheet = self.sheets.get(sheet_index).ok_or("sheet address")?;
-        if sheet.rows.iter().any(|r| r.cells.iter().any(|c| c.kind == "merge-up")) { return Err("vertical merge view unsupported"); }
-        let value=|row,col|projection_scalar(sheet,sheet_index,row,col,computed);
-        let (visible,hidden)=project(sheet.rows.len(),|i|sheet.rows[i].header,value,rules,ranks)?;
-        Ok(format!(r#"{{"visibleRowIndices":{},"hiddenRowCount":{hidden}}}"#,serde_json::to_string(&visible).map_err(|_|"projection serialization")?))
+        let count=self.projection_row_count(sheet_index)?;
+        crate::projection::project_json(count,|row|self.projection_header(sheet_index,row),|row,col|
+            self.projection_cell(sheet_index,row,sheet_index,row,col,computed),rules,ranks)
     }
 
     pub fn saved_projection_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{
@@ -828,11 +825,11 @@ impl Workbook<'_> {
     }
 }
 
-fn projection_scalar<'a>(sheet:&'a Sheet<'_>,sheet_index:usize,row:usize,col:usize,computed:Option<&'a crate::computed::ComputedValues>)->Result<crate::projection::Scalar<'a>,&'static str>{
+fn projection_scalar<'a>(sheet:&'a Sheet<'_>,sheet_index:usize,row:usize,global_row:usize,col:usize,computed:Option<&'a crate::computed::ComputedValues>)->Result<crate::projection::Scalar<'a>,&'static str>{
     use crate::projection::Scalar;
     let Some(cell)=sheet.rows[row].cells.get(col) else{return Ok(Scalar::Blank);};
     if cell.kind=="formula"{
-        let value=computed.and_then(|values|values.get(&(sheet_index,row,col))).ok_or("formula evaluation requires host")?;
+        let value=computed.and_then(|values|values.get(&(sheet_index,global_row,col))).ok_or("formula evaluation requires host")?;
         return Ok(match crate::computed::scalar(value){
             Scalar::Text(_)=>Scalar::Text(crate::render::plain_text(value.as_str().ok_or("invalid text value")?)),
             other=>other
@@ -851,18 +848,22 @@ fn projection_scalar<'a>(sheet:&'a Sheet<'_>,sheet_index:usize,row:usize,col:usi
 }
 
 impl Workbook<'_> {
+    pub(crate) fn projection_row_count(&self,sheet:usize)->Result<usize,&'static str>{
+        let sheet=self.sheets.get(sheet).ok_or("sheet address")?;
+        if sheet.rows.iter().any(|r|r.cells.iter().any(|c|c.kind=="merge-up")){return Err("vertical merge view unsupported");}
+        Ok(sheet.rows.len())
+    }
+    pub(crate) fn projection_header(&self,sheet:usize,row:usize)->bool{self.sheets[sheet].rows[row].header}
+    pub(crate) fn projection_cell<'a>(&'a self,local_sheet:usize,local_row:usize,sheet:usize,row:usize,col:usize,computed:Option<&'a crate::computed::ComputedValues>)->Result<crate::projection::Scalar<'a>,&'static str>{
+        projection_scalar(self.sheets.get(local_sheet).ok_or("sheet address")?,sheet,local_row,row,col,computed)
+    }
     /// Transfer only unique text keys in the active sort column, not rows/AST.
     pub fn sort_keys_json(&self,sheet_index:usize,col:usize,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{
-        let sheet=self.sheets.get(sheet_index).ok_or("sheet address")?;
-        let mut keys=std::collections::BTreeSet::new();
-        for (index,row) in sheet.rows.iter().enumerate(){
-            if row.header{continue;}
-            if let crate::projection::Scalar::Text(value)=projection_scalar(sheet,sheet_index,index,col,computed)?{
-                if !value.trim_matches(ws).is_empty(){keys.insert(value);}
-            }
-        }
-        serde_json::to_string(&keys).map_err(|_|"sort keys serialization")
+        let count=self.projection_row_count(sheet_index)?;
+        crate::projection::sort_keys_json(count,|row|self.projection_header(sheet_index,row),|row|
+            self.projection_cell(sheet_index,row,sheet_index,row,col,computed))
     }
+
     pub fn saved_rules_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{
         let view=self.sheets.get(sheet).and_then(|s|s.views.get(view)).ok_or("view address")?;
         let rules:Vec<_>=view.columns.iter().map(|r|{
@@ -906,18 +907,21 @@ impl<'a> Workbook<'a> {
 impl Workbook<'_> {
     /// A host snapshot must contain exactly the formula addresses in this
     /// workbook. A partial or stale computed snapshot must never be published.
-    pub(crate) fn validate_computed(&self, values:&crate::computed::ComputedValues)->Result<(),&'static str>{
+    pub(crate) fn validate_computed_region(&self,local_sheet:usize,global_sheet:usize,offset:usize,skip:usize,values:&crate::computed::ComputedValues)->Result<usize,&'static str>{
         let mut count=0;
-        for (si,sheet) in self.sheets.iter().enumerate(){
-            for (ri,row) in sheet.rows.iter().enumerate(){
-                for (ci,cell) in row.cells.iter().enumerate(){
-                    if cell.kind=="formula"{
-                        if !values.contains_key(&(si,ri,ci)){return Err("missing computed formula");}
-                        count+=1;
-                    }
+        for (ri,row) in self.sheets.get(local_sheet).ok_or("sheet address")?.rows.iter().enumerate().skip(skip){
+            for (ci,cell) in row.cells.iter().enumerate(){
+                if cell.kind=="formula"{
+                    if !values.contains_key(&(global_sheet,ri+offset,ci)){return Err("missing computed formula");}
+                    count+=1;
                 }
             }
         }
+        Ok(count)
+    }
+    pub(crate) fn validate_computed(&self, values:&crate::computed::ComputedValues)->Result<(),&'static str>{
+        let mut count=0;
+        for si in 0..self.sheets.len(){count+=self.validate_computed_region(si,si,0,0,values)?;}
         if count!=values.len(){return Err("unexpected computed address");}
         Ok(())
     }

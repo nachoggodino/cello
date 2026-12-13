@@ -136,7 +136,7 @@ impl RowBlocks{
     /// retain their global viewport indexes across block boundaries.
     pub fn window(&self,start:usize,count:usize)->Result<String,&'static str>{
         if count>1000{return Err("viewport limit");}
-        let total=1+(self.blocks.len()-1)*BLOCK_ROWS+self.blocks.last().unwrap().rows;
+        let total=self.row_count();
         if start>total{return Err("viewport start");}
         let end=start.saturating_add(count).min(total);
         let mut out=String::from("[");
@@ -155,6 +155,20 @@ impl RowBlocks{
         }
         out.push(']');
         Ok(out)
+    }
+    pub(crate) fn row_count(&self)->usize{
+        1+(self.blocks.len()-1)*BLOCK_ROWS+self.blocks.last().unwrap().rows
+    }
+    pub(crate) fn row_document(&self,row:usize)->(&crate::document::Document<'_>,usize){
+        if row==0{return (self.blocks[0].parsed.borrow_dependent(),0);}
+        (self.blocks[(row-1)/BLOCK_ROWS].parsed.borrow_dependent(),(row-1)%BLOCK_ROWS+1)
+    }
+    pub(crate) fn validate_computed(&self,sheet:usize,values:&crate::computed::ComputedValues)->Result<usize,&'static str>{
+        let mut total=0;
+        for (index,block) in self.blocks.iter().enumerate(){
+            total+=block.parsed.borrow_dependent().validate_computed_region(sheet,index*BLOCK_ROWS,usize::from(index>0),values)?;
+        }
+        Ok(total)
     }
     pub(crate) fn name(&self)->&str{
         self.blocks[0].parsed.borrow_dependent().independent_sheet_name().expect("validated block")

@@ -82,6 +82,21 @@ impl SheetStorage {
             Self::Blocks(blocks)=>blocks.window(start,count).ok(),
         }
     }
+    fn projection_row_count(&self)->Result<usize,&'static str>{
+        match self{Self::Whole(doc)=>doc.borrow_dependent().projection_row_count(0),Self::Blocks(blocks)=>Ok(blocks.row_count())}
+    }
+    fn row_document(&self,row:usize)->(&crate::document::Document<'_>,usize){
+        match self{Self::Whole(doc)=>(doc.borrow_dependent(),row),Self::Blocks(blocks)=>blocks.row_document(row)}
+    }
+    fn projection_header(&self,row:usize)->bool{
+        let (doc,local)=self.row_document(row);doc.projection_header(0,local)
+    }
+    fn projection_cell<'a>(&'a self,sheet:usize,row:usize,col:usize,computed:Option<&'a crate::computed::ComputedValues>)->Result<crate::projection::Scalar<'a>,&'static str>{
+        let (doc,local)=self.row_document(row);doc.projection_cell(local,sheet,row,col,computed)
+    }
+    fn validate_computed(&self,sheet:usize,values:&crate::computed::ComputedValues)->Result<usize,&'static str>{
+        match self{Self::Whole(doc)=>doc.borrow_dependent().validate_computed_region(sheet,0,0,values),Self::Blocks(blocks)=>blocks.validate_computed(sheet,values)}
+    }
     fn block_count(&self)->usize{
         match self{Self::Whole(_)=>0,Self::Blocks(blocks)=>blocks.block_count()}
     }
@@ -155,6 +170,27 @@ impl IncrementalDocument{
         let changed=parsed_blocks>0;
         let revision=if changed{self.revision.checked_add(1).ok_or("revision exhausted")?}else{self.revision};
         Ok(Some(Self{sheets:vec![Rc::new(SheetStorage::Blocks(next))],revision,parsed_sheets:usize::from(changed),parsed_blocks}))
+    }
+    pub(crate) fn project_with_values(&self,index:usize,rules:&[crate::projection::Rule],ranks:Option<&std::collections::BTreeMap<String,usize>>,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{
+        let sheet=self.sheets.get(index).ok_or("sheet address")?;
+        crate::projection::project_json(sheet.projection_row_count()?,|row|sheet.projection_header(row),
+            |row,col|sheet.projection_cell(index,row,col,computed),rules,ranks)
+    }
+    pub(crate) fn sort_keys_json(&self,index:usize,col:usize,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{
+        let sheet=self.sheets.get(index).ok_or("sheet address")?;
+        crate::projection::sort_keys_json(sheet.projection_row_count()?,|row|sheet.projection_header(row),
+            |row|sheet.projection_cell(index,row,col,computed))
+    }
+    pub(crate) fn validate_computed(&self,values:&crate::computed::ComputedValues)->Result<(),&'static str>{
+        let mut total=0;
+        for (index,sheet) in self.sheets.iter().enumerate(){total+=sheet.validate_computed(index,values)?;}
+        if total!=values.len(){return Err("unexpected computed address");}
+        Ok(())
+    }
+    pub(crate) fn saved_rules_json(&self,index:usize,view:usize)->Result<String,&'static str>{
+        let sheet=self.sheets.get(index).ok_or("sheet address")?;
+        let (doc,_)=sheet.row_document(0);
+        doc.saved_rules_json(0,view)
     }
     pub fn source(&self)->String{
         let mut source=String::new();

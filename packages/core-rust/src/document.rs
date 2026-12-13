@@ -515,6 +515,12 @@ impl Document<'_> {
 impl Document<'_> {
 
     pub fn projection_with_ranks(&self,sheet:usize,rules:&[crate::projection::Rule],ranks:&std::collections::BTreeMap<String,usize>)->Result<String,&'static str>{self.workbook.projection_with_ranks(sheet,rules,Some(ranks))}
+    pub(crate) fn projection_row_count(&self,sheet:usize)->Result<usize,&'static str>{self.workbook.projection_row_count(sheet)}
+    pub(crate) fn projection_header(&self,sheet:usize,row:usize)->bool{self.workbook.projection_header(sheet,row)}
+    pub(crate) fn projection_cell<'a>(&'a self,local_row:usize,sheet:usize,row:usize,col:usize,computed:Option<&'a crate::computed::ComputedValues>)->Result<crate::projection::Scalar<'a>,&'static str>{
+        self.workbook.projection_cell(0,local_row,sheet,row,col,computed)
+    }
+    pub(crate) fn validate_computed_region(&self,sheet:usize,offset:usize,skip:usize,values:&crate::computed::ComputedValues)->Result<usize,&'static str>{self.workbook.validate_computed_region(0,sheet,offset,skip,values)}
     pub fn sort_keys_json(&self,sheet:usize,col:usize,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{self.workbook.sort_keys_json(sheet,col,computed)}
     pub(crate) fn project_with_values(&self,sheet:usize,rules:&[crate::projection::Rule],ranks:Option<&std::collections::BTreeMap<String,usize>>,computed:Option<&crate::computed::ComputedValues>)->Result<String,&'static str>{self.workbook.projection_with_values(sheet,rules,ranks,computed)}
     pub fn saved_rules_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{self.workbook.saved_rules_json(sheet,view)}

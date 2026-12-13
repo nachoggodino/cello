@@ -153,6 +153,23 @@ pub fn project<'a>(row_count: usize, header: impl Fn(usize)->bool, value: impl F
     Ok((output,hidden))
 }
 
+/// Serialize a projection over either full or partitioned row storage.
+pub(crate) fn project_json<'a>(count:usize,header:impl Fn(usize)->bool,value:impl Fn(usize,usize)->Result<Scalar<'a>,&'static str>,rules:&[Rule],ranks:Option<&BTreeMap<String,usize>>)->Result<String,&'static str>{
+    let (visible,hidden)=project(count,header,value,rules,ranks)?;
+    Ok(format!(r#"{{"visibleRowIndices":{},"hiddenRowCount":{hidden}}}"#,serde_json::to_string(&visible).map_err(|_|"projection serialization")?))
+}
+
+pub(crate) fn sort_keys_json<'a>(count:usize,header:impl Fn(usize)->bool,value:impl Fn(usize)->Result<Scalar<'a>,&'static str>)->Result<String,&'static str>{
+    let mut keys=std::collections::BTreeSet::new();
+    for row in 0..count{
+        if header(row){continue;}
+        if let Scalar::Text(text)=value(row)?{
+            if !trim(&text).is_empty(){keys.insert(text);}
+        }
+    }
+    serde_json::to_string(&keys).map_err(|_|"sort keys serialization")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
