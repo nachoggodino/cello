@@ -30,6 +30,8 @@ export async function makeRetainedHost(bytes) {
       get revision() { live(); return Number(e.document_revision(id)); },
       source() { live(); return output(e.document_source(id)); },
       window(sheet, start, count) { live(); return JSON.parse(output(e.document_window(id, sheet, start, count))); },
+      project(sheet, rules) { live(); return JSON.parse(output(input(JSON.stringify(rules), (ptr,len)=>e.document_project(id,sheet,ptr,len)))); },
+      projectSaved(sheet,view) { live(); return JSON.parse(output(e.document_project_saved(id,sheet,view))); },
       edit(expected, sheet, row, col, value, layout = "compact") {
         live();
         if (!Number.isInteger(expected) || expected < 0 || expected > 0xffffffff) throw new Error("invalid revision");

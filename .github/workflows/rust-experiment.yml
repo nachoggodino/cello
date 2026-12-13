@@ -65,6 +65,8 @@ jobs:
         run: node tests/performance/rust-batch.mjs
       - name: JSON and escaped delimited field parity
         run: node tests/performance/rust-json.mjs
+      - name: Retained scalar view projection
+        run: node tests/performance/rust-projection.mjs
       - name: Summary
         if: always()
         run: |

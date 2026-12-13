@@ -650,3 +650,33 @@ pub(crate) fn view_name(source: &str) -> Result<(&str, bool), &'static str> {
     }
     Ok((name, !modifiers.is_empty()))
 }
+
+impl Workbook<'_> {
+    pub fn projection_json(&self, sheet: usize, rules: &[crate::projection::Rule]) -> Result<String, &'static str> {
+        use crate::projection::{project,Scalar};
+        let sheet = self.sheets.get(sheet).ok_or("sheet address")?;
+        if sheet.rows.iter().any(|r| r.cells.iter().any(|c| c.kind == "merge-up")) { return Err("vertical merge view unsupported"); }
+        let value = |row:usize,col:usize| {
+            let Some(cell)=sheet.rows[row].cells.get(col) else { return Ok(Scalar::Blank); };
+            if cell.kind=="formula" { return Err("formula evaluation requires host"); }
+            Ok(match &cell.value {
+                Value::Null=>Scalar::Blank,
+                Value::Number(n)=>Scalar::Number(*n),
+                Value::Boolean(b)=>Scalar::Boolean(*b),
+                Value::Text(s)=>{
+                    // Inline rendered markup is not raw semantic text.
+                    if s.contains(['*','_','~']) || s.starts_with("# ") || s.starts_with("## ") || s.starts_with("### ") { return Err("styled text requires host"); }
+                    Scalar::Text(s)
+                }
+            })
+        };
+        let (visible,hidden)=project(sheet.rows.len(),|i|sheet.rows[i].header,value,rules)?;
+        Ok(format!(r#"{{"visibleRowIndices":{},"hiddenRowCount":{hidden}}}"#,serde_json::to_string(&visible).map_err(|_|"projection serialization")?))
+    }
+
+    pub fn saved_projection_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{
+        let view=self.sheets.get(sheet).and_then(|s|s.views.get(view)).ok_or("view address")?;
+        let rules:Vec<_>=view.columns.iter().map(|r|crate::projection::Rule{filter:r.filter.clone(),sort:r.sort.map(str::to_owned)}).collect();
+        self.projection_json(sheet,&rules)
+    }
+}

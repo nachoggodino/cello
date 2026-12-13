@@ -147,3 +147,8 @@ mod batch_tests {
         assert_eq!(session.revision(), 3);
     }
 }
+
+impl Session {
+    pub fn projection_json(&self,sheet:usize,rules:&[crate::projection::Rule])->Result<String,&'static str>{self.document.borrow_dependent().projection_json(sheet,rules)}
+    pub fn saved_projection_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{self.document.borrow_dependent().saved_projection_json(sheet,view)}
+}

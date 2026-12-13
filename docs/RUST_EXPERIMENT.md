@@ -78,3 +78,7 @@ Atomic independent scalar batches use one semantic validation per stage, a singl
 ## Phase 11
 
 The foreign-data model uses copy-on-write text: ordinary source tokens remain borrowed; decoded CSV quotes and JSON scalar values can own strings. JSON decoding uses a pinned serde_json with insertion-order preservation, ECMAScript integer-key ordering, finite IEEE-754 values, and ryu-js for JavaScript-compatible numeric raw text. Flat-object arrays, inline or supplied by the host, enforce existing table limits. Nested or invalid JSON, JSON path modifiers and tolerant error recovery remain unsupported. Differential gates cover native and WASM AST, source maps, formatting, escaped CSV and externally supplied JSON. Earlier benchmarks are repeated to detect overhead in native workloads.
+
+## Phase 12
+
+The retained Rust model can execute saved or ad-hoc scalar views without exporting the AST. Filtering supports decimal numeric comparisons, exact and substring matching, wildcard matching, blank checks, multiple filters, and per-header sections. Sorting is stable for numeric and boolean values with blanks last. Text collation, contextual Unicode casing, styled display text, formula values and vertical merges fail closed pending full host/evaluator parity; no locale approximation is used. Chromium measures the operation including rule/result transfer against already materialized TypeScript rows.

@@ -431,3 +431,8 @@ impl Document<'_> {
         self.workbook.window_json(sheet, start, count)
     }
 }
+
+impl Document<'_> {
+    pub fn projection_json(&self,sheet:usize,rules:&[crate::projection::Rule])->Result<String,&'static str>{ self.workbook.projection_json(sheet,rules) }
+    pub fn saved_projection_json(&self,sheet:usize,view:usize)->Result<String,&'static str>{ self.workbook.saved_projection_json(sheet,view) }
+}
