@@ -11,7 +11,7 @@ fn main()->Result<(),Box<dyn std::error::Error>>{
         doc.replace(doc.revision(),source)?;
         let actual:serde_json::Value=serde_json::from_str(&doc.json()?)?;
         let expected:serde_json::Value=serde_json::from_str(&parse_document(source)?.json())?;
-        if actual!=expected{return Err("incremental document mismatch").into();}
+        if actual!=expected{return Err("incremental document mismatch".into());}
     }
     let mut full=Vec::new();let mut incremental=Vec::new();
     let mut parsed=0;
