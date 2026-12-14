@@ -219,7 +219,7 @@ fn merge(raw: &str) -> Cell<'_> {
 }
 
 /// One merge-geometry algorithm for parsed rows and structural edits.
-fn row_geometry(rows:&mut [Row<'_>],cells:&mut [Cell<'_>],previous:&[Anchor])->Vec<Anchor>{
+fn row_geometry<'a>(rows:&mut [Row<'a>],cells:&mut [Cell<'a>],previous:&[Anchor])->Vec<Anchor>{
     let ri=rows.len();
     let mut current:Vec<Anchor>=Vec::with_capacity(cells.len());
     for col in 0..cells.len(){
