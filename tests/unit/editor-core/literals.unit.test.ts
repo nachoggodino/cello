@@ -63,7 +63,6 @@ describe("literal table edits", () => {
   it("only patches the requested JSON scalar, even with heterogeneous records and escaped keys", () => {
     const source = '@sheet D [json]\r\n[{"id":"001","v":3,"ok":true,"x":null},\r\n{"id":"{a}","\\u0076":4,"extra":9876543210987654321}]';
     const session = createEditorSession({ source });
-    const sheet = session.getSnapshot().document.workbook.sheets[0]!;
     const document=host.open(session.getSnapshot().source);
     try{expect(document.projectCollated(0,[{filter:">0"}]).visibleRowIndices).toEqual([0]);}
     finally{document.close();}
