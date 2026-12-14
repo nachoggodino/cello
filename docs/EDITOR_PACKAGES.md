@@ -16,55 +16,30 @@ It provides:
 - Verified source-patch execution for writing command changes back to `.cel`
 - Typed result and history contracts for host integrations
 
-```ts
-import { createEditorDocument, executeEditorCommand } from "@nachoggodino/cello/editor-core";
-
-const document = createEditorDocument(source);
-const result = executeEditorCommand(document, {
-  type: "update-cell",
-  address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 },
-  source: "Revenue",
-  mode: "raw"
-});
-
-if (result.ok) {
-  console.log(result.source);
-}
-```
-
-`EditorDocumentCommand` is the in-memory discriminated union used by the React editor.
-Before persisting, logging, automating, or replaying it, use the versioned boundary
-documented in [PUBLIC_API.md](./PUBLIC_API.md). `executeEditorCommand` returns the updated source and reparsed document
-only after the requested semantic change has been verified. Invalid commands fail
-without changing source. Batch commands validate atomically against their evolving
-workbook, so one invalid child prevents every child from being applied.
-
-For applications that mount more than one editor mode, create one session:
+Initialize the native editor runtime with the packaged WASM bytes (see
+[PUBLIC_API.md](./PUBLIC_API.md)). Create one session shared across all views:
 
 ```ts
-import { createEditorSession } from "@nachoggodino/cello/editor-core";
+import { createEditorRuntime } from "@nachoggodino/cello/editor-core";
 
-const session = createEditorSession({
+const editor = await createEditorRuntime(bytes);
+const { session, dispose } = editor.createEditorSession({
   source,
   sourceLayout: "compact"
 });
 
-session.subscribe(() => {
-  save(session.getSnapshot().source);
-});
-
-session.execute(
-  {
-    type: "update-cell",
-    address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 },
-    source: "Revenue",
-    mode: "content"
-  },
-  {
-    expectedRevision: session.getSnapshot().revision
-  }
-);
+session.subscribe(() => save(session.getSnapshot().source));
+session.execute({
+  type: "update-cell",
+  address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 },
+  source: "Revenue",
+  mode: "content"
+}, { expectedRevision: session.getSnapshot().revision });
+// Call dispose() when the host closes the session.
 ```
+
+Native commands are atomic, and revisions preserve source provenance.
+Use the versioned persisted-command envelope for automation and replay.
 
 The session revision changes only when source changes. Active-sheet and selected-layout
 updates publish a new snapshot without inventing a source revision. Source edits clear
@@ -172,7 +147,8 @@ serializing and rewriting unrelated source.
 The editor packages build on the core parser, evaluator, renderer, formatter, and shared presentation/layout helpers. Core remains the stable API for non-UI workflows:
 
 ```ts
-import { evaluate, formatSource, parse, render, validate } from "@nachoggodino/cello";
+import { createCelloRuntime } from "@nachoggodino/cello";
+const { evaluate, formatSource, parse, render, validate } = await createCelloRuntime(bytes);
 ```
 
 Neither core nor editor-core exposes a whole-workbook serializer. Hosts retain source

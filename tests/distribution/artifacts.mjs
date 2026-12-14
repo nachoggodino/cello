@@ -37,16 +37,15 @@ function createNpmPackage() {
 function verifyNpmContents({ files, tarballPath }) {
   assert.ok(existsSync(tarballPath), "npm pack did not create the tarball.");
   const required = [
-    "dist/core/src/index.js",
     "dist/core/src/runtime.js",
     "dist/core/src/cello-core.wasm",
     "dist/core/src/node.js",
     "dist/core/src/node.d.ts",
-    "dist/core/src/index.d.ts",
-    "dist/core/src/index.js.map",
-    "dist/core/src/index.d.ts.map",
+    "dist/core/src/runtime.d.ts",
+    "dist/core/src/runtime.js.map",
+    "dist/core/src/runtime.d.ts.map",
     "dist/cli/src/cli.js",
-    "dist/editor-core/src/index.js",
+    "dist/editor-core/src/public.js",
     "dist/editor-react/src/index.js",
     "dist/editor-react/src/styles.css",
     "docs/SPEC.md",
@@ -69,7 +68,7 @@ function verifyNpmContents({ files, tarballPath }) {
     assert.ok(!path.endsWith(".tsx") && (!path.endsWith(".ts") || path.endsWith(".d.ts")), `TypeScript source leaked into npm package: ${path}`);
   }
 
-  for (const forbidden of ["docs/HARDENING_PLAN.md", "docs/EDITOR_MODEL_PLAN.md", "docs/RELEASE.md", "package-lock.json", "tsconfig.json"]) {
+  for (const forbidden of ["dist/core/src/index.js", "dist/editor-core/src/index.js", "docs/HARDENING_PLAN.md", "docs/EDITOR_MODEL_PLAN.md", "docs/RELEASE.md", "package-lock.json", "tsconfig.json"]) {
     assert.ok(!files.includes(forbidden), `Development-only file leaked into npm package: ${forbidden}`);
   }
 }
@@ -88,7 +87,7 @@ function verifyInstalledConsumers(tarballPath) {
       import { readFileSync } from "node:fs";
       import { fileURLToPath } from "node:url";
       import * as cello from "@nachoggodino/cello";
-      import { createCelloRuntime } from "@nachoggodino/cello/runtime";
+      import { createCelloRuntime } from "@nachoggodino/cello";
       import * as editorCore from "@nachoggodino/cello/editor-core";
       import * as nodeAdapter from "@nachoggodino/cello/node";
       import * as editorReact from "@nachoggodino/cello/editor-react";
@@ -96,14 +95,14 @@ function verifyInstalledConsumers(tarballPath) {
       const wasm = readFileSync(fileURLToPath(import.meta.resolve("@nachoggodino/cello/cello-core.wasm")));
       assert.ok(WebAssembly.validate(wasm));
       const runtime = await createCelloRuntime(wasm);
-      assert.deepEqual(runtime.parse("@sheet S\\n| 2 |"), cello.parse("@sheet S\\n| 2 |"));
-      assert.equal(typeof cello.parseDocument, "function");
-      assert.equal(typeof cello.render, "function");
-      assert.equal(typeof editorCore.createEditorSession, "function");
+      assert.equal(runtime.parse("@sheet S\\n| 2 |").sheets[0].rows[0].cells[0].value, 2);
+      assert.equal(typeof runtime.parseDocument, "function");
+      assert.equal(typeof runtime.render, "function");
+      assert.equal(typeof editorCore.createEditorRuntime, "function");
       assert.equal(typeof editorReact.CelloWorkbench, "function");
       assert.equal(typeof nodeAdapter.createNodeExternalSourceOptions, "function");
-      assert.deepEqual(Object.keys(cello).sort(), ["DIAGNOSTIC_CODES", "evaluate", "formatSource", "parse", "parseDocument", "render", "validate"]);
-      assert.deepEqual(Object.keys(editorCore).sort(), ["EDITOR_COMMAND_SCHEMA_VERSION", "createEditorDocument", "createEditorSession", "createPersistedEditorCommand", "executeEditorCommand", "parsePersistedEditorCommand"]);
+      assert.deepEqual(Object.keys(cello).sort(), ["DIAGNOSTIC_CODES", "createCelloRuntime"]);
+      assert.deepEqual(Object.keys(editorCore).sort(), ["EDITOR_COMMAND_SCHEMA_VERSION", "createEditorRuntime", "createPersistedEditorCommand", "parsePersistedEditorCommand"]);
       assert.deepEqual(Object.keys(editorReact).sort(), ["CelloHtmlPreview", "CelloSourceEditor", "CelloVisualEditor", "CelloWorkbench", "useEditorSession"]);
       assert.equal("format" in cello, false);
       assert.equal("serialize" in cello, false);
@@ -124,11 +123,13 @@ function verifyInstalledConsumers(tarballPath) {
     `
       import React from "react";
       import { createRoot } from "react-dom/client";
-      import { createEditorSession } from "@nachoggodino/cello/editor-core";
+      import { createEditorRuntime } from "@nachoggodino/cello/editor-core";
+      import wasmUrl from "@nachoggodino/cello/cello-core.wasm?url";
       import { CelloHtmlPreview } from "@nachoggodino/cello/editor-react";
       import "@nachoggodino/cello/editor-react/styles.css";
 
-      const session = createEditorSession({ source: "@sheet Browser\\n| Ready |" });
+      const runtime = await createEditorRuntime(await (await fetch(wasmUrl)).arrayBuffer());
+      const { session } = runtime.createEditorSession({ source: "@sheet Browser\\n| Ready |" });
       createRoot(document.getElementById("root")).render(React.createElement(CelloHtmlPreview, { session }));
     `
   );

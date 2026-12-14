@@ -101,7 +101,11 @@ Command details:
 ## Library API
 
 ```ts
-import { evaluate, formatSource, parse, render, validate } from "@nachoggodino/cello";
+import { readFile } from "node:fs/promises";
+import { createCelloRuntime } from "@nachoggodino/cello";
+
+const bytes = await readFile(new URL(import.meta.resolve("@nachoggodino/cello/cello-core.wasm")));
+const { evaluate, formatSource, parse, render, validate } = await createCelloRuntime(bytes);
 
 const source = `
 @sheet KPI
@@ -109,23 +113,23 @@ const source = `
 `;
 
 const ast = parse(source);
-const evaluated = await evaluate(ast);
+const evaluated = await evaluate(source);
 const pretty = formatSource(source, { layout: "pretty" });
 const compact = formatSource(source, { layout: "compact" });
 const result = await validate(source);
 const html = await render(source);
 const fragment = await render(source, { format: "fragment" });
 
-console.log(result.valid, compact, pretty, evaluated, html, fragment);
+console.log(result.valid, ast, compact, pretty, evaluated, html, fragment);
 ```
 
-Primary exports:
+Methods on the initialized native runtime:
 
 - `parse(text, options?)`
-- `evaluate(ast, options?)`
+- `evaluate(text, options?)`
 - `formatSource(text, { layout: "compact" | "pretty", range? })`
 - `validate(text, options?)`
-- `render(input, options?)`
+- `render(text, options?)`
 
 There is intentionally no AST-to-source serializer. Parsing is a semantic projection
 and cannot retain every comment, malformed fragment, spacing choice, or provenance
@@ -135,7 +139,7 @@ source-preserving semantic edits.
 Editor package exports:
 
 - `@nachoggodino/cello/editor-core` provides source-preserving document models, the
-  serializable `EditorDocumentCommand` API, and `createEditorSession` for revisioned
+  serializable `EditorDocumentCommand` API, and `createEditorRuntime(bytes)` for revisioned
   synchronization and independent source/visual histories.
 - `@nachoggodino/cello/editor-react` exports session-backed `CelloSourceEditor`,
   `CelloHtmlPreview`, and `CelloVisualEditor` views plus an optional tabbed
