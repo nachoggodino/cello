@@ -13,7 +13,7 @@ const run=(args,env=process.env)=>spawnSync(cli,args,{encoding:"utf8",env,maxBuf
 const ok=r=>{assert.equal(r.status,0,r.stderr);return r.stdout;};
 try{
   // Discovery precedes any host I/O, and external snapshots use the same
-  // calculation/renderer path without allowing source mutations.
+  // calculation/renderer path while protecting imported cells and capabilities.
   const sourceExternal="@sheet Sales [csv]\n-> ./sales.csv\n@sheet Summary\n| =SUM(Sales!amount[*]) |";
   const inputs=[{path:"./sales.csv",resolvedPath:"/workspace/sales.csv",text:"amount\n2\n3\n"}];
   assert.deepEqual(wasm.externalRequests(sourceExternal),["./sales.csv"]);
@@ -28,9 +28,14 @@ try{
     assert.deepEqual(external.calculation().translated,{"1:1:1":"=SUM(Sales!A2:A3)"});
     assert.equal(external.replace(0,"@sheet X\n|1|"),false);
     assert.equal(external.edit(0,0,1,0,"9"),false);
-    assert.equal(external.appendSheet(0),false);
     assert.equal(external.revision,0);
-    assert.equal(external.setComputed(0,[{sheet:1,row:0,col:0,value:5}]),true);
+    const imported=external.snapshot().workbook.sheets[0];
+    assert.equal(external.appendSheet(0),true);
+    assert.equal(external.revision,1);
+    assert.deepEqual(external.snapshot().workbook.sheets[0],imported);
+    assert.equal(external.snapshot().workbook.sheets.length,3);
+    assert.equal(external.edit(1,0,1,0,"9"),false);
+    assert.equal(external.setComputed(1,[{sheet:1,row:0,col:0,value:5}]),true);
     assert(external.renderBody(true).includes(">5<"));
   }finally{external.close();}
   const renderer=join(dir,"renderer.mjs");
