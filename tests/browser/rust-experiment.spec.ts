@@ -127,7 +127,7 @@ test("the actual playground adapter connects structural and token commands and r
   expect(results.cleared).toContain("|||");
   expect(results.invalidPaste).toBe(true);
   expect(results.parsed.workbook).toEqual(results.workbook);
-  expect(results.incomplete?.workbook.sheets[0]?.rows[0]?.cells.map(c=>c.raw)).toEqual(["1","2"]);
+  expect(results.incomplete?.workbook.sheets[0]?.rows[0]?.cells.map((c: { raw: string })=>c.raw)).toEqual(["1","2"]);
   expect(results.recovered).toEqual(results.parsed);
 });
 
