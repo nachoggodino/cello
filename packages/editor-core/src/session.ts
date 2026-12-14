@@ -104,7 +104,7 @@ class EditorSessionStore implements EditorSession {
   };
 
   #nativeOptions(): boolean {
-    return this.#documentOptions.strict !== true && this.#documentOptions.anonymousSheetName === undefined && !hasUnresolvedExternalSources(this.#snapshot.document);
+    return !hasUnresolvedExternalSources(this.#snapshot.document);
   }
 
   // Rebuild only the UI projection after asynchronous WASM initialization.

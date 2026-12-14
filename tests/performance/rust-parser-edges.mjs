@@ -46,3 +46,24 @@ console.log("Unicode identity, radix inference, declaration recovery and sheet-f
 
 assert.throws(()=>host.formatSource("@sheet S\n| 1 | 2","compact"));
 console.log("Incomplete rows and wrong-scope formula modifiers recover without losing source.");
+
+const customPolicy={anonymousSheetName:"Custom",externalLimits:{maxRows:2}};
+const customSource='| 1 |\n@sheet Data [json]\n[{"id":1},{"id":2}]';
+assert.deepEqual(host.parseDocument(customSource,[],customPolicy),parseDocument(customSource,customPolicy));
+const custom=host.open("| 1 |",true,[],customPolicy);
+try{
+  assert.equal(custom.summary().sheets[0].name,"Custom");
+  assert.equal(custom.edit(0,0,0,0,"2"),true);
+  assert.equal(custom.summary().sheets[0].name,"Custom");
+  assert.equal(custom.replace(1,"| 3 |"),true);
+  assert.equal(custom.summary().sheets[0].name,"Custom");
+  assert.equal(custom.appendSheet(2),true);
+  assert.equal(custom.summary().sheets[0].name,"Custom");
+  assert.match(custom.source(),/@sheet Custom/);
+}finally{custom.close();}
+const limited=host.open("@sheet Data [csv]\n-> data.csv\n@sheet Local\n| 4 |",false,[{path:"data.csv",resolvedPath:"/workspace/data.csv",text:"a,b\n1,2"}],{externalLimits:{maxCells:3}});
+try{
+  assert.equal(limited.summary().diagnostics[0].code,"external-source-error");
+  assert.equal(limited.workbook().sheets[0].rows.length,0);
+  assert.equal(limited.workbook().sheets[1].rows[0].cells[0].value,4);
+}finally{limited.close();}

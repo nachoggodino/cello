@@ -143,6 +143,19 @@ for(const [source,options] of [
   assert.deepEqual(await runtime.validate(source,options),await cello.validate(source,options));
 }
 
+const customEditor=runtime.createEditorSession({source:"| 1 |",anonymousSheetName:"Custom",strict:true});
+try{
+  const {session:editor}=customEditor;
+  assert.equal(editor.getSnapshot().document.summary.sheets[0].name,"Custom");
+  assert.equal(editor.getSemanticWorkbook(0).sheets[0].name,"Custom");
+  assert.equal(editor.execute({type:"update-cell",address:{sheetIndex:0,rowIndex:0,colIndex:0},source:"2",mode:"content"}).ok,true);
+  assert.equal(editor.getSnapshot().document.summary.sheets[0].name,"Custom");
+  assert.equal(editor.undo("visual"),true);
+  assert.equal(editor.getSnapshot().source,"| 1 |");
+  assert.equal(editor.getSnapshot().document.summary.sheets[0].name,"Custom");
+}finally{customEditor.dispose();}
+assert.throws(()=>runtime.createEditorSession({source:"@sheet A\n|1|\n@sheet A\n|2|",strict:true}),/Parse error:/);
+
 const externalEditorSource="@sheet Data [csv]\n-> data.csv\n@sheet Report\n| =SUM(Data!amount[*]) |";
 let editorReads=0,externalAmount=3;
 const externalEditor=runtime.createEditorSession({source:externalEditorSource,baseDir:"/workspace",readExternalSource(path){

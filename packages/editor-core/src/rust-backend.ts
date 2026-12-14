@@ -151,11 +151,11 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
       else disposeDocument();
     }
     if (!session) {
-      try { session = host.open(source, true); }
+      try { session = host.open(source, true, [], options); }
       catch {
         inputs = externalInputs(host, source, cachedOptions({ ...options, readExternalSource: options.readExternalSource ?? rejectExternalSource }));
         if (!inputs.length) return undefined;
-        session = host.open(source, false, inputs);
+        session = host.open(source, false, inputs, options);
       }
       if(!session.detachHistory()){disposeDocument();return undefined;}
       currentSource = source;
@@ -206,12 +206,12 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
         const isCurrent = () => session === document && currentSource === source && document.revision === revision;
         const read = <T>(query: (handle: WasmDocument) => T): T => {
           if (isCurrent()) return query(document);
-          const isolated = host.open(source, !captured.length, captured);
+          const isolated = host.open(source, !captured.length, captured, options);
           try { return query(isolated); } finally { isolated.close(); }
         };
         return {
           summary,
-          materialize: () => isCurrent() ? document.snapshot(revision) : host.parseDocument(source, captured),
+          materialize: () => isCurrent() ? document.snapshot(revision) : host.parseDocument(source, captured, options),
           ...(!summary.hasExternalSources ? {
             materializeWorkbook: () => createEditorWorkbookFromProjection(
               read(handle => handle.visualMetadata()),
@@ -239,7 +239,7 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
           ? document.calculationDelta(calculationOwner.evaluatedRevision, revision) : undefined;
         if (delta) return bindCalculation({ambiguous: false, sheets: [], diagnostics: [], delta}, calculationOwner, revision, () => {
           if (session === document && currentSource === source && document.revision === revision) return document.calculation(revision);
-          const isolated = host.open(source, !captured.length, captured);
+          const isolated = host.open(source, !captured.length, captured, options);
           try { return isolated.calculation(); } finally { isolated.close(); }
         });
         return bindCalculation(document.calculation(), calculationOwner, revision);
@@ -297,7 +297,7 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
           // has succeeded. No TypeScript workbook reducer runs here.
           if (!parsePersistedEditorCommand(createPersistedEditorCommand(command)).ok) return undefined;
           const pending = [...command.commands].reverse();
-          const candidate = host.open(source, !inputs.length, inputs);
+          const candidate = host.open(source, !inputs.length, inputs, options);
           try {
             candidate.detachHistory();
             let count = 0;
