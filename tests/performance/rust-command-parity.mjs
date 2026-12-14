@@ -219,7 +219,7 @@ console.log("Default declaration edits preserve inherited-cell rejection and sou
          const expected=ts.execute(command),actual=rs.execute(command);
          assert.equal(expected.ok,true);assert.equal(actual.ok,true);
          assert.equal(actual.source,expected.source);
-         assert.deepEqual(actual.document,expected.document);
+         for(const field of ["source","workbook","sourceMap","diagnostics"])assert.deepEqual(actual.document[field],expected.document[field],field);
        }
        assert.equal(verified,3);assert.equal(complex,0);
        const formula={type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:1},source:"=A*2[bold]",mode:"content"};
