@@ -1,7 +1,7 @@
+import { createTestSession as createEditorSession } from "../../native-editor.js";
 import { evaluateEditorWorkbookSource, host } from "../../native-core.js";
 import { describe, expect, it } from "vitest";
 import {
-  createEditorSession,
   getVisualCellSpan,
   getCellFormattedDisplayText,
   hasEditorVerticalMerges
