@@ -2,7 +2,7 @@ import { applyWorkbookPatch, createEditorDocument } from "./document.js";
 import { persistedWorkbooksEqual } from "./equality.js";
 import type { CelloSourceLayout, ParsedCelloDocument, WorkbookAst, ViewColumnRule } from "../../core/src/internal.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
-import type { ParseEditorDocument } from "./document.js";
+import type { DescribeEditorDocument, ParseEditorDocument } from "./document.js";
 import type { TableViewProjection } from "../../core/src/shared/table-view-engine.js";
 import type { ComputedCellValues } from "./model.js";
 export type ProjectEditorView = (source: string, sheet: number, rules: readonly ViewColumnRule[], computed: ComputedCellValues) => TableViewProjection | undefined;
@@ -23,6 +23,7 @@ export interface ExperimentalCommandBackend {
   tryVerifiedScalar?(source: string, command: EditorDocumentCommand, layout: CelloSourceLayout): ParsedCelloDocument | undefined;
   tryCommand(source: string, command: EditorDocumentCommand, layout: CelloSourceLayout): string | undefined;
   tryParse?: ParseEditorDocument;
+  tryDescribe?: DescribeEditorDocument;
   tryFormat?(source: string, layout: CelloSourceLayout): string | undefined;
   tryWorkbook?(source: string): WorkbookAst | undefined;
   tryCalculation?(source: string): CalculationInput | undefined;

@@ -6,12 +6,14 @@ import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import type { WasmHost, WasmDocument, WasmCellEdit, WasmComputedCell, WasmHistory } from "../../core/src/wasm/host.js";
 
 import type { ProjectEditorView, RenderEditorBody } from "./execute-command.js";
+import type { DescribeEditorDocument } from "./document.js";
 
 type Layout = "compact" | "pretty";
 export interface RustCommandBackend {
   tryVerifiedScalar(source: string, command: EditorDocumentCommand, layout: Layout): ParsedCelloDocument | undefined;
   tryCommand(source: string, command: EditorDocumentCommand, layout: Layout): string | undefined;
   tryParse(source: string): ParsedCelloDocument | undefined;
+  tryDescribe: DescribeEditorDocument;
   tryFormat(source: string, layout: Layout): string | undefined;
   tryWorkbook(source: string): WorkbookAst | undefined;
   tryCalculation(source: string): CalculationInput | undefined;
@@ -191,6 +193,19 @@ export function createRustCommandBackend(host: WasmHost): RustCommandBackend {
     tryFormat(source, layout) {
       try { return host.formatSource(source, layout); }
       catch { return undefined; }
+    },
+    tryDescribe(source) {
+      try {
+        const document = synchronize(source);
+        if (!document) return undefined;
+        const revision = document.revision;
+        const summary = document.summary(revision);
+        return {
+          summary,
+          materialize: () => session === document && currentSource === source && document.revision === revision
+            ? document.snapshot(revision) : host.parseDocument(source)
+        };
+      } catch { disposeDocument(); return undefined; }
     },
     tryParse(source) {
       try { return synchronize(source)?.snapshot(); }

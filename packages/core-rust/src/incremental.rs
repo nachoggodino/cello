@@ -227,6 +227,15 @@ impl IncrementalDocument{
         crate::document::write_independent_workbook(&mut out,|out|self.write_workbook_sheets(out,false));
         out
     }
+    pub(crate) fn summary_json(&self)->String{
+        crate::semantic::summary_envelope(false,|out|out.push_str("[]"),|out|{
+            for (i,sheet) in self.sheets.iter().enumerate(){
+                if i>0{out.push(',');}
+                let (doc,_)=sheet.row_document(0);
+                doc.write_sheet_summary(out,0);
+            }
+        })
+    }
     pub(crate) fn calculation_json(&self)->String{
         // Independent partitions have no ambiguous identities.
         crate::semantic::calculation_envelope(false,self.sheets.iter().any(|sheet|sheet.requires_evaluation_host()),|out|self.write_workbook_sheets(out,true))

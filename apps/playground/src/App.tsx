@@ -52,6 +52,19 @@ export function App() {
               return parsed;
             },
             tryCommand: (...args: Parameters<RustCommandBackend["tryCommand"]>) => rustBackend.current?.tryCommand(...args),
+            tryDescribe: (source: string) => {
+              const retained = rustBackend.current?.tryDescribe(source);
+              if (!retained) return undefined;
+              window.dispatchEvent(new Event("cello:rust-summary"));
+              return {
+                summary: retained.summary,
+                materialize: () => {
+                  const parsed = retained.materialize();
+                  window.dispatchEvent(new Event("cello:rust-parse"));
+                  return parsed;
+                }
+              };
+            },
             tryParse: (source: string) => {
               const parsed = rustBackend.current?.tryParse(source);
               if (parsed) window.dispatchEvent(new Event("cello:rust-parse"));

@@ -654,6 +654,15 @@ fn letter(mut i: usize) -> String {
     chars.into_iter().rev().collect()
 }
 
+pub(crate) fn summary_envelope(has_external:bool,write_diagnostics:impl FnOnce(&mut String),write_sheets:impl FnOnce(&mut String))->String{
+    let mut out=String::from(r#"{"diagnostics":"#);
+    write_diagnostics(&mut out);
+    write!(out,r#","hasExternalSources":{has_external},"sheets":["#).unwrap();
+    write_sheets(&mut out);
+    out.push_str("]}");
+    out
+}
+
 pub(crate) fn calculation_envelope(ambiguous:bool,has_formulas:bool,write_sheets:impl FnOnce(&mut String))->String{
     let mut out=if ambiguous{String::from(r#"{"ambiguous":true,"sheets":["#)}else{String::from(r#"{"ambiguous":false,"sheets":["#)};
     if has_formulas&&!ambiguous{write_sheets(&mut out);}
@@ -695,7 +704,17 @@ impl Workbook<'_> {
             out.push('}');
         });
         out.push_str(r#","diagnostics":"#);
-        array(&mut out, &self.diagnostics, |out, _, d| {
+        self.write_diagnostics(&mut out);
+        out.push_str(r#","sheets":"#);
+        array(&mut out, &self.sheets, |out, i, _| {
+            self.write_sheet_json(out,i,false,|out|self.append_sheet_rows(out,i,0,0,0,false));
+        });
+        out.push('}');
+        out
+    }
+
+    fn write_diagnostics(&self,out:&mut String){
+        array(out, &self.diagnostics, |out, _, d| {
             match &d.location {
                 DiagnosticLocation::Syntax { .. } | DiagnosticLocation::Declaration { .. } | DiagnosticLocation::FormulaModifier { .. } => out.push_str(r#"{"level":"warning","severity":"warning","stage":"parse","category":"syntax","code":"#),
                 DiagnosticLocation::Identity { .. } => out.push_str(r#"{"level":"error","severity":"error","stage":"parse","category":"identity","code":"#),
@@ -726,12 +745,23 @@ impl Workbook<'_> {
             }
             out.push('}');
         });
-        out.push_str(r#","sheets":"#);
-        array(&mut out, &self.sheets, |out, i, _| {
-            self.write_sheet_json(out,i,false,|out|self.append_sheet_rows(out,i,0,0,0,false));
-        });
+    }
+
+    pub(crate) fn write_sheet_summary(&self,out:&mut String,index:usize){
+        let sheet=&self.sheets[index];
+        out.push_str(r#"{"name":"#); string(out,sheet.name);
+        out.push_str(r#","views":"#);
+        array(out,&sheet.views,|out,_,view|view.write_json(out));
         out.push('}');
-        out
+    }
+
+    pub(crate) fn summary_json(&self)->String{
+        summary_envelope(self.sheets.iter().any(|sheet|sheet.external),|out|self.write_diagnostics(out),|out|{
+            for i in 0..self.sheets.len(){
+                if i>0{out.push(',');}
+                self.write_sheet_summary(out,i);
+            }
+        })
     }
 
     /// The same sheet/row serializer is used for full and partitioned storage.

@@ -1,4 +1,5 @@
 import { CELLO_TONE_NAMES } from "../../core/src/internal.js";
+import type { DocumentSummary } from "../../core/src/shared/types.js";
 import type {
   AliasDeclaration,
   CelloCellSourceLocation,
@@ -66,6 +67,8 @@ export type EditorDiagnostic = Diagnostic & {
 
 export interface EditorDocument {
   source: string;
+  /** Retained metadata; full projection is materialized only for legacy consumers. */
+  summary?: DocumentSummary;
   workbook: EditorWorkbook;
   sourceMap: EditorSourceMap;
   diagnostics: EditorDiagnostic[];

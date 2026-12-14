@@ -223,6 +223,8 @@ impl Document<'_> {
     pub fn cell_count(&self) -> usize { self.workbook.cell_count() }
     pub fn workbook_json(&self)->String{self.workbook.json()}
     pub(crate) fn calculation_json(&self)->String{self.workbook.calculation_json()}
+    pub(crate) fn summary_json(&self)->String{self.workbook.summary_json()}
+    pub(crate) fn write_sheet_summary(&self,out:&mut String,index:usize){self.workbook.write_sheet_summary(out,index);}
     pub(crate) fn requires_evaluation_host(&self)->bool{self.workbook.requires_evaluation_host()}
     pub fn json(&self) -> String {
         let mut out = String::from(r#"{"source":"#);

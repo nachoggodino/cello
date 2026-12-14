@@ -102,6 +102,11 @@ pub extern "C" fn document_workbook(id:u32,expected:u32)->u64{
 }
 
 #[no_mangle]
+pub extern "C" fn document_summary(id:u32,expected:u32)->u64{
+    SESSIONS.with(|sessions|sessions.borrow().get(&id).filter(|s|s.revision()==expected).map_or(0,|s|packed_string(s.summary_json())))
+}
+
+#[no_mangle]
 pub extern "C" fn document_calculation(id:u32,expected:u32)->u64{
     SESSIONS.with(|sessions|sessions.borrow().get(&id).filter(|s|s.revision()==expected).map_or(0,|s|packed_string(s.calculation_json())))
 }

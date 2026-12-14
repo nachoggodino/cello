@@ -136,10 +136,14 @@ test("the actual playground adapter connects structural and token commands and r
 });
 
 
-test("the session consumes Rust document snapshots for source edits and visual commands", async ({ page }) => {
+test("the source session transfers metadata and materializes visual snapshots only on demand", async ({ page }) => {
   await page.addInitScript(() => {
     document.addEventListener("DOMContentLoaded", () => {
       document.documentElement.dataset.rustParses = "0";
+      document.documentElement.dataset.rustSummaries = "0";
+      window.addEventListener("cello:rust-summary", () => {
+        document.documentElement.dataset.rustSummaries = String(Number(document.documentElement.dataset.rustSummaries) + 1);
+      });
       document.documentElement.dataset.rustWorkbooks = "0";
       document.documentElement.dataset.rustCalculations = "0";
       window.addEventListener("cello:rust-calculation", () => {
@@ -156,15 +160,25 @@ test("the session consumes Rust document snapshots for source edits and visual c
   await page.goto("/");
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
   const count = () => page.locator("html").getAttribute("data-rust-parses").then(Number);
-  const initial = await count();
   const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
+  const body = page.frameLocator('iframe[title="Rendered Cello workbook"]').locator(".cello-sheet.active tbody");
+  await editor.fill("@sheet Native\n@header |A|B|\n|0|1234|");
+  await expect(body).toContainText("1234");
+  const initial = await count();
+  const summaryCount = () => page.locator("html").getAttribute("data-rust-summaries").then(Number);
+  const initialSummaries = await summaryCount();
   await editor.fill("@sheet Native\n@header |A|B|\n|1|2|");
-  await expect.poll(count).toBeGreaterThan(initial);
-  const before = await count();
+  await expect.poll(summaryCount).toBeGreaterThan(initialSummaries);
+  await expect(body).not.toContainText("1234");
+  await expect(body).toContainText("2");
+  expect(await count()).toBe(initial);
   const workbookCount = () => page.locator("html").getAttribute("data-rust-workbooks").then(Number);
   const calculationCount = () => page.locator("html").getAttribute("data-rust-calculations").then(Number);
   await expect.poll(calculationCount).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  await expect(page.getByRole("gridcell", { name: "A2", exact: true })).toContainText("1");
+  await expect.poll(count).toBeGreaterThan(initial);
+  const before = await count();
   await page.getByRole("gridcell", { name: "A2", exact: true }).dblclick();
   await page.getByRole("textbox", { name: "A2", exact: true }).fill("8");
   await page.getByRole("textbox", { name: "A2", exact: true }).press("Enter");

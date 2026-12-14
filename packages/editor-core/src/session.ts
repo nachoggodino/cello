@@ -82,7 +82,7 @@ class EditorSessionStore implements EditorSession {
 
   readonly getSemanticEvaluation = (revision: number, evaluate: (ast: WorkbookAst | CalculationInput) => Promise<SemanticEvaluation>): Promise<SemanticEvaluation> | undefined => {
     if (!this.isCurrentRevision(revision) || this.#documentOptions.anonymousSheetName !== undefined || this.#documentOptions.strict === true ||
-        this.#snapshot.document.sourceMap.sheets.some(sheet => sheet.externalSources.length > 0)) return undefined;
+        hasExternalSources(this.#snapshot.document)) return undefined;
     if (this.#semanticEvaluation) return this.#semanticEvaluation;
     const ast = this.#experimentalBackend?.tryCalculation?.(this.#snapshot.source) ?? this.getSemanticWorkbook(revision);
     if (!ast) return undefined;
@@ -95,7 +95,7 @@ class EditorSessionStore implements EditorSession {
   readonly projectView: ProjectEditorView = (source, sheet, rules, computed) => {
     if (source !== this.#snapshot.source || this.#documentOptions.strict === true ||
         this.#documentOptions.anonymousSheetName !== undefined ||
-        this.#snapshot.document.sourceMap.sheets.some(s => s.externalSources.length > 0) ||
+        hasExternalSources(this.#snapshot.document) ||
         this.#snapshot.document.diagnostics.length > 0) return undefined;
     return this.#experimentalBackend?.tryProject?.(source, sheet, rules, computed);
   };
@@ -103,7 +103,7 @@ class EditorSessionStore implements EditorSession {
   readonly renderBody: RenderEditorBody = (source, computed, interactive, hosted) => {
     if(source !== this.#snapshot.source || this.#documentOptions.strict === true ||
       this.#documentOptions.anonymousSheetName !== undefined ||
-      this.#snapshot.document.sourceMap.sheets.some(s=>s.externalSources.length>0)) return undefined;
+      hasExternalSources(this.#snapshot.document)) return undefined;
     return this.#experimentalBackend?.tryRender?.(source,computed,interactive,hosted);
   };
 
@@ -148,7 +148,7 @@ class EditorSessionStore implements EditorSession {
   }
 
   #createDocument(source: string): EditorDocument {
-    return createEditorDocument(source, this.#documentOptions, this.#experimentalBackend?.tryParse);
+    return createEditorDocument(source, this.#documentOptions, this.#experimentalBackend?.tryParse, this.#experimentalBackend?.tryDescribe);
   }
 
   readonly getDocumentOptions = (): Readonly<CreateEditorWorkbookOptions> => ({
@@ -268,7 +268,7 @@ class EditorSessionStore implements EditorSession {
   }
 
   setActiveSheetName(sheetName: string): boolean {
-    if (sheetName === this.#snapshot.activeSheetName || !this.#snapshot.document.workbook.sheets.some((sheet) => sheet.name === sheetName)) {
+    if (sheetName === this.#snapshot.activeSheetName || !documentSheets(this.#snapshot.document).some((sheet) => sheet.name === sheetName)) {
       return false;
     }
     this.#replaceSnapshot(this.#makeSnapshot(this.#snapshot.document, this.#snapshot.revision, sheetName, this.#snapshot.sourceLayout));
@@ -284,7 +284,7 @@ class EditorSessionStore implements EditorSession {
   }
 
   setSheetTableViewState(sheetName: string, state: SheetTableViewState): boolean {
-    if (!this.#snapshot.document.workbook.sheets.some((sheet) => sheet.name === sheetName)) return false;
+    if (!documentSheets(this.#snapshot.document).some((sheet) => sheet.name === sheetName)) return false;
     const next = cloneTableViewState(state);
     if (tableViewStatesEqual(this.#tableViews[sheetName], next)) return false;
     this.#tableViews = { ...this.#tableViews, [sheetName]: next };
@@ -376,13 +376,20 @@ class EditorSessionStore implements EditorSession {
   }
 }
 
+function documentSheets(document: EditorDocument) {
+  return document.summary?.sheets ?? document.workbook.sheets;
+}
+function hasExternalSources(document: EditorDocument): boolean {
+  return document.summary?.hasExternalSources ?? document.sourceMap.sheets.some(sheet => sheet.externalSources.length > 0);
+}
+
 function createInitialTableViews(document: EditorDocument): Record<string, SheetTableViewState> {
-  return Object.fromEntries(document.workbook.sheets.map((sheet) => [sheet.name, getInitialSheetTableViewState(sheet.views)]));
+  return Object.fromEntries(documentSheets(document).map((sheet) => [sheet.name, getInitialSheetTableViewState(sheet.views)]));
 }
 
 function reconcileTableViews(document: EditorDocument, current: Record<string, SheetTableViewState>): Record<string, SheetTableViewState> {
   return Object.fromEntries(
-    document.workbook.sheets.map((sheet) => {
+    documentSheets(document).map((sheet) => {
       const previous = Object.hasOwn(current, sheet.name) ? current[sheet.name] : undefined;
       return [sheet.name, reconcileSheetTableViewState(sheet.views, previous)];
     })
@@ -413,8 +420,8 @@ function historyState(history: History): EditorSessionHistoryState {
 }
 
 function resolveActiveSheetName(document: EditorDocument, requested: string | undefined): string {
-  const requestedSheet = document.workbook.sheets.find((sheet) => sheet.name === requested);
-  return requestedSheet?.name ?? document.workbook.sheets[0]?.name ?? DEFAULT_SHEET_NAME;
+  const requestedSheet = documentSheets(document).find((sheet) => sheet.name === requested);
+  return requestedSheet?.name ?? documentSheets(document)[0]?.name ?? DEFAULT_SHEET_NAME;
 }
 
 function normalizeHistoryLimit(limit: number | undefined): number {

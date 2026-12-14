@@ -22,11 +22,16 @@ for(const rows of [250,1500,6250]){
     }
     assert.deepEqual(incremental.snapshot(),full.snapshot());
     assert.deepEqual(incremental.snapshot(),JSON.parse(JSON.stringify(parseDocument(source))));
-    assert.deepEqual(incremental.workbook(),full.workbook());
+    const fullBook=full.workbook();
+    assert.deepEqual(incremental.workbook(),fullBook);
     assert.deepEqual(incremental.workbook(),JSON.parse(JSON.stringify(parseDocument(source).workbook)));
+    const summary={sheets:fullBook.sheets.map(({name,views})=>({name,views})),diagnostics:fullBook.diagnostics,hasExternalSources:false};
+    assert.deepEqual(full.summary(),summary);
+    assert.deepEqual(incremental.summary(),summary);
     assert.equal(incremental.replace(0,next),true);
     assert.throws(()=>incremental.snapshot(0));
     assert.throws(()=>incremental.workbook(0));
+    assert.throws(()=>incremental.summary(0));
     assert.deepEqual(incremental.snapshot(),JSON.parse(JSON.stringify(parseDocument(next))));
     assert.equal(incremental.parsedBlocks,1);
     assert.equal(incremental.revision,1);
@@ -138,3 +143,19 @@ for(const r of editResults)lines.push(`| ${r.cells} | ${r.fullMs.toFixed(3)} | $
 lines.push("","## Retained full snapshot export (WASM)","","| Cells | Full p50 ms | Incremental p50 ms |","| ---: | ---: | ---: |");
 for(const r of editResults)lines.push(`| ${r.cells} | ${r.fullSnapshotMs.toFixed(3)} | ${r.incrementalSnapshotMs.toFixed(3)} |`);
 const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("rust-experiment-results/summary.md",summary);
+
+for(const source of [
+  "",
+  "@sheet S\n@view Active [default] | @where >0 |\n|1|\n@sheet T\n|2|",
+  "@sheet X\n|1|\n@sheet X\n|2|",
+  "@sheet S\nnot a row\n|1|"
+]){
+  const full=host.open(source),incremental=host.open(source,true);
+  try{
+    const workbook=full.workbook();
+    const expected={sheets:workbook.sheets.map(({name,views})=>({name,views})),diagnostics:workbook.diagnostics,hasExternalSources:false};
+    assert.deepEqual(full.summary(),expected);
+    assert.deepEqual(incremental.summary(),expected);
+  }finally{full.close();incremental.close();}
+}
+console.log("Retained document metadata parity passed.");

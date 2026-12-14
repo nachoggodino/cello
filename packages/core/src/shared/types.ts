@@ -149,6 +149,13 @@ export interface Diagnostic {
   related?: DiagnosticLocation[];
 }
 
+/** Small revision-bound semantic projection for session navigation and diagnostics. */
+export interface DocumentSummary {
+  sheets: Array<Pick<SheetNode, "name" | "views">>;
+  diagnostics: Diagnostic[];
+  hasExternalSources: boolean;
+}
+
 export interface WorkbookAst {
   version: CelloVersion;
   aliases: AliasDeclaration[];

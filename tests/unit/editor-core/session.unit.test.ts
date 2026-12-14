@@ -4,6 +4,34 @@ import { parse, parseDocument } from "../../../packages/core/src/parser/parse.js
 import { evaluateSemanticWorkbook } from "../../../packages/editor-core/src/evaluation.js";
 
 describe("editor session", () => {
+  it("uses retained metadata without loading row data and materializes old snapshots independently", () => {
+    const materialize = vi.fn((source: string) => parseDocument(source));
+    const session = createEditorSession({
+      source: "@sheet S\n| A |",
+      experimentalBackend: {
+        tryCommand: () => undefined,
+        tryDescribe(source) {
+          const ast = parse(source);
+          return {
+            summary: { sheets: ast.sheets.map(({ name, views }) => ({ name, views })), diagnostics: ast.diagnostics, hasExternalSources: false },
+            materialize: () => materialize(source)
+          };
+        }
+      }
+    });
+    const first = session.getSnapshot();
+    session.setSource("@sheet S\n@view All [default] | @sort asc |\n| B |\n@sheet T\n| C |");
+    expect(session.setActiveSheetName("T")).toBe(true);
+    expect(session.getSnapshot().tableViews.S?.enabled).toBe(true);
+    expect(session.getSnapshot().document.diagnostics).toEqual([]);
+    expect(materialize).not.toHaveBeenCalled();
+    expect(first.document.workbook.sheets[0]?.rows[0]?.cells[0]?.raw).toBe("A");
+    expect(first.document.sourceMap.sheets).toHaveLength(1);
+    expect(materialize).toHaveBeenCalledTimes(1);
+    expect(session.getSnapshot().document.workbook.sheets[0]?.rows[0]?.cells[0]?.raw).toBe("B");
+    expect(materialize).toHaveBeenCalledTimes(2);
+  });
+
   it("shares only calculation results per semantic revision and invalidates them on backend refresh", async () => {
     const tryWorkbook = vi.fn((source: string) => parse(source));
     const session = createEditorSession({

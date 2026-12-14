@@ -1,7 +1,8 @@
 import { diagnosticSeverity, parseDocument } from "../../core/src/internal.js";
 import type { ParsedCelloDocument } from "../../core/src/internal.js";
+import type { DocumentSummary } from "../../core/src/shared/types.js";
 import type { EditorCommandResult, EditorDiagnostic, EditorDocument, EditorSheet, EditorSheetSourceLocation, EditorWorkbook } from "./model.js";
-import { rejectExternalSource } from "./options.js";
+import { DEFAULT_SHEET_NAME, rejectExternalSource } from "./options.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
 import { createEditorWorkbookFromAst } from "./workbook.js";
 import { aliasesEqual, persistedWorkbooksEqual, sheetEqual, viewsEqual } from "./equality.js";
@@ -15,8 +16,26 @@ import type { PatchPlan, SourcePatch } from "./patch-planner/types.js";
 /** Temporary cutover seam: the Rust host can supply a canonical parsed document. */
 export type ParseEditorDocument = (source: string) => ParsedCelloDocument | undefined;
 
-export function createEditorDocument(source: string, options: CreateEditorWorkbookOptions = {}, backend?: ParseEditorDocument): EditorDocument {
-  const candidate = options.anonymousSheetName === undefined && options.strict !== true ? backend?.(source) : undefined;
+export type DescribeEditorDocument = (source: string) => {
+  summary: DocumentSummary;
+  materialize(): ParsedCelloDocument;
+} | undefined;
+
+export function createEditorDocument(source: string, options: CreateEditorWorkbookOptions = {}, backend?: ParseEditorDocument, describe?: DescribeEditorDocument): EditorDocument {
+  const eligible = options.anonymousSheetName === undefined && options.strict !== true;
+  const retained = eligible ? describe?.(source) : undefined;
+  if (retained) {
+    const { summary, materialize } = retained;
+    if (!summary.sheets.length) summary.sheets.push({ name: DEFAULT_SHEET_NAME, views: [] });
+    let full: EditorDocument | undefined;
+    const load = () => full ??= createEditorDocument(source, options, materialize);
+    return {
+      source, summary, diagnostics: summary.diagnostics,
+      get workbook() { return load().workbook; },
+      get sourceMap() { return load().sourceMap; }
+    };
+  }
+  const candidate = eligible ? backend?.(source) : undefined;
   const parsed = candidate?.source === source ? candidate : parseDocument(source, createParseOptions(options));
   const sourceMap = parsed.sourceMap.sheets.length > 0 ? parsed.sourceMap : { sheets: [createImplicitSheetLocation()] };
   const diagnostics = collectEditorDiagnostics(parsed.workbook.diagnostics, sourceMap.sheets, options.readExternalSource !== undefined);
