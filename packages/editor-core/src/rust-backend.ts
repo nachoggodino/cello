@@ -8,6 +8,8 @@ import type { WasmHost, WasmDocument, WasmCellEdit, WasmComputedCell, WasmHistor
 
 import type { ProjectEditorView, RenderEditorBody } from "./execute-command.js";
 import type { DescribeEditorDocument } from "./document.js";
+import { createEditorWorkbookFromProjection } from "./workbook.js";
+import type { RowNode } from "../../core/src/shared/types.js";
 
 type Layout = "compact" | "pretty";
 export interface RustCommandBackend {
@@ -204,10 +206,25 @@ export function createRustCommandBackend(host: WasmHost): RustCommandBackend {
         if (!document) return undefined;
         const revision = document.revision;
         const summary = document.summary(revision);
+        const isCurrent = () => session === document && currentSource === source && document.revision === revision;
+        const read = <T>(query: (handle: WasmDocument) => T): T => {
+          if (isCurrent()) return query(document);
+          const isolated = host.open(source, true);
+          try { return query(isolated); } finally { isolated.close(); }
+        };
         return {
           summary,
-          materialize: () => session === document && currentSource === source && document.revision === revision
-            ? document.snapshot(revision) : host.parseDocument(source)
+          materialize: () => isCurrent() ? document.snapshot(revision) : host.parseDocument(source),
+          ...(!summary.hasExternalSources ? {
+            materializeWorkbook: () => createEditorWorkbookFromProjection(
+              read(handle => handle.visualMetadata()),
+              (sheet, count) => read(handle => {
+                const rows: RowNode[] = [];
+                for (let start = 0; start < count; start += 1000) rows.push(...handle.window(sheet, start, Math.min(1000, count - start)));
+                return rows;
+              })
+            )
+          } : {})
         };
       } catch { disposeDocument(); return undefined; }
     },

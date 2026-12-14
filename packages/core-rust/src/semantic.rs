@@ -654,6 +654,15 @@ fn letter(mut i: usize) -> String {
     chars.into_iter().rev().collect()
 }
 
+pub(crate) fn visual_metadata_envelope(write_aliases:impl FnOnce(&mut String),write_sheets:impl FnOnce(&mut String))->String{
+    let mut out=String::from(r#"{"aliases":"#);
+    write_aliases(&mut out);
+    out.push_str(r#","sheets":["#);
+    write_sheets(&mut out);
+    out.push_str("]}");
+    out
+}
+
 pub(crate) fn summary_envelope(has_external:bool,write_diagnostics:impl FnOnce(&mut String),write_sheets:impl FnOnce(&mut String))->String{
     let mut out=String::from(r#"{"diagnostics":"#);
     write_diagnostics(&mut out);
@@ -697,12 +706,7 @@ impl Workbook<'_> {
     /// Canonical host JSON contract; not part of the timed parser.
     pub fn json(&self) -> String {
         let mut out = String::from(r#"{"version":"1.0","aliases":"#);
-        array(&mut out, &self.aliases, |out, _, a| {
-            out.push_str(r#"{"namespace":"#); string(out, a.namespace);
-            out.push_str(r#","name":"#); string(out, a.name);
-            out.push_str(r#","modifiers":"#); modifiers(out, &a.modifiers);
-            out.push('}');
-        });
+        self.write_aliases(&mut out);
         out.push_str(r#","diagnostics":"#);
         self.write_diagnostics(&mut out);
         out.push_str(r#","sheets":"#);
@@ -711,6 +715,39 @@ impl Workbook<'_> {
         });
         out.push('}');
         out
+    }
+
+    fn write_aliases(&self,out:&mut String){
+        array(out, &self.aliases, |out, _, a| {
+            out.push_str(r#"{"namespace":"#); string(out, a.namespace);
+            out.push_str(r#","name":"#); string(out, a.name);
+            out.push_str(r#","modifiers":"#); modifiers(out, &a.modifiers);
+            out.push('}');
+        });
+    }
+
+    pub(crate) fn visual_metadata_json(&self)->String{
+        visual_metadata_envelope(|out|self.write_aliases(out),|out|{
+            for (i,sheet) in self.sheets.iter().enumerate(){
+                if i>0{out.push(',');}
+                self.write_visual_sheet(out,i,sheet.rows.len());
+            }
+        })
+    }
+
+    pub(crate) fn write_visual_sheet(&self,out:&mut String,index:usize,row_count:usize){
+        let sheet=&self.sheets[index];
+        write!(out,r#"{{"rowCount":{},"headerIndices":["#,row_count).unwrap();
+        let mut first=true;
+        for (i,row) in sheet.rows.iter().enumerate().filter(|(_,r)|r.header){
+            if !first{out.push(',');}first=false;
+            write!(out,"{i}").unwrap();
+        }
+        let merged=sheet.rows.iter().flat_map(|r|&r.cells).any(|c|c.kind.starts_with("merge-"));
+        let vertical=sheet.rows.iter().flat_map(|r|&r.cells).any(|c|c.kind=="merge-up");
+        write!(out,r#"],"hasMerges":{merged},"hasVerticalMerges":{vertical},"sheet":"#).unwrap();
+        self.write_sheet_json(out,index,false,|_|{});
+        out.push('}');
     }
 
     fn write_diagnostics(&self,out:&mut String){
@@ -802,7 +839,11 @@ impl Workbook<'_> {
     }
 
     pub(crate) fn append_sheet_rows(&self,out:&mut String,index:usize,start:usize,row_offset:usize,line_offset:usize,calculation:bool){
-        for (r,row) in self.sheets[index].rows.iter().enumerate().skip(start){
+        self.append_rows_range(out,index,start,usize::MAX,row_offset,line_offset,calculation);
+    }
+
+    fn append_rows_range(&self,out:&mut String,index:usize,start:usize,count:usize,row_offset:usize,line_offset:usize,calculation:bool){
+        for (r,row) in self.sheets[index].rows.iter().enumerate().skip(start).take(count){
             if !out.ends_with('['){out.push(',');}
                 write!(out, r#"{{"index":{},"sourceLine":{},"kind":"#, r + 1 + row_offset, row.line + line_offset).unwrap();
                 string(out, if row.header { "header" } else { "data" });
@@ -1119,31 +1160,17 @@ impl<'a> Workbook<'a> {
 }
 
 impl Workbook<'_> {
-    /// Small read-only projection of native rows for viewport experiments.
-    pub(crate) fn window_json(&self, sheet: usize, start: usize, count: usize) -> Option<String> {
-        let mut out = String::from("[");
-        self.append_window_rows(&mut out,sheet,start,count,0)?;
+    /// A bounded slice of the canonical rows, not a second row serializer.
+    pub(crate) fn window_json(&self,sheet:usize,start:usize,count:usize,line_offset:usize)->Option<String>{
+        let mut out=String::from("[");
+        self.append_window_rows(&mut out,sheet,start,count,0,line_offset)?;
         out.push(']');
         Some(out)
     }
 
-    /// Append directly to the host's output, rebasing indexes while writing.
-    pub(crate) fn append_window_rows(&self,out:&mut String,sheet:usize,start:usize,count:usize,row_offset:usize)->Option<()> {
-        let sheet = self.sheets.get(sheet)?;
-        if start > sheet.rows.len() || count > 1000 { return None; }
-        let end = start.saturating_add(count).min(sheet.rows.len());
-        for (i,row) in sheet.rows[start..end].iter().enumerate() {
-            if !out.ends_with('[') { out.push(','); }
-            write!(out, r#"{{"rowIndex":{},"kind":"#, row_offset + start + i).unwrap();
-            string(out, if row.header { "header" } else { "data" });
-            out.push_str(r#","cells":"#);
-            array(out, &row.cells, |out, _, cell| {
-                out.push_str(r#"{"raw":"#); string(out, &cell.raw);
-                out.push_str(r#","kind":"#); string(out, cell.kind);
-                write!(out, r#","colspan":{},"rowspan":{}}}"#, cell.colspan, cell.rowspan).unwrap();
-            });
-            out.push('}');
-        }
+    pub(crate) fn append_window_rows(&self,out:&mut String,sheet:usize,start:usize,count:usize,row_offset:usize,line_offset:usize)->Option<()>{
+        if start>self.sheets.get(sheet)?.rows.len()||count>1000{return None;}
+        self.append_rows_range(out,sheet,start,count,row_offset,line_offset,false);
         Some(())
     }
 }

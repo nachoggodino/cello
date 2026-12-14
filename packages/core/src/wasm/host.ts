@@ -1,5 +1,5 @@
 /** Shared WASM transport for Cello hosts. Rust owns parsing and document state. */
-import type { CellKind, DocumentSummary, ParsedCelloDocument, RowKind, ViewColumnRule, WorkbookAst } from "../shared/types.js";
+import type { DocumentSummary, ParsedCelloDocument, RowNode, VisualMetadata, ViewColumnRule, WorkbookAst } from "../shared/types.js";
 import type { TableViewProjection } from "../shared/table-view-engine.js";
 import type { CalculationDelta, CalculationInput } from "../evaluator/calculation.js";
 
@@ -9,11 +9,6 @@ const historyMode = (mode: HistoryMode): number => mode === "source" ? 1 : 0;
 export interface WasmExternalInput { path: string; resolvedPath: string; text: string }
 export interface WasmCellEdit { sheet: number; row: number; col: number; replacement: string }
 export interface WasmComputedCell { sheet: number; row: number; col: number; value: string | number | boolean | null }
-export interface WasmViewportRow {
-  rowIndex: number;
-  kind: RowKind;
-  cells: Array<{ raw: string; kind: CellKind; colspan: number; rowspan: number }>;
-}
 
 const numericExports = [
   "allocate", "open_document", "open_document_incremental", "close_document", "document_replace",
@@ -25,7 +20,7 @@ const numericExports = [
 ] as const;
 const packedExports = [
   "format_semantic", "parse_native_document", "parse_document_external", "document_revision", "document_source", "document_snapshot", "document_workbook", "document_calculation", "document_calculation_delta", "document_summary",
-  "document_window", "document_project", "document_project_saved", "document_project_collated",
+  "document_window", "document_visual_metadata", "document_project", "document_project_saved", "document_project_collated",
   "document_sort_keys", "document_saved_rules", "document_project_evaluated", "document_render_body",
   "document_parsed_blocks", "document_history_bytes", "document_history_depth", "history_depth", "history_travel"
 ] as const;
@@ -219,9 +214,13 @@ export async function createWasmHost(bytes: BufferSource) {
         live(); requireIndexes(expected);
         return json<ParsedCelloDocument>(e.document_snapshot(id, expected));
       },
-      window(sheet: number, start: number, count: number) {
-        live(); requireIndexes(sheet, start, count);
-        return json<WasmViewportRow[]>(e.document_window(id, sheet, start, count));
+      visualMetadata(expected = revision()) {
+        live(); requireIndexes(expected);
+        return json<VisualMetadata>(e.document_visual_metadata(id, expected));
+      },
+      window(sheet: number, start: number, count: number, expected = revision()) {
+        live(); requireIndexes(sheet, start, count, expected);
+        return json<RowNode[]>(e.document_window(id, expected, sheet, start, count));
       },
       replace(expected: number, source: string) { return mutateText(e.document_replace, source, [expected]); },
       setSource(expected: number, source: string, recording: "push" | "merge" = "push", group?: string) {

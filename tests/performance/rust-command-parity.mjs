@@ -228,5 +228,31 @@ console.log("Default declaration edits preserve inherited-cell rejection and sou
        for(let i=0;i<4;i++){assert.equal(rs.undo("visual"),ts.undo("visual"));assert.equal(rs.getSnapshot().source,ts.getSnapshot().source);}
      }finally{backend.dispose();}
    }
+   // Visual reads of one sheet must not serialize the inactive sheet or source map.
+   const reads=[],snapshots=[];
+   const instrumented={...host,open(...args){
+     const handle=host.open(...args);
+     return new Proxy(handle,{get(target,key,receiver){
+       if(key==="window")return (...args)=>{reads.push(args);return target.window(...args);};
+       if(key==="snapshot")return (...args)=>{snapshots.push(args);return target.snapshot(...args);};
+       return Reflect.get(target,key,receiver);
+     }});
+   }};
+   const source="@sheet First\n@header | A | B |\n|1|2|\n@sheet Second\n@header | X | Y |\n|3|4|";
+   const backend=createRustCommandBackend(instrumented);
+   const retained=createEditorSession({source,experimentalBackend:backend});
+   try{
+     const old=retained.getSnapshot().document;
+     assert.deepEqual(old.workbook.sheets.map(s=>s.name),["First","Second"]);
+     assert.deepEqual(reads,[]);
+     const reference=createEditorSession({source}).getSnapshot().document.workbook;
+     assert.deepEqual(old.workbook.sheets[0],reference.sheets[0]);
+     assert.deepEqual(reads.map(a=>a[0]),[0]);
+     retained.setSource(source.replace("|3|4|","|5|6|"));
+     assert.deepEqual(old.workbook.sheets[1],reference.sheets[1]);
+     assert.deepEqual(reads.map(a=>a[0]),[0,1]);
+     assert.equal(retained.getSnapshot().document.workbook.sheets[1].rows[1].cells[0].raw,"5");
+     assert.deepEqual(snapshots,[]);
+   }finally{backend.dispose();}
  }finally{rmSync(dir,{recursive:true,force:true});}
  console.log("Verified scalar session dispatch bypasses the TypeScript reducer; complex edits retain the oracle.");

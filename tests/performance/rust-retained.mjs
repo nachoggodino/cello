@@ -12,8 +12,8 @@ const wasm = readFileSync("packages/core-rust/target/wasm32-unknown-unknown/rele
 const scenarios = { ...PERFORMANCE_SCENARIOS, stress: { rows: 6250, columns: 16 } };
 const fixtures = Object.entries(scenarios).map(([name, shape]) => ({ name, cells: shape.rows * shape.columns, source: createNativeWorkbook(shape) }));
 function projection(doc, sheet, start, count) {
-  return doc.workbook.sheets[sheet].rows.slice(start, start + count).map((row, i) => ({
-    rowIndex: start + i, kind: row.kind, cells: row.cells.map(({ raw, kind, colspan, rowspan }) => ({ raw, kind, colspan, rowspan }))
+  return doc.workbook.sheets[sheet].rows.slice(start, start + count).map(({index,sourceLine,kind,modifiers,cells}) => ({
+    index,sourceLine,kind,modifiers,cells:cells.map(({row,col,raw,kind,inferredType,value,modifiers,formula,formulaHeaders,colspan,rowspan})=>({row,col,raw,kind,inferredType,value,modifiers,...(formula===undefined?{}:{formula,formulaHeaders}),colspan,rowspan}))
   }));
 }
 const host = await makeRetainedHost(wasm);
@@ -34,6 +34,8 @@ for (const fixture of fixtures) {
     assert.equal(result.ok, true, result.message);
     assert.equal(session.edit(0, 0, 1, 0, "101"), true);
     assert.equal(session.revision, 1);
+    assert.throws(()=>session.window(0,0,40,0));
+    assert.throws(()=>session.visualMetadata(0));
     assert.equal(session.source(), result.source);
     assert.deepEqual(session.window(0, 0, 40), projection(parseDocument(result.source), 0, 0, 40));
   } finally { session.close(); }

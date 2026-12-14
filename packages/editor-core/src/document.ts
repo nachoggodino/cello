@@ -19,6 +19,7 @@ export type ParseEditorDocument = (source: string) => ParsedCelloDocument | unde
 export type DescribeEditorDocument = (source: string) => {
   summary: DocumentSummary;
   materialize(): ParsedCelloDocument;
+  materializeWorkbook?(): EditorWorkbook;
 } | undefined;
 
 export function createEditorDocument(source: string, options: CreateEditorWorkbookOptions = {}, backend?: ParseEditorDocument, describe?: DescribeEditorDocument, projection?: EditorWorkbook): EditorDocument {
@@ -32,7 +33,7 @@ export function createEditorDocument(source: string, options: CreateEditorWorkbo
     const document: EditorDocument = {
       source, summary, diagnostics: summary.diagnostics,
       cachedProjection: () => projection ?? full?.workbook,
-      get workbook() { return projection ??= load().workbook; },
+      get workbook() { return projection ??= retained.materializeWorkbook?.() ?? load().workbook; },
       get sourceMap() { return load().sourceMap; }
     };
     // These are explicit queries, not enumerable state. React development

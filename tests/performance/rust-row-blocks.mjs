@@ -159,3 +159,31 @@ for(const source of [
   }finally{full.close();incremental.close();}
 }
 console.log("Retained document metadata parity passed.");
+
+// Metadata and full row windows share the canonical workbook serializer.
+for(const source of [
+  "@sheet S\n@header | A | B |\n|1|=A*2|\n|^|<|\n@sheet T\n@header | X |\n|7|",
+  formatSource(createNativeWorkbook({rows:300,columns:8}),{layout:"compact"})+"\n@sheet T\n@header | X |\n|7|",
+  "@sheet S [csv]\nA,B\n1,2",
+  ""
+]) {
+  const full=host.open(source),incremental=host.open(source,true);
+  try {
+    const book=full.workbook();
+    const meta={aliases:book.aliases,sheets:book.sheets.map(sheet=>({
+      sheet:{...sheet,rows:[]},rowCount:sheet.rows.length,
+      headerIndices:sheet.rows.flatMap((row,i)=>row.kind==="header"?[i]:[]),
+      hasMerges:sheet.rows.some(row=>row.cells.some(c=>c.kind.startsWith("merge-"))),
+      hasVerticalMerges:sheet.rows.some(row=>row.cells.some(c=>c.kind==="merge-up"))
+    }))};
+    for(const handle of [full,incremental]){
+      assert.deepEqual(handle.visualMetadata(),meta);
+      for(const [index,sheet] of book.sheets.entries()){
+        for(const start of [0,Math.min(126,sheet.rows.length),sheet.rows.length]){
+          assert.deepEqual(handle.window(index,start,40),sheet.rows.slice(start,start+40));
+        }
+      }
+    }
+  }finally{full.close();incremental.close();}
+}
+console.log("Canonical visual metadata, bounded rows and global source-line parity passed.");

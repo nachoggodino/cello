@@ -32,6 +32,9 @@ impl Storage {
     fn workbook_json(&self)->String{
         match self{Self::Full(doc)=>doc.borrow_dependent().workbook_json(),Self::Partitioned(doc)=>doc.workbook_json()}
     }
+    fn visual_metadata_json(&self)->String{
+        match self{Self::Full(doc)=>doc.borrow_dependent().visual_metadata_json(),Self::Partitioned(doc)=>doc.visual_metadata_json()}
+    }
     fn summary_json(&self)->String{
         match self{Self::Full(doc)=>doc.borrow_dependent().summary_json(),Self::Partitioned(doc)=>doc.summary_json()}
     }
@@ -127,6 +130,7 @@ impl Session {
         Some(out)
     }
     pub fn summary_json(&self)->String{self.document.summary_json()}
+    pub fn visual_metadata_json(&self)->String{self.document.visual_metadata_json()}
     pub fn parsed_blocks(&self)->usize{self.last_parsed_blocks}
     pub fn window(&self,sheet:usize,start:usize,count:usize)->Option<String>{
         self.document.window(sheet,start,count)

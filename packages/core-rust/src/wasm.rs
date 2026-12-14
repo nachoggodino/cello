@@ -122,8 +122,13 @@ pub extern "C" fn document_snapshot(id:u32,expected:u32)->u64{
 }
 
 #[no_mangle]
-pub extern "C" fn document_window(id: u32, sheet: usize, start: usize, count: usize) -> u64 {
-    SESSIONS.with(|sessions| sessions.borrow().get(&id).and_then(|session| session.window(sheet, start, count)).map_or(0, packed_string))
+pub extern "C" fn document_window(id: u32, expected:u32, sheet: usize, start: usize, count: usize) -> u64 {
+    SESSIONS.with(|sessions| sessions.borrow().get(&id).filter(|s|s.revision()==expected).and_then(|session| session.window(sheet, start, count)).map_or(0, packed_string))
+}
+
+#[no_mangle]
+pub extern "C" fn document_visual_metadata(id:u32,expected:u32)->u64{
+    SESSIONS.with(|sessions|sessions.borrow().get(&id).filter(|s|s.revision()==expected).map_or(0,|s|packed_string(s.visual_metadata_json())))
 }
 
 #[no_mangle]

@@ -59,7 +59,12 @@ export function App() {
               if (!retained) return undefined;
               window.dispatchEvent(new Event("cello:rust-summary"));
               return {
-                summary: retained.summary,
+                ...retained,
+                ...(retained.materializeWorkbook ? { materializeWorkbook: () => {
+                  const workbook = retained.materializeWorkbook!();
+                  window.dispatchEvent(new Event("cello:rust-visual-projection"));
+                  return workbook;
+                }} : {}),
                 materialize: () => {
                   const parsed = retained.materialize();
                   window.dispatchEvent(new Event("cello:rust-parse"));

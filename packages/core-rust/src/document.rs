@@ -225,6 +225,8 @@ impl Document<'_> {
     pub(crate) fn calculation_json(&self)->String{self.workbook.calculation_json()}
     pub(crate) fn write_calculation_cell(&self,out:&mut String,sheet:usize,row:usize,col:usize,global_row:usize)->Option<()>{self.workbook.write_calculation_cell(out,sheet,row,col,global_row)}
     pub(crate) fn summary_json(&self)->String{self.workbook.summary_json()}
+    pub(crate) fn visual_metadata_json(&self)->String{self.workbook.visual_metadata_json()}
+    pub(crate) fn write_visual_sheet(&self,out:&mut String,index:usize,row_count:usize){self.workbook.write_visual_sheet(out,index,row_count);}
     pub(crate) fn write_sheet_summary(&self,out:&mut String,index:usize){self.workbook.write_sheet_summary(out,index);}
     pub(crate) fn requires_evaluation_host(&self)->bool{self.workbook.requires_evaluation_host()}
     pub fn json(&self) -> String {
@@ -554,10 +556,13 @@ impl Document<'_> {
 
 impl Document<'_> {
     pub fn window_json(&self, sheet: usize, start: usize, count: usize) -> Option<String> {
-        self.workbook.window_json(sheet, start, count)
+        self.window_at(sheet,start,count,0)
     }
-    pub(crate) fn append_window_rows(&self,out:&mut String,sheet:usize,start:usize,count:usize,row_offset:usize)->Option<()> {
-        self.workbook.append_window_rows(out,sheet,start,count,row_offset)
+    pub(crate) fn window_at(&self,sheet:usize,start:usize,count:usize,line_offset:usize)->Option<String>{
+        self.workbook.window_json(sheet,start,count,line_offset)
+    }
+    pub(crate) fn append_window_rows(&self,out:&mut String,sheet:usize,start:usize,count:usize,row_offset:usize,line_offset:usize)->Option<()> {
+        self.workbook.append_window_rows(out,sheet,start,count,row_offset,line_offset)
     }
 }
 

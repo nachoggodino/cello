@@ -1,15 +1,30 @@
 import type { SheetNode, WorkbookAst } from "../../core/src/internal.js";
+import type { RowNode, VisualMetadata } from "../../core/src/shared/types.js";
 import type { EditorCell, EditorRow, EditorSheet, EditorWorkbook } from "./model.js";
 import { DEFAULT_SHEET_NAME } from "./options.js";
 import { parseCellSource } from "./source.js";
 
 export function createEditorWorkbookFromAst(ast: WorkbookAst): EditorWorkbook {
-  const sheets = ast.sheets.map(createEditorSheetFromAst);
+  const sheets = ast.sheets.map(sheet => createEditorSheetFromAst(sheet));
 
   return {
     aliases: ast.aliases,
     sheets: sheets.length > 0 ? sheets : [createBlankSheet(DEFAULT_SHEET_NAME)]
   };
+}
+
+/** Materialize each sheet independently through bounded native row queries. */
+export function createEditorWorkbookFromProjection(metadata: VisualMetadata, readRows: (sheet: number, rowCount: number) => RowNode[]): EditorWorkbook {
+  const sheets = metadata.sheets.map(({ sheet, rowCount }, index) => {
+    const model = createEditorSheetFromAst(sheet);
+    let rows: EditorRow[] | undefined;
+    Object.defineProperty(model, "rows", {
+      enumerable: true, configurable: true,
+      get: () => rows ??= readRows(index, rowCount).map(row => createEditorRowFromAst(sheet, row))
+    });
+    return model;
+  });
+  return { aliases: metadata.aliases, sheets: sheets.length ? sheets : [createBlankSheet(DEFAULT_SHEET_NAME)] };
 }
 
 function createEditorSheetFromAst(sheet: SheetNode): EditorSheet {
@@ -23,15 +38,19 @@ function createEditorSheetFromAst(sheet: SheetNode): EditorSheet {
       const source = column.modifiers.find((modifier) => modifier.key === "default")?.value ?? "";
       return source ? parseCellSource(source) : createBlankCell();
     }),
-    rows: sheet.rows.map((row) => ({
-      kind: row.kind,
-      modifiers: row.modifiers,
-      cells: row.cells.map((cell) => {
-        if (sheet.format.kind !== "cello") return { raw: cell.raw, modifiers: [], literalValue: cell.value };
-        if (row.kind === "header") return { raw: cell.raw, modifiers: cell.modifiers };
-        return { raw: cell.formula ?? (cell.modifiers.length ? parseCellSource(cell.raw).raw : cell.raw), modifiers: cell.modifiers };
-      })
-    }))
+    rows: sheet.rows.map(row => createEditorRowFromAst(sheet, row))
+  };
+}
+
+function createEditorRowFromAst(sheet: SheetNode, row: RowNode): EditorRow {
+  return {
+    kind: row.kind,
+    modifiers: row.modifiers,
+    cells: row.cells.map(cell => {
+      if (sheet.format.kind !== "cello") return { raw: cell.raw, modifiers: [], literalValue: cell.value };
+      if (row.kind === "header") return { raw: cell.raw, modifiers: cell.modifiers };
+      return { raw: cell.formula ?? (cell.modifiers.length ? parseCellSource(cell.raw).raw : cell.raw), modifiers: cell.modifiers };
+    })
   };
 }
 

@@ -134,14 +134,14 @@ impl RowBlocks{
     }
     /// Fetch only the requested data rows. Header is row zero; data rows
     /// retain their global viewport indexes across block boundaries.
-    pub fn window(&self,start:usize,count:usize)->Result<String,&'static str>{
+    pub fn window(&self,start:usize,count:usize,lines:usize)->Result<String,&'static str>{
         if count>1000{return Err("viewport limit");}
         let total=self.row_count();
         if start>total{return Err("viewport start");}
         let end=start.saturating_add(count).min(total);
         let mut out=String::from("[");
         if start==0&&end>0{
-            self.blocks[0].parsed.borrow_dependent().append_window_rows(&mut out,0,0,1,0).ok_or("header viewport")?;
+            self.blocks[0].parsed.borrow_dependent().append_window_rows(&mut out,0,0,1,0,lines).ok_or("header viewport")?;
         }
         let mut at=start.max(1);
         while at<end{
@@ -150,7 +150,7 @@ impl RowBlocks{
             let local=at-block_start+1;
             let limit=(block_start+BLOCK_ROWS).min(end);
             let block=self.blocks.get(block_index).ok_or("viewport block")?;
-            block.parsed.borrow_dependent().append_window_rows(&mut out,0,local,limit-at,block_start-1).ok_or("local viewport")?;
+            block.parsed.borrow_dependent().append_window_rows(&mut out,0,local,limit-at,block_start-1,lines+block_start-1).ok_or("local viewport")?;
             at=limit;
         }
         out.push(']');
@@ -239,7 +239,7 @@ mod tests{
         );
         parity(&b,&source);
         for (start,count) in [(0,2),(127,4),(255,50),(301,2),(300,0)]{
-            let actual:Value=serde_json::from_str(&b.window(start,count).unwrap()).unwrap();
+            let actual:Value=serde_json::from_str(&b.window(start,count,0).unwrap()).unwrap();
             let expected:Value=serde_json::from_str(&parse_document(&source).unwrap().window_json(0,start,count).unwrap()).unwrap();
             assert_eq!(actual,expected);
         }

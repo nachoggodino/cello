@@ -146,6 +146,8 @@ test("the source session transfers metadata and materializes visual snapshots on
       document.documentElement.dataset.rustParses = "0";
       document.documentElement.dataset.rustSummaries = "0";
       document.documentElement.dataset.rustScalars = "0";
+      document.documentElement.dataset.rustVisualProjections = "0";
+      window.addEventListener("cello:rust-visual-projection", () => { document.documentElement.dataset.rustVisualProjections = String(Number(document.documentElement.dataset.rustVisualProjections) + 1); });
       window.addEventListener("cello:rust-verified-scalar", () => { document.documentElement.dataset.rustScalars = String(Number(document.documentElement.dataset.rustScalars) + 1); });
       window.addEventListener("cello:rust-summary", () => {
         document.documentElement.dataset.rustSummaries = String(Number(document.documentElement.dataset.rustSummaries) + 1);
@@ -184,7 +186,8 @@ test("the source session transfers metadata and materializes visual snapshots on
   await expect.poll(calculationCount).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
   await expect(page.getByRole("gridcell", { name: "A2", exact: true })).toContainText("1");
-  await expect.poll(count).toBeGreaterThan(initial);
+  await expect.poll(() => page.locator("html").getAttribute("data-rust-visual-projections").then(Number)).toBeGreaterThan(0);
+  expect(await count()).toBe(initial);
   const before = await count();
   await page.getByRole("gridcell", { name: "A2", exact: true }).dblclick();
   await page.getByRole("textbox", { name: "A2", exact: true }).fill("8");

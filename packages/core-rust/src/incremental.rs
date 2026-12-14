@@ -79,10 +79,10 @@ impl SheetStorage {
             Self::Blocks(blocks)=>blocks.write_sheet_map(out,offset,lines),
         }
     }
-    fn window(&self,start:usize,count:usize)->Option<String>{
+    fn window(&self,start:usize,count:usize,lines:usize)->Option<String>{
         match self{
-            Self::Whole(doc)=>doc.borrow_dependent().window_json(0,start,count),
-            Self::Blocks(blocks)=>blocks.window(start,count).ok(),
+            Self::Whole(doc)=>doc.borrow_dependent().window_at(0,start,count,lines),
+            Self::Blocks(blocks)=>blocks.window(start,count,lines).ok(),
         }
     }
     fn projection_row_count(&self)->Result<usize,&'static str>{
@@ -164,7 +164,8 @@ impl IncrementalDocument{
     pub fn block_count(&self)->usize{self.sheets.iter().map(|s|s.block_count()).sum()}
     pub fn sheet_count(&self)->usize{self.sheets.len()}
     pub fn window(&self,sheet:usize,start:usize,count:usize)->Option<String>{
-        self.sheets.get(sheet)?.window(start,count)
+        let lines=self.sheets.get(..sheet)?.iter().map(|s|s.newline_count()).sum();
+        self.sheets.get(sheet)?.window(start,count,lines)
     }
     pub(crate) fn edit_compact(&self,edits:&[ScalarEdit<'_>],token:bool)->Result<Option<Self>,&'static str>{
         // Single-sheet compact commands have no cross-sheet formatting scope.
@@ -226,6 +227,15 @@ impl IncrementalDocument{
         let mut out=String::new();
         crate::document::write_independent_workbook(&mut out,|out|self.write_workbook_sheets(out,false));
         out
+    }
+    pub(crate) fn visual_metadata_json(&self)->String{
+        crate::semantic::visual_metadata_envelope(|out|out.push_str("[]"),|out|{
+            for (i,sheet) in self.sheets.iter().enumerate(){
+                if i>0{out.push(',');}
+                let (doc,_)=sheet.row_document(0);
+                doc.write_visual_sheet(out,0,sheet.render_row_count());
+            }
+        })
     }
     pub(crate) fn summary_json(&self)->String{
         crate::semantic::summary_envelope(false,|out|out.push_str("[]"),|out|{
