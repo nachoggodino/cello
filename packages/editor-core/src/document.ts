@@ -1,5 +1,5 @@
 import { parseDocument } from "../../core/src/internal.js";
-import type { EditorCommandResult, EditorDiagnostic, EditorDocument, EditorSheet, EditorSheetSourceLocation, EditorWorkbook } from "./model.js";
+import type { EditorCommandResult, EditorDocument, EditorSheet, EditorSheetSourceLocation, EditorWorkbook } from "./model.js";
 import { rejectExternalSource } from "./options.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
 import { aliasesEqual, persistedWorkbooksEqual, sheetEqual, viewsEqual } from "./equality.js";
