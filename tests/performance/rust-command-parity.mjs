@@ -289,6 +289,29 @@ console.log("Default declaration edits preserve inherited-cell rejection and sou
        assert.equal(retained.getSnapshot().source,locked);
        assert.equal(retained.execute({type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:0},mode:"content",source:"9"}).ok,true);
        assert.equal(accepted,cases.length+1);
+       const batchSource="@sheet Batch\n@header | A | B |\n| 2 | 3 |\n// preserve\n| 4 | 5 |";
+       retained.setSource(batchSource);
+       reference.setSource(batchSource);
+       const batch={type:"batch",commands:[
+         {type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:0},source:"9",mode:"content"},
+         {type:"batch",commands:[{type:"update-cell",address:{sheetIndex:0,rowIndex:2,colIndex:1},source:"=A*2",mode:"source"}]},
+         {type:"set-sheet-columns",sheetIndex:0,mode:"fit"}
+       ]};
+       const expected=reference.execute(batch),actual=retained.execute(batch);
+       assert.equal(expected.ok,true,expected.message);
+       assert.equal(actual.ok,true,actual.message);
+       assert.equal(actual.source,expected.source);
+       assert.deepEqual(actual.document.workbook,expected.document.workbook);
+       assert.equal(accepted,cases.length+2);
+       const invalid={type:"batch",commands:[batch.commands[0],{type:"remove-sheet",sheetIndex:42}]};
+       const before=retained.getSnapshot();
+       assert.equal(retained.execute(invalid).ok,false);
+       assert.equal(retained.getSnapshot(),before);
+       assert.equal(backend.tryParse(before.source).source,before.source);
+       assert.equal(retained.undo("visual"),true);
+       assert.equal(retained.getSnapshot().source,batchSource);
+       assert.equal(retained.redo("visual"),true);
+       assert.equal(retained.getSnapshot().source,actual.source);
      }finally{backend.dispose();}
    }
  }finally{rmSync(dir,{recursive:true,force:true});}

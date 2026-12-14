@@ -1381,6 +1381,15 @@ impl<'a> Workbook<'a>{
         Ok(text)
     }
 
+    /// Materializing the implicit sheet adds one physical source line but
+    /// leaves every semantic value, alias and formula reference unchanged.
+    pub(crate) fn expect_declaration_line(&mut self) {
+        for sheet in &mut self.sheets {
+            if sheet.external {continue;}
+            for row in &mut sheet.rows {if row.line>0 {row.line+=1;}}
+        }
+    }
+
     pub(crate) fn expect_rename(&mut self,sheet:usize,name:&'a str)->Result<(),&'static str>{
         if !self.diagnostics.is_empty() || name.is_empty() || trim(name)!=name || name.contains(['|','[',']','\r','\n']){return Err("unsupported name");}
         if self.sheets.iter().enumerate().any(|(i,s)|i!=sheet&&identity(s.name)==identity(name)){return Err("duplicate sheet identity");}

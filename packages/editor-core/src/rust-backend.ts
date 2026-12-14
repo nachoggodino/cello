@@ -1,5 +1,5 @@
-// Temporary cutover adapter: Rust owns parsing and supported commands; the
-// reference editor still checks command semantics and owns UI state.
+// Host adapter for native document operations; UI state and the remaining
+// cutover fallbacks are owned by editor-core.
 import type { EditorDocumentCommand } from "./document-command-model.js";
 import type { ParsedCelloDocument, WorkbookAst } from "../../core/src/shared/types.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
@@ -8,7 +8,9 @@ import type { WasmHost, WasmDocument, WasmCellEdit, WasmComputedCell, WasmHistor
 
 import type { ProjectEditorView, RenderEditorBody } from "./execute-command.js";
 import type { DescribeEditorDocument } from "./document.js";
-import { createEditorWorkbookFromProjection } from "./workbook.js";
+import { createEditorWorkbookFromAst, createEditorWorkbookFromProjection } from "./workbook.js";
+import { validateEditorDocumentCommand } from "./validate-command.js";
+import { parsePersistedEditorCommand, createPersistedEditorCommand } from "./persisted-command.js";
 import type { RowNode } from "../../core/src/shared/types.js";
 
 type Layout = "compact" | "pretty";
@@ -59,6 +61,7 @@ function supportsCommand(command: EditorDocumentCommand): boolean {
     case "toggle-row-wrap":
     case "set-row-height":
     case "clear-range":
+    case "batch":
       return true;
     default:
       return false;
@@ -292,7 +295,31 @@ export function createRustCommandBackend(host: WasmHost): RustCommandBackend {
       if (!supportsCommand(command)) return undefined;
       try {
         const document = synchronize(source);
-        if (!document || !executeCommand(document, command, layout)) return undefined;
+        if (!document) return undefined;
+        if (command.type === "batch") {
+          // A compound command uses a disposable native transaction. The
+          // live revision and the HF graph stay untouched until every leaf
+          // has succeeded. No TypeScript workbook reducer runs here.
+          if (!parsePersistedEditorCommand(createPersistedEditorCommand(command)).ok) return undefined;
+          const pending = [...command.commands].reverse();
+          const candidate = host.open(source, true);
+          try {
+            candidate.detachHistory();
+            let count = 0;
+            while (pending.length) {
+              if (++count > 1000) return undefined;
+              const leaf = pending.pop()!;
+              if (leaf.type === "batch") {
+                pending.push(...[...leaf.commands].reverse());
+                continue;
+              }
+              if (validateEditorDocumentCommand(createEditorWorkbookFromAst(candidate.workbook()), leaf) ||
+                  !supportsCommand(leaf) || !executeCommand(candidate, leaf, layout)) return undefined;
+            }
+            const result = candidate.source();
+            if (!document.replace(document.revision, result)) return undefined;
+          } finally { candidate.close(); }
+        } else if (!executeCommand(document, command, layout)) return undefined;
         currentSource = document.source();
         return currentSource;
       } catch {

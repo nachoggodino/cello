@@ -23,3 +23,24 @@ for(const layout of ["compact","pretty"]){
   }finally{rs.close();}
 }
 console.log("Sheet addition/removal, generated name collision and reversible history parity passed.");
+
+for(const layout of ["compact","pretty"]){
+  for(const source of ["| 1 | 2 |", "// keep\r\n@header | A | B |\r\n| 2 | =A*3 |"]){
+    for(const [command,apply] of [
+      [{type:"rename-sheet",sheetIndex:0,name:"Renamed"},rs=>rs.renameSheet(0,0,"Renamed")],
+      [{type:"set-sheet-columns",sheetIndex:0,mode:"fit"},rs=>rs.setSheetLayout(0,0,"columns",true)],
+      [{type:"add-sheet"},rs=>rs.appendSheet(0,layout)]
+    ]){
+      const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+      try{
+        const expected=ts.execute(command);
+        assert.equal(expected.ok,true,expected.message);
+        assert.equal(apply(rs),true,JSON.stringify(command));
+        assert.equal(rs.source(),expected.source,source+" "+JSON.stringify(command));
+        assert.equal(rs.undo(rs.revision),true);
+        assert.equal(rs.source(),source);
+      }finally{rs.close();}
+    }
+  }
+}
+console.log("Implicit sheet materialization, source preservation and undo parity passed.");

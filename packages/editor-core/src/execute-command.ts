@@ -68,16 +68,9 @@ export function executeWithViewLocks(
       return { ok: true, source, document: candidate };
     }
   }
-  const validationMessage = validateEditorDocumentCommand(document.workbook, command);
-  if (validationMessage) {
-    return {
-      ok: false,
-      reason: "invalid-command",
-      message: validationMessage,
-      document
-    };
-  }
   const before = document.workbook;
+  const validationMessage = command.type === "batch" ? undefined : validateEditorDocumentCommand(before, command);
+  if (validationMessage) return { ok: false, reason: "invalid-command", message: validationMessage, document };
   const lockFailure = (nextWorkbook: typeof before): EditorCommandResult | undefined => {
     for (const [index, sheet] of before.sheets.entries()) {
       const next = nextWorkbook.sheets[index];
@@ -112,6 +105,10 @@ export function executeWithViewLocks(
       // Only commands not yet represented by the native planner use the
       // temporary cutover path; accepted native mutations never use it.
     }
+  }
+  if (command.type === "batch") {
+    const message = validateEditorDocumentCommand(before, command);
+    if (message) return { ok: false, reason: "invalid-command", message, document };
   }
   const nextWorkbook = reduceEditorDocumentCommand(before, command);
   return lockFailure(nextWorkbook) ?? applyWorkbookPatch(document, nextWorkbook, options, experimentalBackend?.tryParse);

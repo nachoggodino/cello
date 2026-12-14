@@ -833,10 +833,16 @@ pub(crate) fn with_header_command<T>(source:&str,index:usize,columns:&[usize],op
 
 pub(crate) fn with_sheet_layout<T>(source:&str,index:usize,columns:Option<Option<&'static str>>,rows:Option<Option<&'static str>>,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
-    let declaration=doc.sheets.get(index).and_then(|s|s.declaration.as_ref()).ok_or("explicit sheet required")?;
-    let text=doc.workbook.expect_sheet_layout(index,columns,rows)?;
-    let start=byte_at_utf16(source,declaration.span.start)?;
-    let end=byte_at_utf16(source,declaration.span.end)?;
+    let sheet=doc.sheets.get(index).ok_or("sheet address")?;
+    let mut text=doc.workbook.expect_sheet_layout(index,columns,rows)?;
+    let (start,end)=if let Some(declaration)=&sheet.declaration{
+        (byte_at_utf16(source,declaration.span.start)?,byte_at_utf16(source,declaration.span.end)?)
+    }else{
+        let point=byte_at_utf16(source,sheet.span.start)?;
+        text.push_str(if source.contains("\r\n"){"\r\n"}else{"\n"});
+        doc.workbook.expect_declaration_line();
+        (point,point)
+    };
     let mut next=String::with_capacity(source.len()+text.len());
     next.push_str(&source[..start]);next.push_str(&text);next.push_str(&source[end..]);
     finish(next,&doc.workbook)
@@ -845,13 +851,19 @@ pub(crate) fn with_sheet_layout<T>(source:&str,index:usize,columns:Option<Option
 pub(crate) fn with_rename<T>(source:&str,sheet_index:usize,name:&str,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
     let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;
-    let declaration=sheet.declaration.as_ref().ok_or("implicit sheet")?;
     if sheet.external.is_some(){return Err("external sheet");}
-    let start=byte_at_utf16(source,declaration.name.start)?;
-    let end=byte_at_utf16(source,declaration.name.end)?;
+    let name=name.trim_matches(ws);
     doc.workbook.expect_rename(sheet_index,name)?;
-    let mut next=String::with_capacity(source.len()+name.len());
-    next.push_str(&source[..start]);next.push_str(name);next.push_str(&source[end..]);
+    let (start,end,text)=if let Some(declaration)=&sheet.declaration{
+        (byte_at_utf16(source,declaration.name.start)?,byte_at_utf16(source,declaration.name.end)?,name.to_owned())
+    }else{
+        let point=byte_at_utf16(source,sheet.span.start)?;
+        let ending=if source.contains("\r\n"){"\r\n"}else{"\n"};
+        doc.workbook.expect_declaration_line();
+        (point,point,format!("@sheet {name}{ending}"))
+    };
+    let mut next=String::with_capacity(source.len()+text.len());
+    next.push_str(&source[..start]);next.push_str(&text);next.push_str(&source[end..]);
     finish(next,&doc.workbook)
 }
 
@@ -893,11 +905,16 @@ impl Document<'_>{
 
 pub(crate) fn with_append_sheet<T>(source:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
-    if doc.sheets.is_empty()||doc.sheets.iter().any(|s|s.declaration.is_none()||s.external.is_some()){return Err("unsupported sheet addition");}
+    if doc.sheets.is_empty()||doc.sheets.iter().any(|s|s.external.is_some()){return Err("unsupported sheet addition");}
     let name=doc.workbook.next_sheet_name();
     doc.workbook.expect_append_sheet(&name)?;
     let ending=if source.contains("\r\n"){"\r\n"}else{"\n"};
     let mut next=source.to_owned();
+    if let Some(sheet)=doc.sheets.first().filter(|s|s.declaration.is_none()){
+        let point=byte_at_utf16(source,sheet.span.start)?;
+        next.insert_str(point,&format!("@sheet {}{ending}",sheet.name));
+        doc.workbook.expect_declaration_line();
+    }
     if !source.ends_with(ending){next.push_str(ending);}
     next.push_str(ending);next.push_str("@sheet ");next.push_str(&name);
     finish(format_changed(source,&next,layout)?,&doc.workbook)
