@@ -299,12 +299,12 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
       try {
         const document = synchronize(source);
         if (!document) return undefined;
-        if (command.type === "batch") {
+        if (command.type === "batch" || (command.type === "update-default" && command.ensureHeader)) {
           // A compound command uses a disposable native transaction. The
           // live revision and the HF graph stay untouched until every leaf
           // has succeeded. No TypeScript workbook reducer runs here.
           if (!parsePersistedEditorCommand(createPersistedEditorCommand(command)).ok) return undefined;
-          const pending = [...command.commands].reverse();
+          const pending = command.type === "batch" ? [...command.commands].reverse() : [command];
           const candidate = host.open(source, !inputs.length, inputs, options);
           try {
             candidate.detachHistory();
@@ -316,8 +316,13 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
                 pending.push(...[...leaf.commands].reverse());
                 continue;
               }
-              if (validateEditorDocumentCommand(createEditorWorkbookFromAst(candidate.workbook()), leaf) ||
-                  !supportsCommand(leaf) || !executeCommand(candidate, leaf, layout)) return undefined;
+              const workbook = createEditorWorkbookFromAst(candidate.workbook());
+              if (validateEditorDocumentCommand(workbook, leaf) || !supportsCommand(leaf)) return undefined;
+              if (leaf.type === "update-default" && leaf.ensureHeader &&
+                  !workbook.sheets[leaf.sheetIndex]?.rows.some(row => row.kind === "header")) {
+                if (!candidate.editHeader(candidate.revision,leaf.sheetIndex,[0],"header","","",layout)) return undefined;
+              }
+              if (!executeCommand(candidate, leaf, layout)) return undefined;
             }
             const result = candidate.source();
             if (!document.replace(document.revision, result)) return undefined;

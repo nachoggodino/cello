@@ -35,6 +35,29 @@ describe("editor session", () => {
     expect(first.sheets[0]?.rows[0]?.cells[0]?.raw).toBe("1");
   });
 
+  it("never executes a rejected native command through the reference reducer", () => {
+    const source = "@sheet S\n| 1 |";
+    const tryCommand = vi.fn(() => undefined);
+    const session = createEditorSession({
+      source,
+      experimentalBackend: {
+        tryCommand,
+        tryDescribe(text) {
+          const ast = parse(text);
+          return {
+            summary: { sheets: ast.sheets.map(({ name, views }) => ({ name, views })), diagnostics: ast.diagnostics, hasExternalSources: false },
+            materialize: () => parseDocument(text)
+          };
+        }
+      }
+    });
+    const before = session.getSnapshot();
+    expect(session.execute({ type: "add-row", sheetIndex: 0 }).ok).toBe(false);
+    expect(session.execute({ type: "batch", commands: [{ type: "add-sheet" }] }).ok).toBe(false);
+    expect(tryCommand).toHaveBeenCalledTimes(2);
+    expect(session.getSnapshot()).toBe(before);
+  });
+
   it("uses retained metadata without loading row data and materializes old snapshots independently", () => {
     const materialize = vi.fn((source: string) => parseDocument(source));
     const session = createEditorSession({

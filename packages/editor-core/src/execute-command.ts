@@ -81,13 +81,18 @@ export function executeWithViewLocks(
       if (source !== undefined) {
         const next = source === document.source ? document : createEditorDocument(
           source, options, experimentalBackend.tryParse, experimentalBackend.tryDescribe);
-        if (next.summary && next.diagnostics.every(diagnostic => diagnostic.code === "skipped-non-row-line")) candidate = next;
+        if (next.summary) candidate = next;
+        else experimentalBackend.tryDescribe?.(document.source, true);
       }
-    } catch { /* Temporary unsupported-command path. */ }
+    } catch { experimentalBackend.tryDescribe?.(document.source, true); }
   }
   if (!candidate) {
-    const message = validate();
+    // A native rejection is final; never run the reference reducer against
+    // a retained revision, even for compound or malformed commands.
+    const native = document.summary && experimentalBackend;
+    const message = native && command.type === "batch" ? undefined : validate();
     if (message) return { ok: false, reason: "invalid-command", message, document };
+    if (native) return { ok: false, reason: "unsupported-source-region", message: "The native engine rejected this command.", document };
   }
   const nextWorkbook = candidate?.workbook ?? reduceEditorDocumentCommand(before, command);
   for (const [index, sheet] of before.sheets.entries()) {
