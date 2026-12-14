@@ -71,6 +71,7 @@ class EditorSessionStore implements EditorSession {
     const document = this.#createDocument(options.source);
     this.#tableViews = createInitialTableViews(document);
     this.#snapshot = this.#makeSnapshot(document, 0, resolveActiveSheetName(document, options.activeSheetName), this.#documentOptions.sourceLayout ?? "compact");
+    this.#activateHistory();
   }
 
   readonly getSnapshot = (): EditorSessionSnapshot => this.#snapshot;

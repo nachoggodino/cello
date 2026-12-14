@@ -310,3 +310,12 @@ test("hosted HTML filters reuse the retained evaluated Rust projection", async (
   await expect(iframe.locator("tbody")).toContainText("9");
   await expect(iframe.locator("tbody")).not.toContainText("Pear");
 });
+
+
+test("does not start a reference editor if the canonical WASM asset fails", async ({ page }) => {
+  await page.route("**/cello-core.wasm", route => route.abort());
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("Could not initialize the Cello engine");
+  await expect(page.locator(".cm-content")).toHaveCount(0);
+  await expect(page.locator(".appShell")).toHaveCount(0);
+});
