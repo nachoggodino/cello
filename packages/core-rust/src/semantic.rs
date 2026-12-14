@@ -90,6 +90,7 @@ enum DiagnosticLocation<'a> {
     Declaration { line: usize, namespace: Option<&'a str> },
     Identity { sheet: Option<&'a str>, line: Option<usize> },
     View { sheet: &'a str, line: usize },
+    ForeignRow { sheet: &'a str, line: usize },
 }
 
 type Anchor = Option<(usize, usize)>;
@@ -430,6 +431,10 @@ pub(crate) fn external_requests(source:&str)->Result<String,&'static str>{
     serde_json::to_string(&requests).map_err(|_|"external request encoding")
 }
 
+fn unclosed_quote(sheet:&str,line:usize)->Diagnostic<'_>{
+    Diagnostic{code:"foreign-format-error",message:"Unclosed quoted field. Multiline delimited fields are unsupported.".into(),location:DiagnosticLocation::ForeignRow{sheet,line}}
+}
+
 fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],mut requests:Option<&mut Vec<&'a str>>)->Result<Workbook<'a>,&'static str>{
     let mut book = Workbook { sheets: Vec::new(), aliases: Vec::new(), diagnostics: Vec::new() };
     let mut headers: Vec<Header<'_>> = Vec::new();
@@ -491,7 +496,8 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],mut requests:Opti
             let mut total = 0usize;
             for (index, raw) in input.text.split_terminator('\n').enumerate() {
                 if index >= 100_000 { return Err("external row limit"); }
-                if let Some(values) = fields(sheet.format, raw)? {
+                if let Some((values,unclosed)) = fields(sheet.format, raw)? {
+                    if unclosed {book.diagnostics.push(unclosed_quote(sheet.name,index+1));}
                     total = total.checked_add(values.len()).ok_or("external cell limit")?;
                     if values.len() > 1024 || total > 1_000_000 { return Err("external cell limit"); }
                     append_foreign(sheet, &mut headers, raw, values, index + 1)?;
@@ -502,7 +508,8 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],mut requests:Opti
         if sheet.format != Format::Native {
             if sheet.external { return Err("mixed external and inline rows"); }
             if sheet.format == Format::Json { json_buffers.last_mut().unwrap().push(raw_line); continue; }
-            if let Some(values) = fields(sheet.format, raw_line)? {
+            if let Some((values,unclosed)) = fields(sheet.format, raw_line)? {
+                if unclosed {book.diagnostics.push(unclosed_quote(sheet.name,line_index+1));}
                 append_foreign(sheet, &mut headers, raw_line, values, line_index + 1)?;
             }
             continue;
@@ -814,6 +821,7 @@ impl Workbook<'_> {
             match &d.location {
                 DiagnosticLocation::Syntax { .. } | DiagnosticLocation::Declaration { .. } | DiagnosticLocation::FormulaModifier { .. } | DiagnosticLocation::View { .. } => out.push_str(r#"{"level":"warning","severity":"warning","stage":"parse","category":"syntax","code":"#),
                 DiagnosticLocation::Identity { .. } => out.push_str(r#"{"level":"error","severity":"error","stage":"parse","category":"identity","code":"#),
+                DiagnosticLocation::ForeignRow { .. } => out.push_str(r#"{"level":"error","severity":"error","stage":"parse","category":"format","code":"#),
             }
             string(out, d.code);
             out.push_str(r#","message":"#); string(out, &d.message);
@@ -834,7 +842,7 @@ impl Workbook<'_> {
                     write!(out,r#","line":{},"primary":{{"line":{}}}"#,line,line).unwrap();
                     if let Some(namespace)=namespace{out.push_str(r#","context":{"namespace":"#);string(out,namespace);out.push('}');}
                 }
-                DiagnosticLocation::View { sheet,line } => {
+                DiagnosticLocation::View { sheet,line } | DiagnosticLocation::ForeignRow { sheet,line } => {
                     out.push_str(r#","sheet":"#);string(out,sheet);
                     write!(out,r#","line":{}"#,line).unwrap();
                 }

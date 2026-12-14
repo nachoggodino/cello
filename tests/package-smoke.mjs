@@ -101,3 +101,8 @@ assert.equal((await pending.finish()).valid,true);
 assert.equal(pending.finish(),pending.finish());
 assert.equal(reads,9);
 assert.equal(runtime.prepareValidation("@sheet Literal\n| 2 |").requiresEvaluation,false);
+
+const malformedCsv='@sheet Data [csv]\nname,amount\n"Ana, Luis,12\nMadrid,5';
+assert.deepEqual(runtime.parseDocument(malformedCsv),cello.parseDocument(malformedCsv));
+assert.throws(()=>runtime.parse(malformedCsv,{strict:true}),/Unclosed quoted field/);
+assert.equal((await runtime.validate(malformedCsv)).valid,false);

@@ -113,7 +113,7 @@ pub fn external_text<'a>(format: Format, path: &str, inputs: &[ExternalInput<'a>
     Ok(input)
 }
 
-fn delimited(line: &str, delimiter: char) -> Result<Vec<Cow<'_, str>>, &'static str> {
+fn delimited(line: &str, delimiter: char) -> (Vec<Cow<'_, str>>,bool) {
     let mut values = Vec::new();
     let mut start = 0;
     let mut quoted = false;
@@ -135,9 +135,8 @@ fn delimited(line: &str, delimiter: char) -> Result<Vec<Cow<'_, str>>, &'static 
             buffer.push(ch);
         }
     }
-    if quoted { return Err("unclosed delimited quote"); }
     values.push(finish_field(owned, &line[start..]));
-    Ok(values)
+    (values,quoted)
 }
 
 fn finish_field<'a>(owned: Option<String>, raw: &'a str) -> Cow<'a, str> {
@@ -153,17 +152,17 @@ fn finish_field<'a>(owned: Option<String>, raw: &'a str) -> Cow<'a, str> {
     }
 }
 
-pub fn fields(format: Format, raw: &str) -> Result<Option<Vec<Cow<'_, str>>>, &'static str> {
+pub fn fields(format: Format, raw: &str) -> Result<Option<(Vec<Cow<'_, str>>,bool)>, &'static str> {
     match format {
         Format::Native | Format::Json => Err("not a row-oriented foreign format"),
-        Format::Delimited { delimiter, .. } => delimited(raw, delimiter).map(Some),
+        Format::Delimited { delimiter, .. } => Ok(Some(delimited(raw, delimiter))),
         Format::Markdown => {
             let line = trim(raw);
             if !line.contains('|') || line.chars().filter(|ch| *ch != ' ').all(|ch| matches!(ch, ':' | '-' | '|')) { return Ok(None); }
             let mut values: Vec<_> = line.split('|').map(trim).collect();
             if values.first() == Some(&"") { values.remove(0); }
             if values.last() == Some(&"") { values.pop(); }
-            Ok(Some(values.into_iter().map(Cow::Borrowed).collect()))
+            Ok(Some((values.into_iter().map(Cow::Borrowed).collect(),false)))
         }
     }
 }

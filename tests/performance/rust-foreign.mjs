@@ -6,7 +6,8 @@ import { makeFormatter } from "./rust-wasm-host.mjs";
 const host = await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 const cases = [
   ...["multi-csv-noheader-coords", "multi-csv-regional-rollup", "multi-excel-budget-rollup", "multi-markdown-scoreboard", "multi-semicolon-custom-delim", "multi-tsv-ops-rollup"].map(name => [name, readFileSync("tests/e2e/fixtures/" + name + ".cel", "utf8")]),
-  ["quoted-csv", '@sheet Data [csv]\r\nname,amount\r\n"Ana, Luis",12\r\n"TRUE", 1\r\n']
+  ["quoted-csv", '@sheet Data [csv]\r\nname,amount\r\n"Ana, Luis",12\r\n"TRUE", 1\r\n'],
+  ["unclosed-quote", '@sheet Data [csv]\r\nname,amount\r\n"Ana, Luis,12\r\nMadrid,5\r\n@sheet Report\r\n| =1+1 |']
 ];
 for (const [name, source] of cases) {
   const expected = JSON.parse(JSON.stringify(parseDocument(source)));
@@ -40,3 +41,10 @@ for (const name of external) {
 writeFileSync("rust-experiment-results/foreign.json",JSON.stringify({inline:cases.map(([name])=>name),external},null,2));
 const summary = "\n## Phase 9: foreign sheets\n\nExact inline native document, WASM and formatting parity: " + cases.length + " cases; host-supplied external parity: " + external.length + " cases.\n";
 console.log(summary); appendFileSync("rust-experiment-results/summary.md",summary);
+
+const badExternalSource="@sheet Data [csv]\n-> data.csv\n@sheet Report\n| =1+1 |";
+const badExternalText='name,amount\n"Ana, Luis,12\nMadrid,5\n';
+const badExpected=parseDocument(badExternalSource,{readExternalSource:()=>badExternalText});
+const badDependency=badExpected.dependencies[0];
+assert.deepEqual(host.parseDocument(badExternalSource,[{path:"data.csv",resolvedPath:badDependency.resolvedPath,text:badExternalText}]),badExpected);
+assert.equal(badExpected.workbook.diagnostics[0].code,"foreign-format-error");
