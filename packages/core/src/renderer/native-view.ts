@@ -50,8 +50,23 @@ export interface NativeViewEngine {
 export async function createNativeViewEngine(encoded: string): Promise<NativeViewEngine> {
   const compressed = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
   const bytes = await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-  const { instance } = await WebAssembly.instantiate(bytes);
-  const exports = instance.exports as unknown as ProjectionExports;
+  let exports: ProjectionExports;
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const { instance } = await WebAssembly.instantiate(bytes, {
+    cello_host: {
+      parse_number(pointer: number, length: number) {
+        return Number(decoder.decode(new Uint8Array(exports.memory.buffer, pointer, length)));
+      },
+      format_number(value: number) {
+        const text = encoder.encode(String(value));
+        const pointer = exports.allocate(text.length);
+        new Uint8Array(exports.memory.buffer, pointer, text.length).set(text);
+        // Ownership transfers to the Rust projection primitive.
+        return (BigInt(text.length) << 32n) | BigInt(pointer >>> 0);
+      }
+    }
+  });
+  exports = instance.exports as unknown as ProjectionExports;
   function withInput<T>(bytes: Uint8Array, run: (pointer: number, length: number) => T): T {
     const pointer = exports.allocate(bytes.length);
     try {

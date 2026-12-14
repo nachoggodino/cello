@@ -29,6 +29,25 @@ try{
   }
   assert.equal(session.revision,0);
 }finally{session.close();}
+// The HTML module must match the retained projection for numeric conversion,
+// mixed scalar ordering, section boundaries and malformed filters.
+const standaloneBundle=await build({entryPoints:["packages/core/src/renderer/native-view.ts"],bundle:true,format:"esm",platform:"node",write:false});
+const {createNativeViewEngine}=await import("data:text/javascript;base64,"+Buffer.from(standaloneBundle.outputFiles[0].text).toString("base64"));
+const {TABLE_VIEW_ENGINE_WASM}=await import("../../packages/core/src/renderer/table-view-engine.generated.js");
+const standalone=await createNativeViewEngine(TABLE_VIEW_ENGINE_WASM);
+const numbers="@sheet Numeric\n@header | Value | Name |\n| -0 | Zero |\n| 1e-7 | Small |\n| 1e21 | Large |\n| -1.25 | Negative |\n| 16 | Hex |\n| TRUE | Bool |\n| | Blank |\n@header | Value | Name |\n| 2 | Item 10 |\n| 10 | Item 2 |";
+const numberRows=rows(parseDocument(numbers));
+const retainedNumbers=host.open(numbers);
+try{
+  for(const rules of [[{filter:"=0"}],[{filter:"1e-7"}],[{filter:"1e+21"}],[{filter:">=0x10"}],[{filter:">=0b10"}],[{filter:">=0o10"}],[{filter:">=not-a-number"}],[{filter:"is:blank"}],[{filter:"is:notblank",sort:"desc"}],[{}, {sort:"asc"}],[{sort:"asc"}],[]]){
+    const expected=projectTableView(numberRows,rules);
+    assert.deepEqual(standalone.project(numberRows,rules),expected,JSON.stringify(rules));
+    assert.deepEqual(retainedNumbers.projectCollated(0,rules),expected,JSON.stringify(rules));
+  }
+  for(const filter of [">0x10",">0b1",">0o2",">1e-7",">",">abc",">Infinity","=0","*a*","is:blank"]){
+    assert.equal(standalone.filterValid(filter),host.filterValid(filter),filter);
+  }
+}finally{retainedNumbers.close();}
 const formula=host.open("@sheet S\n| =1+1 |");
 try{assert.throws(()=>formula.project(0,[{sort:"asc"}]));}finally{formula.close();}
 // Same text preparation is used for filters and host collation keys,

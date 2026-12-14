@@ -6,6 +6,32 @@ use crate::wasm_memory::packed_bytes;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
+// These are ECMAScript number primitives, not another filter engine.
+// The standalone host already provides Intl.Collator ranks. It also
+// provides Number and String conversions so a tiny projection-only link
+// need not contain the standard library's decimal conversion tables.
+#[link(wasm_import_module = "cello_host")]
+extern "C" {
+    fn parse_number(ptr:*const u8,len:usize)->f64;
+    fn format_number(value:f64)->u64;
+}
+
+pub(crate) fn finite_number(source:&str)->Option<f64>{
+    if source.is_empty(){return None;}
+    let n=unsafe{parse_number(source.as_ptr(),source.len())};
+    n.is_finite().then_some(n)
+}
+
+pub(crate) fn number_text(value:f64)->String{
+    let packed=unsafe{format_number(value)};
+    let ptr=(packed as u32) as *mut u8;
+    let len=(packed>>32) as usize;
+    // The host allocates through this module's allocate export and
+    // transfers the exact allocation to Rust. Number strings are UTF-8.
+    let bytes=unsafe{Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr,len))};
+    String::from_utf8(bytes.into_vec()).expect("host number text")
+}
+
 struct Input<'a>(&'a [u8]);
 impl<'a> Input<'a>{
     fn take(&mut self,len:usize)->Option<&'a [u8]>{

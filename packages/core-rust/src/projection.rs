@@ -1,6 +1,10 @@
 //! Projection over scalar semantic values. Text ordering is intentionally delegated
 //! to a host implementing the Cello Intl.Collator contract; do not approximate it.
-use crate::semantic::{ws,finite_number};
+use crate::semantic::ws;
+#[cfg(not(all(target_arch="wasm32",feature="standalone-projection")))]
+use crate::semantic::finite_number;
+#[cfg(all(target_arch="wasm32",feature="standalone-projection"))]
+use crate::projection_wasm::finite_number;
 use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -45,10 +49,16 @@ fn parse_filter(s: &str) -> Result<Option<Filter>, &'static str> {
 
 pub(crate) fn filter_valid(source:&str)->bool{parse_filter(source).is_ok_and(|f|f.is_some())}
 
+#[cfg(not(all(target_arch="wasm32",feature="standalone-projection")))]
+fn number_text(n:f64)->String { ryu_js::Buffer::new().format(n).to_owned() }
+
+#[cfg(all(target_arch="wasm32",feature="standalone-projection"))]
+use crate::projection_wasm::number_text;
+
 fn display(value: Scalar<'_>) -> Cow<'_, str> {
     match value {
         Scalar::Blank => Cow::Borrowed(""),
-        Scalar::Number(n) => Cow::Owned(ryu_js::Buffer::new().format(n).to_owned()),
+        Scalar::Number(n) => Cow::Owned(number_text(n)),
         Scalar::Boolean(true) => Cow::Borrowed("true"),
         Scalar::Boolean(false) => Cow::Borrowed("false"),
         Scalar::Text(s) => s,
