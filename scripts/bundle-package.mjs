@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -6,6 +6,8 @@ import { build } from "esbuild";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const outdir = resolve(root, "dist");
 const manifest = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
+const generated = "core/src/renderer/table-view-engine.generated.js";
+await copyFile(resolve(root, "packages", generated), resolve(outdir, generated));
 const paths = [
   ...Object.values(manifest.exports)
     .map((conditions) => conditions.import)

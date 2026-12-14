@@ -60,7 +60,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "npm run clean && tsc -p tsconfig.json && node scripts/bundle-package.mjs && npm run copy:assets && npm run rust:wasm -- --output dist/core/src/cello-core.wasm && npm run smoke:package",
+    "build": "npm run clean && npm run rust:wasm -- --output dist/core/src/cello-core.wasm && tsc -p tsconfig.json && node scripts/bundle-package.mjs && npm run copy:assets && npm run smoke:package",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
     "copy:assets": "node -e \"const fs=require('node:fs');fs.mkdirSync('dist/editor-react/src',{recursive:true});fs.copyFileSync('packages/editor-react/src/styles.css','dist/editor-react/src/styles.css')\"",
     "dev": "tsc -w -p tsconfig.json",
@@ -82,8 +82,6 @@
     "format:check": "prettier --check .",
     "docs:check": "node scripts/verify-docs.mjs",
     "docs:sync": "node scripts/verify-docs.mjs --write",
-    "table-view:sync": "node scripts/generate-table-view-engine.mjs",
-    "table-view:check": "node scripts/generate-table-view-engine.mjs --check",
     "test:browser": "playwright test --project=chromium",
     "test:browser:release": "playwright test",
     "test:vscode": "npm run test --workspace=cello-vscode && npm run compile --workspace=cello-vscode",

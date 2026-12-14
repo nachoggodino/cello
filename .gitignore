@@ -10,3 +10,5 @@ playwright-report
 rust-experiment-results/
 
 apps/playground/public/cello-core.wasm
+
+packages/core/src/renderer/table-view-engine.generated.js
