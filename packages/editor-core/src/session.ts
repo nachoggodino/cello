@@ -147,8 +147,8 @@ class EditorSessionStore implements EditorSession {
     }
   }
 
-  #createDocument(source: string): EditorDocument {
-    return createEditorDocument(source, this.#documentOptions, this.#experimentalBackend?.tryParse, this.#experimentalBackend?.tryDescribe);
+  #createDocument(source: string, retainInputs?: boolean): EditorDocument {
+    return createEditorDocument(source, this.#documentOptions, this.#experimentalBackend?.tryParse, this.#experimentalBackend?.tryDescribe, undefined, retainInputs);
   }
 
   readonly getDocumentOptions = (): Readonly<CreateEditorWorkbookOptions> => ({
@@ -252,7 +252,9 @@ class EditorSessionStore implements EditorSession {
       }
     }
     if (source === undefined) return false;
-    this.#publishWithoutHistory(source);
+    const document = this.#createDocument(source, mode === "visual");
+    this.#tableViews = reconcileTableViews(document, this.#tableViews);
+    this.#replaceSnapshot(this.#makeSnapshot(document, this.#snapshot.revision + 1, resolveActiveSheetName(document, this.#snapshot.activeSheetName), this.#snapshot.sourceLayout));
     return true;
   }
 
@@ -316,12 +318,6 @@ class EditorSessionStore implements EditorSession {
     }
     const activeSheetName = resolveActiveSheetName(options.document, this.#snapshot.activeSheetName);
     this.#replaceSnapshot(this.#makeSnapshot(options.document, this.#snapshot.revision + 1, activeSheetName, this.#documentOptions.sourceLayout ?? "compact"));
-  }
-
-  #publishWithoutHistory(source: string): void {
-    const document = this.#createDocument(source);
-    this.#tableViews = reconcileTableViews(document, this.#tableViews);
-    this.#replaceSnapshot(this.#makeSnapshot(document, this.#snapshot.revision + 1, resolveActiveSheetName(document, this.#snapshot.activeSheetName), this.#snapshot.sourceLayout));
   }
 
   #clearHistory(mode: EditorSessionMode): void {

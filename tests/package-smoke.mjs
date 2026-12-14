@@ -194,5 +194,11 @@ try{
   assert.equal(compound.document.workbook.sheets[1].rows[0].cells[0].raw,"4");
   assert.equal(compound.document.workbook.sheets[0].rows[1].cells[0].raw,"8");
   assert.equal(editor.getSnapshot().histories.visual.undoDepth,3);
+  assert.equal(editor.undo("visual"),true);
+  assert.equal(editor.getSnapshot().source,formula.source);
+  assert.equal(editor.getSnapshot().document.workbook.sheets[0].rows[1].cells[0].raw,"8");
+  assert.equal(editor.redo("visual"),true);
+  assert.equal(editor.getSnapshot().source,compound.source);
+  assert.equal(editor.getSnapshot().document.workbook.sheets[0].rows[1].cells[0].raw,"8");
   assert.equal(mutationReads,1);
 }finally{externalMutation.dispose();}

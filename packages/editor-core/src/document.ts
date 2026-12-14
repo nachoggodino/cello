@@ -22,9 +22,9 @@ export type DescribeEditorDocument = (source: string, retainInputs?: boolean) =>
   materializeWorkbook?(): EditorWorkbook;
 } | undefined;
 
-export function createEditorDocument(source: string, options: CreateEditorWorkbookOptions = {}, backend?: ParseEditorDocument, describe?: DescribeEditorDocument, projection?: EditorWorkbook): EditorDocument {
+export function createEditorDocument(source: string, options: CreateEditorWorkbookOptions = {}, backend?: ParseEditorDocument, describe?: DescribeEditorDocument, projection?: EditorWorkbook, retainInputs?: boolean): EditorDocument {
   const eligible = options.anonymousSheetName === undefined && options.strict !== true;
-  const retained = eligible ? describe?.(source) : undefined;
+  const retained = eligible ? describe?.(source, retainInputs) : undefined;
   if (retained) {
     const { summary, materialize } = retained;
     // External snapshots already have authoritative provenance; project
