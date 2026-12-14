@@ -1,7 +1,7 @@
-import type { CelloSourceLayout, WorkbookAst } from "../../core/src/internal.js";
+import type { CelloSourceLayout, WorkbookAst, Diagnostic } from "../../core/src/internal.js";
 import type { EditorDocumentCommand } from "./document-command-model.js";
 import type { ExperimentalCommandBackend, ProjectEditorView, RenderEditorBody } from "./execute-command.js";
-import type { EditorCommandResult, EditorDocument } from "./model.js";
+import type { ComputedCellValues, EditorCommandResult, EditorDocument } from "./model.js";
 import type { SheetTableViewState } from "./model.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
 
@@ -52,11 +52,19 @@ export type EditorSessionSourceResult =
       snapshot: EditorSessionSnapshot;
     };
 
+/** Revision-scoped calculation output; never retains the transferred AST. */
+export interface SemanticEvaluation {
+  values: ComputedCellValues;
+  diagnostics: readonly Diagnostic[];
+  ambiguous: boolean;
+}
+
 export interface EditorSession {
   getSnapshot: () => EditorSessionSnapshot;
   getDocumentOptions: () => Readonly<CreateEditorWorkbookOptions>;
   /** Internal migration boundary for semantic consumers; returns a transient AST. */
   getSemanticWorkbook?: (revision: number) => WorkbookAst | undefined;
+  getSemanticEvaluation?: (revision: number) => Promise<SemanticEvaluation> | undefined;
   projectView?: ProjectEditorView;
   renderBody?: RenderEditorBody;
   refreshBackend?: () => void;

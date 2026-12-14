@@ -1,5 +1,7 @@
 import type { CelloSourceLayout, WorkbookAst } from "../../core/src/internal.js";
 import { createEditorDocument } from "./document.js";
+import { evaluateOwned } from "../../core/src/evaluator/evaluate.js";
+import { computedCellValues } from "./evaluation.js";
 import { hasEditorVerticalMerges } from "./table-view.js";
 import { executeWithViewLocks } from "./execute-command.js";
 import type { ExperimentalCommandBackend, ProjectEditorView, RenderEditorBody, EditorHistoryBackend } from "./execute-command.js";
@@ -17,7 +19,8 @@ import type {
   EditorSessionMode,
   EditorSessionSnapshot,
   EditorSessionSourceOptions,
-  EditorSessionSourceResult
+  EditorSessionSourceResult,
+  SemanticEvaluation
 } from "./session-model.js";
 import { cloneTableViewState, getInitialSheetTableViewState, reconcileSheetTableViewState } from "./table-view-state.js";
 
@@ -54,6 +57,7 @@ class EditorSessionStore implements EditorSession {
   #tableViews: Record<string, SheetTableViewState>;
   #sourceHistoryGroup: string | undefined;
   #rustHistory: EditorHistoryBackend | undefined;
+  #semanticEvaluation: Promise<SemanticEvaluation> | undefined;
 
   constructor(options: CreateEditorSessionOptions) {
     this.#historyLimit = normalizeHistoryLimit(options.historyLimit);
@@ -75,6 +79,22 @@ class EditorSessionStore implements EditorSession {
   readonly getSemanticWorkbook = (revision: number): WorkbookAst | undefined => {
     if (!this.isCurrentRevision(revision) || this.#documentOptions.anonymousSheetName !== undefined || this.#documentOptions.strict === true) return undefined;
     return this.#experimentalBackend?.tryWorkbook?.(this.#snapshot.source);
+  };
+
+  readonly getSemanticEvaluation = (revision: number): Promise<SemanticEvaluation> | undefined => {
+    if (!this.isCurrentRevision(revision) ||
+        this.#snapshot.document.sourceMap.sheets.some(sheet => sheet.externalSources.length > 0)) return undefined;
+    if (this.#semanticEvaluation) return this.#semanticEvaluation;
+    const ast = this.getSemanticWorkbook(revision);
+    if (!ast) return undefined;
+    // Concurrent visual, preview and download consumers share the calculation,
+    // not the workbook. The owned AST is released after extracting results.
+    this.#semanticEvaluation = evaluateOwned(ast).then(evaluated => ({
+      values: computedCellValues(evaluated),
+      diagnostics: evaluated.diagnostics.filter(d => d.stage === "evaluate"),
+      ambiguous: evaluated.diagnostics.some(d => d.code === "ambiguous-workbook-identity")
+    }));
+    return this.#semanticEvaluation;
   };
 
   readonly projectView: ProjectEditorView = (source, sheet, rules, computed) => {
@@ -349,6 +369,7 @@ class EditorSessionStore implements EditorSession {
   }
 
   #replaceSnapshot(snapshot: EditorSessionSnapshot): void {
+    if (snapshot.document !== this.#snapshot.document) this.#semanticEvaluation = undefined;
     this.#snapshot = snapshot;
     for (const listener of this.#listeners) {
       listener();

@@ -201,6 +201,7 @@ test("Rust projects actual visual filters and evaluated cells", async ({ page })
 test("Rust renders hosted and downloadable HTML", async ({ page }) => {
   await page.addInitScript(() => {
     window.addEventListener("cello:rust-render",()=>{const el=document.documentElement;el.dataset.rustRender=String(Number(el.dataset.rustRender??0)+1);});
+    window.addEventListener("cello:rust-workbook",()=>{const el=document.documentElement;el.dataset.rustWorkbook=String(Number(el.dataset.rustWorkbook??0)+1);});
   });
   await page.goto("/");
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine","ready");
@@ -210,10 +211,15 @@ test("Rust renders hosted and downloadable HTML", async ({ page }) => {
   await expect(iframe.locator(".cello-sheet.active tbody")).toContainText("€0.33");
   await expect.poll(()=>page.locator("html").getAttribute("data-rust-render").then(Number)).toBeGreaterThan(0);
   const before=Number(await page.locator("html").getAttribute("data-rust-render"));
+  const workbookTransfers=await page.locator("html").getAttribute("data-rust-workbook");
+  expect(Number(workbookTransfers)).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  await expect(page.getByRole("gridcell", { name: "B2", exact: true })).toContainText("€0.33");
   const download=page.waitForEvent("download");
   await page.getByRole("button",{name:"Download HTML"}).click();
   await download;
   await expect.poll(()=>page.locator("html").getAttribute("data-rust-render").then(Number)).toBeGreaterThan(before);
+  await expect(page.locator("html")).toHaveAttribute("data-rust-workbook",workbookTransfers!);
 });
 
 test("Rust history retains incomplete source across parsing and recovery", async ({ page }) => {

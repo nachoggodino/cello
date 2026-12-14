@@ -174,9 +174,7 @@ function initializeCustomControls(frame: HTMLIFrameElement): void {
 async function renderDefaultPreview(session: EditorSession, source: string, revision: number, renderOptions: RenderOptions | undefined, embedScript: boolean) {
   const { renderWorkbookHtml, renderOwnedWorkbookHtml } = await import("../../core/src/renderer/render.js");
   const sessionOptions = session.getDocumentOptions();
-  const ast = renderOptions?.strict !== true && renderOptions?.baseDir === undefined && renderOptions?.readExternalSource === undefined
-    ? session.getSemanticWorkbook?.(revision)
-    : undefined;
+  const retained = renderOptions?.strict !== true && renderOptions?.baseDir === undefined && renderOptions?.readExternalSource === undefined;
   let project: ProjectPreviewSheet | undefined;
   const options = {
     ...(sessionOptions.baseDir === undefined ? {} : { baseDir: sessionOptions.baseDir }),
@@ -185,6 +183,16 @@ async function renderDefaultPreview(session: EditorSession, source: string, revi
     ...renderOptions,
     interactive: true
   };
+  if (retained) {
+    const { renderRetainedEditorHtml } = await import("../../editor-core/src/session-render.js");
+    const result = await renderRetainedEditorHtml(session, source, revision, options, embedScript, (computed, hosted) => {
+      if (hosted && session.projectView) {
+        project = (sheet, rules) => session.isCurrentRevision(revision) ? session.projectView?.(source, sheet, rules, computed) : undefined;
+      }
+    });
+    if (result) return { ...result, ...(project ? { project } : {}) };
+  }
+  const ast = retained ? session.getSemanticWorkbook?.(revision) : undefined;
   const result = ast
     ? await renderOwnedWorkbookHtml(ast, options, embedScript, (workbook, interactive, hosted) => {
       if (!session.isCurrentRevision(revision)) return undefined;

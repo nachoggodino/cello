@@ -3,6 +3,7 @@ import type { CellNode, DiagnosticCategory, DiagnosticCode, DiagnosticLevel, Eva
 import { buildWorkbookRefIndex, translateFormulaForEngine } from "./formula.js";
 
 interface HyperFormulaEngine {
+  destroy(): void;
   getSheetId(sheetName: string): number | null | undefined;
   getCellValue(address: { sheet: number; row: number; col: number }): unknown;
 }
@@ -31,7 +32,11 @@ export async function evaluateFormulaCells(output: WorkbookAst, options: Evaluat
     const refIndex = buildWorkbookRefIndex(output);
     const sheetsData = buildSheetsData(output, refIndex);
     const hf = ctor.buildFromSheets(sheetsData, { licenseKey: "gpl-v3" });
-    applyComputedValues(output, hf);
+    try {
+      applyComputedValues(output, hf);
+    } finally {
+      hf.destroy();
+    }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     pushEvaluationDiagnostic(output, "error", "formula-evaluation-error", "runtime", `Formula evaluation failed: ${message}`);

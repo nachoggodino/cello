@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   composeCellSource,
+  evaluateEditorWorkbookAst,
   createEditorDocument,
   DEFAULT_SHEET_NAME,
   getCellAddressKey,
@@ -37,6 +38,7 @@ import {
 import type {
   CellAddress,
   ColorModifierKey,
+  ComputedCellValues,
   CreateEditorWorkbookOptions,
   EditorCommandResult,
   EditorCommandTarget,
@@ -94,8 +96,6 @@ import type { CelloVisualEditorProps, ControlledCelloVisualEditorProps, SessionC
 
 export type { CelloVisualEditorLabels, CelloVisualEditorProps, ControlledCelloVisualEditorProps, SessionCelloVisualEditorProps } from "./types.js";
 
-import type { WorkbookAst } from "../../core/src/shared/types.js";
-
 const defaultTextColor = "#1f1e1b";
 const defaultFillColor = "#fffaf4";
 const defaultColumnWidthPlaceholder = "normal";
@@ -107,7 +107,7 @@ import type { ProjectEditorView } from "../../editor-core/src/execute-command.js
 
 interface InternalCelloVisualEditorProps extends ControlledCelloVisualEditorProps {
   document?: EditorDocument;
-  getSemanticWorkbook?: (source: string) => WorkbookAst | undefined;
+  getSemanticEvaluation?: (source: string) => Promise<ComputedCellValues> | undefined;
   projectView?: ProjectEditorView;
   executeCommand?: (command: EditorDocumentCommand) => EditorCommandResult;
   historyController?: VisualHistoryController;
@@ -136,10 +136,13 @@ function SessionCelloVisualEditor({
 }: SessionCelloVisualEditorProps) {
   const snapshot = useEditorSession(session);
   const sessionOptions = session.getDocumentOptions();
-  const getSemanticWorkbook = useCallback((source: string) => {
+  const getSemanticEvaluation = useCallback((source: string) => {
     if (source !== snapshot.source || baseDir !== undefined || readExternalSource !== undefined || strict === true) return undefined;
-    return session.getSemanticWorkbook?.(snapshot.revision);
-  }, [session, snapshot.source, snapshot.revision, baseDir, readExternalSource, strict]);
+    const shared = session.getSemanticEvaluation?.(snapshot.revision);
+    if (shared) return shared.then(result => result.values);
+    const ast = session.getSemanticWorkbook?.(snapshot.revision);
+    return ast ? evaluateEditorWorkbookAst(ast) : undefined;
+  }, [session, snapshot.source, snapshot.revision, snapshot.document, baseDir, readExternalSource, strict]);
   const projectView: ProjectEditorView = useCallback((source, sheet, rules, computed) => {
     if (source !== snapshot.source || baseDir !== undefined || readExternalSource !== undefined || strict === true) return undefined;
     return session.projectView?.(source, sheet, rules, computed);
@@ -149,7 +152,7 @@ function SessionCelloVisualEditor({
       source={snapshot.source}
       onSourceChange={ignoreSourceChange}
       document={snapshot.document}
-      getSemanticWorkbook={getSemanticWorkbook}
+      getSemanticEvaluation={getSemanticEvaluation}
       projectView={projectView}
       executeCommand={(command) => session.execute(command)}
       activeSheetName={snapshot.activeSheetName}
@@ -197,7 +200,7 @@ function ControlledCelloVisualEditor({
   sourceLayout,
   strict,
   document: providedDocument,
-  getSemanticWorkbook,
+  getSemanticEvaluation,
   projectView,
   executeCommand,
   historyController,
@@ -237,7 +240,7 @@ function ControlledCelloVisualEditor({
     },
     onSourceChange
   });
-  const computedValues = useComputedValues(editorDocument.source, parseOptions, getSemanticWorkbook);
+  const computedValues = useComputedValues(editorDocument.source, parseOptions, getSemanticEvaluation);
   const gridRef = useRef<HTMLDivElement>(null);
   const draggingSelectionRef = useRef(false);
   const completedEditRef = useRef<string | null>(null);

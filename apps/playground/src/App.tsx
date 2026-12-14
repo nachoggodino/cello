@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { renderWorkbookHtml, renderOwnedWorkbookHtml } from "../../../packages/core/src/renderer/render.js";
 import { computedCellValues } from "../../../packages/editor-core/src/evaluation.js";
+import { renderRetainedEditorHtml } from "../../../packages/editor-core/src/session-render.js";
 import type { Diagnostic } from "@cello/core";
 import { createEditorSession } from "@cello/editor-core";
 import type { EditorSession } from "@cello/editor-core";
@@ -505,16 +506,17 @@ function useDownloadWorkbook(session: EditorSession, sourceRevision: number, pre
     try {
       // The script-free iframe is hosted by React; a downloaded workbook needs its own controls.
       const { strict, baseDir, readExternalSource } = session.getDocumentOptions();
-      const ast=session.getSemanticWorkbook?.(revision);
       const options = {
         ...(strict === undefined ? {} : { strict }),
         ...(baseDir === undefined ? {} : { baseDir }),
         ...(readExternalSource === undefined ? {} : { readExternalSource })
       };
-      const { html } = ast
+      const retained = await renderRetainedEditorHtml(session, source, revision, options, true);
+      const ast = retained ? undefined : session.getSemanticWorkbook?.(revision);
+      const { html } = retained ?? (ast
         ? await renderOwnedWorkbookHtml(ast, options, true, (workbook, interactive, hosted) => session.isCurrentRevision(revision)
           ? session.renderBody?.(source, computedCellValues(workbook), interactive, hosted) : undefined)
-        : await renderWorkbookHtml(source, options, true);
+        : await renderWorkbookHtml(source, options, true));
       if (!session.isCurrentRevision(revision)) {
         return;
       }
