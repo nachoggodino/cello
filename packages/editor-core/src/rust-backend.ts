@@ -206,8 +206,21 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
       catch {history=undefined;return undefined;}
     },
     tryFormat(source, layout) {
-      try { return host.formatSource(source, layout); }
-      catch { return undefined; }
+      try {
+        const next=host.formatSource(source,layout);
+        if(next!==source && session && currentSource===source && inputs.length){
+          // Formatting is not an external refresh: keep the exact authorized
+          // input snapshot when the source layout alone changes.
+          const captured=inputs;
+          const replacement=host.open(next,false,captured);
+          if(!replacement.detachHistory()){replacement.close();return undefined;}
+          disposeDocument();
+          session=replacement;
+          currentSource=next;
+          inputs=captured;
+        }
+        return next;
+      } catch { return undefined; }
     },
     tryDescribe(source) {
       try {

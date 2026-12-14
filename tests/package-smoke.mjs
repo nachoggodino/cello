@@ -158,11 +158,13 @@ try{
   assert.equal(editor.getSnapshot().document.summary.hasExternalSources,false);
 }finally{externalEditor.dispose();}
 
-const externalFormatting=runtime.createEditorSession({source:externalEditorSource,baseDir:"/workspace",readExternalSource(){return "amount\n8\n";}});
+let formatReads=0;
+const externalFormatting=runtime.createEditorSession({source:externalEditorSource,baseDir:"/workspace",readExternalSource(){return "amount\n"+(++formatReads===1?8:99)+"\n";}});
 try{
   const result=externalFormatting.session.format("compact");
   assert.equal(result.ok,true,result.message);
   assert.equal(result.source,runtime.formatSource(externalEditorSource,{layout:"compact"}));
   assert.equal(result.document.summary.hasExternalSources,true);
   assert.equal(result.document.workbook.sheets[0].rows[1].cells[0].raw,"8");
+  assert.equal(formatReads,1);
 }finally{externalFormatting.dispose();}
