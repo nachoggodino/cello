@@ -91,7 +91,11 @@
     "rust:wasm": "node scripts/build-rust-wasm.mjs",
     "pretest": "npm run rust:wasm -- --output apps/vscode/dist/cello-core.wasm && npm run rust:wasm -- --output dist/core/src/cello-core.wasm",
     "precoverage:root": "npm run rust:wasm -- --output apps/vscode/dist/cello-core.wasm && npm run rust:wasm -- --output dist/core/src/cello-core.wasm",
-    "build:reference": "node scripts/bundle-package.mjs --reference"
+    "build:reference": "node scripts/bundle-package.mjs --reference",
+    "pretest:unit": "npm run pretest",
+    "pretest:it": "npm run pretest",
+    "pretest:e2e": "npm run pretest",
+    "pretest:watch": "npm run pretest"
   },
   "keywords": [
     "spreadsheet",

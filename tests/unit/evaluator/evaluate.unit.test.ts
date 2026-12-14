@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { evaluate } from "../../../packages/core/src/evaluator/evaluate.js";
-import { formulaCell, sheet, valueCell, workbook } from "../../helpers/ast.js";
+import { evaluate, parse } from "../../native-core.js";
 
 const buildFromSheetsMock = vi.fn();
 const destroyMock = vi.fn();
@@ -18,12 +17,9 @@ describe("evaluate (unit with mocked HyperFormula)", () => {
   });
 
   it("does not evaluate a workbook with ambiguous sheet identities", async () => {
-    const ast = workbook([
-      sheet({ name: "S", columns: 1, rows: [{ index: 1, kind: "data", sourceLine: 1, modifiers: [], cells: [formulaCell(1, 1, "=1+1")] }] }),
-      sheet({ name: "S", columns: 1, rows: [{ index: 1, kind: "data", sourceLine: 2, modifiers: [], cells: [valueCell(1, 1, 2)] }] })
-    ]);
+    const source = "@sheet S\n| =1+1 |\n@sheet S\n| 2 |";
 
-    const out = await evaluate(ast);
+    const out = await evaluate(source);
 
     expect(buildFromSheetsMock).not.toHaveBeenCalled();
     expect(out.diagnostics).toEqual(
@@ -32,19 +28,12 @@ describe("evaluate (unit with mocked HyperFormula)", () => {
   });
 
   it("skips HyperFormula when workbook has no formulas", async () => {
-    const ast = workbook([
-      sheet({
-        name: "S",
-        columns: 2,
-        rows: [{ index: 1, kind: "data", sourceLine: 1, modifiers: [], cells: [valueCell(1, 1, 1), valueCell(1, 2, 2)] }]
-      })
-    ]);
+    const source = "@sheet S\n| 1 | 2 |";
 
-    const out = await evaluate(ast);
+    const out = await evaluate(source);
 
     expect(buildFromSheetsMock).not.toHaveBeenCalled();
-    expect(out).toEqual(ast);
-    expect(out).not.toBe(ast);
+    expect(out).toEqual(parse(source));
   });
 
   it("maps sheet data to HyperFormula and writes computed values back", async () => {
@@ -59,14 +48,8 @@ describe("evaluate (unit with mocked HyperFormula)", () => {
       })
     });
 
-    const ast = workbook([
-      sheet({
-        name: "S",
-        columns: 3,
-        rows: [{ index: 1, kind: "data", sourceLine: 1, modifiers: [], cells: [valueCell(1, 1, 1), valueCell(1, 2, 2), formulaCell(1, 3, "=A1+B1")] }]
-      })
-    ]);
-    const out = await evaluate(ast);
+    const source = "@sheet S\n| 1 | 2 | =A1+B1 |";
+    const out = await evaluate(source);
 
     expect(buildFromSheetsMock).toHaveBeenCalledTimes(1);
     const callArg = buildFromSheetsMock.mock.calls[0][0] as Record<string, unknown>;
@@ -81,8 +64,8 @@ describe("evaluate (unit with mocked HyperFormula)", () => {
       getSheetId: vi.fn(() => 0),
       getCellValue: vi.fn(() => { throw new Error("read failed"); })
     });
-    const ast = workbook([sheet({ name: "S", columns: 1, rows: [{ index: 1, kind: "data", sourceLine: 1, modifiers: [], cells: [formulaCell(1, 1, "=1+1")] }] })]);
-    await expect(evaluate(ast, { strict: true })).rejects.toThrow("read failed");
+    const source = "@sheet S\n| =1+1 |";
+    await expect(evaluate(source, { strict: true })).rejects.toThrow("read failed");
     expect(destroyMock).toHaveBeenCalledOnce();
   });
 
@@ -91,8 +74,8 @@ describe("evaluate (unit with mocked HyperFormula)", () => {
       throw new Error("boom");
     });
 
-    const ast = workbook([{ ...sheet({ name: "S", columns: 1, rows: [{ index: 1, kind: "data", sourceLine: 1, modifiers: [], cells: [formulaCell(1, 1, "=1+1")] }] }) }]);
-    const out = await evaluate(ast);
+    const source = "@sheet S\n| =1+1 |";
+    const out = await evaluate(source);
     expect(out.diagnostics.some((d) => d.severity === "error" && d.message.includes("boom"))).toBe(true);
   });
 
@@ -101,8 +84,8 @@ describe("evaluate (unit with mocked HyperFormula)", () => {
       throw new Error("hard-fail");
     });
 
-    const ast = workbook([sheet({ name: "S", columns: 1, rows: [{ index: 1, kind: "data", sourceLine: 1, modifiers: [], cells: [formulaCell(1, 1, "=1+1")] }] })]);
-    await expect(evaluate(ast, { strict: true })).rejects.toThrow("hard-fail");
+    const source = "@sheet S\n| =1+1 |";
+    await expect(evaluate(source, { strict: true })).rejects.toThrow("hard-fail");
   });
 
   it("skips sheets that do not resolve to a HyperFormula sheet id", async () => {
@@ -112,8 +95,8 @@ describe("evaluate (unit with mocked HyperFormula)", () => {
       getCellValue: vi.fn(() => 123)
     });
 
-    const ast = workbook([sheet({ name: "S", columns: 1, rows: [{ index: 1, kind: "data", sourceLine: 1, modifiers: [], cells: [formulaCell(1, 1, "=1+1")] }] })]);
-    const out = await evaluate(ast);
+    const source = "@sheet S\n| =1+1 |";
+    const out = await evaluate(source);
     expect(out.sheets[0].rows[0].cells[0].computed).toBeUndefined();
   });
 
@@ -129,14 +112,8 @@ describe("evaluate (unit with mocked HyperFormula)", () => {
       })
     });
 
-    const ast = workbook([
-      sheet({
-        name: "S",
-        columns: 2,
-        rows: [{ index: 1, kind: "data", sourceLine: 1, modifiers: [], cells: [formulaCell(1, 1, "=A1"), formulaCell(1, 2, "=B1")] }]
-      })
-    ]);
-    const out = await evaluate(ast);
+    const source = "@sheet S\n| =A1 | =B1 |";
+    const out = await evaluate(source);
     expect(out.sheets[0].rows[0].cells[0].computed).toBe("[object Object]");
     expect(out.sheets[0].rows[0].cells[1].computed).toBeNull();
   });
@@ -153,14 +130,8 @@ describe("evaluate (unit with mocked HyperFormula)", () => {
       })
     });
 
-    const ast = workbook([
-      sheet({
-        name: "S",
-        columns: 2,
-        rows: [{ index: 1, kind: "data", sourceLine: 1, modifiers: [], cells: [formulaCell(1, 1, "=1+"), formulaCell(1, 2, "=1/0")] }]
-      })
-    ]);
-    const out = await evaluate(ast);
+    const source = "@sheet S\n| =1+ | =1/0 |";
+    const out = await evaluate(source);
 
     expect(out.sheets[0].rows[0].cells[0].computed).toBe("=1+");
     expect(out.sheets[0].rows[0].cells[1].computed).toBe("#DIV/0!");
