@@ -3,6 +3,7 @@ import { evaluate, parse } from "@nachoggodino/cello";
 import type { ExtensionContext, TextDocument } from "vscode";
 import * as vscode from "vscode";
 import { createExternalSourceResolver } from "./externalSources.js";
+import { getRustRuntime } from "./rustRuntime.js";
 
 const diagnosticSource = "Cello";
 
@@ -61,14 +62,15 @@ function refreshDiagnostics(document: TextDocument, collection: vscode.Diagnosti
 
 function parseDocument(document: TextDocument) {
   const text = document.getText();
+  const parseSource = getRustRuntime()?.parse ?? parse;
   try {
     const externalSources = createExternalSourceResolver({
       documentUri: document.uri,
       workspaceFolders: vscode.workspace.workspaceFolders
     });
-    return parse(text, externalSources);
+    return parseSource(text, externalSources);
   } catch {
-    return parse(text);
+    return parseSource(text);
   }
 }
 

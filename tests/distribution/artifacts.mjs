@@ -177,6 +177,7 @@ async function verifyVsix(vsixPath) {
     "extension/readme.md",
     "extension/changelog.md",
     "extension/dist/extension.js",
+    "extension/dist/cello-core.wasm",
     "extension/dist/syntaxes/cel.tmLanguage.json",
     "extension/dist/syntaxes/cel.language-configuration.json",
     "extension/media/icon.png"
@@ -190,6 +191,8 @@ async function verifyVsix(vsixPath) {
     assert.ok(!path.startsWith("extension/dist/test/"), `Host test output leaked into VSIX: ${path}`);
   }
 
+  const wasmEntry = archive.file("extension/dist/cello-core.wasm");
+  assert.ok(wasmEntry && WebAssembly.validate(await wasmEntry.async("uint8array")), "VSIX WASM is invalid.");
   const manifestEntry = archive.file("extension/package.json");
   assert.ok(manifestEntry, "VSIX is missing its extension manifest.");
   const extensionManifest = JSON.parse(await manifestEntry.async("string"));

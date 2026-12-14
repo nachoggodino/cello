@@ -94,7 +94,9 @@
     "perf:runtime": "node tests/performance/runtime.mjs --check",
     "perf:sizes": "node tests/performance/sizes.mjs --check",
     "perf:check": "npm run build && npm run playground:build && npm run package --workspace=cello-vscode && npm run perf:runtime && npm run perf:sizes",
-    "rust:wasm": "node scripts/build-rust-wasm.mjs"
+    "rust:wasm": "node scripts/build-rust-wasm.mjs",
+    "pretest": "npm run rust:wasm -- --output apps/vscode/dist/cello-core.wasm",
+    "precoverage:root": "npm run rust:wasm -- --output apps/vscode/dist/cello-core.wasm"
   },
   "keywords": [
     "spreadsheet",

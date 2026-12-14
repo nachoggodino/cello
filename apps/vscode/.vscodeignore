@@ -9,6 +9,7 @@ dist/*
 dist/test/**
 !dist/syntaxes/**
 !dist/extension.js
+!dist/cello-core.wasm
 *.ts
 tsconfig.json
 vitest.config.ts

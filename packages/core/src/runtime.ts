@@ -19,7 +19,7 @@ import { computedCellValues } from "../../editor-core/src/evaluation.js";
  */
 export async function createCelloRuntime(bytes: BufferSource) {
   const host = await createWasmHost(bytes);
-  const canParse = (options: ParseOptions) =>
+  const canParse = (options: Pick<ParseOptions, "strict" | "anonymousSheetName" | "externalLimits">) =>
     options.strict !== true && options.anonymousSheetName === undefined && options.externalLimits === undefined;
   function parseDocument(source: string, options: ParseOptions = {}) {
     if (canParse(options)) {
