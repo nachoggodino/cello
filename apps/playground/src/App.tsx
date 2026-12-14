@@ -42,6 +42,11 @@ export function App() {
     createEditorSession({
       source: initialState.source,
       experimentalBackend: {
+            tryVerifiedScalar: (...args: Parameters<RustCommandBackend["tryVerifiedScalar"]>) => {
+              const parsed = rustBackend.current?.tryVerifiedScalar(...args);
+              if (parsed) window.dispatchEvent(new Event("cello:rust-verified-scalar"));
+              return parsed;
+            },
             tryCommand: (...args: Parameters<RustCommandBackend["tryCommand"]>) => rustBackend.current?.tryCommand(...args),
             tryParse: (source: string) => {
               const parsed = rustBackend.current?.tryParse(source);

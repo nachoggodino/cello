@@ -191,3 +191,42 @@ for(const layout of ["compact","pretty"]){
   }finally{blocked.close();}
 }
 console.log("Default declaration edits preserve inherited-cell rejection and source/history parity.");
+
+ // Exercise the real session seam rather than only testing the WASM ABI.
+ const { build } = await import("esbuild");
+ const { mkdtempSync, rmSync } = await import("node:fs");
+ const { resolve, join } = await import("node:path");
+ const { pathToFileURL } = await import("node:url");
+ const dir=mkdtempSync(resolve(".rust-verified-scalar-"));
+ try {
+   const bundle=join(dir,"adapter.mjs");
+   await build({stdin:{contents:'export {createRustCommandBackend} from "./packages/editor-core/src/rust-backend.ts";',resolveDir:process.cwd()},bundle:true,format:"esm",platform:"node",outfile:bundle});
+   const {createRustCommandBackend}=await import(pathToFileURL(bundle).href);
+   for(const layout of ["compact","pretty"]){
+     const source="@sheet S\r\n@header | A | B |\r\n| 1 | 2 |\r\n// preserve\r\n| 3 | 4 |";
+     const ts=createEditorSession({source,sourceLayout:layout});
+     const backend=createRustCommandBackend(host);
+     let verified=0, complex=0;
+     const rs=createEditorSession({source,sourceLayout:layout,experimentalBackend:{
+       ...backend,
+       tryVerifiedScalar(...args){const result=backend.tryVerifiedScalar(...args);if(result)verified++;return result;},
+       tryCommand(...args){complex++;return backend.tryCommand(...args);}
+     }});
+     rs.refreshBackend();
+     try{
+       for(const mode of ["source","raw","content"]){
+         const command={type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:0},source:mode==="source"?"9":mode==="raw"?"😀":"",mode};
+         const expected=ts.execute(command),actual=rs.execute(command);
+         assert.equal(expected.ok,true);assert.equal(actual.ok,true);
+         assert.equal(actual.source,expected.source);
+         assert.deepEqual(actual.document,expected.document);
+       }
+       assert.equal(verified,3);assert.equal(complex,0);
+       const formula={type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:1},source:"=A*2[bold]",mode:"content"};
+       assert.equal(rs.execute(formula).source,ts.execute(formula).source);
+       assert.equal(verified,3);assert.equal(complex,1);
+       for(let i=0;i<4;i++){assert.equal(rs.undo("visual"),ts.undo("visual"));assert.equal(rs.getSnapshot().source,ts.getSnapshot().source);}
+     }finally{backend.dispose();}
+   }
+ }finally{rmSync(dir,{recursive:true,force:true});}
+ console.log("Verified scalar session dispatch bypasses the TypeScript reducer; complex edits retain the oracle.");

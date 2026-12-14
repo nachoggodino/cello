@@ -8,6 +8,7 @@ import type { ProjectEditorView, RenderEditorBody } from "./execute-command.js";
 
 type Layout = "compact" | "pretty";
 export interface RustCommandBackend {
+  tryVerifiedScalar(source: string, command: EditorDocumentCommand, layout: Layout): ParsedCelloDocument | undefined;
   tryCommand(source: string, command: EditorDocumentCommand, layout: Layout): string | undefined;
   tryParse(source: string): ParsedCelloDocument | undefined;
   tryWorkbook(source: string): WorkbookAst | undefined;
@@ -215,6 +216,20 @@ export function createRustCommandBackend(host: WasmHost): RustCommandBackend {
         if(evaluated===undefined)return undefined;
         return document.renderBody(evaluated,interactive?(hosted?"hosted":"standalone"):"static");
       }catch{return undefined;}
+    },
+    tryVerifiedScalar(source, command, layout) {
+      if (command.type !== "update-cell" || !supportsCommand(command)) return undefined;
+      try {
+        const document = synchronize(source);
+        const { sheetIndex, rowIndex, colIndex } = command.address;
+        if (!document || !document.edit(document.revision, sheetIndex, rowIndex, colIndex, command.source, layout)) return undefined;
+        const parsed = document.snapshot();
+        currentSource = parsed.source;
+        return parsed;
+      } catch {
+        disposeDocument();
+        return undefined;
+      }
     },
     tryCommand(source, command, layout) {
       if (!supportsCommand(command)) return undefined;
