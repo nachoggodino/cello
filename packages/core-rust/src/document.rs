@@ -579,6 +579,10 @@ pub(crate) fn edit_source(&self, edits: &[ScalarEdit<'_>], layout: Layout, token
     Ok(Some(next))
 }
 
+pub(crate) fn row_oriented_foreign(&self,sheet:usize)->bool{
+    self.workbook.row_oriented_foreign(sheet)
+}
+
 pub(crate) fn modifier_token(&self,sheet:usize,row:usize,col:usize,op:&str,key:&str,value:&str)->Result<String,&'static str>{
     self.workbook.modifier_token(sheet,row,col,op,key,value)
 }
@@ -641,6 +645,23 @@ fn byte_at_utf16(source:&str,offset:usize)->Result<usize,&'static str>{
         if current>offset{return Err("split surrogate");}
     }
     if current==offset{Ok(source.len())}else{Err("invalid offset")}
+}
+
+/// Literal updates in embedded delimited/Markdown rows keep the original
+/// declaration, comments, line endings and all unrelated source intact.
+pub(crate) fn with_foreign_rows<T>(source:&str,inputs:&crate::foreign::DocumentInputs,edits:&[ScalarEdit<'_>],finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_owned_inputs(source,inputs)?;
+    let patches=doc.workbook.expect_foreign_rows(edits)?;
+    let by_line:std::collections::BTreeMap<_,_>=patches.into_iter().collect();
+    let mut next=String::with_capacity(source.len());
+    for (i,line) in source.split_inclusive('\n').enumerate(){
+        if let Some(replacement)=by_line.get(&(i+1)){
+            next.push_str(replacement);
+            if line.ends_with("\r\n"){next.push_str("\r\n");}
+            else if line.ends_with('\n'){next.push('\n');}
+        }else{next.push_str(line);}
+    }
+    finish(next,&doc.workbook)
 }
 
 /// Insert one blank row with an independently constructed expected workbook.

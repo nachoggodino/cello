@@ -192,6 +192,28 @@ for(const layout of ["compact","pretty"]){
 }
 console.log("Default declaration edits preserve inherited-cell rejection and source/history parity.");
 
+for(const source of [
+  "@sheet Data [csv]\r\nname,amount\r\nAna,2\r\n// preserve\r\nLuis,3\r\n@sheet Local\r\n| 7 |",
+  "@sheet Data [markdown]\n| name | amount |\n| --- | --- |\n| Ana | 2 |\n// preserve\n| Luis | 3 |\n@sheet Local\n| 7 |"
+]){
+  const ts=createEditorSession({source}),rs=host.open(source);
+  try{
+    for(const [row,col,value] of [[0,0,"person"],[1,0,"=1+2"],[2,1,"42"]]){
+      const expected=ts.execute({type:"update-cell",address:{sheetIndex:0,rowIndex:row,colIndex:col},source:value,mode:"content"});
+      assert.equal(expected.ok,true,expected.message);
+      assert.equal(rs.editCell(rs.revision,0,row,col,value,"content"),true);
+      assert.deepEqual(rs.workbook().sheets.map(s=>s.rows.map(r=>r.cells.map(c=>c.raw))),parse(expected.source).sheets.map(s=>s.rows.map(r=>r.cells.map(c=>c.raw))));
+      assert.ok(rs.source().includes("// preserve"));
+    }
+    const before=rs.source(),rev=rs.revision;
+    assert.equal(rs.batch(rev,[{sheet:0,row:1,col:0,replacement:"A"},{sheet:0,row:99,col:1,replacement:"B"}],"compact",true),false);
+    assert.equal(rs.revision,rev);assert.equal(rs.source(),before);
+    assert.equal(rs.batch(rev,[{sheet:0,row:1,col:0,replacement:"X"},{sheet:0,row:2,col:1,replacement:"8"}],"compact",true),true);
+    assert.equal(rs.undo(rs.revision),true);assert.equal(rs.source(),before);
+  }finally{rs.close();}
+}
+console.log("Native literal delimited and Markdown edits preserve comments, geometry, atomicity and history.");
+
  // Exercise the real session seam rather than only testing the WASM ABI.
  const { build } = await import("esbuild");
  const { mkdtempSync, rmSync } = await import("node:fs");

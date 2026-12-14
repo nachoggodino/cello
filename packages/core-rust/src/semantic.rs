@@ -1278,6 +1278,58 @@ impl<'a> Workbook<'a> {
         Ok(Some(prefix))
     }
 
+    pub(crate) fn row_oriented_foreign(&self,sheet:usize)->bool{
+        self.sheets.get(sheet).is_some_and(|s|matches!(s.format,Format::Delimited{..}|Format::Markdown))
+    }
+
+    /// Build the expected literal rows independently of the source emitter.
+    /// No implicit conversion to native Cello and no edits to imported data.
+    pub(crate) fn expect_foreign_rows(&mut self,edits:&[crate::document::ScalarEdit<'_>])->Result<Vec<(usize,String)>,&'static str>{
+        let mut seen=std::collections::BTreeSet::new();
+        let mut changed=std::collections::BTreeSet::new();
+        for edit in edits{
+            if !seen.insert((edit.sheet,edit.row,edit.col)){return Err("duplicate batch address");}
+            let sheet=self.sheets.get_mut(edit.sheet).ok_or("sheet address")?;
+            if !matches!(sheet.format,Format::Delimited{..}|Format::Markdown)||sheet.external{return Err("editable literal sheet required");}
+            if self.diagnostics.iter().any(|d|matches!(&d.location,DiagnosticLocation::ForeignRow{sheet:name,..} if *name==sheet.name)){return Err("foreign format errors");}
+            let row=sheet.rows.get_mut(edit.row).ok_or("row address")?;
+            let target=row.cells.get_mut(edit.col).ok_or("cell address")?;
+            let raw=edit.replacement;
+            if trim(raw)!=raw||raw.contains(['\r','\n'])||matches!(sheet.format,Format::Markdown)&&raw.contains('|'){
+                return Err("unrepresentable literal value");
+            }
+            if target.raw==raw{continue;}
+            if row.header{
+                let header=Header{name:Cow::Owned(raw.to_owned()),modifiers:Vec::new(),default:None};
+                *target=header_cell(&header)?;
+                sheet.columns[edit.col]=header;
+            }else{
+                *target=foreign_cell(Cow::Owned(raw.to_owned()))?;
+            }
+            changed.insert((edit.sheet,edit.row));
+        }
+        let mut patches=Vec::with_capacity(changed.len());
+        for (si,ri) in changed{
+            let sheet=&self.sheets[si];
+            let row=&sheet.rows[ri];
+            let text=match sheet.format{
+                Format::Delimited{delimiter,..}=>{
+                    let mut fields=Vec::with_capacity(row.cells.len());
+                    for cell in &row.cells{
+                        let raw=cell.raw.as_ref();
+                        let quote=raw.contains(delimiter)||raw.contains('"')||raw.starts_with("//")||declaration(raw).is_some()||alias_declaration(raw).is_some()||external_path(raw).is_some();
+                        fields.push(if quote{format!("\"{}\"",raw.replace('"',"\"\""))}else{raw.to_owned()});
+                    }
+                    fields.join(&delimiter.to_string())
+                }
+                Format::Markdown=>format!("| {} |",row.cells.iter().map(|c|c.raw.as_ref()).collect::<Vec<_>>().join(" | ")),
+                _=>return Err("editable literal sheet required"),
+            };
+            patches.push((row.line,text));
+        }
+        Ok(patches)
+    }
+
     pub(crate) fn compose_edit(&self,sheet:usize,row:usize,col:usize,source:&str,mode:u32)->Result<String,&'static str>{
         let sheet=self.sheets.get(sheet).ok_or("sheet address")?;
         if sheet.format!=Format::Native||sheet.external||!self.diagnostics.is_empty(){return Err("native edit required");}
