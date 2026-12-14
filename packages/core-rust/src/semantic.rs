@@ -576,11 +576,7 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
     }
     // Preserve all conflicting declarations and report every member of each
     // NFC identity group in first-occurrence order, just like the editor.
-    // Foreign duplicate names still require parity for host/format state.
     for indexes in identity_groups(book.sheets.iter().map(|sheet| identity(sheet.name))) {
-        if indexes.iter().any(|&i| book.sheets[i].format != Format::Native) {
-            return Err("duplicate foreign sheet identity");
-        }
         for i in indexes {
             let name = book.sheets[i].name;
             book.diagnostics.push(Diagnostic {

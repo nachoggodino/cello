@@ -21,6 +21,8 @@ const sources=[
   "@sheet [bold]\n@tone Missing\n@width [fit]\n@height Note [height:3]\n| 1 |",
   "@sheet First\n|1|\n@sheet [italic]\n@tone [bold]\n|2|\n@sheet Last\n|3|",
   "@sheet S [csv][tsv]\nname,value\nMadrid,1",
+  "@sheet Café [csv]\na,b\n1,2\n@sheet Café [csv]\na,b\n3,4",
+  "@sheet Café\n|1|\n@sheet Café [csv]\na,b\n3,4",
   "@sheet S [csv:custom]\nname,value\nMadrid,1",
   "@sheet S [é]\nnameévalue\nMadridé1",
   "@sheet S [;:ignored:noheader]\nMadrid;1",
@@ -37,11 +39,6 @@ for(const source of sources){
   assert.equal(result.status,0,result.stderr);
   assert.deepEqual(JSON.parse(result.stdout),expected,source);
   assert.deepEqual(host.parseDocument(source),expected,source);
-}
-for(const source of ["@sheet Café [csv]\na,b\n1,2\n@sheet Café [csv]\na,b\n3,4"]){
-  const result=spawnSync("packages/core-rust/target/release/cello-document",["parse"],{input:source,encoding:"utf8"});
-  assert.equal(result.status,2,"foreign duplicate identity still requires host/format parity");
-  assert.throws(()=>host.parseDocument(source));
 }
 console.log("Unicode identity, radix inference, declaration recovery and sheet-format selection passed.");
 

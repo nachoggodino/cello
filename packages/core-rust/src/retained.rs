@@ -329,7 +329,7 @@ mod delta_tests {
         assert!(session.redo_mode(3,Source).unwrap());
         assert_eq!(session.source(),b);
         assert!(session.set_source(0,a.into(),false,None).is_err());
-        assert!(session.set_source(4,"@sheet X [csv]\n@sheet X [csv]".into(),false,None).is_err());
+        assert!(session.set_source(4,"@sheet X [csv]\n-> missing.csv".into(),false,None).is_err());
         assert_eq!(session.revision(),4);
         assert_eq!(session.history_depth(Source),(1,0));
         session.edit(4,0,0,0,"9",Layout::Compact).unwrap();

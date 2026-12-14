@@ -65,3 +65,5 @@ node tests/performance/rust-editor.mjs
 - Merge and unmerge commands use a single geometry resolver shared with parsing; chained horizontal/vertical anchors and formula restoration are checked against the reference AST and undo/redo.
 
 - Default declaration creation and updates in an explicit header section use native source planning; changes that would alter inherited data still fail the complete semantic postcondition, matching the existing public editor contract.
+
+- The editor WASM adapter is shared by editor-core hosts; the playground owns only fetching and initialization. Native source mapping no longer allocates a second token vector per ordinary row. Duplicate normalized names are recovered with identity diagnostics across native and foreign sheet formats.

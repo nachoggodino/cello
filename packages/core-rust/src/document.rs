@@ -135,7 +135,7 @@ pub fn parse_document_with_external<'a>(source: &'a str, external: &[ExternalInp
         let Some(first) = line.find('|') else { continue; };
         let directive=semantic::native_directive(trimmed);
         let kind=directive.map_or("row",|(kind,_)|kind);
-        let semantic_tokens=semantic::tokens(directive.map_or(&line[first..],|(_,body)|body));
+        let semantic_tokens=directive.map(|(_,body)|semantic::tokens(body));
         let mut pipe_offset = start + width(&line[..first]);
         let mut segments = line[first..].split('|');
         segments.next();
@@ -151,15 +151,22 @@ pub fn parse_document_with_external<'a>(source: &'a str, external: &[ExternalInp
             cells.push(location(raw, token_start, token_end, active, default));
             pipe_offset = token_end;
         }
-        match kind {
-            "header" => defaults=vec![false;semantic_tokens.len()],
-            "defaults" => {
-                if defaults.len()<semantic_tokens.len(){defaults.resize(semantic_tokens.len(),false);}
-                for (col,token) in semantic_tokens.iter().enumerate(){if !token.is_empty(){defaults[col]=true;}}
+        let semantic_count=if let Some(tokens)=semantic_tokens {
+            match kind {
+                "header" => defaults=vec![false;tokens.len()],
+                "defaults" => {
+                    if defaults.len()<tokens.len(){defaults.resize(tokens.len(),false);}
+                    for (col,token) in tokens.iter().enumerate(){if !token.is_empty(){defaults[col]=true;}}
+                }
+                _ => {}
             }
-            _ => {}
-        }
-        for col in cells.len()..defaults.len().max(semantic_tokens.len()) {
+            tokens.len()
+        } else {
+            // Every complete data token already has a location. Only an unfinished
+            // nonblank suffix can add a semantic cell without a complete span.
+            cells.len()+usize::from(!trimmed.ends_with('|'))
+        };
+        for col in cells.len()..defaults.len().max(semantic_count) {
             let active=kind=="row"&&defaults.get(col).copied().unwrap_or(false);
             let default = if active { sheet.defaults.as_ref().and_then(|row| row.cells.get(col)).map(|cell| cell.span) } else { None };
             let span = Span { start: pipe_offset, end: pipe_offset };
