@@ -2,12 +2,12 @@
 use crate::semantic::{string, ws};
 use std::borrow::Cow;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Format {
     Native,
     Delimited { delimiter: char, no_header: bool, alias: Option<&'static str> },
     Markdown,
-    Json,
+    Json { path: Option<String> },
 }
 
 #[derive(Clone, Copy)]
@@ -88,8 +88,7 @@ impl Format {
         let lower = raw.to_lowercase();
         if lower == "markdown" { return Some(Self::Markdown); }
         if lower.starts_with("json") {
-            // JSON path selection still requires a typed path on the format.
-            return if raw.contains(':'){None}else{Some(Self::Json)};
+            return Some(Self::Json{path:raw.split_once(':').map(|(_,path)|path.to_owned())});
         }
         for (alias, delimiter) in [("csv", ','), ("tsv", '\t'), ("excel", ';')] {
             if lower.starts_with(alias) {
@@ -103,17 +102,21 @@ impl Format {
         Some(Self::Delimited { delimiter, no_header, alias: None })
     }
 
-    pub fn no_header(self) -> bool { matches!(self, Self::Delimited { no_header: true, .. }) }
+    pub fn no_header(&self) -> bool { matches!(self, Self::Delimited { no_header: true, .. }) }
 
-    pub(crate) fn write_json(self, out: &mut String) {
+    pub(crate) fn write_json(&self, out: &mut String) {
         match self {
             Self::Native => out.push_str(r#"{"kind":"cello"}"#),
             Self::Markdown => out.push_str(r#"{"kind":"markdown"}"#),
-            Self::Json => out.push_str(r#"{"kind":"json"}"#),
+            Self::Json{path}=>{
+                out.push_str(r#"{"kind":"json""#);
+                if let Some(path)=path{out.push_str(r#","path":"#);string(out,path);}
+                out.push('}');
+            }
             Self::Delimited { delimiter, no_header, alias } => {
                 out.push_str(r#"{"kind":"delimited","delimiter":"#);
                 string(out, &delimiter.to_string());
-                out.push_str(if no_header { r#","noHeader":true"# } else { r#","noHeader":false"# });
+                out.push_str(if *no_header { r#","noHeader":true"# } else { r#","noHeader":false"# });
                 if let Some(alias) = alias { out.push_str(r#","alias":"#); string(out, alias); }
                 out.push('}');
             }
@@ -127,9 +130,9 @@ pub fn external_path(line: &str) -> Option<&str> {
     Some(trim(tail))
 }
 
-pub(crate) fn validate_external_path(format: Format,path:&str)->Result<(),&'static str>{
+pub(crate) fn validate_external_path(format: &Format,path:&str)->Result<(),&'static str>{
     let lower = path.to_ascii_lowercase();
-    if format==Format::Native{return Err("External sources require an explicit raw-data sheet format.");}
+    if *format==Format::Native{return Err("External sources require an explicit raw-data sheet format.");}
     if path.split_once("://").is_some_and(|(scheme,_)|scheme.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)&&scheme.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'+'|b'.'|b'-'))){
         return Err("Network URLs are not supported.");
     }
@@ -137,7 +140,7 @@ pub(crate) fn validate_external_path(format: Format,path:&str)->Result<(),&'stat
     let valid_extension = match format {
         Format::Native => false,
         Format::Markdown => lower.ends_with(".md") || lower.ends_with(".markdown"),
-        Format::Json => lower.ends_with(".json"),
+        Format::Json{..} => lower.ends_with(".json"),
         Format::Delimited { alias: Some("csv"), .. } => lower.ends_with(".csv"),
         Format::Delimited { alias: Some("tsv"), .. } => lower.ends_with(".tsv"),
         Format::Delimited { .. } => [".txt", ".csv", ".tsv"].iter().any(|e| lower.ends_with(e)),
@@ -146,7 +149,7 @@ pub(crate) fn validate_external_path(format: Format,path:&str)->Result<(),&'stat
     Ok(())
 }
 
-pub fn external_text<'a>(format: Format, path: &str, inputs: &[ExternalInput<'a>]) -> Result<ExternalInput<'a>, &'static str> {
+pub fn external_text<'a>(format: &Format, path: &str, inputs: &[ExternalInput<'a>]) -> Result<ExternalInput<'a>, &'static str> {
     validate_external_path(format,path)?;
     let input = inputs.iter().find(|i| i.path == path).copied().ok_or("external source not supplied by host")?;
     if input.text.len() > 10 * 1024 * 1024 || input.text.contains('\u{fffd}') { return Err("external text limit or invalid UTF-8"); }
@@ -195,10 +198,10 @@ fn finish_field<'a>(owned: Option<String>, raw: &'a str) -> Cow<'a, str> {
     }
 }
 
-pub fn fields(format: Format, raw: &str) -> Result<Option<(Vec<Cow<'_, str>>,bool)>, &'static str> {
+pub fn fields(format: &Format, raw: &str) -> Result<Option<(Vec<Cow<'_, str>>,bool)>, &'static str> {
     match format {
-        Format::Native | Format::Json => Err("not a row-oriented foreign format"),
-        Format::Delimited { delimiter, .. } => Ok(Some(delimited(raw, delimiter))),
+        Format::Native | Format::Json{..} => Err("not a row-oriented foreign format"),
+        Format::Delimited { delimiter, .. } => Ok(Some(delimited(raw, *delimiter))),
         Format::Markdown => {
             let line = trim(raw);
             if !line.contains('|') || line.chars().filter(|ch| *ch != ' ').all(|ch| matches!(ch, ':' | '-' | '|')) { return Ok(None); }

@@ -96,13 +96,14 @@ fn parse_document_with_policy<'a>(source:&'a str,external:&[ExternalInput<'a>],f
         let trimmed = line.trim_matches(ws);
         if trimmed.is_empty() || trimmed.starts_with("//") { continue; }
         if let Some(body) = semantic::declaration(trimmed) {
-            let raw_name = body.split('[').next().unwrap_or(body);
-            let name = raw_name.trim_matches(ws);
+            let (name,format)=semantic::sheet_declaration(body)?;
             if name.is_empty(){continue;}
+            let raw_name = body.split('[').next().unwrap_or(body);
+            let mapped_name=raw_name.trim_matches(ws);
             let name_start = start + width(line) - width(line.trim_start_matches(ws)) + width(trimmed) - width(body) + width(raw_name) - width(raw_name.trim_start_matches(ws));
             sheets.push(SheetLocation {
-                span, declaration: Some(Declaration { line: index + 1, span, name: Span { start: name_start, end: name_start + width(name) } }),
-                rows: Vec::new(), defaults: None, views: Vec::new(), format: semantic::sheet_format(body)?, name: name.to_owned(), external: Vec::new(),
+                span, declaration: Some(Declaration { line: index + 1, span, name: Span { start: name_start, end: name_start + width(mapped_name) } }),
+                rows: Vec::new(), defaults: None, views: Vec::new(), format, name: name.to_owned(), external: Vec::new(),
             });
             defaults.clear();
             continue;
@@ -111,6 +112,7 @@ fn parse_document_with_policy<'a>(source:&'a str,external:&[ExternalInput<'a>],f
         if sheets.is_empty() {
             sheets.push(SheetLocation { span: Span { start: 0, end: 0 }, declaration: None, rows: Vec::new(), defaults: None, views: Vec::new(), format: Format::Native, name: policy.anonymous_name().into(), external: Vec::new() });
         }
+        let sheet_index=sheets.len()-1;
         let sheet = sheets.last_mut().unwrap();
         // Malformed native header/default directives produce a warning but
         // do not touch the sheet's mapped region, just like TypeScript.
@@ -140,13 +142,13 @@ fn parse_document_with_policy<'a>(source:&'a str,external:&[ExternalInput<'a>],f
         sheet.span.end = end;
         if let Some(path) = external_path(trimmed) {
             let resolved=if workbook.external_rejected(index+1){None}
-                else{Some(external_text(sheet.format,path,external)?.resolved_path.to_owned())};
+                else{Some(external_text(&sheet.format,path,external)?.resolved_path.to_owned())};
             sheet.external.push(ExternalLocation { path: path.into(), resolved, line: index + 1, span });
             continue;
         }
         if sheet.format != Format::Native {
             if matches!(sheet.format, Format::Delimited { .. }) {
-                let kind = if sheet.rows.is_empty() && !sheet.format.no_header() { "header" } else { "row" };
+                let kind = if workbook.foreign_header_line(sheet_index)==Some(index+1) { "header" } else { "row" };
                 sheet.rows.push(RowLocation { line: index + 1, span, kind, cells: Vec::new() });
             }
             continue;

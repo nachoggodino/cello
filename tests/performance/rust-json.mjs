@@ -10,6 +10,7 @@ const cases=[
   ...["multi-json-bools-dates","multi-json-inventory","multi-mixed-csv-json-native","multi-mixed-markdown-json","format-matrix"].map(name=>[name,readFileSync("tests/e2e/fixtures/"+name+".cel","utf8")]),
   ["typed-json", '@sheet Data [json]\n[{"10":1,"2":2,"s":"2026-01-01","number":1e21,"boolean":true,"empty":null,"quoted":"a\\\"b"},{"10":0,"2":-0,"s":"😀","number":1e-7,"boolean":false}]'],
   ["empty-json", "@sheet Data [json]\n[]"],
+  ["json-path-metadata", '@sheet Data [json:root:items]\n[{"id":1}]'],
   ["invalid-json-shape", '@sheet Data [json]\n{"a":1}\n@sheet Good\n| 2 |'],
   ["nested-json-shape", '@sheet Data [json]\n[{"a":{"b":1}}]\n@sheet Good\n| 2 |'],
   ["scalar-json-shape", '@sheet Data [json]\n[1]\n@sheet Good\n| 2 |'],

@@ -94,6 +94,12 @@ for(const text of ["x\n"+"1,".repeat(1024)+"1\n","x\n"+"1\n".repeat(100000)]){
   assert.equal(actual.workbook.sheets[1].rows[0].cells[0].value,4);
 }
 
+// An existing read-only raw-data sheet may have additional literal rows.
+const mixed="@sheet Data [csv]\n-> data.csv\n4,5\n@sheet Good\n| 7 |";
+const mixedExpected=parseDocument(mixed,{readExternalSource:()=>"a,b\n1,2"});
+assert.deepEqual(host.externalRequests(mixed),["data.csv"]);
+assert.deepEqual(host.parseDocument(mixed,[{path:"data.csv",resolvedPath:mixedExpected.dependencies[0].resolvedPath,text:"a,b\n1,2"}]),mixedExpected);
+
 const externalFormat="@sheet Data [csv]\r\n-> ./data.csv\r\n// preserve\r\n@sheet Report\r\n@header | A | B |\r\n| 2 | =A*3 |";
 for(const layout of ["compact","pretty"]){
   const expected=formatSource(externalFormat,{layout});

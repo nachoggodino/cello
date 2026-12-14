@@ -27,6 +27,8 @@ const sources=[
   "@sheet S [é]\nnameévalue\nMadridé1",
   "@sheet S [;:ignored:noheader]\nMadrid;1",
   "@sheet Sheet | with pipe\n| 1 |",
+  "@sheet [unfinished\n| 1 |\n@sheet Good\n| 2 |",
+  "@sheet Name [unfinished\n| 1 |\n@sheet Good\n| 2 |",
   "@sheet S\n->\n| 1 |",
   "@sheet S\n| 1 | 2",
   "@sheet S\n| 😀 | 2 | 3\n|\n||",

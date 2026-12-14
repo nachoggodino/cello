@@ -328,9 +328,9 @@ fn sheet_format_from_modifiers(modifiers:&[Modifier])->Result<Format,&'static st
         None=>Ok(Format::Native),
     }
 }
-pub(crate) fn sheet_format(body: &str) -> Result<Format, &'static str> {
-    let (_,modifiers)=trailing(body,false);
-    sheet_format_from_modifiers(&modifiers)
+pub(crate) fn sheet_declaration(body: &str) -> Result<(&str,Format), &'static str> {
+    let (name,modifiers)=trailing(body,false);
+    Ok((name,sheet_format_from_modifiers(&modifiers)?))
 }
 
 fn header_cell<'a>(h: &Header<'a>) -> Result<Cell<'a>, &'static str> {
@@ -552,7 +552,7 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
                 Some("External sheet source (-> path) must appear before any rows in a sheet.")
             }else if accepted_external{
                 Some("A sheet may declare only one external source.")
-            }else{crate::foreign::validate_external_path(sheet.format,path).err()};
+            }else{crate::foreign::validate_external_path(&sheet.format,path).err()};
             if let Some(message)=rejection{
                 book.diagnostics.push(external_error(sheet.name,number,path,message));
                 continue;
@@ -569,8 +569,8 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
                 continue;
             }
             accepted_external=true;
-            let input = external_text(sheet.format, path, external)?;
-            if sheet.format == Format::Json {
+            let input = external_text(&sheet.format, path, external)?;
+            if matches!(sheet.format,Format::Json{..}) {
                 let (lines,dependency)=json_buffers.last_mut().unwrap();
                 lines.push(input.text);
                 *dependency=Some((path,number));
@@ -581,11 +581,11 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
             let loaded=(||{
                 policy.table_limits(input.text.split_terminator('\n').count(),0,0)?;
                 let mut imported=new_sheet(sheet.name);
-                imported.format=sheet.format;
+                imported.format=sheet.format.clone();
                 let mut imported_headers=Vec::new();
                 let mut total=0usize;
                 for (index,raw) in input.text.split_terminator('\n').enumerate(){
-                    if let Some((values,unclosed))=fields(sheet.format,raw)?{
+                    if let Some((values,unclosed))=fields(&sheet.format,raw)?{
                         if unclosed{book.diagnostics.push(unclosed_quote(sheet.name,index+1));}
                         total=total.saturating_add(values.len());
                         policy.table_limits(imported.rows.len()+1,values.len(),total)?;
@@ -605,9 +605,8 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
             continue;
         }
         if sheet.format != Format::Native {
-            if accepted_external { return Err("mixed external and inline rows"); }
-            if sheet.format == Format::Json { json_buffers.last_mut().unwrap().0.push(raw_line); continue; }
-            if let Some((values,unclosed)) = fields(sheet.format, raw_line)? {
+            if matches!(sheet.format,Format::Json{..}) { json_buffers.last_mut().unwrap().0.push(raw_line); continue; }
+            if let Some((values,unclosed)) = fields(&sheet.format, raw_line)? {
                 if unclosed {book.diagnostics.push(unclosed_quote(sheet.name,line_index+1));}
                 append_foreign(sheet, &mut headers, raw_line, values, line_index + 1)?;
             }
@@ -705,7 +704,7 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
         sheet.rows.push(Row { line: line_index + 1, header: false, modifiers, cells });
     }
     for (sheet,(lines,dependency)) in book.sheets.iter_mut().zip(json_buffers) {
-        if sheet.format!=Format::Json{continue;}
+        if !matches!(sheet.format,Format::Json{..}){continue;}
         let raw=lines.join("\n");
         let raw=trim(&raw);
         if let Err(error)=append_json(sheet,raw,policy){
@@ -989,6 +988,10 @@ impl Workbook<'_> {
         out.push_str(r#","views":"#);
         array(out,&sheet.views,|out,_,view|view.write_json(out));
         out.push('}');
+    }
+
+    pub(crate) fn foreign_header_line(&self,sheet:usize)->Option<usize>{
+        self.sheets.get(sheet)?.rows.first().filter(|row|row.header).map(|row|row.line)
     }
 
     pub(crate) fn external_rejected(&self,line:usize)->bool{
