@@ -26,7 +26,16 @@ try{
     assert.deepEqual(external.snapshot(),wasm.parseDocument(sourceExternal,inputs));
     assert.equal(external.summary().hasExternalSources,true);
     assert.deepEqual(external.calculation().translated,{"1:1:1":"=SUM(Sales!A2:A3)"});
-    assert.equal(external.replace(0,"@sheet X\n|1|"),false);
+    // Removing a declaration retains only the original authorized snapshot.
+    const removed=wasm.open(sourceExternal,false,inputs);
+    try{
+      assert.equal(removed.replace(0,"@sheet X\n|1|"),true);
+      assert.equal(removed.snapshot().dependencies.length,0);
+      assert.equal(removed.replace(1,sourceExternal),true);
+      assert.deepEqual(removed.snapshot(),external.snapshot());
+      assert.equal(removed.replace(2,sourceExternal.replace("sales.csv","other.csv")),false);
+      assert.equal(removed.revision,2);
+    }finally{removed.close();}
     assert.equal(external.edit(0,0,1,0,"9"),false);
     assert.equal(external.revision,0);
     const imported=external.snapshot().workbook.sheets[0];
