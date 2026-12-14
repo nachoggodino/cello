@@ -6,7 +6,7 @@ import type { CalculationDelta, CalculationInput } from "../evaluator/calculatio
 type Layout = "compact" | "pretty";
 type HistoryMode = "source" | "visual";
 const historyMode = (mode: HistoryMode): number => mode === "source" ? 1 : 0;
-export interface WasmExternalInput { path: string; resolvedPath: string; text: string }
+export type WasmExternalInput = { path: string; resolvedPath: string; text: string } | { path: string; error: string };
 export interface WasmCellEdit { sheet: number; row: number; col: number; replacement: string }
 export interface WasmComputedCell { sheet: number; row: number; col: number; value: string | number | boolean | null }
 
@@ -129,7 +129,7 @@ export async function createWasmHost(bytes: BufferSource) {
   }
   const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
   function externalInput<T>(source: string, external: readonly WasmExternalInput[], fn: (ptr: number, len: number, ep: number, el: number) => T): T {
-    if (external.length > 1024 || external.some(v => !wellFormed(v.path) || !wellFormed(v.resolvedPath) || !wellFormed(v.text))) throw new Error("invalid external input");
+    if (external.length > 1024 || external.some(v => !wellFormed(v.path) || ("error" in v ? !wellFormed(v.error) : !wellFormed(v.resolvedPath) || !wellFormed(v.text)))) throw new Error("invalid external input");
     return input(source, (ptr, len) => input(JSON.stringify(external), (ep, el) => fn(ptr, len, ep, el)));
   }
   function open(source: string, incremental = false, external: readonly WasmExternalInput[] = []) {

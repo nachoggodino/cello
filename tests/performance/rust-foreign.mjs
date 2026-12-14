@@ -48,3 +48,15 @@ const badExpected=parseDocument(badExternalSource,{readExternalSource:()=>badExt
 const badDependency=badExpected.dependencies[0];
 assert.deepEqual(host.parseDocument(badExternalSource,[{path:"data.csv",resolvedPath:badDependency.resolvedPath,text:badExternalText}]),badExpected);
 assert.equal(badExpected.workbook.diagnostics[0].code,"foreign-format-error");
+
+const refusedSource="@sheet Missing [csv]\n-> missing.csv\n@sheet Report\n| =1+1 |";
+const denied=[{path:"missing.csv",error:"Permission denied"}];
+const refusedExpected=parseDocument(refusedSource,{readExternalSource:()=>{throw new Error("Permission denied");}});
+assert.deepEqual(host.parseDocument(refusedSource,denied),refusedExpected);
+const deniedDoc=host.open(refusedSource,false,denied);
+try{
+  assert.deepEqual(deniedDoc.snapshot(),refusedExpected);
+  assert.equal(deniedDoc.summary().hasExternalSources,true);
+  assert.equal(deniedDoc.replace(0,"@sheet X"),false);
+}finally{deniedDoc.close();}
+assert.throws(()=>host.parseDocument(refusedSource,[{...denied[0],text:"unauthorized",resolvedPath:"/x"}]));

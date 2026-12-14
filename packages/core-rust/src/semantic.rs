@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use unicode_normalization::UnicodeNormalization;
 
 pub(crate) fn identity(name:&str)->String{ name.nfc().collect() }
-use crate::foreign::{Format, ExternalInput, fields, external_path, external_text};
+use crate::foreign::{Format, ExternalInput, ExternalFailure, fields, external_path, external_text};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Modifier {
@@ -91,6 +91,7 @@ enum DiagnosticLocation<'a> {
     Identity { sheet: Option<&'a str>, line: Option<usize> },
     View { sheet: &'a str, line: usize },
     ForeignRow { sheet: &'a str, line: usize },
+    External { sheet: &'a str,line:usize,path:&'a str },
 }
 
 type Anchor = Option<(usize, usize)>;
@@ -417,14 +418,17 @@ fn append_json<'a>(sheet: &mut Sheet<'a>, lines: &[&str]) -> Result<(), &'static
 }
 
 pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) -> Result<Workbook<'a>, &'static str> {
-    parse_impl(source,external,None)
+    parse_with_resolutions(source,external,&[])
+}
+pub(crate) fn parse_with_resolutions<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[ExternalFailure<'a>])->Result<Workbook<'a>,&'static str>{
+    parse_impl(source,external,failures,None)
 }
 
 /// Discover only declarations accepted by the canonical parser. This dry run
 /// never reads files; it rejects invalid declarations before host I/O.
 pub(crate) fn external_requests(source:&str)->Result<String,&'static str>{
     let mut requests=Vec::new();
-    parse_impl(source,&[],Some(&mut requests))?;
+    parse_impl(source,&[],&[],Some(&mut requests))?;
     let mut seen=std::collections::BTreeSet::new();
     requests.retain(|path|seen.insert(*path));
     if requests.len()>1024{return Err("external source count limit");}
@@ -435,7 +439,7 @@ fn unclosed_quote(sheet:&str,line:usize)->Diagnostic<'_>{
     Diagnostic{code:"foreign-format-error",message:"Unclosed quoted field. Multiline delimited fields are unsupported.".into(),location:DiagnosticLocation::ForeignRow{sheet,line}}
 }
 
-fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],mut requests:Option<&mut Vec<&'a str>>)->Result<Workbook<'a>,&'static str>{
+fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[ExternalFailure<'a>],mut requests:Option<&mut Vec<&'a str>>)->Result<Workbook<'a>,&'static str>{
     let mut book = Workbook { sheets: Vec::new(), aliases: Vec::new(), diagnostics: Vec::new() };
     let mut headers: Vec<Header<'_>> = Vec::new();
     let mut previous: Vec<Anchor> = Vec::new();
@@ -489,6 +493,15 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],mut requests:Opti
             if let Some(paths)=requests.as_deref_mut(){
                 crate::foreign::validate_external_path(sheet.format,path)?;
                 paths.push(path);
+                continue;
+            }
+            crate::foreign::validate_external_path(sheet.format,path)?;
+            if let Some(failure)=failures.iter().find(|f|f.path==path){
+                book.diagnostics.push(Diagnostic{
+                    code:"external-source-error",
+                    message:format!("Failed to load external sheet source \"{path}\": {}",failure.message),
+                    location:DiagnosticLocation::External{sheet:sheet.name,line:line_index+1,path},
+                });
                 continue;
             }
             let input = external_text(sheet.format, path, external)?;
@@ -822,6 +835,7 @@ impl Workbook<'_> {
                 DiagnosticLocation::Syntax { .. } | DiagnosticLocation::Declaration { .. } | DiagnosticLocation::FormulaModifier { .. } | DiagnosticLocation::View { .. } => out.push_str(r#"{"level":"warning","severity":"warning","stage":"parse","category":"syntax","code":"#),
                 DiagnosticLocation::Identity { .. } => out.push_str(r#"{"level":"error","severity":"error","stage":"parse","category":"identity","code":"#),
                 DiagnosticLocation::ForeignRow { .. } => out.push_str(r#"{"level":"error","severity":"error","stage":"parse","category":"format","code":"#),
+                DiagnosticLocation::External { .. } => out.push_str(r#"{"level":"error","severity":"error","stage":"parse","category":"external","code":"#),
             }
             string(out, d.code);
             out.push_str(r#","message":"#); string(out, &d.message);
@@ -841,6 +855,13 @@ impl Workbook<'_> {
                 DiagnosticLocation::Declaration { line, namespace } => {
                     write!(out,r#","line":{},"primary":{{"line":{}}}"#,line,line).unwrap();
                     if let Some(namespace)=namespace{out.push_str(r#","context":{"namespace":"#);string(out,namespace);out.push('}');}
+                }
+                DiagnosticLocation::External { sheet,line,path } => {
+                    out.push_str(r#","sheet":"#);string(out,sheet);
+                    write!(out,r#","line":{},"primary":{{"line":{},"sheet":"#,line,line).unwrap();
+                    string(out,sheet);out.push('}');
+                    out.push_str(r#","external":{"path":"#);string(out,path);out.push('}');
+                    out.push_str(r#","context":{"path":"#);string(out,path);out.push('}');
                 }
                 DiagnosticLocation::View { sheet,line } | DiagnosticLocation::ForeignRow { sheet,line } => {
                     out.push_str(r#","sheet":"#);string(out,sheet);

@@ -1,7 +1,7 @@
 //! Native document source maps, including UTF-16 offsets and default provenance.
 use crate::semantic::{self, string, ws, Workbook};
 use std::fmt::Write as _;
-use crate::foreign::{Format, ExternalInput, external_path, external_text};
+use crate::foreign::{Format, ExternalInput, ExternalFailure, external_path, external_text};
 
 #[derive(Clone, Copy, Debug)]
 struct Span { start: usize, end: usize }
@@ -39,7 +39,7 @@ struct SheetLocation {
 }
 
 #[derive(Debug)]
-struct ExternalLocation { path: String, resolved: String, line: usize, span: Span }
+struct ExternalLocation { path: String, resolved: Option<String>, line: usize, span: Span }
 
 #[derive(Debug)]
 struct ViewLocation { name: String, name_span: Span, row: RowLocation }
@@ -70,7 +70,11 @@ pub fn parse_document(source: &str) -> Result<Document<'_>, &'static str> {
 }
 
 pub fn parse_document_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) -> Result<Document<'a>, &'static str> {
-    let workbook = semantic::parse_with_external(source, external)?;
+    parse_document_with_resolutions(source,external,&[])
+}
+
+pub(crate) fn parse_document_with_resolutions<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[ExternalFailure<'a>])->Result<Document<'a>,&'static str>{
+    let workbook=semantic::parse_with_resolutions(source,external,failures)?;
     let mut sheets: Vec<SheetLocation> = Vec::new();
     let mut defaults: Vec<bool> = Vec::new();
     let mut offset = 0;
@@ -126,8 +130,9 @@ pub fn parse_document_with_external<'a>(source: &'a str, external: &[ExternalInp
         }
         sheet.span.end = end;
         if let Some(path) = external_path(trimmed) {
-            let input = external_text(sheet.format, path, external)?;
-            sheet.external = Some(ExternalLocation { path: path.into(), resolved: input.resolved_path.into(), line: index + 1, span });
+            let resolved=if failures.iter().any(|failure|failure.path==path){None}
+                else{Some(external_text(sheet.format,path,external)?.resolved_path.to_owned())};
+            sheet.external = Some(ExternalLocation { path: path.into(), resolved, line: index + 1, span });
             continue;
         }
         if sheet.format != Format::Native {
@@ -247,11 +252,12 @@ impl Document<'_> {
         let mut first = true;
         for sheet in &self.sheets {
             if let Some(external) = &sheet.external {
+                let Some(resolved)=&external.resolved else{continue;};
                 if !first { out.push(','); }
                 first = false;
                 out.push_str(r#"{"sheet":"#); string(&mut out, &sheet.name);
                 out.push_str(r#","path":"#); string(&mut out, &external.path);
-                out.push_str(r#","resolvedPath":"#); string(&mut out, &external.resolved);
+                out.push_str(r#","resolvedPath":"#); string(&mut out, resolved);
                 write!(out, r#","sourceLine":{}}}"#, external.line).unwrap();
             }
         }
@@ -1035,8 +1041,9 @@ impl OwnedDocument {
     }
     pub(crate) fn parse_external(source:String,external:Vec<crate::foreign::OwnedExternalInput>)->Result<Self,&'static str>{
         Self::try_new(DocumentOwner{source,external},|owner|{
-            let inputs:Vec<_>=owner.external.iter().map(|input|input.borrowed()).collect();
-            parse_document_with_external(&owner.source,&inputs)
+            let inputs:Vec<_>=owner.external.iter().filter_map(|input|input.borrowed()).collect();
+            let failures:Vec<_>=owner.external.iter().filter_map(|input|input.failure()).collect();
+            parse_document_with_resolutions(&owner.source,&inputs,&failures)
         })
     }
 }

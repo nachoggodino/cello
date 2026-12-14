@@ -46,9 +46,14 @@ export async function createCelloRuntime(bytes: BufferSource) {
     }};
   }
   function externalInputs(source: string, options: ParseOptions): WasmExternalInput[] {
-    if (!options.readExternalSource) return [];
     // Only the canonical Rust parser determines which declarations are legal.
-    return host.externalRequests(source).map(path => ({ path, ...loadExternalSourceText(options, path) }));
+    // The host returns an authorized result or a bounded failure; Rust owns
+    // the diagnostic, dependency and read-only source-map semantics.
+    return host.externalRequests(source).map(path => {
+      if (!options.readExternalSource) return {path,error:"This host did not provide external-source file access."};
+      try { return {path,...loadExternalSourceText(options,path)}; }
+      catch (error) { return {path,error:error instanceof Error ? error.message : String(error)}; }
+    });
   }
   function parseDocument(source: string, options: ParseOptions = {}) {
     options = cachedOptions(options);

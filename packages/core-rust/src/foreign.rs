@@ -17,14 +17,27 @@ pub struct ExternalInput<'a> {
     pub text: &'a str,
 }
 
-pub(crate) struct OwnedExternalInput {
-    pub path:String,
-    pub resolved_path:String,
-    pub text:String,
+pub(crate) struct ExternalFailure<'a> {
+    pub path:&'a str,
+    pub message:&'a str,
+}
+
+pub(crate) enum OwnedExternalInput {
+    Loaded { path:String,resolved_path:String,text:String },
+    Failed { path:String,message:String },
 }
 impl OwnedExternalInput {
-    pub(crate) fn borrowed(&self)->ExternalInput<'_>{
-        ExternalInput{path:&self.path,resolved_path:&self.resolved_path,text:&self.text}
+    pub(crate) fn borrowed(&self)->Option<ExternalInput<'_>>{
+        match self{
+            Self::Loaded{path,resolved_path,text}=>Some(ExternalInput{path,resolved_path,text}),
+            Self::Failed{..}=>None,
+        }
+    }
+    pub(crate) fn failure(&self)->Option<ExternalFailure<'_>>{
+        match self{
+            Self::Failed{path,message}=>Some(ExternalFailure{path,message}),
+            Self::Loaded{..}=>None,
+        }
     }
 }
 pub(crate) fn decode_external_inputs(bytes:&[u8])->Result<Vec<OwnedExternalInput>,&'static str>{
@@ -34,9 +47,17 @@ pub(crate) fn decode_external_inputs(bytes:&[u8])->Result<Vec<OwnedExternalInput
     let mut paths=std::collections::BTreeSet::new();
     let mut inputs=Vec::with_capacity(values.len());
     for value in &values{
-        let (Some(path),Some(resolved_path),Some(text))=(value.get("path").and_then(|v|v.as_str()),value.get("resolvedPath").and_then(|v|v.as_str()),value.get("text").and_then(|v|v.as_str()))else{return Err("invalid external input");};
-        if path.is_empty()||resolved_path.is_empty()||text.len()>10*1024*1024||!paths.insert(path){return Err("invalid or duplicate external source");}
-        inputs.push(OwnedExternalInput{path:path.to_owned(),resolved_path:resolved_path.to_owned(),text:text.to_owned()});
+        let path=value.get("path").and_then(|v|v.as_str()).ok_or("invalid external path")?;
+        if path.is_empty()||!paths.insert(path){return Err("invalid or duplicate external source");}
+        if let Some(error)=value.get("error"){
+            let message=error.as_str().ok_or("invalid external error")?;
+            if message.len()>64*1024||value.get("resolvedPath").is_some()||value.get("text").is_some(){return Err("invalid external failure");}
+            inputs.push(OwnedExternalInput::Failed{path:path.to_owned(),message:message.to_owned()});
+        }else{
+            let (Some(resolved_path),Some(text))=(value.get("resolvedPath").and_then(|v|v.as_str()),value.get("text").and_then(|v|v.as_str()))else{return Err("invalid external input");};
+            if resolved_path.is_empty()||text.len()>10*1024*1024{return Err("invalid external source");}
+            inputs.push(OwnedExternalInput::Loaded{path:path.to_owned(),resolved_path:resolved_path.to_owned(),text:text.to_owned()});
+        }
     }
     Ok(inputs)
 }

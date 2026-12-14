@@ -106,3 +106,20 @@ const malformedCsv='@sheet Data [csv]\nname,amount\n"Ana, Luis,12\nMadrid,5';
 assert.deepEqual(runtime.parseDocument(malformedCsv),cello.parseDocument(malformedCsv));
 assert.throws(()=>runtime.parse(malformedCsv,{strict:true}),/Unclosed quoted field/);
 assert.equal((await runtime.validate(malformedCsv)).valid,false);
+
+const failedSources = "@sheet Missing [csv]\n-> missing.csv\n@sheet Good [csv]\n-> good.csv\n@sheet Report\n| =SUM(Good!amount[*]) |";
+let failedReads=0;
+const failedOptions={baseDir:"/workspace",readExternalSource(path){
+  failedReads++;
+  if(path==="missing.csv")throw new Error("File not found");
+  return "amount\n2\n3\n";
+}};
+assert.deepEqual(runtime.parseDocument(failedSources,failedOptions),cello.parseDocument(failedSources,failedOptions));
+assert.equal(failedReads,4);
+const failedValidation=runtime.prepareValidation(failedSources,failedOptions);
+assert.equal(failedReads,6);
+assert.equal(failedValidation.diagnostics[0].code,"external-source-error");
+assert.equal((await failedValidation.finish()).valid,false);
+assert.equal(failedReads,6);
+assert.deepEqual(runtime.parseDocument(failedSources),cello.parseDocument(failedSources));
+assert.throws(()=>runtime.parse(failedSources,{strict:true}),/This host did not provide external-source file access/);
