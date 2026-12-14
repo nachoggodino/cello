@@ -1,4 +1,5 @@
-import { applyWorkbookPatch, createEditorDocument, verifiedScalarProjection } from "./document.js";
+import { applyWorkbookPatch, createEditorDocument } from "./document.js";
+import { updateCellRaw } from "./commands.js";
 import { persistedWorkbooksEqual } from "./equality.js";
 import type { CelloSourceLayout, WorkbookAst, ViewColumnRule } from "../../core/src/internal.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
@@ -59,10 +60,10 @@ export function executeWithViewLocks(
       options.sourceLayout && command.type === "update-cell" && experimentalBackend?.tryVerifiedScalar) {
     const source = experimentalBackend.tryVerifiedScalar(document.source, command, options.sourceLayout);
     if (source !== undefined) {
-      const { sheetIndex, rowIndex, colIndex } = command.address;
+      const cached = document.cachedProjection?.();
       const candidate = source === document.source ? document : createEditorDocument(source, options,
         experimentalBackend.tryParse, experimentalBackend.tryDescribe,
-        verifiedScalarProjection(document, sheetIndex, rowIndex, colIndex, command.source));
+        cached && updateCellRaw(cached, command.address, command.source));
       experimentalBackend.onAccepted?.();
       return { ok: true, source, document: candidate };
     }

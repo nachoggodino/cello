@@ -145,6 +145,8 @@ test("the source session transfers metadata and materializes visual snapshots on
     document.addEventListener("DOMContentLoaded", () => {
       document.documentElement.dataset.rustParses = "0";
       document.documentElement.dataset.rustSummaries = "0";
+      document.documentElement.dataset.rustScalars = "0";
+      window.addEventListener("cello:rust-verified-scalar", () => { document.documentElement.dataset.rustScalars = String(Number(document.documentElement.dataset.rustScalars) + 1); });
       window.addEventListener("cello:rust-summary", () => {
         document.documentElement.dataset.rustSummaries = String(Number(document.documentElement.dataset.rustSummaries) + 1);
       });
@@ -187,6 +189,7 @@ test("the source session transfers metadata and materializes visual snapshots on
   await page.getByRole("textbox", { name: "A2", exact: true }).fill("8");
   await page.getByRole("textbox", { name: "A2", exact: true }).press("Enter");
   await expect(page.getByRole("gridcell", { name: "A2", exact: true })).toContainText("8");
+  await expect(page.locator("html")).toHaveAttribute("data-rust-scalars", "1");
   expect(await count()).toBe(before);
   await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
   await expect(editor).toContainText("|8|2|");

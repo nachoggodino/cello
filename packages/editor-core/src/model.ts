@@ -69,6 +69,7 @@ export interface EditorDocument {
   source: string;
   /** Retained metadata; full projection is materialized only for legacy consumers. */
   summary?: DocumentSummary;
+  cachedProjection?: () => EditorWorkbook | undefined;
   workbook: EditorWorkbook;
   sourceMap: EditorSourceMap;
   diagnostics: EditorDiagnostic[];

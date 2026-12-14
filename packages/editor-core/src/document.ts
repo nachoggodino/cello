@@ -21,23 +21,6 @@ export type DescribeEditorDocument = (source: string) => {
   materialize(): ParsedCelloDocument;
 } | undefined;
 
-const projections = new WeakMap<EditorDocument, EditorWorkbook>();
-
-/** Apply only a scalar delta already verified by Rust; no host semantic mutation. */
-export function verifiedScalarProjection(document: EditorDocument, sheet: number, row: number, col: number, raw: string): EditorWorkbook | undefined {
-  const cached = projections.get(document);
-  const target = cached?.sheets[sheet];
-  const old = target?.rows[row];
-  if (!cached || !target || !old?.cells[col]) return undefined;
-  const cells = old.cells.slice();
-  cells[col] = { raw, modifiers: [] };
-  const rows = target.rows.slice();
-  rows[row] = { ...old, cells };
-  const sheets = cached.sheets.slice();
-  sheets[sheet] = { ...target, rows };
-  return { ...cached, sheets };
-}
-
 export function createEditorDocument(source: string, options: CreateEditorWorkbookOptions = {}, backend?: ParseEditorDocument, describe?: DescribeEditorDocument, projection?: EditorWorkbook): EditorDocument {
   const eligible = options.anonymousSheetName === undefined && options.strict !== true;
   const retained = eligible ? describe?.(source) : undefined;
@@ -46,17 +29,12 @@ export function createEditorDocument(source: string, options: CreateEditorWorkbo
     if (!summary.sheets.length) summary.sheets.push({ name: DEFAULT_SHEET_NAME, views: [] });
     let full: EditorDocument | undefined;
     const load = () => full ??= createEditorDocument(source, options, materialize);
-    const document: EditorDocument = {
+    return {
       source, summary, diagnostics: summary.diagnostics,
-      get workbook() {
-        let workbook = projections.get(document);
-        if (!workbook) projections.set(document, workbook = load().workbook);
-        return workbook;
-      },
+      cachedProjection: () => projection ?? full?.workbook,
+      get workbook() { return projection ??= load().workbook; },
       get sourceMap() { return load().sourceMap; }
     };
-    if (projection) projections.set(document, projection);
-    return document;
   }
   const candidate = eligible ? backend?.(source) : undefined;
   const parsed = candidate?.source === source ? candidate : parseDocument(source, createParseOptions(options));

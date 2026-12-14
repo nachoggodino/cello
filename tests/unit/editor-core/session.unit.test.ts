@@ -4,6 +4,33 @@ import { parse, parseDocument } from "../../../packages/core/src/parser/parse.js
 import { evaluateSemanticWorkbook } from "../../../packages/editor-core/src/evaluation.js";
 
 describe("editor session", () => {
+  it("publishes verified scalar changes without materializing either revision", () => {
+    const materialize = vi.fn((source: string) => parseDocument(source));
+    const tryVerifiedScalar = vi.fn(() => "@sheet S\n| 8 | 2 |\n| 3 | 4 |");
+    const session = createEditorSession({
+      source: "@sheet S\n| 1 | 2 |\n| 3 | 4 |",
+      experimentalBackend: {
+        tryCommand: () => undefined, tryVerifiedScalar,
+        tryDescribe(source) {
+          const ast = parse(source);
+          return {
+            summary: { sheets: ast.sheets.map(({ name, views }) => ({ name, views })), diagnostics: ast.diagnostics, hasExternalSources: false },
+            materialize: () => materialize(source)
+          };
+        }
+      }
+    });
+    const first = session.getSnapshot().document.workbook;
+    expect(materialize).toHaveBeenCalledTimes(1);
+    const command = { type: "update-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, source: "8", mode: "content" } as const;
+    expect(session.execute(command).ok).toBe(true);
+    const second = session.getSnapshot().document.workbook;
+    expect(materialize).toHaveBeenCalledTimes(1);
+    expect(second.sheets[0]?.rows[0]?.cells[0]?.raw).toBe("8");
+    expect(second.sheets[0]?.rows[1]).toBe(first.sheets[0]?.rows[1]);
+    expect(first.sheets[0]?.rows[0]?.cells[0]?.raw).toBe("1");
+  });
+
   it("uses retained metadata without loading row data and materializes old snapshots independently", () => {
     const materialize = vi.fn((source: string) => parseDocument(source));
     const session = createEditorSession({

@@ -219,16 +219,9 @@ class EditorSessionStore implements EditorSession {
 
   format(layout: CelloSourceLayout, experimentalFormatter?: (source: string, layout: CelloSourceLayout) => string | undefined): EditorCommandResult {
     const document = this.#snapshot.document;
-    let result: EditorCommandResult;
-    const verified = experimentalFormatter === undefined && document.summary && !document.summary.hasExternalSources && this.#experimentalBackend?.tryFormat;
-    if (verified) {
-      const source = verified(document.source, layout);
-      result = source === undefined
-        ? { ok: false, reason: "postcondition-failed", message: "Formatting changed workbook semantics, so the source change was discarded.", document }
-        : { ok: true, source, document: source === document.source ? document : this.#createDocument(source) };
-    } else {
-      result = formatEditorDocument(document, layout, this.#documentOptions, experimentalFormatter, this.#experimentalBackend?.tryParse);
-    }
+    const backend = this.#experimentalBackend;
+    const verified = !experimentalFormatter && document.summary && !document.summary.hasExternalSources && backend?.tryFormat;
+    const result = formatEditorDocument(document, layout, this.#documentOptions, experimentalFormatter ?? (verified || undefined), backend?.tryParse, verified ? backend?.tryDescribe : undefined);
     if (!result.ok) {
       return result;
     }
@@ -241,38 +234,24 @@ class EditorSessionStore implements EditorSession {
     return result;
   }
 
-  undo(mode: EditorSessionMode): boolean {
-    if(this.#rustHistory){
-      const source=this.#rustHistory.travel(this.#snapshot.source,mode,false);
-      if(source===undefined)return false;
-      this.#publishWithoutHistory(source);return true;
-    }
-    const history = this.#histories[mode];
-    const source = history.past.at(-1);
-    if (source === undefined) {
-      return false;
-    }
-    history.past = history.past.slice(0, -1);
-    history.future = [this.#snapshot.source, ...history.future].slice(0, this.#historyLimit);
-    this.#sourceHistoryGroup = undefined;
-    this.#publishWithoutHistory(source);
-    return true;
-  }
+  undo(mode: EditorSessionMode): boolean { return this.#travel(mode, false); }
+  redo(mode: EditorSessionMode): boolean { return this.#travel(mode, true); }
 
-  redo(mode: EditorSessionMode): boolean {
-    if(this.#rustHistory){
-      const source=this.#rustHistory.travel(this.#snapshot.source,mode,true);
-      if(source===undefined)return false;
-      this.#publishWithoutHistory(source);return true;
+  #travel(mode: EditorSessionMode, forward: boolean): boolean {
+    let source: string | undefined;
+    if (this.#rustHistory) {
+      source = this.#rustHistory.travel(this.#snapshot.source, mode, forward);
+    } else {
+      const history = this.#histories[mode];
+      source = forward ? history.future[0] : history.past.at(-1);
+      if (source !== undefined) {
+        const current = this.#snapshot.source;
+        history.past = forward ? [...history.past, current].slice(-this.#historyLimit) : history.past.slice(0, -1);
+        history.future = forward ? history.future.slice(1) : [current, ...history.future].slice(0, this.#historyLimit);
+        this.#sourceHistoryGroup = undefined;
+      }
     }
-    const history = this.#histories[mode];
-    const source = history.future[0];
-    if (source === undefined) {
-      return false;
-    }
-    history.future = history.future.slice(1);
-    history.past = [...history.past, this.#snapshot.source].slice(-this.#historyLimit);
-    this.#sourceHistoryGroup = undefined;
+    if (source === undefined) return false;
     this.#publishWithoutHistory(source);
     return true;
   }
