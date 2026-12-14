@@ -7,7 +7,7 @@ export type { RustCommandBackend } from "../../../packages/editor-core/src/rust-
 type Formatter = (source: string, layout: "compact" | "pretty") => string | undefined;
 let loading: Promise<WasmHost> | undefined;
 async function initialize(): Promise<WasmHost> {
-  const response = await fetch(import.meta.env.BASE_URL + "cello-core-experiment.wasm");
+  const response = await fetch(import.meta.env.BASE_URL + "cello-core.wasm");
   if (!response.ok) throw new Error("Rust engine unavailable");
   return createWasmHost(await response.arrayBuffer());
 }

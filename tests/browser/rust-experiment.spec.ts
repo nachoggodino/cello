@@ -1,23 +1,26 @@
 import { expect, test } from "@playwright/test";
 
-test.skip(process.env.CELLO_RUST_BROWSER !== "1", "Experimental WASM asset is built only by the Rust workflow.");
-
-test("uses Rust formatting only when opted in, preserves undo and falls back on unsupported source", async ({ page }) => {
+test("uses Rust formatting by default, preserves undo and rejects destructive formats", async ({ page }) => {
   const requests: string[] = [];
   page.on("request", (request) => {
-    if (request.url().endsWith("/cello-core-experiment.wasm")) requests.push(request.url());
+    if (request.url().endsWith("/cello-core.wasm")) requests.push(request.url());
+  });
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      document.documentElement.dataset.rustFormats = "0";
+      window.addEventListener("cello:rust-format", () => {
+        document.documentElement.dataset.rustFormats = String(Number(document.documentElement.dataset.rustFormats) + 1);
+      });
+    });
   });
   const source = "@sheet Report\n@header | A | B |\n| 1 | 22 |";
   const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
   await page.goto("/");
+  await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
   await editor.fill(source);
   await page.getByRole("button", { name: "Format", exact: true }).click();
   await expect(page.getByText("Source formatted.", { exact: true })).toBeVisible();
-  expect(requests).toHaveLength(0);
-  await page.goto("/?engine=rust");
-  await editor.fill(source);
-  await page.getByRole("button", { name: "Format", exact: true }).click();
-  await expect(page.getByText("Source formatted (Rust experimental).", { exact: true })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-rust-formats", "1");
   await expect(editor).toContainText("22");
   expect(requests).toHaveLength(1);
   await editor.click();
@@ -26,8 +29,9 @@ test("uses Rust formatting only when opted in, preserves undo and falls back on 
   // Unknown sheet modifiers have no semantic effect and preserve their source.
   await editor.fill("@sheet Métricas [unknown]\n| 1 | 2 |");
   await page.getByRole("button", { name: "Format", exact: true }).click();
-  await expect(page.getByText("Source formatted (Rust experimental).", { exact: true })).toBeVisible();
+  await expect(page.getByText("Source formatted.", { exact: true })).toBeVisible();
   await expect(editor).toContainText("Métricas [unknown]");
+  await expect(page.locator("html")).toHaveAttribute("data-rust-formats", "2");
   // A malformed row is not a license to discard its last token. The
   // temporary reference fallback must reject a destructive format.
   await editor.fill("@sheet Métricas\n| 1 | 2");
@@ -45,7 +49,7 @@ test("real visual scalar and formula edits use Rust without losing source or his
       });
     });
   });
-  await page.goto("/?engine=rust");
+  await page.goto("/");
   const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
   await editor.fill("@sheet S\n@header | A | B |\n| 1 | 2 |\n// preserve");
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
@@ -68,7 +72,7 @@ test("real visual scalar and formula edits use Rust without losing source or his
 });
 
 test("the actual playground adapter connects structural and token commands and resynchronizes its session", async ({ page }) => {
-  await page.goto("/?engine=rust");
+  await page.goto("/");
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
   const results = await page.evaluate(async () => {
     const modulePath = "/src/rustFormatter.ts";
@@ -145,7 +149,7 @@ test("the session consumes Rust document snapshots for source edits and visual c
       });
     });
   });
-  await page.goto("/?engine=rust");
+  await page.goto("/");
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
   const count = () => page.locator("html").getAttribute("data-rust-parses").then(Number);
   const initial = await count();
@@ -178,7 +182,7 @@ test("Rust projects actual visual filters and evaluated cells", async ({ page })
       });
     });
   });
-  await page.goto("/?engine=rust");
+  await page.goto("/");
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
   const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
   await editor.fill("@sheet Sales\n@header | Item | Amount |\n@defaults | | 11 |\n| Inherited | |\n| Formula | =6+7 |\n| Small | 2 |");
@@ -198,7 +202,7 @@ test("Rust renders hosted and downloadable HTML", async ({ page }) => {
   await page.addInitScript(() => {
     window.addEventListener("cello:rust-render",()=>{const el=document.documentElement;el.dataset.rustRender=String(Number(el.dataset.rustRender??0)+1);});
   });
-  await page.goto("/?engine=rust");
+  await page.goto("/");
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine","ready");
   const editor=page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
   await editor.fill("@sheet S\n@header | Item | Amount[€][2d] |\n| Apple | =1/3 |\n| Pear | 2 |");
@@ -216,7 +220,7 @@ test("Rust history retains incomplete source across parsing and recovery", async
   await page.addInitScript(() => {
     window.addEventListener("cello:rust-history", () => {document.documentElement.dataset.rustHistory="ready";});
   });
-  await page.goto("/?engine=rust");
+  await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-rust-history","ready");
   const editor=page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
   await editor.fill("@sheet S\n|1|");

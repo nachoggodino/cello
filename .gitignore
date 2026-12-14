@@ -9,4 +9,4 @@ playwright-report
 
 rust-experiment-results/
 
-apps/playground/public/cello-core-experiment.wasm
+apps/playground/public/cello-core.wasm

@@ -58,8 +58,8 @@
     "copy:assets": "node -e \"const fs=require('node:fs');fs.mkdirSync('dist/editor-react/src',{recursive:true});fs.copyFileSync('packages/editor-react/src/styles.css','dist/editor-react/src/styles.css')\"",
     "dev": "tsc -w -p tsconfig.json",
     "prepack": "npm run build",
-    "playground:dev": "vite --config apps/playground/vite.config.ts",
-    "playground:build": "vite build --config apps/playground/vite.config.ts",
+    "playground:dev": "npm run rust:wasm && vite --config apps/playground/vite.config.ts",
+    "playground:build": "npm run rust:wasm && vite build --config apps/playground/vite.config.ts",
     "playground:preview": "vite preview --config apps/playground/vite.config.ts",
     "playground:typecheck": "tsc -p apps/playground/tsconfig.json --noEmit",
     "lint": "eslint \"packages/**/*.{ts,tsx}\" \"apps/playground/**/*.{ts,tsx}\" \"apps/vscode/{src,tests}/**/*.ts\" \"tests/**/*.{ts,tsx}\" --max-warnings 0",
@@ -86,7 +86,8 @@
     "test:distribution": "node tests/distribution/artifacts.mjs",
     "perf:runtime": "node tests/performance/runtime.mjs --check",
     "perf:sizes": "node tests/performance/sizes.mjs --check",
-    "perf:check": "npm run build && npm run playground:build && npm run package --workspace=cello-vscode && npm run perf:runtime && npm run perf:sizes"
+    "perf:check": "npm run build && npm run playground:build && npm run package --workspace=cello-vscode && npm run perf:runtime && npm run perf:sizes",
+    "rust:wasm": "node scripts/build-rust-wasm.mjs"
   },
   "keywords": [
     "spreadsheet",

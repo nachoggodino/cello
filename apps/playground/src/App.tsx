@@ -41,8 +41,7 @@ export function App() {
   const [session] = useState(() =>
     createEditorSession({
       source: initialState.source,
-      ...(new URLSearchParams(window.location.search).get("engine") === "rust"
-        ? { experimentalBackend: {
+      experimentalBackend: {
             tryCommand: (...args: Parameters<RustCommandBackend["tryCommand"]>) => rustBackend.current?.tryCommand(...args),
             tryParse: (source: string) => {
               const parsed = rustBackend.current?.tryParse(source);
@@ -70,8 +69,7 @@ export function App() {
               return history;
             },
             onAccepted: () => { window.dispatchEvent(new Event("cello:rust-command")); }
-          } }
-        : {}),
+          },
       readExternalSource(path) {
         throw new Error(`External file sources are not available in the browser playground: ${path}`);
       }
@@ -79,7 +77,6 @@ export function App() {
   );
   const snapshot = useEditorSession(session);
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("engine") !== "rust") return;
     let cancelled = false;
     void import("./rustFormatter").then(({ loadRustCommandBackend }) => loadRustCommandBackend()).then((backend) => {
       if (cancelled) { backend?.dispose(); return; }
@@ -145,17 +142,13 @@ export function App() {
   };
 
   const formatSource = () => {
-    const finish = (result: ReturnType<EditorSession["format"]>, rust = false) => {
+    const finish = (result: ReturnType<EditorSession["format"]>) => {
       if (result.ok) {
-        setActionMessage(rust ? "Source formatted (Rust experimental)." : "Source formatted.");
+        setActionMessage("Source formatted.");
       } else {
         setActionMessage(`Format failed: ${result.message}`);
       }
     };
-    if (new URLSearchParams(window.location.search).get("engine") !== "rust") {
-      finish(session.format("pretty"));
-      return;
-    }
     const revision = session.getSnapshot().revision;
     void (async () => {
       const { loadRustFormatter } = await import("./rustFormatter");
@@ -177,7 +170,8 @@ export function App() {
         finish(session.format("pretty"));
         return;
       }
-      finish(result, usedRust);
+      if(result.ok && usedRust) window.dispatchEvent(new Event("cello:rust-format"));
+      finish(result);
     })().catch(() => {
       if (session.isCurrentRevision(revision)) finish(session.format("pretty"));
     });

@@ -69,12 +69,11 @@ jobs:
         run: node tests/performance/rust-collation.mjs
       - name: Native CLI cold process and file parity
         run: node tests/performance/rust-cli.mjs
-      - name: Opt-in playground integration
+      - name: Default Rust playground integration
         run: |
-          cp packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm apps/playground/public/cello-core-experiment.wasm
           npm run playground:typecheck
           npm run playground:build
-          CELLO_RUST_BROWSER=1 npx playwright test tests/browser/rust-experiment.spec.ts --project=chromium
+          npx playwright test tests/browser/rust-experiment.spec.ts --project=chromium
       - name: Source-preserving structural editor parity
         run: node tests/performance/rust-structure.mjs
       - name: HyperFormula host snapshot parity
@@ -109,7 +108,7 @@ jobs:
           if-no-files-found: warn
 
   reference-regression:
-    name: Reference application regression
+    name: Default application regression
     if: github.ref == 'refs/heads/experiment/rust-core'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -122,5 +121,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:vscode
+      - run: rustup target add wasm32-unknown-unknown
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser

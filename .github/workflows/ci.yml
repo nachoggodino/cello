@@ -33,6 +33,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: rustup target add wasm32-unknown-unknown
       - run: npm run playground:build
       - run: npm run test:vscode
 
@@ -61,6 +62,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      - run: rustup target add wasm32-unknown-unknown
       - run: npm run perf:check
 
   extension-host:
@@ -86,6 +88,7 @@ jobs:
         with:
           node-version: lts/*
       - run: npm ci
+      - run: rustup target add wasm32-unknown-unknown
       - run: npm run test:distribution
 
   browser-smoke:
@@ -98,6 +101,7 @@ jobs:
         with:
           node-version: lts/*
       - run: npm ci
+      - run: rustup target add wasm32-unknown-unknown
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
 
@@ -112,5 +116,6 @@ jobs:
         with:
           node-version: lts/*
       - run: npm ci
+      - run: rustup target add wasm32-unknown-unknown
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser:release

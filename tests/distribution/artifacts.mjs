@@ -133,6 +133,8 @@ function verifyPlaygroundArtifact() {
   run("npm", ["run", "playground:build"], repositoryRoot);
   const distRoot = join(repositoryRoot, "apps/playground/dist");
   assert.ok(existsSync(join(distRoot, ".vite/manifest.json")), "Playground production manifest is missing.");
+  const wasm = readFileSync(join(distRoot, "cello-core.wasm"));
+  assert.ok(WebAssembly.validate(wasm), "Playground WASM is missing or invalid.");
   const files = walkFiles(distRoot);
   assert.ok(!files.some((path) => path.endsWith(".map")), "Playground production artifact contains source maps.");
 
@@ -142,6 +144,8 @@ function verifyPlaygroundArtifact() {
     assert.ok(headers.has(key), `Playground deployment is missing ${key}.`);
   }
   const csp = headers.get("Content-Security-Policy") ?? "";
+  assert.match(csp, /script-src 'self' 'wasm-unsafe-eval'/);
+  assert.ok(!csp.includes("'unsafe-eval'"), "JavaScript eval must remain blocked.");
   assert.match(csp, /object-src 'none'/);
   assert.match(csp, /frame-ancestors 'none'/);
 }
