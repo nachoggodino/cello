@@ -91,6 +91,7 @@ enum DiagnosticLocation<'a> {
     Identity { sheet: Option<&'a str>, line: Option<usize> },
     View { sheet: &'a str, line: usize },
     ForeignRow { sheet: &'a str, line: usize },
+    Json { sheet: &'a str, dependency: Option<(&'a str,usize)>, position: Option<(usize,usize)> },
     External { sheet: &'a str,line:usize,path:&'a str },
 }
 
@@ -309,12 +310,6 @@ pub(crate) fn native_prefix(prefix: &str) -> bool {
     prefix == "@header" || prefix == "@defaults" || trailing(prefix, false).0.is_empty()
 }
 
-pub(crate) fn unsupported_directive(line: &str) -> bool {
-    ["@view", "@header", "@defaults", "->"].iter().any(|marker| {
-        line.strip_prefix(marker).is_some_and(|tail| tail.is_empty() || tail.starts_with(ws))
-    })
-}
-
 pub fn parse(source: &str) -> Result<Workbook<'_>, &'static str> {
     parse_with_external(source, &[])
 }
@@ -375,20 +370,47 @@ fn append_foreign<'a>(sheet: &mut Sheet<'a>, headers: &mut Vec<Header<'a>>, _lin
     Ok(())
 }
 
-fn append_json<'a>(sheet: &mut Sheet<'a>, lines: &[&str]) -> Result<(), &'static str> {
-    let raw = lines.join("\n");
-    if raw.trim().is_empty() { return Ok(()); }
-    let parsed: serde_json::Value = serde_json::from_str(&raw).map_err(|_| "invalid JSON input")?;
-    let records = parsed.as_array().ok_or("JSON array required")?;
+struct JsonError {
+    message:String,
+    position:Option<(usize,usize)>,
+}
+impl From<&'static str> for JsonError{
+    fn from(message:&'static str)->Self{Self{message:message.into(),position:None}}
+}
+fn table_limits(rows:usize,columns:usize,cells:usize)->Result<(),&'static str>{
+    if rows>100_000{return Err("Foreign table exceeds the 100000-row limit.");}
+    if columns>1024{return Err("Foreign table exceeds the 1024-column limit.");}
+    if cells>1_000_000{return Err("Foreign table exceeds the 1000000-cell limit.");}
+    Ok(())
+}
+
+fn append_json<'a>(sheet: &mut Sheet<'a>, raw: &str) -> Result<(), JsonError> {
+    if raw.is_empty() { return Ok(()); }
+    let parsed: serde_json::Value = serde_json::from_str(raw).map_err(|error|{
+        let line=error.line();
+        let column=raw.split('\n').nth(line.saturating_sub(1)).map(|text|{
+            let mut end=error.column().saturating_sub(1).min(text.len());
+            while !text.is_char_boundary(end){end-=1;}
+            text[..end].encode_utf16().count()+1
+        }).unwrap_or(1);
+        JsonError{message:error.to_string(),position:Some((line,column))}
+    })?;
+    let records = parsed.as_array().ok_or("JSON sheet expects an array of flat objects.")?;
+    if records.first().is_some_and(|value|match value{
+        serde_json::Value::Bool(b)=>*b,
+        serde_json::Value::Number(n)=>n.as_f64().is_some_and(|n|n!=0.0),
+        serde_json::Value::String(s)=>!s.is_empty(),
+        _=>false,
+    }){return Err("JSON sheet expects an array of flat objects.".into());}
     if records.iter().any(|record| record.as_object().is_none_or(|obj| obj.values().any(|v| v.is_array() || v.is_object()))) {
-        return Err("JSON flat objects required");
+        return Err("JSON sheet expects an array of flat objects with scalar values.".into());
     }
     let mut keys: Vec<String> = records.first().and_then(|r| r.as_object()).map_or_else(Vec::new, |r| r.keys().cloned().collect());
     // ECMAScript Object.keys emits array-index keys first, in numeric order.
     let index = |s: &str| s.parse::<u32>().ok().filter(|n| *n != u32::MAX && n.to_string() == s);
     keys.sort_by_key(|s| index(s).unwrap_or(u32::MAX));
     let rows = records.len() + usize::from(!keys.is_empty());
-    if rows > 100_000 || keys.len() > 1024 || rows.saturating_mul(keys.len()) > 1_000_000 { return Err("JSON table limits"); }
+    table_limits(rows,keys.len(),rows.saturating_mul(keys.len()))?;
     let headers: Vec<_> = keys.iter().map(|name| Header { name: Cow::Owned(name.clone()), modifiers: vec![], default: None }).collect();
     if !headers.is_empty() {
         update_columns(sheet, &headers);
@@ -408,7 +430,7 @@ fn append_json<'a>(sheet: &mut Sheet<'a>, lines: &[&str]) -> Result<(), &'static
                     ("number", Value::Number(n), raw)
                 }
                 serde_json::Value::String(text) => ("text", Value::Text(Cow::Owned(text.clone())), text.clone()),
-                _ => return Err("JSON scalar required"),
+                _ => return Err("JSON scalar required".into()),
             };
             cells.push(Cell { raw: Cow::Owned(raw), kind: if inferred == "empty" { "empty" } else { "value" }, inferred, value, modifiers: vec![], formula: None, formula_headers: vec![], colspan: 1, rowspan: 1 });
         }
@@ -451,7 +473,7 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
     let mut book = Workbook { sheets: Vec::new(), aliases: Vec::new(), diagnostics: Vec::new() };
     let mut headers: Vec<Header<'_>> = Vec::new();
     let mut previous: Vec<Anchor> = Vec::new();
-    let mut json_buffers: Vec<Vec<&'a str>> = Vec::new();
+    let mut json_buffers: Vec<(Vec<&'a str>,Option<(&'a str,usize)>)> = Vec::new();
     let mut sheet_lines = Vec::new();
     let mut alias_lines = Vec::new();
     let mut accepted_external=false;
@@ -465,7 +487,6 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
                 book.diagnostics.push(Diagnostic{code:"invalid-sheet-declaration",message:"Invalid @sheet declaration.".into(),location:DiagnosticLocation::Declaration{line:line_index+1,namespace:None}});
                 continue;
             }
-            if name.contains(['[', ']', '|']) {return Err("unsupported sheet declaration");}
             let mut sheet = new_sheet(name);
             sheet.format = sheet_format_from_modifiers(&modifiers)?;
             for modifier in modifiers {
@@ -479,7 +500,7 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
             }
             book.sheets.push(sheet);
             sheet_lines.push(Some(line_index + 1));
-            json_buffers.push(Vec::new());
+            json_buffers.push((Vec::new(),None));
             accepted_external=false;
             headers.clear();
             previous.clear();
@@ -495,7 +516,7 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
             alias_lines.push(line_index + 1);
             continue;
         }
-        if book.sheets.is_empty() { book.sheets.push(new_sheet("Sheet1")); sheet_lines.push(None); json_buffers.push(Vec::new()); }
+        if book.sheets.is_empty() { book.sheets.push(new_sheet("Sheet1")); sheet_lines.push(None); json_buffers.push((Vec::new(),None)); }
         let sheet = book.sheets.last_mut().unwrap();
         if let Some(path) = external_path(line) {
             // A rejected arrow still marks this source region read-only,
@@ -504,7 +525,7 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
             let number=line_index+1;
             let rejection=if sheet.format==Format::Native{
                 Some("External sources require an explicit raw-data sheet format.")
-            }else if !sheet.rows.is_empty()||!json_buffers.last().unwrap().is_empty(){
+            }else if !sheet.rows.is_empty()||!json_buffers.last().unwrap().0.is_empty(){
                 Some("External sheet source (-> path) must appear before any rows in a sheet.")
             }else if accepted_external{
                 Some("A sheet may declare only one external source.")
@@ -526,22 +547,43 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
             }
             accepted_external=true;
             let input = external_text(sheet.format, path, external)?;
-            if sheet.format == Format::Json { json_buffers.last_mut().unwrap().push(input.text); continue; }
-            let mut total = 0usize;
-            for (index, raw) in input.text.split_terminator('\n').enumerate() {
-                if index >= 100_000 { return Err("external row limit"); }
-                if let Some((values,unclosed)) = fields(sheet.format, raw)? {
-                    if unclosed {book.diagnostics.push(unclosed_quote(sheet.name,index+1));}
-                    total = total.checked_add(values.len()).ok_or("external cell limit")?;
-                    if values.len() > 1024 || total > 1_000_000 { return Err("external cell limit"); }
-                    append_foreign(sheet, &mut headers, raw, values, index + 1)?;
+            if sheet.format == Format::Json {
+                let (lines,dependency)=json_buffers.last_mut().unwrap();
+                lines.push(input.text);
+                *dependency=Some((path,number));
+                continue;
+            }
+            // Imported rows are atomic: a failed limit check must not publish
+            // any prefix of the external file or suppress following sheets.
+            let loaded=(||{
+                table_limits(input.text.split_terminator('\n').count(),0,0)?;
+                let mut imported=new_sheet(sheet.name);
+                imported.format=sheet.format;
+                let mut imported_headers=Vec::new();
+                let mut total=0usize;
+                for (index,raw) in input.text.split_terminator('\n').enumerate(){
+                    if let Some((values,unclosed))=fields(sheet.format,raw)?{
+                        if unclosed{book.diagnostics.push(unclosed_quote(sheet.name,index+1));}
+                        total=total.saturating_add(values.len());
+                        table_limits(imported.rows.len()+1,values.len(),total)?;
+                        append_foreign(&mut imported,&mut imported_headers,raw,values,index+1)?;
+                    }
                 }
+                Ok::<_,&'static str>((imported,imported_headers))
+            })();
+            match loaded{
+                Ok((imported,imported_headers))=>{
+                    sheet.rows=imported.rows;
+                    sheet.columns=imported.columns;
+                    headers=imported_headers;
+                }
+                Err(message)=>book.diagnostics.push(external_error(sheet.name,number,path,message)),
             }
             continue;
         }
         if sheet.format != Format::Native {
             if accepted_external { return Err("mixed external and inline rows"); }
-            if sheet.format == Format::Json { json_buffers.last_mut().unwrap().push(raw_line); continue; }
+            if sheet.format == Format::Json { json_buffers.last_mut().unwrap().0.push(raw_line); continue; }
             if let Some((values,unclosed)) = fields(sheet.format, raw_line)? {
                 if unclosed {book.diagnostics.push(unclosed_quote(sheet.name,line_index+1));}
                 append_foreign(sheet, &mut headers, raw_line, values, line_index + 1)?;
@@ -569,7 +611,6 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
                 book.diagnostics.push(Diagnostic{code,message:message.into(),location:DiagnosticLocation::Syntax{sheet:sheet.name,line:line_index+1,prefix:None}});
                 continue;
             }
-            if unsupported_directive(line) { return Err("unsupported directive"); }
             book.diagnostics.push(Diagnostic {
                 code: "skipped-non-row-line", message: format!("Skipped non-row line: {line}"),
                 location: DiagnosticLocation::Syntax { sheet: sheet.name, line: line_index + 1, prefix: None },
@@ -605,7 +646,6 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
         }
         let (base, mut modifiers) = trailing(prefix, false);
         if !base.is_empty() {
-            if unsupported_directive(line) { return Err("unsupported directive"); }
             book.diagnostics.push(Diagnostic {
                 code: "unsupported-row-prefix", message: format!("Ignored unsupported row prefix \"{prefix}\". Row references are not supported."),
                 location: DiagnosticLocation::Syntax { sheet: sheet.name, line: line_index + 1, prefix: Some(prefix) },
@@ -641,8 +681,20 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
         previous=row_geometry(&mut sheet.rows,&mut cells,&previous);
         sheet.rows.push(Row { line: line_index + 1, header: false, modifiers, cells });
     }
-    for (sheet, lines) in book.sheets.iter_mut().zip(json_buffers) {
-        if sheet.format == Format::Json { append_json(sheet, &lines)?; }
+    for (sheet,(lines,dependency)) in book.sheets.iter_mut().zip(json_buffers) {
+        if sheet.format!=Format::Json{continue;}
+        let raw=lines.join("\n");
+        let raw=trim(&raw);
+        if let Err(error)=append_json(sheet,raw){
+            sheet.rows.clear();
+            sheet.columns=vec![Header::default()];
+            sheet.rows.push(Row{line:0,header:false,modifiers:Vec::new(),cells:vec![foreign_cell(Cow::Owned(raw.to_owned()))?]});
+            book.diagnostics.push(Diagnostic{
+                code:"foreign-format-error",
+                message:format!("JSON parse failed. Falling back to single text row: {}",error.message),
+                location:DiagnosticLocation::Json{sheet:sheet.name,dependency,position:error.position},
+            });
+        }
     }
     // Preserve all conflicting declarations and report every member of each
     // NFC identity group in first-occurrence order, just like the editor.
@@ -855,7 +907,7 @@ impl Workbook<'_> {
             match &d.location {
                 DiagnosticLocation::Syntax { .. } | DiagnosticLocation::Declaration { .. } | DiagnosticLocation::FormulaModifier { .. } | DiagnosticLocation::View { .. } => out.push_str(r#"{"level":"warning","severity":"warning","stage":"parse","category":"syntax","code":"#),
                 DiagnosticLocation::Identity { .. } => out.push_str(r#"{"level":"error","severity":"error","stage":"parse","category":"identity","code":"#),
-                DiagnosticLocation::ForeignRow { .. } => out.push_str(r#"{"level":"error","severity":"error","stage":"parse","category":"format","code":"#),
+                DiagnosticLocation::ForeignRow { .. } | DiagnosticLocation::Json { .. } => out.push_str(r#"{"level":"error","severity":"error","stage":"parse","category":"format","code":"#),
                 DiagnosticLocation::External { .. } => out.push_str(r#"{"level":"error","severity":"error","stage":"parse","category":"external","code":"#),
             }
             string(out, d.code);
@@ -883,6 +935,17 @@ impl Workbook<'_> {
                     string(out,sheet);out.push('}');
                     out.push_str(r#","external":{"path":"#);string(out,path);out.push('}');
                     out.push_str(r#","context":{"path":"#);string(out,path);out.push('}');
+                }
+                DiagnosticLocation::Json { sheet,dependency,position } => {
+                    out.push_str(r#","sheet":"#);string(out,sheet);
+                    if let Some((path,line))=dependency{
+                        write!(out,r#","line":{},"primary":{{"line":{},"sheet":"#,line,line).unwrap();
+                        string(out,sheet);out.push('}');
+                        out.push_str(r#","context":{"path":"#);string(out,path);out.push('}');
+                        out.push_str(r#","external":{"path":"#);string(out,path);
+                        if let Some((line,column))=position{write!(out,r#","line":{},"column":{}"#,line,column).unwrap();}
+                        out.push('}');
+                    }
                 }
                 DiagnosticLocation::View { sheet,line } | DiagnosticLocation::ForeignRow { sheet,line } => {
                     out.push_str(r#","sheet":"#);string(out,sheet);

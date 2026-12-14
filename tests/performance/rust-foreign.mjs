@@ -82,6 +82,18 @@ const absentDuplicate=parseDocument(duplicate,{readExternalSource(path){assert.e
 assert.deepEqual(host.parseDocument(duplicate,[{path:"data.csv",error:"missing"}]),absentDuplicate);
 console.log("Invalid external declarations recover with exact maps and no unauthorized host requests.");
 
+// A failed import must preserve neither a partial table nor an invalid
+// dependency, but must keep subsequent independent sheets available.
+for(const text of ["x\n"+"1,".repeat(1024)+"1\n","x\n"+"1\n".repeat(100000)]){
+  const source="@sheet Data [csv]\n-> data.csv\n@sheet Good\n| 4 |";
+  const expected=parseDocument(source,{readExternalSource:()=>text});
+  const actual=host.parseDocument(source,[{path:"data.csv",resolvedPath:"/workspace/data.csv",text}]);
+  assert.deepEqual(actual,expected);
+  assert.equal(actual.workbook.sheets[0].rows.length,0);
+  assert.equal(actual.dependencies.length,0);
+  assert.equal(actual.workbook.sheets[1].rows[0].cells[0].value,4);
+}
+
 const externalFormat="@sheet Data [csv]\r\n-> ./data.csv\r\n// preserve\r\n@sheet Report\r\n@header | A | B |\r\n| 2 | =A*3 |";
 for(const layout of ["compact","pretty"]){
   const expected=formatSource(externalFormat,{layout});

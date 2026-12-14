@@ -26,6 +26,8 @@ const sources=[
   "@sheet S [csv:custom]\nname,value\nMadrid,1",
   "@sheet S [é]\nnameévalue\nMadridé1",
   "@sheet S [;:ignored:noheader]\nMadrid;1",
+  "@sheet Sheet | with pipe\n| 1 |",
+  "@sheet S\n->\n| 1 |",
   "@sheet S\n| 1 | 2",
   "@sheet S\n| 😀 | 2 | 3\n|\n||",
   "@sheet S\n@header | A | B\n@defaults | 7 | 8\n|",
