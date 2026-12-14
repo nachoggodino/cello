@@ -141,6 +141,10 @@ test("the session consumes Rust document snapshots for source edits and visual c
     document.addEventListener("DOMContentLoaded", () => {
       document.documentElement.dataset.rustParses = "0";
       document.documentElement.dataset.rustWorkbooks = "0";
+      document.documentElement.dataset.rustCalculations = "0";
+      window.addEventListener("cello:rust-calculation", () => {
+        document.documentElement.dataset.rustCalculations = String(Number(document.documentElement.dataset.rustCalculations) + 1);
+      });
       window.addEventListener("cello:rust-workbook", () => {
         document.documentElement.dataset.rustWorkbooks = String(Number(document.documentElement.dataset.rustWorkbooks) + 1);
       });
@@ -158,7 +162,8 @@ test("the session consumes Rust document snapshots for source edits and visual c
   await expect.poll(count).toBeGreaterThan(initial);
   const before = await count();
   const workbookCount = () => page.locator("html").getAttribute("data-rust-workbooks").then(Number);
-  await expect.poll(workbookCount).toBeGreaterThan(0);
+  const calculationCount = () => page.locator("html").getAttribute("data-rust-calculations").then(Number);
+  await expect.poll(calculationCount).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
   await page.getByRole("gridcell", { name: "A2", exact: true }).dblclick();
   await page.getByRole("textbox", { name: "A2", exact: true }).fill("8");
@@ -167,9 +172,11 @@ test("the session consumes Rust document snapshots for source edits and visual c
   await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
   await expect(editor).toContainText("|8|2|");
   const priorWorkbooks = await workbookCount();
+  const priorCalculations = await calculationCount();
   await editor.fill("@sheet Native\n@header |A|B|\n|8|=A*2|");
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
-  await expect.poll(workbookCount).toBeGreaterThan(priorWorkbooks);
+  await expect.poll(calculationCount).toBeGreaterThan(priorCalculations);
+  expect(await workbookCount()).toBe(priorWorkbooks);
   await expect(page.getByRole("gridcell", { name: "B2", exact: true })).toContainText("16");
 });
 
@@ -201,7 +208,7 @@ test("Rust projects actual visual filters and evaluated cells", async ({ page })
 test("Rust renders hosted and downloadable HTML", async ({ page }) => {
   await page.addInitScript(() => {
     window.addEventListener("cello:rust-render",()=>{const el=document.documentElement;el.dataset.rustRender=String(Number(el.dataset.rustRender??0)+1);});
-    window.addEventListener("cello:rust-workbook",()=>{const el=document.documentElement;el.dataset.rustWorkbook=String(Number(el.dataset.rustWorkbook??0)+1);});
+    window.addEventListener("cello:rust-calculation",()=>{const el=document.documentElement;el.dataset.rustCalculation=String(Number(el.dataset.rustCalculation??0)+1);});
   });
   await page.goto("/");
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine","ready");
@@ -211,18 +218,18 @@ test("Rust renders hosted and downloadable HTML", async ({ page }) => {
   await expect(iframe.locator(".cello-sheet.active tbody")).toContainText("€0.33");
   await expect.poll(()=>page.locator("html").getAttribute("data-rust-render").then(Number)).toBeGreaterThan(0);
   const before=Number(await page.locator("html").getAttribute("data-rust-render"));
-  const workbookTransfers=await page.locator("html").getAttribute("data-rust-workbook");
-  expect(Number(workbookTransfers)).toBeGreaterThan(0);
+  const calculationTransfers=await page.locator("html").getAttribute("data-rust-calculation");
+  expect(Number(calculationTransfers)).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
   await expect(page.getByRole("gridcell", { name: "B2", exact: true })).toContainText("€0.33");
-  await expect(page.locator("html")).toHaveAttribute("data-rust-workbook",workbookTransfers!);
+  await expect(page.locator("html")).toHaveAttribute("data-rust-calculation",calculationTransfers!);
   await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
   await expect(iframe.locator(".cello-sheet.active tbody")).toContainText("€0.33");
   const download=page.waitForEvent("download");
   await page.getByRole("button",{name:"Download HTML"}).click();
   await download;
   await expect.poll(()=>page.locator("html").getAttribute("data-rust-render").then(Number)).toBeGreaterThan(before);
-  await expect(page.locator("html")).toHaveAttribute("data-rust-workbook",workbookTransfers!);
+  await expect(page.locator("html")).toHaveAttribute("data-rust-calculation",calculationTransfers!);
 });
 
 test("Rust history retains incomplete source across parsing and recovery", async ({ page }) => {

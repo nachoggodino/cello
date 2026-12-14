@@ -5,12 +5,12 @@ import type { ParseOptions, RenderOptions, WorkbookAst } from "./shared/types.js
 import { evaluateOwned } from "./evaluator/evaluate.js";
 import { validateDiagnostics } from "./validator/validate.js";
 import type { ValidateOptions } from "./validator/validate.js";
-import { renderWorkbookHtml, renderOwnedWorkbookHtml } from "./renderer/render.js";
+import { renderWorkbookHtml, renderOwnedWorkbookHtml, wrapWorkbookHtml } from "./renderer/render.js";
 import { createWasmHost } from "./wasm/host.js";
 import { createRustCommandBackend } from "../../editor-core/src/rust-backend.js";
 import { createEditorSession } from "../../editor-core/src/session.js";
 import type { CreateEditorSessionOptions } from "../../editor-core/src/session-model.js";
-import { computedCellValues } from "../../editor-core/src/evaluation.js";
+import { computedCellValues, evaluateSemanticWorkbook } from "../../editor-core/src/evaluation.js";
 
 /**
  * Initialize one Rust runtime from the packaged WASM bytes. No network or file
@@ -59,6 +59,13 @@ export async function createCelloRuntime(bytes: BufferSource) {
       // HyperFormula evaluations cannot overwrite another render's revision.
       const backend = createRustCommandBackend(host);
       try {
+        const input = canParse(options) ? backend.tryCalculation(source) : undefined;
+        if (input) {
+          if (input.ambiguous) throw new Error("Cannot render a workbook with ambiguous sheet or alias identities.");
+          const values = options.evaluate === false ? {} : (await evaluateSemanticWorkbook(input)).values;
+          const body = backend.tryRender(source, values, options.interactive !== false, false);
+          if (body !== undefined) return wrapWorkbookHtml(body, options, true);
+        }
         const workbook = canParse(options) ? backend.tryWorkbook(source) : undefined;
         if (!workbook) return (await renderWorkbookHtml(source, options, true)).html;
         return (await renderOwnedWorkbookHtml(workbook, options, true, (evaluated, interactive, hosted) =>

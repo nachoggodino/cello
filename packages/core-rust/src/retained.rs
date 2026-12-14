@@ -32,6 +32,9 @@ impl Storage {
     fn workbook_json(&self)->String{
         match self{Self::Full(doc)=>doc.borrow_dependent().workbook_json(),Self::Partitioned(doc)=>doc.workbook_json()}
     }
+    fn calculation_json(&self)->String{
+        match self{Self::Full(doc)=>doc.borrow_dependent().calculation_json(),Self::Partitioned(doc)=>doc.calculation_json()}
+    }
     fn json(&self)->Result<String,&'static str>{
         match self{Self::Full(doc)=>Ok(doc.borrow_dependent().json()),Self::Partitioned(doc)=>doc.json()}
     }
@@ -97,6 +100,7 @@ impl Session {
     /// Export the current revision without reparsing or promoting storage.
     pub fn snapshot_json(&self)->Result<String,&'static str>{self.document.json()}
     pub fn workbook_json(&self)->String{self.document.workbook_json()}
+    pub fn calculation_json(&self)->String{self.document.calculation_json()}
     pub fn parsed_blocks(&self)->usize{self.last_parsed_blocks}
     pub fn window(&self,sheet:usize,start:usize,count:usize)->Option<String>{
         self.document.window(sheet,start,count)

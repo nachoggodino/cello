@@ -654,14 +654,35 @@ fn letter(mut i: usize) -> String {
     chars.into_iter().rev().collect()
 }
 
+pub(crate) fn calculation_envelope(ambiguous:bool,has_formulas:bool,write_sheets:impl FnOnce(&mut String))->String{
+    let mut out=if ambiguous{String::from(r#"{"ambiguous":true,"sheets":["#)}else{String::from(r#"{"ambiguous":false,"sheets":["#)};
+    if has_formulas&&!ambiguous{write_sheets(&mut out);}
+    out.push_str(r#"],"diagnostics":[]}"#);
+    out
+}
+
 impl Workbook<'_> {
     pub fn cell_count(&self) -> usize {
         self.sheets.iter().flat_map(|s| &s.rows).map(|r| r.cells.len()).sum()
     }
     /// A literal-only unambiguous workbook needs no external evaluation.
     pub fn requires_evaluation_host(&self)->bool{
+        self.ambiguous_identity() || self.has_formulas()
+    }
+    fn ambiguous_identity(&self)->bool{
         self.diagnostics.iter().any(|d|matches!(d.location,DiagnosticLocation::Identity{..}))
-            || self.sheets.iter().flat_map(|s|&s.rows).flat_map(|r|&r.cells).any(|c|c.kind=="formula")
+    }
+    fn has_formulas(&self)->bool{
+        self.sheets.iter().flat_map(|s|&s.rows).flat_map(|r|&r.cells).any(|c|c.kind=="formula")
+    }
+    /// Only evaluator inputs, without source, rendering metadata, or aliases.
+    pub(crate) fn calculation_json(&self)->String{
+        calculation_envelope(self.ambiguous_identity(),self.has_formulas(),|out|{
+            for i in 0..self.sheets.len(){
+                if i>0{out.push(',');}
+                self.write_sheet_json(out,i,true,|out|self.append_sheet_rows(out,i,0,0,0,true));
+            }
+        })
     }
 
     /// Canonical host JSON contract; not part of the timed parser.
@@ -707,16 +728,17 @@ impl Workbook<'_> {
         });
         out.push_str(r#","sheets":"#);
         array(&mut out, &self.sheets, |out, i, _| {
-            self.write_sheet_json(out,i,|out|self.append_sheet_rows(out,i,0,0,0));
+            self.write_sheet_json(out,i,false,|out|self.append_sheet_rows(out,i,0,0,0,false));
         });
         out.push('}');
         out
     }
 
     /// The same sheet/row serializer is used for full and partitioned storage.
-    pub(crate) fn write_sheet_json(&self,out:&mut String,index:usize,write_rows:impl FnOnce(&mut String)){
+    pub(crate) fn write_sheet_json(&self,out:&mut String,index:usize,calculation:bool,write_rows:impl FnOnce(&mut String)){
         let sheet=&self.sheets[index];
             out.push_str(r#"{"name":"#); string(out, sheet.name);
+            if !calculation {
             out.push_str(r#","format":"#); sheet.format.write_json(out);
             out.push_str(r#","layout":{"#);
             if let Some(columns) = sheet.layout_columns { out.push_str(r#""columns":"#); string(out, columns); }
@@ -726,28 +748,33 @@ impl Workbook<'_> {
             }
             out.push_str(r#"},"views":"#);
             array(out, &sheet.views, |out, _, view| view.write_json(out));
+            }
             out.push_str(r#","columns":"#);
             array(out, &sheet.columns, |out, i, h| {
-                write!(out, r#"{{"index":{},"letter":"#, i + 1).unwrap();
-                string(out, &letter(i + 1));
+                write!(out, r#"{{"index":{}"#, i + 1).unwrap();
+                if !calculation { out.push_str(r#","letter":"#); string(out, &letter(i + 1)); }
                 if !h.name.is_empty() { out.push_str(r#","name":"#); string(out, &h.name); }
-                out.push_str(r#","modifiers":"#); modifiers(out, &h.modifiers);
-                write!(out, r#","hidden":{}}}"#, h.modifiers.iter().any(|m| m.key == "hidden")).unwrap();
+                if !calculation {
+                    out.push_str(r#","modifiers":"#); modifiers(out, &h.modifiers);
+                    write!(out, r#","hidden":{}"#, h.modifiers.iter().any(|m| m.key == "hidden")).unwrap();
+                }
+                out.push('}');
             });
         out.push_str(r#","rows":["#);
         write_rows(out);
         out.push_str("]}");
     }
 
-    pub(crate) fn append_sheet_rows(&self,out:&mut String,index:usize,start:usize,row_offset:usize,line_offset:usize){
+    pub(crate) fn append_sheet_rows(&self,out:&mut String,index:usize,start:usize,row_offset:usize,line_offset:usize,calculation:bool){
         for (r,row) in self.sheets[index].rows.iter().enumerate().skip(start){
             if !out.ends_with('['){out.push(',');}
                 write!(out, r#"{{"index":{},"sourceLine":{},"kind":"#, r + 1 + row_offset, row.line + line_offset).unwrap();
                 string(out, if row.header { "header" } else { "data" });
-                out.push_str(r#","modifiers":"#); modifiers(out, &row.modifiers);
+                if !calculation { out.push_str(r#","modifiers":"#); modifiers(out, &row.modifiers); }
                 out.push_str(r#","cells":"#);
                 array(out, &row.cells, |out, c, cell| {
-                    write!(out, r#"{{"row":{},"col":{},"raw":"#, r + 1 + row_offset, c + 1).unwrap(); string(out, &cell.raw);
+                    write!(out, r#"{{"row":{},"col":{}"#, r + 1 + row_offset, c + 1).unwrap();
+                    if !calculation { out.push_str(r#","raw":"#); string(out, &cell.raw); }
                     out.push_str(r#","kind":"#); string(out, cell.kind);
                     out.push_str(r#","inferredType":"#); string(out, cell.inferred);
                     out.push_str(r#","value":"#);
@@ -757,13 +784,14 @@ impl Workbook<'_> {
                         Value::Boolean(b) => write!(out, "{b}").unwrap(),
                         Value::Null => out.push_str("null"),
                     }
-                    out.push_str(r#","modifiers":"#); modifiers(out, &cell.modifiers);
+                    if !calculation { out.push_str(r#","modifiers":"#); modifiers(out, &cell.modifiers); }
                     if let Some(f) = cell.formula {
                         out.push_str(r#","formula":"#); string(out, f);
                         out.push_str(r#","formulaHeaders":"#);
                         array(out, &cell.formula_headers, |out, _, h| string(out, h));
                     }
-                    write!(out, r#","colspan":{},"rowspan":{}}}"#, cell.colspan, cell.rowspan).unwrap();
+                    if !calculation { write!(out, r#","colspan":{},"rowspan":{}"#, cell.colspan, cell.rowspan).unwrap(); }
+                    out.push('}');
                 });
                 out.push('}');
         }

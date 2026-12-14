@@ -195,11 +195,14 @@ impl RowBlocks{
         self.prefix.bytes().filter(|b|*b==b'\n').count()
             +self.blocks.iter().map(|b|b.data().bytes().filter(|c|*c==b'\n').count()).sum::<usize>()
     }
-    pub(crate) fn write_workbook_sheet(&self,out:&mut String,lines:usize){
-        self.blocks[0].parsed.borrow_dependent().write_workbook_sheet(out,0,|out|{
+    pub(crate) fn requires_evaluation_host(&self)->bool{
+        self.blocks.iter().any(|b|b.parsed.borrow_dependent().requires_evaluation_host())
+    }
+    pub(crate) fn write_workbook_sheet(&self,out:&mut String,lines:usize,calculation:bool){
+        self.blocks[0].parsed.borrow_dependent().write_workbook_sheet(out,0,calculation,|out|{
             let mut rows=0;
             for (index,block) in self.blocks.iter().enumerate(){
-                block.parsed.borrow_dependent().append_workbook_rows(out,0,usize::from(index>0),rows,lines+rows);
+                block.parsed.borrow_dependent().append_workbook_rows(out,0,usize::from(index>0),rows,lines+rows,calculation);
                 rows+=block.rows;
             }
         });
@@ -219,7 +222,7 @@ impl RowBlocks{
     }
     #[cfg(test)]
     pub fn json(&self)->Result<String,&'static str>{
-        Ok(crate::document::independent_json(&self.source(),|out|self.write_workbook_sheet(out,0),|out|self.write_sheet_map(out,0,0)))
+        Ok(crate::document::independent_json(&self.source(),|out|self.write_workbook_sheet(out,0,false),|out|self.write_sheet_map(out,0,0)))
     }
 }
 #[cfg(test)]

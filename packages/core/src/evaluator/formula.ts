@@ -1,5 +1,6 @@
 import { diagnosticSeverity } from "../shared/types.js";
-import type { Diagnostic, SheetNode, WorkbookAst } from "../shared/types.js";
+import type { Diagnostic } from "../shared/types.js";
+import type { CalculationSheet, CalculationWorkbook } from "./calculation.js";
 import { columnLetter } from "../shared/utils.js";
 
 interface SheetRefIndex {
@@ -22,7 +23,7 @@ interface LocalReferenceContext {
   currentColumnsByName?: ReadonlyMap<string, number>;
 }
 
-export function buildWorkbookRefIndex(workbook: WorkbookAst): WorkbookRefIndex {
+export function buildWorkbookRefIndex(workbook: CalculationWorkbook): WorkbookRefIndex {
   const bySheetName = new Map<string, SheetRefIndex>();
 
   for (const sheet of workbook.sheets) {
@@ -202,7 +203,7 @@ function isAggregateReferenceContext(source: string, offset: number, token: stri
   return false;
 }
 
-function buildSheetRefIndex(sheet: SheetNode): SheetRefIndex {
+function buildSheetRefIndex(sheet: CalculationSheet): SheetRefIndex {
   const dataRows = sheet.rows.filter((row) => row.kind === "data").map((row) => row.index);
   const firstDataRow = dataRows[0] ?? 0;
   const lastDataRow = dataRows[dataRows.length - 1] ?? 0;

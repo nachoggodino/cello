@@ -2,6 +2,7 @@
 // reference editor still checks command semantics and owns UI state.
 import type { EditorDocumentCommand } from "./document-command-model.js";
 import type { ParsedCelloDocument, WorkbookAst } from "../../core/src/shared/types.js";
+import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import type { WasmHost, WasmDocument, WasmCellEdit, WasmComputedCell, WasmHistory } from "../../core/src/wasm/host.js";
 
 import type { ProjectEditorView, RenderEditorBody } from "./execute-command.js";
@@ -13,6 +14,7 @@ export interface RustCommandBackend {
   tryParse(source: string): ParsedCelloDocument | undefined;
   tryFormat(source: string, layout: Layout): string | undefined;
   tryWorkbook(source: string): WorkbookAst | undefined;
+  tryCalculation(source: string): CalculationInput | undefined;
   tryProject: ProjectEditorView;
   tryRender: RenderEditorBody;
   createHistory(limit: number): WasmHistory | undefined;
@@ -192,6 +194,10 @@ export function createRustCommandBackend(host: WasmHost): RustCommandBackend {
     },
     tryParse(source) {
       try { return synchronize(source)?.snapshot(); }
+      catch { disposeDocument(); return undefined; }
+    },
+    tryCalculation(source) {
+      try { return synchronize(source)?.calculation(); }
       catch { disposeDocument(); return undefined; }
     },
     tryWorkbook(source) {

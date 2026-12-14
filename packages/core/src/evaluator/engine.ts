@@ -1,5 +1,6 @@
 import { diagnosticSeverity } from "../shared/types.js";
-import type { CellNode, DiagnosticCategory, DiagnosticCode, DiagnosticLevel, EvaluateOptions, WorkbookAst } from "../shared/types.js";
+import type { DiagnosticCategory, DiagnosticCode, DiagnosticLevel, EvaluateOptions } from "../shared/types.js";
+import type { CalculationCell, CalculationSheet, CalculationWorkbook } from "./calculation.js";
 import { buildWorkbookRefIndex, translateFormulaForEngine } from "./formula.js";
 
 interface HyperFormulaEngine {
@@ -12,13 +13,13 @@ interface HyperFormulaCtor {
   buildFromSheets(sheetsData: Record<string, Array<Array<string | number | boolean | null>>>, config: { licenseKey: string }): HyperFormulaEngine;
 }
 
-function pushEvaluationDiagnostic(workbook: WorkbookAst, severity: DiagnosticLevel, code: DiagnosticCode, category: DiagnosticCategory, message: string): void {
+function pushEvaluationDiagnostic(workbook: CalculationWorkbook, severity: DiagnosticLevel, code: DiagnosticCode, category: DiagnosticCategory, message: string): void {
   workbook.diagnostics.push({ ...diagnosticSeverity(severity), code, stage: "evaluate", category, message });
 }
 
 let hyperFormulaCtor: HyperFormulaCtor | null = null;
 
-export async function evaluateFormulaCells(output: WorkbookAst, options: EvaluateOptions): Promise<WorkbookAst> {
+export async function evaluateFormulaCells<T extends CalculationWorkbook>(output: T, options: EvaluateOptions): Promise<T> {
   if (!(await loadHyperFormula(output))) {
     return output;
   }
@@ -48,7 +49,7 @@ export async function evaluateFormulaCells(output: WorkbookAst, options: Evaluat
   return output;
 }
 
-async function loadHyperFormula(output: WorkbookAst): Promise<boolean> {
+async function loadHyperFormula(output: CalculationWorkbook): Promise<boolean> {
   try {
     if (!hyperFormulaCtor) {
       const module = await import("hyperformula");
@@ -74,13 +75,13 @@ function isHyperFormulaCtor(value: unknown): value is HyperFormulaCtor {
   );
 }
 
-function buildSheetsData(workbook: WorkbookAst, refIndex: ReturnType<typeof buildWorkbookRefIndex>): Record<string, Array<Array<string | number | boolean | null>>> {
+function buildSheetsData(workbook: CalculationWorkbook, refIndex: ReturnType<typeof buildWorkbookRefIndex>): Record<string, Array<Array<string | number | boolean | null>>> {
   return Object.fromEntries(workbook.sheets.map((sheet) => [sheet.name, buildSheetMatrix(sheet, workbook, refIndex)]));
 }
 
 function buildSheetMatrix(
-  sheet: WorkbookAst["sheets"][number],
-  workbook: WorkbookAst,
+  sheet: CalculationSheet,
+  workbook: CalculationWorkbook,
   refIndex: ReturnType<typeof buildWorkbookRefIndex>
 ): Array<Array<string | number | boolean | null>> {
   const matrix = createEmptyMatrix(sheet.rows.length, sheet.columns.length);
@@ -105,7 +106,7 @@ function createEmptyMatrix(rowCount: number, colCount: number): Array<Array<stri
   return Array.from({ length: rowCount }, () => Array.from({ length: colCount }, () => null));
 }
 
-function applyComputedValues(workbook: WorkbookAst, hf: HyperFormulaEngine): void {
+function applyComputedValues(workbook: CalculationWorkbook, hf: HyperFormulaEngine): void {
   for (const sheet of workbook.sheets) {
     const sheetId = hf.getSheetId(sheet.name);
     if (sheetId === undefined || sheetId === null) {
@@ -124,7 +125,7 @@ function applyComputedValues(workbook: WorkbookAst, hf: HyperFormulaEngine): voi
   }
 }
 
-function toHyperFormulaValue(cell: CellNode, sheetName: string, refIndex: ReturnType<typeof buildWorkbookRefIndex>, output: WorkbookAst): string | number | boolean | null {
+function toHyperFormulaValue(cell: CalculationCell, sheetName: string, refIndex: ReturnType<typeof buildWorkbookRefIndex>, output: CalculationWorkbook): string | number | boolean | null {
   if (cell.kind === "formula" && cell.formula) {
     return translateFormulaForEngine(cell.formula, sheetName, refIndex, output.diagnostics, cell.row, buildHeaderIndex(cell.formulaHeaders));
   }
@@ -161,7 +162,7 @@ function normalizeValue(value: unknown, formula?: string): string | number | boo
   return stringifyUnknownValue(value);
 }
 
-function recordFormulaError(workbook: WorkbookAst, sheet: string, line: number, cell: CellNode, value: unknown): void {
+function recordFormulaError(workbook: CalculationWorkbook, sheet: string, line: number, cell: CalculationCell, value: unknown): void {
   if (!isDetailedCellError(value)) {
     return;
   }

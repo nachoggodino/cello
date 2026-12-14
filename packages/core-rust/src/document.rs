@@ -222,6 +222,8 @@ pub(crate) fn independent_json(source:&str,write_sheets:impl FnOnce(&mut String)
 impl Document<'_> {
     pub fn cell_count(&self) -> usize { self.workbook.cell_count() }
     pub fn workbook_json(&self)->String{self.workbook.json()}
+    pub(crate) fn calculation_json(&self)->String{self.workbook.calculation_json()}
+    pub(crate) fn requires_evaluation_host(&self)->bool{self.workbook.requires_evaluation_host()}
     pub fn json(&self) -> String {
         let mut out = String::from(r#"{"source":"#);
         string(&mut out, self.source);
@@ -247,11 +249,11 @@ impl Document<'_> {
         out
     }
 
-    pub(crate) fn write_workbook_sheet(&self,out:&mut String,index:usize,write_rows:impl FnOnce(&mut String)){
-        self.workbook.write_sheet_json(out,index,write_rows);
+    pub(crate) fn write_workbook_sheet(&self,out:&mut String,index:usize,calculation:bool,write_rows:impl FnOnce(&mut String)){
+        self.workbook.write_sheet_json(out,index,calculation,write_rows);
     }
-    pub(crate) fn append_workbook_rows(&self,out:&mut String,index:usize,start:usize,row_offset:usize,line_offset:usize){
-        self.workbook.append_sheet_rows(out,index,start,row_offset,line_offset);
+    pub(crate) fn append_workbook_rows(&self,out:&mut String,index:usize,start:usize,row_offset:usize,line_offset:usize,calculation:bool){
+        self.workbook.append_sheet_rows(out,index,start,row_offset,line_offset,calculation);
     }
     pub(crate) fn map_end(&self,index:usize)->usize{self.sheets[index].span.end}
 

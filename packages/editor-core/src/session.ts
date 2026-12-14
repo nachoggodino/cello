@@ -1,4 +1,5 @@
 import type { CelloSourceLayout, WorkbookAst } from "../../core/src/internal.js";
+import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import { createEditorDocument } from "./document.js";
 import { hasEditorVerticalMerges } from "./table-view.js";
 import { executeWithViewLocks } from "./execute-command.js";
@@ -79,11 +80,11 @@ class EditorSessionStore implements EditorSession {
     return this.#experimentalBackend?.tryWorkbook?.(this.#snapshot.source);
   };
 
-  readonly getSemanticEvaluation = (revision: number, evaluate: (ast: WorkbookAst) => Promise<SemanticEvaluation>): Promise<SemanticEvaluation> | undefined => {
-    if (!this.isCurrentRevision(revision) ||
+  readonly getSemanticEvaluation = (revision: number, evaluate: (ast: WorkbookAst | CalculationInput) => Promise<SemanticEvaluation>): Promise<SemanticEvaluation> | undefined => {
+    if (!this.isCurrentRevision(revision) || this.#documentOptions.anonymousSheetName !== undefined || this.#documentOptions.strict === true ||
         this.#snapshot.document.sourceMap.sheets.some(sheet => sheet.externalSources.length > 0)) return undefined;
     if (this.#semanticEvaluation) return this.#semanticEvaluation;
-    const ast = this.getSemanticWorkbook(revision);
+    const ast = this.#experimentalBackend?.tryCalculation?.(this.#snapshot.source) ?? this.getSemanticWorkbook(revision);
     if (!ast) return undefined;
     // Concurrent visual, preview and download consumers share the calculation,
     // not the workbook. The owned AST is released after extracting results.

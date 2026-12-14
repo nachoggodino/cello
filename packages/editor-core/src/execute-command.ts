@@ -1,6 +1,7 @@
 import { applyWorkbookPatch, createEditorDocument } from "./document.js";
 import { persistedWorkbooksEqual } from "./equality.js";
 import type { CelloSourceLayout, ParsedCelloDocument, WorkbookAst, ViewColumnRule } from "../../core/src/internal.js";
+import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import type { ParseEditorDocument } from "./document.js";
 import type { TableViewProjection } from "../../core/src/shared/table-view-engine.js";
 import type { ComputedCellValues } from "./model.js";
@@ -24,6 +25,7 @@ export interface ExperimentalCommandBackend {
   tryParse?: ParseEditorDocument;
   tryFormat?(source: string, layout: CelloSourceLayout): string | undefined;
   tryWorkbook?(source: string): WorkbookAst | undefined;
+  tryCalculation?(source: string): CalculationInput | undefined;
   tryProject?: ProjectEditorView;
   tryRender?: RenderEditorBody;
   createHistory?(limit: number): EditorHistoryBackend | undefined;

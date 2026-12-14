@@ -1,6 +1,7 @@
 /** Shared WASM transport for Cello hosts. Rust owns parsing and document state. */
 import type { CellKind, ParsedCelloDocument, RowKind, ViewColumnRule, WorkbookAst } from "../shared/types.js";
 import type { TableViewProjection } from "../shared/table-view-engine.js";
+import type { CalculationInput } from "../evaluator/calculation.js";
 
 type Layout = "compact" | "pretty";
 type HistoryMode = "source" | "visual";
@@ -23,7 +24,7 @@ const numericExports = [
   "history_open", "history_close", "history_clear", "history_record"
 ] as const;
 const packedExports = [
-  "format_semantic", "parse_native_document", "parse_document_external", "document_revision", "document_source", "document_snapshot", "document_workbook",
+  "format_semantic", "parse_native_document", "parse_document_external", "document_revision", "document_source", "document_snapshot", "document_workbook", "document_calculation",
   "document_window", "document_project", "document_project_saved", "document_project_collated",
   "document_sort_keys", "document_saved_rules", "document_project_evaluated", "document_render_body",
   "document_parsed_blocks", "document_history_bytes", "document_history_depth", "history_depth", "history_travel"
@@ -199,6 +200,10 @@ export async function createWasmHost(bytes: BufferSource) {
       workbook(expected = revision()) {
         live(); requireIndexes(expected);
         return json<WorkbookAst>(e.document_workbook(id, expected));
+      },
+      calculation(expected = revision()) {
+        live(); requireIndexes(expected);
+        return json<CalculationInput>(e.document_calculation(id, expected));
       },
       snapshot(expected = revision()) {
         live(); requireIndexes(expected);

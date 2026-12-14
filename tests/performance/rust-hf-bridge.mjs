@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { parse,evaluate } from "../../dist/core/src/index.js";
-import { createFormulaWorkbook } from "./fixtures.mjs";
+import { createFormulaWorkbook,createNativeWorkbook } from "./fixtures.mjs";
+import { evaluateSemanticWorkbook } from "../../dist/editor-core/src/evaluation.js";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 const bundle=await build({entryPoints:["packages/core/src/shared/table-view-engine.ts"],bundle:true,format:"esm",platform:"node",write:false});
@@ -34,3 +35,54 @@ for(const source of [createFormulaWorkbook(250),"@sheet S\n| 2 | =1/3 | =TRUE() 
   }finally{rs.close();}
 }
 console.log("HyperFormula host snapshots: parity, stale revisions, complete addresses, invalidation and error values passed.");
+
+const bytes = value => Buffer.byteLength(JSON.stringify(value));
+const transfer = [];
+// The calculation projection uses the same evaluator, including global row
+// addresses, and skips every semantic cell when there are no formulas.
+for(const [name,source] of [
+  ["formula rows",createFormulaWorkbook(250)],
+  ["defaults and headers","@sheet S\n@header | A | B |\n@defaults | 7 | =A |\n| | |\n@header | X | Y |\n| 2 | =X*2 |"],
+  ["cross-sheet","@sheet First\n@header | A | B |\n| 7 | =A*2 |\n@sheet Second\n| =SUM(First!B[*]) |"],
+  ["foreign literal input","@sheet Foreign [csv]\na,b\n1,2\n@sheet S\n| =Foreign!B2 |"],
+  ["formula errors","@sheet S\n| 2 | =1/3 | =TRUE() | =1/0 |\n| 3 | =AVERAGE(A1:A2) | =FALSE() | =1+1 |"]
+]){
+  const reference=await evaluateSemanticWorkbook(parse(source));
+  const full=host.open(source),incremental=host.open(source,true);
+  try{
+    const compact=full.calculation();
+    assert.deepEqual(incremental.calculation(),compact);
+    const fullBytes=bytes(full.workbook()),calculationBytes=bytes(compact);
+    assert.deepEqual(await evaluateSemanticWorkbook(compact),reference);
+    assert(calculationBytes<fullBytes);
+    transfer.push({name,fullBytes,calculationBytes});
+    assert.equal("aliases" in full.calculation(),false);
+    for(const sheet of full.calculation().sheets)for(const row of sheet.rows)for(const cell of row.cells){
+      assert.equal("raw" in cell,false);assert.equal("modifiers" in cell,false);assert.equal("colspan" in cell,false);
+    }
+    assert.throws(()=>full.calculation(1));
+  }finally{full.close();incremental.close();}
+}
+{
+  const literal=host.open(createNativeWorkbook({rows:6250,columns:16}),true);
+  try{
+    const input=literal.calculation();
+    assert.deepEqual(input,{ambiguous:false,sheets:[],diagnostics:[]});
+    transfer.push({name:"100,000 literal data cells",fullBytes:bytes(literal.workbook()),calculationBytes:bytes(input)});
+    assert.equal(literal.edit(0,0,1,0,"=1+1"),true);
+    assert.throws(()=>literal.calculation(0));
+    assert.deepEqual((await evaluateSemanticWorkbook(literal.calculation())).values,{"0:1:0":2});
+    assert.equal(literal.undo(1),true);
+    assert.deepEqual(literal.calculation(),input);
+  }finally{literal.close();}
+}
+{
+  const ambiguous=host.open("@sheet X\n|1|\n@sheet X\n|2|",true);
+  try{
+    const input=ambiguous.calculation();
+    assert.deepEqual(input,{ambiguous:true,sheets:[],diagnostics:[]});
+    assert.deepEqual(await evaluateSemanticWorkbook(input),await evaluateSemanticWorkbook(ambiguous.workbook()));
+  }finally{ambiguous.close();}
+}
+console.log("Compact calculation projection: formula, literal, foreign, identity, revision and partition parity passed.");
+console.log("Calculation transfer bytes: "+JSON.stringify(transfer));

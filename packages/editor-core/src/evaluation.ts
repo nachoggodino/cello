@@ -1,5 +1,6 @@
 import { parse } from "../../core/src/internal.js";
-import { evaluateOwned } from "../../core/src/evaluator/evaluate.js";
+import { evaluateOwned, evaluateCalculation } from "../../core/src/evaluator/evaluate.js";
+import type { CalculationInput, CalculationWorkbook } from "../../core/src/evaluator/calculation.js";
 import type { EvaluateOptions, ParseOptions, WorkbookAst } from "../../core/src/internal.js";
 import type { CellAddress, ComputedCellValues } from "./model.js";
 import { rejectExternalSource } from "./options.js";
@@ -30,8 +31,8 @@ export async function evaluateEditorWorkbookAst(ast: WorkbookAst, options?: Eval
 }
 
 /** Host calculation adapter; only compact results survive the owned AST. */
-export async function evaluateSemanticWorkbook(ast: WorkbookAst): Promise<SemanticEvaluation> {
-  const evaluated = await evaluateOwned(ast);
+export async function evaluateSemanticWorkbook(ast: WorkbookAst | CalculationInput): Promise<SemanticEvaluation> {
+  const evaluated = "ambiguous" in ast ? await evaluateCalculation(ast) : await evaluateOwned(ast);
   return {
     values: computedCellValues(evaluated),
     diagnostics: evaluated.diagnostics.filter(d => d.stage === "evaluate"),
@@ -40,7 +41,7 @@ export async function evaluateSemanticWorkbook(ast: WorkbookAst): Promise<Semant
 }
 
 /** Extract only evaluated cells, not literal cells or unevaluated formulas. */
-export function computedCellValues(evaluated: WorkbookAst): ComputedCellValues {
+export function computedCellValues(evaluated: CalculationWorkbook): ComputedCellValues {
   const values: ComputedCellValues = {};
 
   for (const [sheetIndex, sheet] of evaluated.sheets.entries()) {

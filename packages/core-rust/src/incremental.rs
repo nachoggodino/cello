@@ -58,13 +58,16 @@ impl SheetStorage {
             Self::Blocks(blocks)=>blocks.newline_count()
         }
     }
-    fn write_workbook_sheet(&self,out:&mut String,lines:usize){
+    fn requires_evaluation_host(&self)->bool{
+        match self{Self::Whole(doc)=>doc.borrow_dependent().requires_evaluation_host(),Self::Blocks(blocks)=>blocks.requires_evaluation_host()}
+    }
+    fn write_workbook_sheet(&self,out:&mut String,lines:usize,calculation:bool){
         match self{
             Self::Whole(doc)=>{
                 let doc=doc.borrow_dependent();
-                doc.write_workbook_sheet(out,0,|out|doc.append_workbook_rows(out,0,0,0,lines));
+                doc.write_workbook_sheet(out,0,calculation,|out|doc.append_workbook_rows(out,0,0,0,lines,calculation));
             }
-            Self::Blocks(blocks)=>blocks.write_workbook_sheet(out,lines),
+            Self::Blocks(blocks)=>blocks.write_workbook_sheet(out,lines,calculation),
         }
     }
     fn write_sheet_map(&self,out:&mut String,offset:usize,lines:usize){
@@ -221,15 +224,20 @@ impl IncrementalDocument{
     /// Export only the evaluator/renderer input; omit source text and maps.
     pub fn workbook_json(&self)->String{
         let mut out=String::new();
-        crate::document::write_independent_workbook(&mut out,|out|{
-            let mut lines=0;
-            for (i,sheet) in self.sheets.iter().enumerate(){
-                if i>0{out.push(',');}
-                sheet.write_workbook_sheet(out,lines);
-                lines+=sheet.newline_count();
-            }
-        });
+        crate::document::write_independent_workbook(&mut out,|out|self.write_workbook_sheets(out,false));
         out
+    }
+    pub(crate) fn calculation_json(&self)->String{
+        // Independent partitions have no ambiguous identities.
+        crate::semantic::calculation_envelope(false,self.sheets.iter().any(|sheet|sheet.requires_evaluation_host()),|out|self.write_workbook_sheets(out,true))
+    }
+    fn write_workbook_sheets(&self,out:&mut String,calculation:bool){
+        let mut lines=0;
+        for (i,sheet) in self.sheets.iter().enumerate(){
+            if i>0{out.push(',');}
+            sheet.write_workbook_sheet(out,lines,calculation);
+            lines+=sheet.newline_count();
+        }
     }
     /// Export the ordinary full-document contract, with coordinate rebasing
     /// only at the host boundary rather than during each incremental update.
@@ -248,7 +256,7 @@ impl IncrementalDocument{
         Ok(crate::document::independent_json(&source,|out|{
             for (i,(sheet,(_,lines))) in self.sheets.iter().zip(&offsets).enumerate(){
                 if i>0{out.push(',');}
-                sheet.write_workbook_sheet(out,*lines);
+                sheet.write_workbook_sheet(out,*lines,false);
             }
         },|out|{
             for (i,(sheet,(offset,lines))) in self.sheets.iter().zip(&offsets).enumerate(){

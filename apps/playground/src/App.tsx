@@ -57,6 +57,11 @@ export function App() {
               if (parsed) window.dispatchEvent(new Event("cello:rust-parse"));
               return parsed;
             },
+            tryCalculation: (source: string) => {
+              const input = rustBackend.current?.tryCalculation(source);
+              if (input) window.dispatchEvent(new Event("cello:rust-calculation"));
+              return input;
+            },
             tryWorkbook: (source: string) => {
               const workbook = rustBackend.current?.tryWorkbook(source);
               if (workbook) window.dispatchEvent(new Event("cello:rust-workbook"));
