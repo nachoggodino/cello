@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parse, parseDocument } from "../../../packages/core/src/parser/parse.js";
+import { parse, parseDocument } from "../../native-core.js";
 
 describe("parse (unit-focused edge cases)", () => {
   it("reports every duplicate sheet and same-namespace alias declaration", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parse } from "../../../packages/core/src/parser/parse.js";
+import { parse } from "../../native-core.js";
 
 describe("parse", () => {
   it("parses native sheets, headers, row modifiers and formulas", () => {

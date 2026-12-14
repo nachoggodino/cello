@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatSource } from "../../../packages/core/src/formatter/source-layout.js";
-import { parse } from "../../../packages/core/src/parser/parse.js";
+import { formatSource, parse } from "../../native-core.js";
 
 const formatPretty = (source: string): string => formatSource(source, { layout: "pretty" });
 

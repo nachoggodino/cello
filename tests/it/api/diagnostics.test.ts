@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { DIAGNOSTIC_CODES, evaluate, parse } from "../../../packages/core/src/index.js";
-import type { Diagnostic } from "../../../packages/core/src/index.js";
+import { DIAGNOSTIC_CODES } from "../../../packages/core/src/runtime.js";
+import { evaluate, parse } from "../../native-core.js";
+import type { Diagnostic } from "../../../packages/core/src/shared/types.js";
 
 const stableCodes = [
   "skipped-non-row-line",
@@ -39,8 +40,7 @@ describe("diagnostic contract", () => {
   });
 
   it("returns complete structured evaluator diagnostics", async () => {
-    const workbook = parse("@sheet Same\n| A |\n@sheet Same\n| B |");
-    const evaluated = await evaluate(workbook);
+    const evaluated = await evaluate("@sheet Same\n| A |\n@sheet Same\n| B |");
     expect(evaluated.diagnostics.length).toBeGreaterThan(0);
     evaluated.diagnostics.forEach(assertCompleteDiagnostic);
   });

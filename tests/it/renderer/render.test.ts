@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { JSDOM } from "jsdom";
-import { parse } from "../../../packages/core/src/parser/parse.js";
-import { render } from "../../../packages/core/src/renderer/render.js";
+import { render } from "../../native-core.js";
 
 async function interactiveDom(html: string): Promise<JSDOM> {
   const dom = new JSDOM(html, {
@@ -244,11 +243,9 @@ describe("render", () => {
     expect(html).not.toContain("cello-viewbar");
   });
 
-  it("accepts a legacy workbook AST with no views field", async () => {
-    const ast = parse("@sheet Legacy\n| 2 | =A1+1 |");
-    const legacy = { ...ast, sheets: ast.sheets.map(({ name, format, layout, rows, columns }) => ({ name, format, layout, rows, columns })) };
-    const html = await render(legacy);
-    expect(html).toContain('data-sheet="Legacy"');
+  it("renders a workbook with formulas and no saved views", async () => {
+    const html = await render("@sheet Simple\n| 2 | =A1+1 |");
+    expect(html).toContain('data-sheet="Simple"');
     expect(html).toContain(">3</span>");
     expect(html).not.toContain('class="cello-view-select"');
   });
