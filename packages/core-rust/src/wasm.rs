@@ -1,16 +1,7 @@
 //! Small experimental ABI. The trusted JS host owns each allocation until release.
 use crate::Layout;
 
-#[no_mangle]
-pub extern "C" fn allocate(len: usize) -> *mut u8 {
-    Box::into_raw(vec![0u8; len].into_boxed_slice()) as *mut u8
-}
-
-/// Caller must provide exactly the pointer and length returned by allocate or format.
-#[no_mangle]
-pub unsafe extern "C" fn release(ptr: *mut u8, len: usize) {
-    drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(ptr, len)));
-}
+use crate::wasm_memory::{packed_bytes,packed_string};
 
 #[no_mangle]
 pub unsafe extern "C" fn parse_native_document(ptr: *const u8, len: usize) -> u64 {
@@ -52,14 +43,6 @@ thread_local! {
     static SESSIONS: RefCell<BTreeMap<u32, Session>> = RefCell::new(BTreeMap::new());
     static HISTORIES: RefCell<BTreeMap<u32, crate::history::History>> = RefCell::new(BTreeMap::new());
     static NEXT_HANDLE: Cell<u32> = const { Cell::new(1) };
-}
-
-fn packed_string(output: String) -> u64 {packed_bytes(output.into_bytes())}
-fn packed_bytes(output:Vec<u8>)->u64{
-    let output = output.into_boxed_slice();
-    let len = output.len() as u64;
-    let ptr = Box::into_raw(output) as *mut u8 as u32;
-    (len << 32) | u64::from(ptr)
 }
 
 #[no_mangle]

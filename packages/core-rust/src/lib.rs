@@ -19,4 +19,8 @@ mod row_blocks;
 pub mod semantic;
 pub mod views;
 #[cfg(target_arch = "wasm32")]
+mod wasm_memory;
+#[cfg(all(target_arch = "wasm32", not(feature = "standalone-projection")))]
 mod wasm;
+#[cfg(all(target_arch = "wasm32", feature = "standalone-projection"))]
+mod projection_wasm;
