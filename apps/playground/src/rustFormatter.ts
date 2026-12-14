@@ -68,6 +68,7 @@ function supportsCommand(command: EditorDocumentCommand): boolean {
     case "toggle-modifier":
     case "set-color":
     case "set-tone":
+    case "merge-cell":
     case "update-header":
     case "toggle-column-fit":
     case "set-column-width":
@@ -133,6 +134,10 @@ function executeCommand(session: WasmDocument, command: EditorDocumentCommand, l
       if(command.target.scope==="column")return session.editHeader(revision,command.target.sheetIndex,command.target.colIndexes,op,key,value,layout);
       const addresses=command.target.addresses.map(a=>({sheet:a.sheetIndex,row:a.rowIndex,col:a.colIndex}));
       return session.editModifiers(revision,addresses,command.target.scope==="row",op,key,value,layout);
+    }
+    case "merge-cell": {
+      const a=command.address;
+      return session.editCell(revision,a.sheetIndex,a.rowIndex,a.colIndex,command.direction==="left"?"<":"^","raw",layout);
     }
     case "update-header": return session.editHeader(revision,command.sheetIndex,[command.colIndex],"header","",command.source,layout);
     case "toggle-column-fit": return session.editHeader(revision,command.sheetIndex,[command.colIndex],"fit","","",layout);

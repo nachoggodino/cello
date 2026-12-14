@@ -140,3 +140,30 @@ for(const layout of ["compact","pretty"]){
   }
 }
 console.log("Native header creation, naming and column modifier parity passed.");
+
+for(const layout of ["compact","pretty"]){
+  const source="@sheet S\r\n@header | A | B | C |\r\n| 1 | 2[bold] | 3 |\r\n// preserve\r\n| 4 | 5 | 6 |\r\n| 7 | 8 | =A*2 |";
+  const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+  const a=(r,c)=>({sheetIndex:0,rowIndex:r,colIndex:c});
+  const run=(r,c,source,mode="raw")=>rs.editCell(rs.revision,0,r,c,source,mode,layout);
+  try{
+    const cases=[
+      [{type:"merge-cell",address:a(1,1),direction:"left"},()=>run(1,1,"<")],
+      [{type:"merge-cell",address:a(2,0),direction:"up"},()=>run(2,0,"^")],
+      [{type:"merge-cell",address:a(2,1),direction:"up"},()=>run(2,1,"^")],
+      [{type:"update-cell",address:a(2,1),source:"=A*3[italic]",mode:"content"},()=>run(2,1,"=A*3[italic]","content")],
+      [{type:"update-cell",address:a(1,1),source:"2",mode:"source"},()=>run(1,1,"2","source")]
+    ];
+    for(const [command,execute] of cases){
+      const expected=ts.execute(command);
+      assert.equal(expected.ok,true,expected.message);
+      assert.equal(execute(),true,JSON.stringify(command));
+      assert.equal(rs.source(),expected.source,JSON.stringify(command));
+      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(parse(expected.source))));
+    }
+    const before=rs.source(),rev=rs.revision;
+    assert.equal(run(1,0,"<"),false);assert.equal(rs.revision,rev);assert.equal(rs.source(),before);
+    for(let i=0;i<cases.length;i++){assert.equal(rs.undo(rs.revision),ts.undo("visual"));assert.equal(rs.source(),ts.getSnapshot().source);}
+  }finally{rs.close();}
+}
+console.log("Merge and unmerge commands share canonical parser geometry.");

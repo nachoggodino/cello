@@ -687,6 +687,23 @@ pub(crate) fn with_row_modifiers<T>(source:&str,addresses:&[(usize,usize,usize)]
     finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
+pub(crate) fn with_geometry_edit<T>(source:&str,si:usize,ri:usize,ci:usize,replacement:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_document(source)?;
+    let row=doc.sheets.get(si).and_then(|s|s.rows.get(ri)).ok_or("row address")?;
+    let loc=row.cells.get(ci).ok_or("cell address")?;
+    if loc.kind=="omitted"||replacement.is_empty()&&loc.default.is_some(){return Err("ambiguous geometry provenance");}
+    let start=byte_at_utf16(source,loc.span.start)?;
+    let end=byte_at_utf16(source,loc.span.end)?;
+    let token_end=byte_at_utf16(source,loc.token.end)?;
+    doc.workbook.expect_geometry_edit(si,ri,ci,replacement)?;
+    if &source[start..end]==replacement{return finish(source.to_owned(),&doc.workbook);}
+    let trailing=&source[end..token_end];
+    let end=if width(trailing)>1&&trailing.chars().all(ws){end+trailing.char_indices().last().map_or(0,|(i,_)|i)}else{end};
+    let mut next=String::with_capacity(source.len()+replacement.len());
+    next.push_str(&source[..start]);next.push_str(replacement);next.push_str(&source[end..]);
+    finish(format_changed(source,&next,layout)?,&doc.workbook)
+}
+
 pub(crate) fn with_header_command<T>(source:&str,index:usize,columns:&[usize],op:&str,key:&str,value:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
     let sheet=doc.sheets.get(index).ok_or("sheet address")?;

@@ -218,6 +218,43 @@ fn merge(raw: &str) -> Cell<'_> {
     Cell { raw: Cow::Borrowed(raw), kind: if raw == "<" { "merge-left" } else { "merge-up" }, inferred: "empty", value: Value::Null, modifiers: vec![], formula: None, formula_headers: vec![], colspan: 0, rowspan: 0 }
 }
 
+/// One merge-geometry algorithm for parsed rows and structural edits.
+fn row_geometry(rows:&mut [Row<'_>],cells:&mut [Cell<'_>],previous:&[Anchor])->Vec<Anchor>{
+    let ri=rows.len();
+    let mut current:Vec<Anchor>=Vec::with_capacity(cells.len());
+    for col in 0..cells.len(){
+        let kind=cells[col].kind;
+        let anchor=match kind{
+            "merge-left"=>current.last().copied().flatten(),
+            "merge-up"=>previous.get(col).copied().flatten(),
+            _=>{current.push(Some((ri,col)));continue;}
+        };
+        if let Some((r,c))=anchor{
+            let target=if r==ri{&mut cells[c]}else{&mut rows[r].cells[c]};
+            if kind=="merge-left"{target.colspan=target.colspan.max(col-c+1);}
+            else{target.rowspan=ri-r+1;}
+        }
+        current.push(anchor);
+    }
+    current
+}
+
+fn rebuild_geometry(rows:&mut [Row<'_>]){
+    for r in rows.iter_mut(){
+        for c in &mut r.cells{
+            let span=usize::from(!c.kind.starts_with("merge-"));
+            c.colspan=span;c.rowspan=span;
+        }
+    }
+    let mut previous=Vec::new();
+    for ri in 0..rows.len(){
+        let (before,after)=rows.split_at_mut(ri);
+        let row=&mut after[0];
+        if row.header{previous.clear();continue;}
+        previous=row_geometry(before,&mut row.cells,&previous);
+    }
+}
+
 fn new_sheet(name: &str) -> Sheet<'_> {
     Sheet { name, rows: vec![], columns: vec![], layout_columns: None, layout_rows: None, views: Vec::new(), format: Format::Native, external: false }
 }
@@ -505,21 +542,12 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
             });
             modifiers.clear();
         }
-        let row_index = sheet.rows.len();
         let last_default = headers.iter().rposition(|h| h.default.is_some()).map_or(0, |i| i + 1);
         let width = raw_cells.len().max(last_default);
         let mut cells: Vec<Cell<'_>> = Vec::with_capacity(width);
-        let mut current: Vec<Anchor> = Vec::with_capacity(width);
         for col in 0..width {
             let raw = raw_cells.get(col).copied().unwrap_or("");
             if raw == "<" || raw == "^" {
-                let anchor = if raw == "<" { current.last().copied().flatten() } else { previous.get(col).copied().flatten() };
-                if let Some((r, c)) = anchor {
-                    let target = if r == row_index { &mut cells[c] } else { &mut sheet.rows[r].cells[c] };
-                    if raw == "<" { target.colspan = target.colspan.max(col - c + 1); }
-                    else { target.rowspan = row_index - r + 1; }
-                }
-                current.push(anchor);
                 cells.push(merge(raw));
             } else {
                 let effective = if raw.is_empty() { headers.get(col).and_then(|h| h.default).unwrap_or(raw) } else { raw };
@@ -535,14 +563,13 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
                     }
                 }
                 cells.push(parsed);
-                current.push(Some((row_index, col)));
             }
         }
         if sheet.columns.len() < width {
             for col in sheet.columns.len()..width { sheet.columns.push(headers.get(col).cloned().unwrap_or_default()); }
         }
+        previous=row_geometry(&mut sheet.rows,&mut cells,&previous);
         sheet.rows.push(Row { line: line_index + 1, header: false, modifiers, cells });
-        previous = current;
     }
     for (sheet, lines) in book.sheets.iter_mut().zip(json_buffers) {
         if sheet.format == Format::Json { append_json(sheet, &lines)?; }
@@ -779,6 +806,26 @@ impl<'a> Workbook<'a> {
         let (parsed,parsed_mods)=trailing(&token,token.starts_with('='));
         if parsed!=base||parsed_mods!=mods{return Err("ambiguous modifier boundary");}
         Ok(token)
+    }
+
+    pub(crate) fn expect_geometry_edit(&mut self,si:usize,ri:usize,ci:usize,replacement:&'a str)->Result<(),&'static str>{
+        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        if replacement.contains(['|','\n','\r'])||trim(replacement)!=replacement{return Err("invalid geometry token");}
+        let sheet=self.sheets.get_mut(si).ok_or("sheet address")?;
+        if sheet.format!=Format::Native||sheet.external{return Err("native sheet required");}
+        let row=sheet.rows.get(ri).ok_or("row address")?;
+        let target=row.cells.get(ci).ok_or("cell address")?;
+        if row.header{return Err("header merge unsupported");}
+        let is_merge=matches!(replacement,"<"|"^");
+        if !is_merge&&!target.kind.starts_with("merge-"){return Err("not a geometry edit");}
+        if replacement=="<"&&ci==0||replacement=="^"&&ri==0{return Err("invalid merge address");}
+        let next=if is_merge{merge(replacement)}else{
+            let headers:Vec<Header<'a>>=sheet.rows[..ri].iter().rfind(|r|r.header).map_or_else(Vec::new,|r|r.cells.iter().map(|c|Header{name:Cow::Owned(c.raw.to_string()),modifiers:Vec::new(),default:None}).collect());
+            cell(replacement,&headers)?
+        };
+        sheet.rows[ri].cells[ci]=next;
+        rebuild_geometry(&mut sheet.rows);
+        Ok(())
     }
 
     pub(crate) fn expect_insert_header(&mut self,si:usize,line:usize)->Result<(),&'static str>{

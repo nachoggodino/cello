@@ -161,9 +161,13 @@ impl Session {
         if expected!=self.revision{return Err("stale revision");}
         // Keep the fast local path for ordinary, unstyled scalar edits.
         if mode==1&&self.edit(expected,sheet,row,col,source,layout).is_ok(){return Ok(());}
+        if mode>2{return Err("invalid content mode");}
         self.ensure_full()?;
-        let replacement=self.document.full()?.compose_edit(sheet,row,col,source,mode)?;
-        self.edit_tokens(expected,&[ScalarEdit{sheet,row,col,replacement:&replacement}],layout)
+        if let Ok(replacement)=self.document.full()?.compose_edit(sheet,row,col,source,mode){
+            self.edit_tokens(expected,&[ScalarEdit{sheet,row,col,replacement:&replacement}],layout)
+        }else{
+            self.apply_structure(expected,|text|crate::document::with_geometry_edit(text,sheet,row,col,source,layout,verified_document))
+        }
     }
 
     pub fn edit_header(&mut self,expected:u32,sheet:usize,columns:&[usize],op:&str,key:&str,value:&str,layout:Layout)->Result<(),&'static str>{
