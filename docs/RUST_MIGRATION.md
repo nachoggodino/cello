@@ -63,3 +63,5 @@ node tests/performance/rust-editor.mjs
 - Native header and column commands use the same Rust modifier semantics, with header creation for sheets without declarations, formula-header updates, width aliases and first/last header scope. Header insertion with inherited defaults and extending header widths remain guarded.
 
 - Merge and unmerge commands use a single geometry resolver shared with parsing; chained horizontal/vertical anchors and formula restoration are checked against the reference AST and undo/redo.
+
+- Default declaration creation and updates in an explicit header section use native source planning; changes that would alter inherited data still fail the complete semantic postcondition, matching the existing public editor contract.

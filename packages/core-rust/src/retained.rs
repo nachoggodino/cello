@@ -170,6 +170,10 @@ impl Session {
         }
     }
 
+    pub fn edit_default(&mut self,expected:u32,sheet:usize,col:usize,value:&str,layout:Layout)->Result<(),&'static str>{
+        self.apply_structure(expected,|source|crate::document::with_default_edit(source,sheet,col,value,layout,verified_document))
+    }
+
     pub fn edit_header(&mut self,expected:u32,sheet:usize,columns:&[usize],op:&str,key:&str,value:&str,layout:Layout)->Result<(),&'static str>{
         if columns.len()>1024{return Err("column limit");}
         self.apply_structure(expected,|source|crate::document::with_header_command(source,sheet,columns,op,key,value,layout,verified_document))

@@ -167,3 +167,27 @@ for(const layout of ["compact","pretty"]){
   }finally{rs.close();}
 }
 console.log("Merge and unmerge commands share canonical parser geometry.");
+
+for(const layout of ["compact","pretty"]){
+  const source="@sheet S\r\n@header | A | B | C |\r\n| 1 | 2 | 3 |\r\n// preserve\r\n| 4 | 5 | =A*2 |";
+  const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+  try{
+    const cases=[[1,"Pending"],[2,"=A*3[bold]"],[1,"Queued"],[1,""],[2,""]];
+    for(const [colIndex,source] of cases){
+      const command={type:"update-default",sheetIndex:0,colIndex,source};
+      const expected=ts.execute(command);
+      assert.equal(expected.ok,true,expected.message);
+      assert.equal(rs.editDefault(rs.revision,0,colIndex,source,layout),true,JSON.stringify(command));
+      assert.equal(rs.source(),expected.source,JSON.stringify(command));
+      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(parse(expected.source))));
+    }
+    for(let i=0;i<cases.length;i++){assert.equal(rs.undo(rs.revision),ts.undo("visual"));assert.equal(rs.source(),ts.getSnapshot().source);}
+  }finally{rs.close();}
+  const inherited="@sheet S\n@header | A | B |\n@defaults | | Pending |\n| 1 | |";
+  const blocked=host.open(inherited);
+  try{
+    assert.equal(blocked.editDefault(0,0,1,"Queued",layout),false);
+    assert.equal(blocked.source(),inherited);assert.equal(blocked.revision,0);
+  }finally{blocked.close();}
+}
+console.log("Default declaration edits preserve inherited-cell rejection and source/history parity.");

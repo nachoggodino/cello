@@ -348,6 +348,14 @@ pub extern "C" fn document_insert_column(id:u32,expected:u32,sheet:usize,after:u
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn document_edit_default(id:u32,expected:u32,sheet:usize,col:usize,ptr:*const u8,len:usize,pretty:u32)->u32{
+    if len>1024*1024{return 0;}
+    let layout=match pretty{0=>Layout::Compact,1=>Layout::Pretty,_=>return 0};
+    let Ok(value)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.edit_default(expected,sheet,col,value,layout).is_ok())))
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn document_edit_header(id:u32,expected:u32,ptr:*const u8,len:usize,pretty:u32)->u32{
     if len>1024*1024{return 0;}
     let layout=match pretty{0=>Layout::Compact,1=>Layout::Pretty,_=>return 0};

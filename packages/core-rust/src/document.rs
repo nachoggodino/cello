@@ -687,6 +687,48 @@ pub(crate) fn with_row_modifiers<T>(source:&str,addresses:&[(usize,usize,usize)]
     finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
+pub(crate) fn with_default_edit<T>(source:&str,index:usize,col:usize,replacement:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_document(source)?;
+    let sheet=doc.sheets.get(index).ok_or("sheet address")?;
+    if sheet.format!=Format::Native||sheet.external.is_some(){return Err("native default required");}
+    let header=sheet.rows.iter().find(|r|r.kind=="header").ok_or("explicit header required")?;
+    let sheet_start=byte_at_utf16(source,sheet.span.start)?;
+    let sheet_end=byte_at_utf16(source,sheet.span.end)?;
+    if source[sheet_start..sheet_end].lines().filter(|l|semantic::native_directive(l.trim_matches(ws)).is_some_and(|(k,_)|k=="defaults")).count()>1{
+        return Err("multiple defaults declarations");
+    }
+    if sheet.defaults.as_ref().is_some_and(|r|r.line<=header.line){return Err("inactive defaults declaration");}
+    let insertion=sheet.defaults.is_none().then_some(header.line+1);
+    if !doc.workbook.expect_default_edit(index,col,replacement,insertion)?{return finish(source.to_owned(),&doc.workbook);}
+    let (start,end,text)=if let Some(row)=&sheet.defaults{
+        let row_end=byte_at_utf16(source,row.span.end)?;
+        let row_start=byte_at_utf16(source,row.span.start)?;
+        if !source[row_start..row_end].trim_end_matches(ws).ends_with('|'){return Err("incomplete defaults row");}
+        let cell=row.cells.get(col).ok_or("default source address")?;
+        if cell.kind=="omitted"{
+            let first=row.cells.iter().position(|c|c.kind=="omitted").ok_or("omitted default")?;
+            let point=byte_at_utf16(source,cell.span.start)?;
+            let mut tokens=vec!["";col-first+1];tokens[col-first]=replacement;
+            (point,point,format!("| {} ",tokens.join(" | ")))
+        }else{
+            let start=byte_at_utf16(source,cell.span.start)?;
+            let end=byte_at_utf16(source,cell.span.end)?;
+            let token_end=byte_at_utf16(source,cell.token.end)?;
+            let trailing=&source[end..token_end];
+            let end=if width(trailing)>1&&trailing.chars().all(ws){end+trailing.char_indices().last().map_or(0,|(i,_)|i)}else{end};
+            (start,end,replacement.to_owned())
+        }
+    }else{
+        let point=byte_at_utf16(source,header.span.end)?;
+        let ending=if source.contains("\r\n"){"\r\n"}else{"\n"};
+        let mut tokens=vec!["";col+1];tokens[col]=replacement;
+        (point,point,format!("{ending}@defaults | {} |",tokens.join(" | ")))
+    };
+    let mut next=String::with_capacity(source.len()+text.len());
+    next.push_str(&source[..start]);next.push_str(&text);next.push_str(&source[end..]);
+    finish(format_changed(source,&next,layout)?,&doc.workbook)
+}
+
 pub(crate) fn with_geometry_edit<T>(source:&str,si:usize,ri:usize,ci:usize,replacement:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
     let row=doc.sheets.get(si).and_then(|s|s.rows.get(ri)).ok_or("row address")?;

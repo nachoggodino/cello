@@ -808,6 +808,33 @@ impl<'a> Workbook<'a> {
         Ok(token)
     }
 
+    pub(crate) fn expect_default_edit(&mut self,si:usize,col:usize,replacement:&'a str,insertion_line:Option<usize>)->Result<bool,&'static str>{
+        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        if replacement.contains(['|','\n','\r'])||trim(replacement)!=replacement{return Err("invalid default token");}
+        let sheet=self.sheets.get(si).ok_or("sheet address")?;
+        if sheet.format!=Format::Native||sheet.external{return Err("native default required");}
+        let mut headers=sheet.rows.iter().filter(|r|r.header);
+        let header=headers.next().ok_or("explicit header required")?;
+        if headers.next().is_some()||col>=header.cells.len(){return Err("ambiguous default section");}
+        let current=sheet.columns.get(col).ok_or("column address")?;
+        let next=if replacement.is_empty(){None}else{Some(replacement)};
+        if current.default==next{return Ok(false);}
+        let current=&mut self.sheets[si].columns[col];
+        current.default=next;
+        current.modifiers.retain(|m|m.key!="default");
+        if let Some(raw)=next{current.modifiers.push(Modifier{raw:format!("default:{raw}"),key:"default".into(),value:Some(raw.into())});}
+        if let Some(line)=insertion_line{
+            for sheet in &mut self.sheets{
+                if sheet.external{continue;}
+                for row in &mut sheet.rows{if row.line>=line{row.line+=1;}}
+            }
+        }
+        // The reference visual command changes the declaration only. If any
+        // inherited data cell would change, the complete workbook comparison
+        // rejects the candidate; do not silently materialize inherited data.
+        Ok(true)
+    }
+
     pub(crate) fn expect_geometry_edit(&mut self,si:usize,ri:usize,ci:usize,replacement:&'a str)->Result<(),&'static str>{
         if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
         if replacement.contains(['|','\n','\r'])||trim(replacement)!=replacement{return Err("invalid geometry token");}
