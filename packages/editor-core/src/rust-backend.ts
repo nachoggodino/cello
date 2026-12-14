@@ -32,41 +32,17 @@ export interface RustCommandBackend {
 const MAX_INDEX = 0xffffffff;
 const validIndex = (value: number): boolean => Number.isSafeInteger(value) && value >= 0 && value < MAX_INDEX;
 const validOptionalIndex = (value: number | undefined): boolean => value === undefined || validIndex(value);
+// All command variants have a native dispatcher. Only these indexes need
+// an early guard against the WASM optional-index sentinel; the host checks
+// all remaining ABI arguments and Rust rejects invalid commands.
 function supportsCommand(command: EditorDocumentCommand): boolean {
+  if ("sheetIndex" in command && !validIndex(command.sheetIndex)) return false;
   switch (command.type) {
     case "update-cell":
       return [command.address.sheetIndex, command.address.rowIndex, command.address.colIndex].every(validIndex);
-    case "add-row":
-      return validIndex(command.sheetIndex) && validOptionalIndex(command.afterRowIndex);
-    case "add-column":
-      return validIndex(command.sheetIndex) && validOptionalIndex(command.afterColIndex);
-    case "set-sheet-columns":
-    case "set-sheet-rows":
-    case "save-view":
-    case "rename-sheet":
-    case "remove-sheet":
-      return validIndex(command.sheetIndex);
-    case "add-sheet":
-    case "fill-range":
-    case "paste-matrix":
-      return true;
-    case "update-modifiers":
-    case "toggle-modifier":
-    case "set-color":
-    case "set-tone":
-    case "merge-cell":
-    case "update-default":
-    case "update-header":
-    case "toggle-column-fit":
-    case "set-column-width":
-      return true;
-    case "toggle-row-wrap":
-    case "set-row-height":
-    case "clear-range":
-    case "batch":
-      return true;
-    default:
-      return false;
+    case "add-row": return validOptionalIndex(command.afterRowIndex);
+    case "add-column": return validOptionalIndex(command.afterColIndex);
+    default: return true;
   }
 }
 
