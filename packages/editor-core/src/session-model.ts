@@ -67,6 +67,7 @@ export interface EditorSession {
   getSemanticWorkbook?: (revision: number) => WorkbookAst | undefined;
   getSemanticEvaluation?: (revision: number, evaluate: (ast: WorkbookAst | CalculationInput) => Promise<SemanticEvaluation>) => Promise<SemanticEvaluation> | undefined;
   projectView?: ProjectEditorView;
+  filterValid?: (source:string) => boolean;
   renderBody?: RenderEditorBody;
   refreshBackend?: () => void;
   subscribe: (listener: () => void) => () => void;

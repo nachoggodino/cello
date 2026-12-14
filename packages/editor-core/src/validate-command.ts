@@ -2,9 +2,10 @@ import type { EditorDocumentCommand } from "./document-command-model.js";
 import type { EditorWorkbook } from "./model.js";
 import { reduceEditorDocumentCommand } from "./document-command-reducer.js";
 import { validateEditorLeaf } from "./validate-leaf.js";
+import { parseViewFilter } from "../../core/src/shared/table-view-engine.js";
 
 export function validateEditorDocumentCommand(workbook: EditorWorkbook,command: EditorDocumentCommand): string | undefined {
-  return command.type === "batch" ? validateBatch(workbook,command.commands) : validateEditorLeaf(workbook,command);
+  return command.type === "batch" ? validateBatch(workbook,command.commands) : validateEditorLeaf(workbook,command,source=>!!parseViewFilter(source));
 }
 
 function validateBatch(workbook: EditorWorkbook, commands: EditorDocumentCommand[]): string | undefined {

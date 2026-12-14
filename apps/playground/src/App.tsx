@@ -97,6 +97,7 @@ export function createPlaygroundSession(backend: RustCommandBackend, initialStat
               if(html!==undefined)window.dispatchEvent(new Event("cello:rust-render"));
               return html;
             },
+            filterValid: (source:string) => backend.filterValid(source),
             createHistory: (limit: number) => {
               const history=backend.createHistory(limit);
               if(history)window.dispatchEvent(new Event("cello:rust-history"));

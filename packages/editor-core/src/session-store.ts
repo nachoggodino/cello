@@ -96,6 +96,8 @@ export class EditorSessionStore implements EditorSession {
     return this.#semanticEvaluation;
   };
 
+  readonly filterValid = (source:string):boolean => this.#experimentalBackend?.filterValid?.(source) ?? false;
+
   readonly projectView: ProjectEditorView = (source, sheet, rules, computed) => {
     if (source !== this.#snapshot.source || !this.#nativeOptions()) return undefined;
     return this.#experimentalBackend?.tryProject?.(source, sheet, rules, computed);

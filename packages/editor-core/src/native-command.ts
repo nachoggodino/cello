@@ -23,7 +23,7 @@ export function executeNativeCommand(document:EditorDocument,command:EditorDocum
     }
   }
   const before = document.workbook;
-  const validate = () => validateEditorLeaf(before, command);
+  const validate = () => validateEditorLeaf(before, command,backend.filterValid);
   let candidate: EditorDocument | undefined;
   // A verified native result needs no reference reducer. Compound commands
   // validate their leaves against successive native revisions instead.

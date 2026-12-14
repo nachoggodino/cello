@@ -12,7 +12,7 @@ export interface WasmCellEdit { sheet: number; row: number; col: number; replace
 export interface WasmComputedCell { sheet: number; row: number; col: number; value: string | number | boolean | null }
 
 const numericExports = [
-  "allocate", "open_document", "open_document_incremental", "open_document_external", "close_document", "document_replace",
+  "allocate", "view_filter_valid", "open_document", "open_document_incremental", "open_document_external", "close_document", "document_replace",
   "document_edit_scalar", "document_edit_token", "document_edit_cell", "document_edit_modifiers", "document_edit_header", "document_edit_default", "document_edit_batch", "document_edit_token_batch",
   "document_insert_row", "document_insert_column", "document_append_sheet", "document_remove_sheet",
   "document_rename_sheet", "document_set_sheet_layout", "document_save_view", "document_undo", "document_redo", "document_set_computed",
@@ -316,6 +316,7 @@ export async function createWasmHost(bytes: BufferSource) {
   return {
     open, createHistory, initializationMs,
     memoryBytes: () => e.memory.buffer.byteLength,
+    filterValid: (source: string) => Boolean(input(source,e.view_filter_valid)),
     formatSource(source: string, layout: Layout, range?: { start: number; end: number }) {
       if (range) requireIndexes(range.start,range.end);
       return output(input(source, (ptr, len) => range

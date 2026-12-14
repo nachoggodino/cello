@@ -27,6 +27,7 @@ export interface RustCommandBackend {
   tryCalculation(source: string): CalculationInput | undefined;
   tryProject: ProjectEditorView;
   tryRender: RenderEditorBody;
+  filterValid(source: string): boolean;
   createHistory(limit: number): WasmHistory | undefined;
   dispose(): void;
 }
@@ -179,6 +180,7 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
   };
   return {
     dispose() {disposeDocument();history?.close();history=undefined;},
+    filterValid: host.filterValid,
     createHistory(limit) {
       try {history?.close();history=host.createHistory(limit);return history;}
       catch {history=undefined;return undefined;}
@@ -317,7 +319,7 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
                 continue;
               }
               const workbook = createEditorWorkbookFromAst(candidate.workbook());
-              if (validateEditorLeaf(workbook, leaf) || !supportsCommand(leaf)) return undefined;
+              if (validateEditorLeaf(workbook, leaf,host.filterValid) || !supportsCommand(leaf)) return undefined;
               if (leaf.type === "update-default" && leaf.ensureHeader &&
                   !workbook.sheets[leaf.sheetIndex]?.rows.some(row => row.kind === "header")) {
                 if (!candidate.editHeader(candidate.revision,leaf.sheetIndex,[0],"header","","",layout)) return undefined;

@@ -30,6 +30,7 @@ export interface ExperimentalCommandBackend {
   tryCalculation?(source: string): CalculationInput | undefined;
   tryProject?: ProjectEditorView;
   tryRender?: RenderEditorBody;
+  filterValid?(source: string): boolean;
   createHistory?(limit: number): EditorHistoryBackend | undefined;
   onAccepted?(): void;
 }

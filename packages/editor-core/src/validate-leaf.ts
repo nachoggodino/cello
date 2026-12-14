@@ -1,4 +1,3 @@
-import { parseViewFilter } from "../../core/src/shared/table-view-engine.js";
 import type { EditorDocumentCommand, EditorCommandTarget } from "./document-command-model.js";
 import { TEXT_TONES } from "./model.js";
 import type { CellAddress, EditorWorkbook } from "./model.js";
@@ -7,10 +6,10 @@ import { getVisibleColumnCount } from "./selectors.js";
 
 // Exhaustive validation intentionally mirrors the serializable command union.
 // eslint-disable-next-line complexity
-export function validateEditorLeaf(workbook: EditorWorkbook, command: EditorDocumentCommand): string | undefined {
+export function validateEditorLeaf(workbook: EditorWorkbook, command: EditorDocumentCommand,filterValid:(source:string)=>boolean): string | undefined {
   switch (command.type) {
     case "save-view":
-      return validateSheet(workbook, command.sheetIndex) ?? validateSavedView(workbook.sheets[command.sheetIndex], command);
+      return validateSheet(workbook, command.sheetIndex) ?? validateSavedView(workbook.sheets[command.sheetIndex], command,filterValid);
     case "batch":
       return "Batch requires a native transaction.";
     case "update-cell":
@@ -174,12 +173,12 @@ function addressKey(address: CellAddress): string {
   return `${address.sheetIndex}:${address.rowIndex}:${address.colIndex}`;
 }
 
-function validateSavedView(sheet: EditorWorkbook["sheets"][number] | undefined, command: Extract<EditorDocumentCommand, { type: "save-view" }>): string | undefined {
+function validateSavedView(sheet: EditorWorkbook["sheets"][number] | undefined, command: Extract<EditorDocumentCommand, { type: "save-view" }>,filterValid:(source:string)=>boolean): string | undefined {
   const name = command.name.trim();
   if (sheet?.format.kind !== "cello" || sheet.externalSource) return "Saved views require an editable native Cello sheet.";
   if (!name || /[|[\]\r\n]/u.test(name)) return "Enter a view name without pipes, brackets, or line breaks.";
   if (sheet.views.some((view) => view.name.toLowerCase() === name.toLowerCase())) return "A saved view with that name already exists.";
-  if (command.columns.some((rule) => rule.filter && !parseViewFilter(rule.filter))) return "Correct the invalid filter before saving the view.";
+  if (command.columns.some((rule) => rule.filter && !filterValid(rule.filter))) return "Correct the invalid filter before saving the view.";
   if (command.columns.filter((rule) => rule.sort).length > 1) return "A saved view can sort by only one column.";
   return undefined;
 }

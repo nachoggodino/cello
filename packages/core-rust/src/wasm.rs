@@ -4,6 +4,12 @@ use crate::Layout;
 use crate::wasm_memory::{packed_bytes,packed_string};
 
 #[no_mangle]
+pub unsafe extern "C" fn view_filter_valid(ptr:*const u8,len:usize)->u32{
+    if len>1024*1024{return 0;}
+    std::str::from_utf8(std::slice::from_raw_parts(ptr,len)).ok().map_or(0,|s|u32::from(crate::projection::filter_valid(s)))
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn parse_native_document(ptr: *const u8, len: usize) -> u64 {
     let Ok(source) = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) else { return 0; };
     let Ok(document) = crate::document::parse_document(source) else { return 0; };
