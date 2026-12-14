@@ -27,6 +27,9 @@ export function createEditorDocument(source: string, options: CreateEditorWorkbo
   const retained = eligible ? describe?.(source) : undefined;
   if (retained) {
     const { summary, materialize } = retained;
+    // External snapshots already have authoritative provenance; project
+    // the editor-specific read-only metadata and host diagnostics once.
+    if (summary.hasExternalSources) return { ...createEditorDocument(source, options, materialize), summary };
     if (!summary.sheets.length) summary.sheets.push({ name: DEFAULT_SHEET_NAME, views: [] });
     let full: EditorDocument | undefined;
     const load = () => full ??= createEditorDocument(source, options, materialize);

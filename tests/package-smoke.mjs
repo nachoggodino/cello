@@ -131,3 +131,29 @@ assert.deepEqual(runtime.parseDocument(invalidThenValid,validOptions),cello.pars
 assert.equal(validOnly,2);
 assert.equal((await runtime.evaluate(invalidThenValid,validOptions)).sheets[2].rows[0].cells[0].computed,5);
 assert.equal(validOnly,3);
+
+const externalEditorSource="@sheet Data [csv]\n-> data.csv\n@sheet Report\n| =SUM(Data!amount[*]) |";
+let editorReads=0,externalAmount=3;
+const externalEditor=runtime.createEditorSession({source:externalEditorSource,baseDir:"/workspace",readExternalSource(path){
+  assert.equal(path,"data.csv");editorReads++;return "amount\n"+externalAmount+"\n";
+}});
+try{
+  const {session:editor}=externalEditor;
+  const first=editor.getSnapshot();
+  assert.equal(first.document.summary.hasExternalSources,true);
+  assert.equal(first.document.workbook.sheets[0].externalSource.status,"loaded");
+  assert.equal(first.document.workbook.sheets[0].rows[1].cells[0].raw,"3");
+  assert.equal(editor.getSemanticWorkbook(first.revision).sheets[0].rows[1].cells[0].value,3);
+  assert.ok(editor.renderBody(first.source,{},false,false).includes("3"));
+  assert.equal(editorReads,1);
+  externalAmount=8;
+  assert.equal(editor.setSource(externalEditorSource+"\n// updated").ok,true);
+  const second=editor.getSnapshot();
+  assert.equal(second.document.summary.hasExternalSources,true);
+  assert.equal(second.document.workbook.sheets[0].rows[1].cells[0].raw,"8");
+  assert.equal(first.document.workbook.sheets[0].rows[1].cells[0].raw,"3");
+  assert.equal(first.document.sourceMap.sheets[0].externalSources[0].path,"data.csv");
+  assert.equal(editorReads,2);
+  assert.equal(editor.setSource("@sheet Local\n| 2 |").ok,true);
+  assert.equal(editor.getSnapshot().document.summary.hasExternalSources,false);
+}finally{externalEditor.dispose();}

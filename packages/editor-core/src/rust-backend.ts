@@ -4,14 +4,16 @@ import type { EditorDocumentCommand } from "./document-command-model.js";
 import type { ParsedCelloDocument, WorkbookAst } from "../../core/src/shared/types.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import { bindCalculation, closeCalculationOwner, createCalculationOwner } from "../../core/src/evaluator/calculation-owner.js";
-import type { WasmHost, WasmDocument, WasmCellEdit, WasmComputedCell, WasmHistory } from "../../core/src/wasm/host.js";
+import type { WasmHost, WasmDocument, WasmCellEdit, WasmComputedCell, WasmHistory, WasmExternalInput } from "../../core/src/wasm/host.js";
 
 import type { ProjectEditorView, RenderEditorBody } from "./execute-command.js";
 import type { DescribeEditorDocument } from "./document.js";
 import { createEditorWorkbookFromAst, createEditorWorkbookFromProjection } from "./workbook.js";
 import { validateEditorDocumentCommand } from "./validate-command.js";
 import { parsePersistedEditorCommand, createPersistedEditorCommand } from "./persisted-command.js";
-import type { RowNode } from "../../core/src/shared/types.js";
+import type { RowNode, ParseOptions } from "../../core/src/shared/types.js";
+import { cachedOptions, externalInputs } from "../../core/src/wasm/external-inputs.js";
+import { rejectExternalSource } from "./options.js";
 
 type Layout = "compact" | "pretty";
 export interface RustCommandBackend {
@@ -146,8 +148,9 @@ function executeCommand(session: WasmDocument, command: EditorDocumentCommand, l
   }
 }
 
-export function createRustCommandBackend(host: WasmHost): RustCommandBackend {
+export function createRustCommandBackend(host: WasmHost, options: ParseOptions = {}): RustCommandBackend {
   let session: WasmDocument | undefined;
+  let inputs: readonly WasmExternalInput[] = [];
   let calculationOwner = createCalculationOwner();
   let currentSource: string | undefined;
   let computedRevision = -1;
@@ -160,20 +163,23 @@ export function createRustCommandBackend(host: WasmHost): RustCommandBackend {
     session?.close();
     session = undefined;
     currentSource = undefined;
+    inputs = [];
     computedDocument = undefined;
     computedInput = undefined;
     computedRevision = -1;
   };
   const synchronize = (source: string): WasmDocument | undefined => {
     if (session && source !== currentSource) {
-      if (!session.replace(session.revision, source)) {
-        disposeDocument();
-        return undefined;
-      }
-      currentSource = source;
+      if (session.replace(session.revision, source)) currentSource = source;
+      else disposeDocument();
     }
     if (!session) {
-      session = host.open(source, true);
+      try { session = host.open(source, true); }
+      catch {
+        inputs = externalInputs(host, source, cachedOptions({ ...options, readExternalSource: options.readExternalSource ?? rejectExternalSource }));
+        if (!inputs.length) return undefined;
+        session = host.open(source, false, inputs);
+      }
       if(!session.detachHistory()){disposeDocument();return undefined;}
       currentSource = source;
     }
@@ -209,15 +215,18 @@ export function createRustCommandBackend(host: WasmHost): RustCommandBackend {
         if (!document) return undefined;
         const revision = document.revision;
         const summary = document.summary(revision);
+        // Old revision queries must use the exact same authorized file
+        // contents, never reopen a live path after a source edit.
+        const captured = inputs;
         const isCurrent = () => session === document && currentSource === source && document.revision === revision;
         const read = <T>(query: (handle: WasmDocument) => T): T => {
           if (isCurrent()) return query(document);
-          const isolated = host.open(source, true);
+          const isolated = host.open(source, !captured.length, captured);
           try { return query(isolated); } finally { isolated.close(); }
         };
         return {
           summary,
-          materialize: () => isCurrent() ? document.snapshot(revision) : host.parseDocument(source),
+          materialize: () => isCurrent() ? document.snapshot(revision) : host.parseDocument(source, captured),
           ...(!summary.hasExternalSources ? {
             materializeWorkbook: () => createEditorWorkbookFromProjection(
               read(handle => handle.visualMetadata()),
@@ -240,11 +249,12 @@ export function createRustCommandBackend(host: WasmHost): RustCommandBackend {
         const document = synchronize(source);
         if (!document) return undefined;
         const revision = document.revision;
+        const captured = inputs;
         const delta = calculationOwner.release && calculationOwner.evaluatedRevision >= 0
           ? document.calculationDelta(calculationOwner.evaluatedRevision, revision) : undefined;
         if (delta) return bindCalculation({ambiguous: false, sheets: [], diagnostics: [], delta}, calculationOwner, revision, () => {
           if (session === document && currentSource === source && document.revision === revision) return document.calculation(revision);
-          const isolated = host.open(source, true);
+          const isolated = host.open(source, !captured.length, captured);
           try { return isolated.calculation(); } finally { isolated.close(); }
         });
         return bindCalculation(document.calculation(), calculationOwner, revision);

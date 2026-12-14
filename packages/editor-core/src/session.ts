@@ -82,8 +82,7 @@ class EditorSessionStore implements EditorSession {
   };
 
   readonly getSemanticEvaluation = (revision: number, evaluate: (ast: WorkbookAst | CalculationInput) => Promise<SemanticEvaluation>): Promise<SemanticEvaluation> | undefined => {
-    if (!this.isCurrentRevision(revision) || !this.#nativeOptions() ||
-        hasExternalSources(this.#snapshot.document)) return undefined;
+    if (!this.isCurrentRevision(revision) || !this.#nativeOptions() || hasUnresolvedExternalSources(this.#snapshot.document)) return undefined;
     if (this.#semanticEvaluation) return this.#semanticEvaluation;
     const ast = this.#experimentalBackend?.tryCalculation?.(this.#snapshot.source) ?? this.getSemanticWorkbook(revision);
     if (!ast) return undefined;
@@ -95,14 +94,13 @@ class EditorSessionStore implements EditorSession {
 
   readonly projectView: ProjectEditorView = (source, sheet, rules, computed) => {
     if (source !== this.#snapshot.source || !this.#nativeOptions() ||
-        hasExternalSources(this.#snapshot.document) ||
-        this.#snapshot.document.diagnostics.length > 0) return undefined;
+        hasUnresolvedExternalSources(this.#snapshot.document) || this.#snapshot.document.diagnostics.length > 0) return undefined;
     return this.#experimentalBackend?.tryProject?.(source, sheet, rules, computed);
   };
 
   readonly renderBody: RenderEditorBody = (source, computed, interactive, hosted) => {
     if(source !== this.#snapshot.source || !this.#nativeOptions() ||
-      hasExternalSources(this.#snapshot.document)) return undefined;
+      hasUnresolvedExternalSources(this.#snapshot.document)) return undefined;
     return this.#experimentalBackend?.tryRender?.(source,computed,interactive,hosted);
   };
 
@@ -371,8 +369,8 @@ class EditorSessionStore implements EditorSession {
 function documentSheets(document: EditorDocument) {
   return document.summary?.sheets ?? document.workbook.sheets;
 }
-function hasExternalSources(document: EditorDocument): boolean {
-  return document.summary?.hasExternalSources ?? document.sourceMap.sheets.some(sheet => sheet.externalSources.length > 0);
+function hasUnresolvedExternalSources(document: EditorDocument): boolean {
+  return !document.summary && document.sourceMap.sheets.some(sheet => sheet.externalSources.length > 0);
 }
 
 function createInitialTableViews(document: EditorDocument): Record<string, SheetTableViewState> {

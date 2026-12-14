@@ -17,10 +17,10 @@ try{
   const sourceExternal="@sheet Sales [csv]\n-> ./sales.csv\n@sheet Summary\n| =SUM(Sales!amount[*]) |";
   const inputs=[{path:"./sales.csv",resolvedPath:"/workspace/sales.csv",text:"amount\n2\n3\n"}];
   assert.deepEqual(wasm.externalRequests(sourceExternal),["./sales.csv"]);
-  assert.throws(()=>wasm.externalRequests("@sheet S\n-> ./sales.csv"));
-  assert.throws(()=>wasm.externalRequests("@sheet S [csv]\n-> https://example.com/data.csv"));
-  assert.throws(()=>wasm.externalRequests("@sheet S [json]\n[]\n-> ./data.json"));
-  assert.throws(()=>wasm.externalRequests("@sheet S [csv]\n-> ./sales.csv\n-> ./other.csv"));
+  assert.deepEqual(wasm.externalRequests("@sheet S\n-> ./sales.csv"),[]);
+  assert.deepEqual(wasm.externalRequests("@sheet S [csv]\n-> https://example.com/data.csv"),[]);
+  assert.deepEqual(wasm.externalRequests("@sheet S [json]\n[]\n-> ./data.json"),[]);
+  assert.deepEqual(wasm.externalRequests("@sheet S [csv]\n-> ./sales.csv\n-> ./other.csv"),["./sales.csv"]);
   const external=wasm.open(sourceExternal,false,inputs);
   try{
     assert.deepEqual(external.snapshot(),wasm.parseDocument(sourceExternal,inputs));

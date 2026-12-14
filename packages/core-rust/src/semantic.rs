@@ -500,7 +500,7 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
             let number=line_index+1;
             let rejection=if sheet.format==Format::Native{
                 Some("External sources require an explicit raw-data sheet format.")
-            }else if !sheet.rows.is_empty(){
+            }else if !sheet.rows.is_empty()||!json_buffers.last().unwrap().is_empty(){
                 Some("External sheet source (-> path) must appear before any rows in a sheet.")
             }else if accepted_external{
                 Some("A sheet may declare only one external source.")

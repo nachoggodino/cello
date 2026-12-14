@@ -8,8 +8,8 @@ import { workbookHasFormulas } from "./shared/utils.js";
 import type { ValidateOptions, ValidateResult } from "./validator/validate.js";
 import { renderWorkbookHtml, wrapWorkbookHtml } from "./renderer/render.js";
 import { createWasmHost } from "./wasm/host.js";
-import type { WasmDocument, WasmExternalInput } from "./wasm/host.js";
-import { loadExternalSourceText } from "./parser/external-source.js";
+import type { WasmDocument } from "./wasm/host.js";
+import { cachedOptions, externalInputs } from "./wasm/external-inputs.js";
 import { createRustCommandBackend } from "../../editor-core/src/rust-backend.js";
 import { createEditorSession } from "../../editor-core/src/session.js";
 import type { CreateEditorSessionOptions } from "../../editor-core/src/session-model.js";
@@ -28,33 +28,6 @@ export async function createCelloRuntime(bytes: BufferSource) {
     const error = options.strict ? diagnostics.find(d => d.severity === "error") : undefined;
     if (error) throw new Error(`Parse error: ${error.message}${error.line ? ` (line ${error.line})` : ""}`);
   }
-  // Capability reads are cached only for this operation, including failures.
-  // A cutover fallback must never re-read a changed or rejected external file.
-  function cachedOptions<T extends ParseOptions>(options: T): T {
-    const read = options.readExternalSource;
-    if (!read) return options;
-    const cache = new Map<string, { text: string } | { error: unknown }>();
-    return { ...options, readExternalSource(path, context) {
-      let entry = cache.get(context.resolvedPath);
-      if (!entry) {
-        try { entry = { text: read(path, context) }; }
-        catch (error) { entry = { error }; }
-        cache.set(context.resolvedPath, entry);
-      }
-      if ("error" in entry) throw entry.error;
-      return entry.text;
-    }};
-  }
-  function externalInputs(source: string, options: ParseOptions): WasmExternalInput[] {
-    // Only the canonical Rust parser determines which declarations are legal.
-    // The host returns an authorized result or a bounded failure; Rust owns
-    // the diagnostic, dependency and read-only source-map semantics.
-    return host.externalRequests(source).map(path => {
-      if (!options.readExternalSource) return {path,error:"This host did not provide external-source file access."};
-      try { return {path,...loadExternalSourceText(options,path)}; }
-      catch (error) { return {path,error:error instanceof Error ? error.message : String(error)}; }
-    });
-  }
   function parseDocument(source: string, options: ParseOptions = {}) {
     options = cachedOptions(options);
     let parsed: ParsedCelloDocument | undefined;
@@ -62,7 +35,7 @@ export async function createCelloRuntime(bytes: BufferSource) {
       try { parsed = host.parseDocument(source); }
       catch {
         try {
-          const inputs = externalInputs(source, options);
+          const inputs = externalInputs(host, source, options);
           if (inputs.length) parsed = host.parseDocument(source, inputs);
         } catch { /* Preserve tolerant external-error diagnostics during cutover. */ }
       }
@@ -92,7 +65,7 @@ export async function createCelloRuntime(bytes: BufferSource) {
     try { return host.open(source, true); }
     catch {
       try {
-        const inputs = externalInputs(source, options);
+        const inputs = externalInputs(host, source, options);
         return inputs.length ? host.open(source, false, inputs) : undefined;
       } catch { return undefined; }
     }
@@ -188,7 +161,7 @@ export async function createCelloRuntime(bytes: BufferSource) {
       } finally { document.close(); }
     },
     createEditorSession(options: Omit<CreateEditorSessionOptions, "experimentalBackend">) {
-      const backend = createRustCommandBackend(host);
+      const backend = createRustCommandBackend(host, options);
       try {
         const session = createEditorSession({ ...options, experimentalBackend: backend });
         return { session, dispose: () => backend.dispose() };
