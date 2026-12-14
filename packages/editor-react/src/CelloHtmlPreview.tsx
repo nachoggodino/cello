@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import type { EditorSession } from "../../editor-core/src/internal.js";
+import type { EditorSession } from "../../editor-core/src/session-model.js";
 import type { TableViewProjection } from "../../core/src/shared/table-view-engine.js";
 import type { Diagnostic, RenderOptions, ViewColumnRule } from "../../core/src/shared/types.js";
 import { synchronizePreviewSheet } from "./previewDom.js";

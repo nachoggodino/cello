@@ -1,4 +1,5 @@
-import type { EditorCommandFailure, EditorDocument, EditorSession } from "../../editor-core/src/internal.js";
+import type { EditorCommandFailure, EditorDocument } from "../../editor-core/src/model.js";
+import type { EditorSession } from "../../editor-core/src/session-model.js";
 
 export interface CelloVisualEditorLabels {
   bold: string;

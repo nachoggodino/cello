@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useRef } from "react";
-import type { EditorSession } from "../../editor-core/src/internal.js";
+import type { EditorSession } from "../../editor-core/src/session-model.js";
 import { useEditorSession } from "./useEditorSession.js";
 
 const typingMergeWindowMs = 1000;

@@ -1,4 +1,4 @@
-import { CELLO_TONE_NAMES } from "../../core/src/internal.js";
+import { CELLO_TONE_NAMES } from "../../core/src/shared/display.js";
 import type { DocumentSummary } from "../../core/src/shared/types.js";
 import type {
   AliasDeclaration,
@@ -13,7 +13,7 @@ import type {
   SheetLayout,
   SheetView,
   ViewColumnRule
-} from "../../core/src/internal.js";
+} from "../../core/src/shared/types.js";
 
 export interface EditorCell {
   /** Typed value from a foreign table. Its raw text never carries Cello syntax. */

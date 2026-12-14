@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import type { KeyboardEvent } from "react";
-import type { EditorSession } from "../../editor-core/src/internal.js";
+import type { EditorSession } from "../../editor-core/src/session-model.js";
 import { CelloHtmlPreview } from "./CelloHtmlPreview.js";
 import type { CelloHtmlPreviewProps } from "./CelloHtmlPreview.js";
 import { CelloSourceEditor } from "./CelloSourceEditor.js";

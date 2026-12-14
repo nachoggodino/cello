@@ -1,8 +1,9 @@
 import { applyWorkbookPatch, createEditorDocument } from "./document.js";
 import { updateCellRaw } from "./commands.js";
-import type { CelloSourceLayout, WorkbookAst, ViewColumnRule } from "../../core/src/internal.js";
+import type { CelloSourceLayout } from "../../core/src/formatter/source-layout.js";
+import type { WorkbookAst, ViewColumnRule } from "../../core/src/shared/types.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
-import type { DescribeEditorDocument, ParseEditorDocument } from "./document.js";
+import type { DescribeEditorDocument, ParseEditorDocument } from "./document-projection.js";
 import type { TableViewProjection } from "../../core/src/shared/table-view-engine.js";
 import type { ComputedCellValues } from "./model.js";
 export type ProjectEditorView = (source: string, sheet: number, rules: readonly ViewColumnRule[], computed: ComputedCellValues) => TableViewProjection | undefined;

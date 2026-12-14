@@ -1,4 +1,4 @@
-import type { ViewColumnRule } from "../../core/src/internal.js";
+import type { ViewColumnRule } from "../../core/src/shared/types.js";
 import type { CellAddress, ColorModifierKey, MergeDirection, SheetColumnsMode, SheetRowsMode, TextTone, ToggleModifierKey } from "./model.js";
 import type { CellRange } from "./ranges.js";
 

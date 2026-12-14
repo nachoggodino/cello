@@ -1,4 +1,5 @@
-import type { CelloSourceLayout, WorkbookAst, Diagnostic } from "../../core/src/internal.js";
+import type { CelloSourceLayout } from "../../core/src/formatter/source-layout.js";
+import type { WorkbookAst, Diagnostic } from "../../core/src/shared/types.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import type { EditorDocumentCommand } from "./document-command-model.js";
 import type { ExperimentalCommandBackend, ProjectEditorView, RenderEditorBody } from "./execute-command.js";

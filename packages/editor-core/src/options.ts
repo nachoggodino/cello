@@ -1,4 +1,5 @@
-import type { CelloSourceLayout, ParseOptions } from "../../core/src/internal.js";
+import type { CelloSourceLayout } from "../../core/src/formatter/source-layout.js";
+import type { ParseOptions } from "../../core/src/shared/types.js";
 
 export interface CreateEditorWorkbookOptions {
   anonymousSheetName?: ParseOptions["anonymousSheetName"];
