@@ -9,14 +9,10 @@ const args = process.argv.slice(2);
 if (args[0] === "--worker") {
   const mode = args[1], rows = Number(args[2]);
   const source = createNativeWorkbook({rows, columns: 16});
-  const reference = await import("../../dist/core/src/index.js");
-  const {createEditorSession} = await import("../../dist/editor-core/src/index.js");
-  const runtime = mode === "rust"
-    ? await (await import("../../dist/core/src/runtime.js")).createCelloRuntime(readFileSync("dist/core/src/cello-core.wasm"))
-    : reference;
-  const {session, dispose} = mode === "rust"
-    ? (await (await import("../../dist/editor-core/src/public.js")).createEditorRuntime(readFileSync("dist/core/src/cello-core.wasm"))).createEditorSession({source})
-    : {session: createEditorSession({source}), dispose(){}};
+  assert.equal(mode,"rust");
+  const bytes=readFileSync("dist/core/src/cello-core.wasm");
+  const runtime=await (await import("../../dist/core/src/runtime.js")).createCelloRuntime(bytes);
+  const {session,dispose}=(await (await import("../../dist/editor-core/src/public.js")).createEditorRuntime(bytes)).createEditorSession({source});
   const metrics = {};
   const checksum = createHash("sha256");
   async function measure(name, op, count = 5) {
@@ -61,22 +57,17 @@ if (args[0] === "--worker") {
 }else{
   const results=[];
   for(const rows of [250,1500,6250]){
-    const runs=["typescript","rust"].map(mode=>{
-      const r=spawnSync(process.execPath,[fileURLToPath(import.meta.url),"--worker",mode,String(rows)],{encoding:"utf8",maxBuffer:4*1024*1024});
-      assert.equal(r.status,0,r.stderr);
-      return JSON.parse(r.stdout);
-    });
-    assert.equal(runs[0].checksum,runs[1].checksum,"actual public runtime results differ");
-    results.push({cells:rows*16,typescript:runs[0],rust:runs[1]});
+    const r=spawnSync(process.execPath,[fileURLToPath(import.meta.url),"--worker","rust",String(rows)],{encoding:"utf8",maxBuffer:4*1024*1024});
+    assert.equal(r.status,0,r.stderr);
+    results.push({cells:rows*16,rust:JSON.parse(r.stdout)});
   }
   writeFileSync("rust-experiment-results/runtime-cutover.json",JSON.stringify(results,null,2));
-  const lines=["","## Published runtime, full session and HTML workload","","| Cells | Operation | TS median ms | Rust/WASM median ms | TS CPU ms | Rust CPU ms |","| ---: | --- | ---: | ---: | ---: | ---: |"];
-  for(const r of results)for(const [name,ts] of Object.entries(r.typescript.metrics)){
-    const rust=r.rust.metrics[name];
-    lines.push("| "+[r.cells,name,ts.medianMs.toFixed(3),rust.medianMs.toFixed(3),ts.cpuMs.toFixed(3),rust.cpuMs.toFixed(3)].join(" | ")+" |");
+  const lines=["","## Published native runtime and editor session","","| Cells | Operation | Median ms | CPU ms |","| ---: | --- | ---: | ---: |"];
+  for(const r of results)for(const [name,metric] of Object.entries(r.rust.metrics)){
+    lines.push("| "+[r.cells,name,metric.medianMs.toFixed(3),metric.cpuMs.toFixed(3)].join(" | ")+" |");
   }
-  lines.push("","Whole-process peak RSS across the same measured workload (includes initialization, JS, WASM and HyperFormula):","","| Cells | TS MiB | Rust/WASM MiB |","| ---: | ---: | ---: |");
-  for(const r of results)lines.push("| "+[r.cells,r.typescript.peakRssMiB.toFixed(1),r.rust.peakRssMiB.toFixed(1)].join(" | ")+" |");
+  lines.push("","Whole-process peak RSS (includes initialization, JS, WASM and HyperFormula):","","| Cells | MiB |","| ---: | ---: |");
+  for(const r of results)lines.push("| "+[r.cells,r.rust.peakRssMiB.toFixed(1)].join(" | ")+" |");
   const summary=lines.join("\n")+"\n";
   console.log(summary);appendFileSync("rust-experiment-results/summary.md",summary);
 }

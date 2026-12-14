@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync,writeFileSync,mkdtempSync,rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join,resolve } from "node:path";
-import { parse,render,validate,evaluate } from "../../dist/core/src/index.js";
+import { createCelloRuntime } from "../../dist/core/src/runtime.js";
+const {parse,render,validate,evaluate}=await createCelloRuntime(readFileSync("dist/core/src/cello-core.wasm"));
 import { build } from "esbuild";
 import { pathToFileURL } from "node:url";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
@@ -47,9 +48,9 @@ try{
     assert.equal(external.setComputed(1,[{sheet:1,row:0,col:0,value:5}]),true);
     assert(external.renderBody(true).includes(">5<"));
   }finally{external.close();}
-  const renderer=join(dir,"renderer.mjs");
-  await build({entryPoints:["packages/core/src/renderer/render.ts"],bundle:true,format:"esm",platform:"node",packages:"external",outfile:renderer});
-  const {renderWorkbookHtml}=await import(pathToFileURL(renderer).href);
+  const renderer=join(dir,"shell.mjs");
+  await build({entryPoints:["packages/core/src/renderer/shell.ts"],bundle:true,format:"esm",platform:"node",packages:"external",outfile:renderer});
+  const {wrapWorkbookHtml}=await import(pathToFileURL(renderer).href);
   for(const source of [
     "@sheet S\n@header | A | B |\n| 2 | =1+2 |",
     "@sheet HTML\n| <script>alert(1)</script> | *bold* | _italic_ | ~~strike~~ |\n| # Heading | TRUE | 1.5 | &quot; |",
@@ -61,7 +62,7 @@ try{
     "@sheet Rounding\n| 2.5[0d] | -2.5[0d] | -0.001[2d] | -0[2d] | 1e-300[5d] | 1e21[2d] |"
   ]){
     writeFileSync(input,source);
-    const expected=await render(parse(source),{format:"fragment",interactive:false,evaluate:false});
+    const expected=await render(source,{format:"fragment",interactive:false,evaluate:false});
     const body=expected.slice(expected.indexOf('<div class="cello-workbook"')).trim();
     assert.equal(ok(run(["render-body",input])).trim(),body,source);
     assert.deepEqual(JSON.parse(ok(run(["validate-structure",input]))),await validate(source,{structuralOnly:true}));
@@ -69,24 +70,26 @@ try{
     try{
       assert.equal(session.renderBody(),body);
       assert.throws(()=>session.renderBody(true));
-      const evaluated=await evaluate(parse(source));
+      const evaluated=await evaluate(source);
       const values=evaluated.sheets.flatMap((s,sheet)=>s.rows.flatMap((r,row)=>r.cells.flatMap((c,col)=>c.kind==="formula"?[{sheet,row,col,value:c.computed}]:[])));
       assert.equal(session.setComputed(0,values),true);
-      const html=await render(evaluated,{format:"fragment",interactive:false,evaluate:false});
+      const html=await render(source,{format:"fragment",interactive:false});
       assert.equal(session.renderBody(true),html.slice(html.indexOf('<div class="cello-workbook"')).trim());
       for(const [mode,embed] of [["hosted",false],["standalone",true]]){
-        let body;
-        const expected=await renderWorkbookHtml(evaluated,{format:"fragment",interactive:true,evaluate:false,nonce:"parity"},embed);
-        const actual=await renderWorkbookHtml(evaluated,{format:"fragment",interactive:true,evaluate:false,nonce:"parity"},embed,()=>body=session.renderBody(true,mode));
+        const body=session.renderBody(true,mode);
+        const options={format:"fragment",interactive:true,nonce:"parity"};
+        const actual=await wrapWorkbookHtml(body,options,embed);
         assert(body.includes('class="cello-workbook"'));
-        assert.equal(actual.html,expected.html,source+" "+mode);
+        assert(actual.includes(body));
+        if(embed) assert.equal(actual,await render(source,options),source+" "+mode);
+        else assert(!actual.includes("<script"),"Hosted shell must not embed executable controls.");
       }
     }finally{session.close();}
   }
   writeFileSync(input,"@sheet S\n| 2 | =1/3 | =SUM(A1:A1) |");
   const env={...process.env,CELLO_HOST_CLI:host};
   const expected=spawnSync(process.execPath,[host,"evaluate",input],{encoding:"utf8"});
-  assert.deepEqual(JSON.parse(ok(expected)),await evaluate(parse(readFileSync(input,"utf8"))));
+  assert.deepEqual(JSON.parse(ok(expected)),await evaluate(readFileSync(input,"utf8")));
   assert.deepEqual(JSON.parse(ok(run(["evaluate",input],env))),JSON.parse(ok(expected)));
   assert.equal(run(["evaluate",input],{...process.env,CELLO_HOST_CLI:""}).status,1);
   assert.deepEqual(JSON.parse(ok(run(["validate",input],env))),await validate(readFileSync(input,"utf8")));
@@ -108,7 +111,7 @@ try{
   // Non-formula evaluation and validation are completely native.
   writeFileSync(input,"@sheet Literal\n| TRUE | 42 |");
   const noHost={...process.env,CELLO_HOST_CLI:""};
-  assert.deepEqual(JSON.parse(ok(run(["evaluate",input],noHost))),await evaluate(parse(readFileSync(input,"utf8"))));
+  assert.deepEqual(JSON.parse(ok(run(["evaluate",input],noHost))),await evaluate(readFileSync(input,"utf8")));
   assert.deepEqual(JSON.parse(ok(run(["validate",input],noHost))),await validate(readFileSync(input,"utf8")));
   // Errors and named references are produced by the same HyperFormula host.
   for(const source of [
@@ -117,10 +120,10 @@ try{
     "@sheet Café\n|1|\n@sheet Café\n|2|"
   ]){
     writeFileSync(input,source);
-    assert.deepEqual(JSON.parse(ok(run(["evaluate",input],env))),await evaluate(parse(source)));
+    assert.deepEqual(JSON.parse(ok(run(["evaluate",input],env))),await evaluate(source));
     const validation=run(["validate",input],env),expectedValidation=await validate(source);
     const npmRun=(command,...args)=>spawnSync(process.execPath,[host,command,input,...args],{encoding:"utf8"});
-    assert.deepEqual(JSON.parse(ok(npmRun("evaluate"))),await evaluate(parse(source)));
+    assert.deepEqual(JSON.parse(ok(npmRun("evaluate"))),await evaluate(source));
     const npmValidation=npmRun("validate");
     assert.equal(npmValidation.status,expectedValidation.valid?0:1,npmValidation.stderr);
     assert.deepEqual(JSON.parse(npmValidation.stdout),expectedValidation);
@@ -137,4 +140,4 @@ try{
   writeFileSync(input,"@sheet S\n| 1 [bg:red] |");
   assert(ok(run(["render-body",input])).includes("background:red"));
 }finally{rmSync(dir,{recursive:true,force:true});}
-console.log("Native static workbook-body parity, escaping, merges and compact calculation-only HyperFormula CLI boundary passed.");
+console.log("Native CLI/WASM workbook-body consistency, shell modes and compact calculation-only HyperFormula boundary passed.");

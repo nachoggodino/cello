@@ -1,9 +1,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { render } from "../dist/renderer/render.js";
+import { createCelloRuntime } from "../../../dist/core/src/runtime.js";
+import { createNodeExternalSourceOptions } from "../../../dist/core/src/node.js";
+const { render } = await createCelloRuntime(await readFile(new URL("../../../dist/core/src/cello-core.wasm",import.meta.url)));
 
-const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const root = fileURLToPath(new URL("../../..",import.meta.url));
 const fixturesDir = join(root, "tests", "e2e", "fixtures");
 const casesFile = join(root, "tests", "e2e", "render-fixture-cases.ts");
 
@@ -622,7 +624,7 @@ await writeFile(join(fixturesDir, "multi-external-firstsheet.csv"), "region,amou
 
 for (const fixture of cases) {
   await writeFile(join(fixturesDir, `${fixture.name}.cel`), `${fixture.cel}\n`, "utf8");
-  const html = await render(fixture.cel, { title: fixture.title, baseDir: root });
+  const html = await render(fixture.cel, { title: fixture.title, ...createNodeExternalSourceOptions(root) });
   await writeFile(join(fixturesDir, `${fixture.name}.view.html`), `${extractWorkbookViewHtml(html)}\n`, "utf8");
 }
 
@@ -638,7 +640,7 @@ function extractWorkbookViewHtml(fullDocumentHtml) {
   const marker = '<div class="cello-workbook">';
   const start = fullDocumentHtml.indexOf(marker);
   if (start === -1) throw new Error("Rendered HTML missing workbook container.");
-  const scriptTagStart = fullDocumentHtml.indexOf("<script>", start);
+  const scriptTagStart = fullDocumentHtml.indexOf("<script", start);
   if (scriptTagStart === -1) throw new Error("Rendered HTML missing script section.");
   return normalizeHtml(fullDocumentHtml.slice(start, scriptTagStart));
 }

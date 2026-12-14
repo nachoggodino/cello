@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { evaluateCalculation } from "../../core/src/evaluator/evaluate.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
-import { wrapWorkbookHtml } from "../../core/src/renderer/render.js";
+import { wrapWorkbookHtml } from "../../core/src/renderer/shell.js";
 import { loadRuntime } from "./runtime.js";
 import { createInterface } from "node:readline";
 import type { ValidateResult } from "../../core/src/validator/validate.js";

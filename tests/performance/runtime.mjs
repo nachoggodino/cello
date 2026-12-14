@@ -27,7 +27,7 @@ measureSessions();
 measureExternalRefresh();
 measureDiagnostics();
 await measureEvaluation();
-await measureRendering();
+if (!reference) await measureRendering();
 
 const report = {
   schemaVersion: 1,
