@@ -31,6 +31,7 @@ jobs:
           cargo --version
           lscpu
       - run: npm ci
+      - run: rustup target add wasm32-unknown-unknown
       - run: npm run build
       - name: Existing TypeScript baseline
         run: |
@@ -118,9 +119,9 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      - run: rustup target add wasm32-unknown-unknown
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:vscode
-      - run: rustup target add wasm32-unknown-unknown
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser

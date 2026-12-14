@@ -203,7 +203,7 @@ class EditorSessionStore implements EditorSession {
   }
 
   format(layout: CelloSourceLayout, experimentalFormatter?: (source: string, layout: CelloSourceLayout) => string | undefined): EditorCommandResult {
-    const result = formatEditorDocument(this.#snapshot.document, layout, this.#documentOptions, experimentalFormatter, this.#experimentalBackend?.tryParse);
+    const result = formatEditorDocument(this.#snapshot.document, layout, this.#documentOptions, experimentalFormatter ?? this.#experimentalBackend?.tryFormat, this.#experimentalBackend?.tryParse);
     if (!result.ok) {
       return result;
     }

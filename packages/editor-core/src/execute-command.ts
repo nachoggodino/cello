@@ -22,6 +22,7 @@ export interface ExperimentalCommandBackend {
   tryVerifiedScalar?(source: string, command: EditorDocumentCommand, layout: CelloSourceLayout): ParsedCelloDocument | undefined;
   tryCommand(source: string, command: EditorDocumentCommand, layout: CelloSourceLayout): string | undefined;
   tryParse?: ParseEditorDocument;
+  tryFormat?(source: string, layout: CelloSourceLayout): string | undefined;
   tryWorkbook?(source: string): WorkbookAst | undefined;
   tryProject?: ProjectEditorView;
   tryRender?: RenderEditorBody;

@@ -11,6 +11,7 @@ export interface RustCommandBackend {
   tryVerifiedScalar(source: string, command: EditorDocumentCommand, layout: Layout): ParsedCelloDocument | undefined;
   tryCommand(source: string, command: EditorDocumentCommand, layout: Layout): string | undefined;
   tryParse(source: string): ParsedCelloDocument | undefined;
+  tryFormat(source: string, layout: Layout): string | undefined;
   tryWorkbook(source: string): WorkbookAst | undefined;
   tryProject: ProjectEditorView;
   tryRender: RenderEditorBody;
@@ -184,6 +185,10 @@ export function createRustCommandBackend(host: WasmHost): RustCommandBackend {
     createHistory(limit) {
       try {history?.close();history=host.createHistory(limit);return history;}
       catch {history=undefined;return undefined;}
+    },
+    tryFormat(source, layout) {
+      try { return host.formatSource(source, layout); }
+      catch { return undefined; }
     },
     tryParse(source) {
       try { return synchronize(source)?.snapshot(); }

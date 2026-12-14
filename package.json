@@ -24,6 +24,13 @@
     },
     "./editor-react/styles.css": {
       "default": "./dist/editor-react/src/styles.css"
+    },
+    "./runtime": {
+      "types": "./dist/core/src/runtime.d.ts",
+      "import": "./dist/core/src/runtime.js"
+    },
+    "./cello-core.wasm": {
+      "default": "./dist/core/src/cello-core.wasm"
     }
   },
   "bin": {
@@ -53,7 +60,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "npm run clean && tsc -p tsconfig.json && node scripts/bundle-package.mjs && npm run copy:assets && npm run smoke:package",
+    "build": "npm run clean && tsc -p tsconfig.json && node scripts/bundle-package.mjs && npm run copy:assets && npm run rust:wasm -- --output dist/core/src/cello-core.wasm && npm run smoke:package",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
     "copy:assets": "node -e \"const fs=require('node:fs');fs.mkdirSync('dist/editor-react/src',{recursive:true});fs.copyFileSync('packages/editor-react/src/styles.css','dist/editor-react/src/styles.css')\"",
     "dev": "tsc -w -p tsconfig.json",

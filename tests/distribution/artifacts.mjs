@@ -38,6 +38,8 @@ function verifyNpmContents({ files, tarballPath }) {
   assert.ok(existsSync(tarballPath), "npm pack did not create the tarball.");
   const required = [
     "dist/core/src/index.js",
+    "dist/core/src/runtime.js",
+    "dist/core/src/cello-core.wasm",
     "dist/core/src/node.js",
     "dist/core/src/node.d.ts",
     "dist/core/src/index.d.ts",
@@ -86,10 +88,15 @@ function verifyInstalledConsumers(tarballPath) {
       import { readFileSync } from "node:fs";
       import { fileURLToPath } from "node:url";
       import * as cello from "@nachoggodino/cello";
+      import { createCelloRuntime } from "@nachoggodino/cello/runtime";
       import * as editorCore from "@nachoggodino/cello/editor-core";
       import * as nodeAdapter from "@nachoggodino/cello/node";
       import * as editorReact from "@nachoggodino/cello/editor-react";
 
+      const wasm = readFileSync(fileURLToPath(import.meta.resolve("@nachoggodino/cello/cello-core.wasm")));
+      assert.ok(WebAssembly.validate(wasm));
+      const runtime = await createCelloRuntime(wasm);
+      assert.deepEqual(runtime.parse("@sheet S\\n| 2 |"), cello.parse("@sheet S\\n| 2 |"));
       assert.equal(typeof cello.parseDocument, "function");
       assert.equal(typeof cello.render, "function");
       assert.equal(typeof editorCore.createEditorSession, "function");

@@ -44,7 +44,10 @@ export function App() {
       experimentalBackend: {
             tryVerifiedScalar: (...args: Parameters<RustCommandBackend["tryVerifiedScalar"]>) => {
               const parsed = rustBackend.current?.tryVerifiedScalar(...args);
-              if (parsed) window.dispatchEvent(new Event("cello:rust-verified-scalar"));
+              if (parsed) {
+                window.dispatchEvent(new Event("cello:rust-verified-scalar"));
+                window.dispatchEvent(new Event("cello:rust-parse"));
+              }
               return parsed;
             },
             tryCommand: (...args: Parameters<RustCommandBackend["tryCommand"]>) => rustBackend.current?.tryCommand(...args),

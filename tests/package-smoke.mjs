@@ -43,3 +43,24 @@ if (typeof CelloVisualEditor !== "function") {
 if (typeof CelloSourceEditor !== "function" || typeof CelloHtmlPreview !== "function" || typeof CelloWorkbench !== "function" || typeof useEditorSession !== "function") {
   throw new Error("editor-react package smoke failed: session-backed views are not exported.");
 }
+
+
+// The published entry initializes the same Rust engine without a Cargo install
+// in the consumer, while HyperFormula remains the formula evaluator.
+const { readFileSync } = await import("node:fs");
+const { createCelloRuntime } = await import("@nachoggodino/cello/runtime");
+const bytes = readFileSync(new URL(import.meta.resolve("@nachoggodino/cello/cello-core.wasm")));
+const runtime = await createCelloRuntime(bytes);
+const source = "@sheet S\n@header | A | B |\n| 2 | =A*3 |";
+const assert = (await import("node:assert/strict")).default;
+assert.deepEqual(runtime.parse(source), cello.parse(source));
+assert.deepEqual(runtime.parseDocument(source), cello.parseDocument(source));
+assert.equal(runtime.formatSource(source), cello.formatSource(source));
+assert.equal(await runtime.render(source,{nonce:"package",interactive:false}), await cello.render(source,{nonce:"package",interactive:false}));
+assert.deepEqual(await runtime.validate(source), await cello.validate(source));
+const { session, dispose } = runtime.createEditorSession({source});
+try {
+  assert.equal(session.execute({type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:0},source:"9",mode:"content"}).ok,true);
+  assert.equal(session.undo("visual"),true);
+  assert.equal(session.getSnapshot().source,source);
+} finally { dispose(); }
