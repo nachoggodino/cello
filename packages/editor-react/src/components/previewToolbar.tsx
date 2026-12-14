@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useState } from "react";
 import { readTableViewRows } from "../../../core/src/renderer/table-view-rows.js";
 import { parseViewFilter } from "../../../core/src/shared/table-view-engine.js";
+import type { TableViewProjection } from "../../../core/src/shared/table-view-engine.js";
 import type { SheetView, ViewColumnRule, ViewSortDirection } from "../../../core/src/shared/types.js";
 import { columnLetter } from "../../../core/src/shared/utils.js";
 import { getInitialSheetTableViewState } from "../../../editor-core/src/table-view-state.js";
@@ -10,10 +11,12 @@ interface PreviewToolbarProps {
   document: Document;
   activeSheet: string;
   onSheetChange: (name: string) => void;
+  projectSheet?: (sheet: number, rules: readonly ViewColumnRule[]) => TableViewProjection | undefined;
 }
 
 interface PreviewSheet {
   name: string;
+  index: number;
   element: HTMLElement;
   table: ReturnType<typeof readTableViewRows>;
   columns: number;
@@ -21,7 +24,7 @@ interface PreviewSheet {
   views: SheetView[];
 }
 
-export function PreviewToolbar({ document, activeSheet, onSheetChange }: PreviewToolbarProps) {
+export function PreviewToolbar({ document, activeSheet, onSheetChange, projectSheet }: PreviewToolbarProps) {
   const sheets = useMemo(() => readPreviewSheets(document), [document]);
   const active = sheets.find((sheet) => sheet.name === activeSheet) ?? sheets[0];
   const [stored, setStored] = useState<{ document: Document; views: Map<string, SheetTableViewState> }>();
@@ -55,6 +58,7 @@ export function PreviewToolbar({ document, activeSheet, onSheetChange }: Preview
         key={active.name}
         sheet={active}
         state={state}
+        {...(projectSheet ? { projectSheet } : {})}
         onChange={(next) => {
           setStored({ document, views: new Map(views).set(active.name, next) });
         }}
@@ -65,7 +69,7 @@ export function PreviewToolbar({ document, activeSheet, onSheetChange }: Preview
 
 function readPreviewSheets(document: Document): PreviewSheet[] {
   const elements = document.querySelectorAll<HTMLElement>(".cello-workbook[data-cello-host-views] > .cello-sheet");
-  return Array.from(elements).flatMap((element) => {
+  return Array.from(elements).flatMap((element, index) => {
     const name = element.dataset.sheet;
     const table = element.querySelector("table");
     const body = table?.tBodies.item(0);
@@ -73,6 +77,7 @@ function readPreviewSheets(document: Document): PreviewSheet[] {
     return [
       {
         name,
+        index,
         element,
         table: readTableViewRows(body),
         columns: (table?.tHead?.rows[0]?.cells.length ?? 1) - 1,
@@ -83,9 +88,12 @@ function readPreviewSheets(document: Document): PreviewSheet[] {
   });
 }
 
-function PreviewFilters({ sheet, state, onChange }: { sheet: PreviewSheet; state: SheetTableViewState; onChange: (state: SheetTableViewState) => void }) {
+function PreviewFilters({ sheet, state, onChange, projectSheet }: { sheet: PreviewSheet; state: SheetTableViewState; onChange: (state: SheetTableViewState) => void; projectSheet?: PreviewToolbarProps["projectSheet"] }) {
   const enabled = state.enabled && !sheet.disabled;
-  const projection = useMemo(() => sheet.table.project(enabled ? state.columns : []), [enabled, sheet.table, state.columns]);
+  const projection = useMemo(() => {
+    const rules = enabled ? state.columns : [];
+    return projectSheet?.(sheet.index, rules) ?? sheet.table.project(rules);
+  }, [enabled, sheet, state.columns, projectSheet]);
   useLayoutEffect(() => {
     if (!sheet.disabled) sheet.table.apply(projection);
   }, [projection, sheet]);

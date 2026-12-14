@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { EditorSession } from "../../editor-core/src/internal.js";
 import { computedCellValues } from "../../editor-core/src/evaluation.js";
-import type { Diagnostic, RenderOptions } from "../../core/src/shared/types.js";
+import type { TableViewProjection } from "../../core/src/shared/table-view-engine.js";
+import type { Diagnostic, RenderOptions, ViewColumnRule } from "../../core/src/shared/types.js";
 import { synchronizePreviewSheet } from "./previewDom.js";
 import { useEditorSession } from "./useEditorSession.js";
 
@@ -29,7 +30,12 @@ export interface CelloHtmlPreviewProps {
   onStateChange?: (state: CelloPreviewState) => void;
 }
 
-const initialState: CelloPreviewState = {
+type ProjectPreviewSheet = (sheet: number, rules: readonly ViewColumnRule[]) => TableViewProjection | undefined;
+interface PreviewRenderState extends CelloPreviewState {
+  project?: ProjectPreviewSheet;
+}
+
+const initialState: PreviewRenderState = {
   revision: -1,
   html: "",
   status: "idle"
@@ -49,7 +55,7 @@ export function CelloHtmlPreview({
 }: CelloHtmlPreviewProps) {
   const snapshot = useEditorSession(session);
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const [state, setState] = useState<CelloPreviewState>(initialState);
+  const [state, setState] = useState<PreviewRenderState>(initialState);
   const [frameDocument, setFrameDocument] = useState<Document | null>(null);
   const embedScript = sandbox.split(/\s+/).includes("allow-scripts");
   const hostControls = !embedScript && !renderSource;
@@ -118,6 +124,16 @@ export function CelloHtmlPreview({
     if (!hostControls) synchronizeSheet();
   }, [hostControls, state.html, synchronizeSheet]);
 
+  // Bind the projection to the exact rendered frame, not just the current
+  // editor snapshot. A late iframe load must never project a newer workbook
+  // over older DOM rows. The revision marker is local to the hosted iframe.
+  const frameHtml = state.project && state.status === "ready"
+    ? state.html.replace('data-cello-host-views>', 'data-cello-host-views data-cello-preview-revision="' + state.revision + '">')
+    : state.html;
+  const frameRevision = frameDocument?.querySelector("[data-cello-host-views]")?.getAttribute("data-cello-preview-revision");
+  const projectSheet = state.status === "ready" && frameRevision === String(state.revision) && session.isCurrentRevision(state.revision)
+    ? state.project
+    : undefined;
   const shellClassName = ["celloHtmlPreview", className].filter(Boolean).join(" ");
   return (
     <section className={shellClassName} data-preview-status={state.status} data-revision={state.revision}>
@@ -131,13 +147,14 @@ export function CelloHtmlPreview({
           <PreviewToolbar
             document={frameDocument}
             activeSheet={snapshot.activeSheetName}
+            {...(projectSheet ? { projectSheet } : {})}
             onSheetChange={(name) => {
               session.setActiveSheetName(name);
             }}
           />
         </Suspense>
       ) : null}
-      <iframe className="celloPreviewFrame" onLoad={handleFrameLoad} ref={frameRef} sandbox={sandbox} srcDoc={state.html} title={iframeTitle} />
+      <iframe className="celloPreviewFrame" onLoad={handleFrameLoad} ref={frameRef} sandbox={sandbox} srcDoc={frameHtml} title={iframeTitle} />
     </section>
   );
 }
@@ -156,7 +173,8 @@ async function renderDefaultPreview(session: EditorSession, source: string, revi
   const ast = renderOptions?.strict !== true && renderOptions?.baseDir === undefined && renderOptions?.readExternalSource === undefined
     ? session.getSemanticWorkbook?.(revision)
     : undefined;
-  return renderWorkbookHtml(
+  let project: ProjectPreviewSheet | undefined;
+  const result = await renderWorkbookHtml(
     ast ?? source,
     {
       ...(sessionOptions.baseDir === undefined ? {} : { baseDir: sessionOptions.baseDir }),
@@ -166,7 +184,17 @@ async function renderDefaultPreview(session: EditorSession, source: string, revi
       interactive: true
     },
     embedScript,
-    ast ? (workbook,interactive,hosted) => session.isCurrentRevision(revision)
-      ?session.renderBody?.(source,computedCellValues(workbook),interactive,hosted):undefined : undefined
+    ast ? (workbook, interactive, hosted) => {
+      if (!session.isCurrentRevision(revision)) return undefined;
+      const computed = computedCellValues(workbook);
+      const html = session.renderBody?.(source, computed, interactive, hosted);
+      if (html !== undefined && hosted && renderOptions?.evaluate !== false && session.projectView) {
+        project = (sheet, rules) => session.isCurrentRevision(revision)
+          ? session.projectView?.(source, sheet, rules, computed)
+          : undefined;
+      }
+      return html;
+    } : undefined
   );
+  return { ...result, ...(project ? { project } : {}) };
 }

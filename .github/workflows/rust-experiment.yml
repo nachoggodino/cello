@@ -125,3 +125,19 @@ jobs:
       - run: npm run test:vscode
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+
+  distribution:
+    name: Rust package and VS Code distribution
+    if: github.ref == 'refs/heads/experiment/rust-core'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: rustup target add wasm32-unknown-unknown
+      - run: xvfb-run -a npm run test:distribution
+      - run: npm run perf:sizes
+      - run: xvfb-run -a npm run test:vscode:host

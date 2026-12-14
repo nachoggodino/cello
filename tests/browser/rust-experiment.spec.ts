@@ -237,3 +237,34 @@ test("Rust history retains incomplete source across parsing and recovery", async
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(editor).toContainText("|1|2");
 });
+
+
+test("hosted HTML filters reuse the retained evaluated Rust projection", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.addEventListener("cello:rust-projection", () => {
+      const el = document.documentElement;
+      el.dataset.rustProjectionCount = String(Number(el.dataset.rustProjectionCount ?? 0) + 1);
+    });
+  });
+  await page.goto("/");
+  await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
+  const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
+  await editor.fill("@sheet S\n@header | Item | Amount[€][2d] |\n| Apple | =1/3 |\n| Pear | 2 |\n| Plum | 3 |");
+  const iframe = page.frameLocator('iframe[title="Rendered Cello workbook"]');
+  await expect(iframe.locator(".cello-workbook")).toHaveAttribute("data-cello-preview-revision", /\d+/);
+  await expect(iframe.locator("tbody")).toContainText("€0.33");
+  const controls = page.getByRole("group", { name: "Preview controls" });
+  await controls.getByRole("button", { name: "Filter & sort" }).click();
+  await controls.getByLabel("Column", { exact: true }).selectOption("1");
+  const before = Number(await page.locator("html").getAttribute("data-rust-projection-count"));
+  await controls.getByRole("textbox", { name: "Filter column B" }).fill(">1");
+  const visible = iframe.locator(".cello-sheet.active tbody tr:not([hidden])");
+  await expect(visible).toHaveCount(3);
+  await expect(visible).not.toContainText("Apple");
+  await expect(visible).toContainText(["Item", "Pear", "Plum"]);
+  await expect.poll(() => page.locator("html").getAttribute("data-rust-projection-count").then(Number)).toBeGreaterThan(before);
+  await editor.fill("@sheet S\n@header | Item | Amount |\n| New | =4+5 |");
+  await expect(iframe.locator("tbody")).toContainText("New");
+  await expect(iframe.locator("tbody")).toContainText("9");
+  await expect(iframe.locator("tbody")).not.toContainText("Pear");
+});

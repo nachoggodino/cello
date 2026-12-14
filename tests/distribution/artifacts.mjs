@@ -142,6 +142,7 @@ function verifyPlaygroundArtifact() {
   assert.ok(existsSync(join(distRoot, ".vite/manifest.json")), "Playground production manifest is missing.");
   const wasm = readFileSync(join(distRoot, "cello-core.wasm"));
   assert.ok(WebAssembly.validate(wasm), "Playground WASM is missing or invalid.");
+  assert.deepEqual(wasm, readFileSync(join(repositoryRoot, "dist/core/src/cello-core.wasm")), "Playground and npm must use the same Rust module.");
   const files = walkFiles(distRoot);
   assert.ok(!files.some((path) => path.endsWith(".map")), "Playground production artifact contains source maps.");
 
@@ -193,6 +194,7 @@ async function verifyVsix(vsixPath) {
 
   const wasmEntry = archive.file("extension/dist/cello-core.wasm");
   assert.ok(wasmEntry && WebAssembly.validate(await wasmEntry.async("uint8array")), "VSIX WASM is invalid.");
+  assert.deepEqual(Buffer.from(await wasmEntry.async("uint8array")), readFileSync(join(repositoryRoot, "dist/core/src/cello-core.wasm")), "VSIX and npm must use the same Rust module.");
   const manifestEntry = archive.file("extension/package.json");
   assert.ok(manifestEntry, "VSIX is missing its extension manifest.");
   const extensionManifest = JSON.parse(await manifestEntry.async("string"));
