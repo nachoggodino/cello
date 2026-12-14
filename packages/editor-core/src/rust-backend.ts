@@ -218,7 +218,16 @@ export function createRustCommandBackend(host: WasmHost): RustCommandBackend {
     tryCalculation(source) {
       try {
         const document = synchronize(source);
-        return document && bindCalculation(document.calculation(), calculationOwner, document.revision);
+        if (!document) return undefined;
+        const revision = document.revision;
+        const delta = calculationOwner.release && calculationOwner.evaluatedRevision >= 0
+          ? document.calculationDelta(calculationOwner.evaluatedRevision, revision) : undefined;
+        if (delta) return bindCalculation({ambiguous: false, sheets: [], diagnostics: [], delta}, calculationOwner, revision, () => {
+          if (session === document && currentSource === source && document.revision === revision) return document.calculation(revision);
+          const isolated = host.open(source, true);
+          try { return isolated.calculation(); } finally { isolated.close(); }
+        });
+        return bindCalculation(document.calculation(), calculationOwner, revision);
       } catch { disposeDocument(); return undefined; }
     },
     tryWorkbook(source) {

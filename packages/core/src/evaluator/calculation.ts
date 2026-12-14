@@ -15,4 +15,12 @@ export interface CalculationWorkbook {
 /** Rust has already checked identity. Empty sheets means no evaluator work. */
 export interface CalculationInput extends CalculationWorkbook {
   ambiguous: boolean;
+  delta?: CalculationDelta;
+}
+
+/** Verified literal-cell changes, with coordinates in the same 1-based calculation contract. */
+export interface CalculationDelta {
+  base: number;
+  revision: number;
+  cells: Array<{ sheet: number; cell: CalculationCell }>;
 }

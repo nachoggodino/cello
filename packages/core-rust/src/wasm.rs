@@ -107,6 +107,11 @@ pub extern "C" fn document_summary(id:u32,expected:u32)->u64{
 }
 
 #[no_mangle]
+pub extern "C" fn document_calculation_delta(id:u32,expected:u32,base:u32)->u64{
+    SESSIONS.with(|sessions|sessions.borrow().get(&id).filter(|s|s.revision()==expected).and_then(|s|s.calculation_delta_json(base)).map_or(0,packed_string))
+}
+
+#[no_mangle]
 pub extern "C" fn document_calculation(id:u32,expected:u32)->u64{
     SESSIONS.with(|sessions|sessions.borrow().get(&id).filter(|s|s.revision()==expected).map_or(0,|s|packed_string(s.calculation_json())))
 }

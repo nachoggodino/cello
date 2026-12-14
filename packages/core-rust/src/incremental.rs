@@ -236,6 +236,12 @@ impl IncrementalDocument{
             }
         })
     }
+    pub(crate) fn write_calculation_cell(&self,out:&mut String,sheet:usize,row:usize,col:usize)->Option<()>{
+        let sheet=self.sheets.get(sheet)?;
+        if row>=sheet.render_row_count(){return None;}
+        let (doc,local)=sheet.row_document(row);
+        doc.write_calculation_cell(out,0,local,col,row)
+    }
     pub(crate) fn calculation_json(&self)->String{
         // Independent partitions have no ambiguous identities.
         crate::semantic::calculation_envelope(false,self.sheets.iter().any(|sheet|sheet.requires_evaluation_host()),|out|self.write_workbook_sheets(out,true))

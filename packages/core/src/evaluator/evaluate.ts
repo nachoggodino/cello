@@ -37,7 +37,7 @@ export async function evaluateCalculation(input: CalculationInput): Promise<Calc
     recordAmbiguousIdentity(input);
     return input;
   }
-  if (input.sheets.length === 0) return input;
+  if (!input.delta && input.sheets.length === 0) return input;
   const { evaluateFormulaCells } = await import("./engine.js");
   return evaluateFormulaCells(input, {});
 }

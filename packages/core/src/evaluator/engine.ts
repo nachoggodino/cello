@@ -1,7 +1,7 @@
 import { diagnosticSeverity } from "../shared/types.js";
 import type { DiagnosticCategory, DiagnosticCode, DiagnosticLevel, EvaluateOptions } from "../shared/types.js";
-import type { CalculationCell, CalculationInput, CalculationSheet, CalculationWorkbook } from "./calculation.js";
-import { currentCalculationOwner } from "./calculation-owner.js";
+import type { CalculationCell, CalculationDelta, CalculationInput, CalculationSheet, CalculationWorkbook } from "./calculation.js";
+import { currentCalculationOwner, materializeCalculation } from "./calculation-owner.js";
 import type { CalculationOwner } from "./calculation-owner.js";
 import { buildWorkbookRefIndex, translateFormulaForEngine } from "./formula.js";
 
@@ -36,13 +36,29 @@ export async function evaluateFormulaCells<T extends CalculationWorkbook>(output
     return output;
   }
 
-  const owner = "ambiguous" in output ? currentCalculationOwner(output as unknown as CalculationInput) : undefined;
+  const input = "ambiguous" in output ? output as unknown as CalculationInput : undefined;
+  const owner = input && currentCalculationOwner(input);
   try {
+    if (input?.delta) {
+      if (owner && evaluateDelta(input, owner, input.delta)) return output;
+      // A stale request or an unsupported incremental mutation is evaluated
+      // against its own immutable canonical revision, never the active handle.
+      const full = materializeCalculation(input);
+      if (!full) throw new Error("Calculation delta has no canonical base.");
+      Object.assign(input, full);
+      delete input.delta;
+    }
     const refIndex = buildWorkbookRefIndex(output);
     const sheetsData = buildSheetsData(output, refIndex);
     const hf = owner ? retainedEngine(owner, ctor, sheetsData) : ctor.buildFromSheets(sheetsData, { licenseKey: "gpl-v3" });
     try {
+      if (owner) {
+        const state = engines.get(owner)!;
+        state.formulas = formulaProjection(output);
+        state.translationDiagnostics = output.diagnostics.slice();
+      }
       applyComputedValues(output, hf);
+      if (owner) owner.evaluatedRevision = owner.revision;
     } finally {
       if (!owner) hf.destroy();
     }
@@ -58,7 +74,7 @@ export async function evaluateFormulaCells<T extends CalculationWorkbook>(output
   return output;
 }
 
-interface RetainedEngine { hf: HyperFormulaEngine; matrices: Matrices }
+interface RetainedEngine { hf: HyperFormulaEngine; matrices: Matrices; formulas: CalculationSheet[]; translationDiagnostics: CalculationWorkbook["diagnostics"] }
 interface MatrixChange { sheet: number; row: number; col: number; value: Scalar }
 const engines = new WeakMap<CalculationOwner, RetainedEngine>();
 
@@ -86,14 +102,62 @@ function retainedEngine(owner: CalculationOwner, ctor: HyperFormulaCtor, matrice
   }
   owner.release?.();
   const hf = ctor.buildFromSheets(matrices, { licenseKey: "gpl-v3" });
-  engines.set(owner, { hf, matrices });
+  engines.set(owner, { hf, matrices, formulas: [], translationDiagnostics: [] });
   owner.builds++;
   owner.release = () => {
     engines.delete(owner);
+    owner.evaluatedRevision = -1;
     delete owner.release;
     hf.destroy();
   };
   return hf;
+}
+
+// Only formula addresses and diagnostics survive alongside the HF matrices.
+// The Rust semantic model remains authoritative for every literal.
+function formulaProjection(workbook: CalculationWorkbook): CalculationSheet[] {
+  return workbook.sheets.map(sheet => ({
+    name: sheet.name, columns: [],
+    rows: sheet.rows.flatMap(row => {
+      const cells = row.cells.filter(cell => cell.kind === "formula").map(cell => ({ ...cell }));
+      return cells.length ? [{ ...row, cells }] : [];
+    })
+  }));
+}
+
+function evaluateDelta(input: CalculationInput, owner: CalculationOwner, delta: CalculationDelta): boolean {
+  const state = engines.get(owner);
+  if (!state?.hf.batch || !state.hf.setCellContents ||
+      delta.base !== owner.evaluatedRevision || delta.revision !== owner.revision) return false;
+  const names = state.formulas.map(sheet => sheet.name);
+  const changes: MatrixChange[] = [];
+  for (const { sheet, cell } of delta.cells) {
+    const name = names[sheet];
+    const row = cell.row - 1, col = cell.col - 1;
+    const matrixRow = name === undefined ? undefined : state.matrices[name]?.[row];
+    const id = name === undefined ? undefined : state.hf.getSheetId(name);
+    if (id == null || !matrixRow || col < 0 || col >= matrixRow.length ||
+        (cell.kind !== "value" && cell.kind !== "empty")) return false;
+    const value = literalHyperFormulaValue(cell);
+    if (matrixRow[col] !== value) changes.push({sheet: id, row, col, value});
+  }
+  if (!changes.length) return false;
+  try {
+    state.hf.batch(() => {
+      for (const { sheet, row, col, value } of changes) state.hf.setCellContents!({sheet, row, col}, [[value]]);
+    });
+    for (const { sheet, cell } of delta.cells) state.matrices[names[sheet]!]![cell.row-1]![cell.col-1] = literalHyperFormulaValue(cell);
+    input.sheets = formulaProjection({sheets: state.formulas, diagnostics: []});
+    input.diagnostics = state.translationDiagnostics.slice();
+    applyComputedValues(input, state.hf);
+    owner.updates++;
+    owner.updatedCells += changes.length;
+    owner.evaluatedRevision = delta.revision;
+    return true;
+  } catch {
+    owner.release?.();
+    return false;
+  }
 }
 
 function matrixChanges(previous: RetainedEngine, next: Matrices): MatrixChange[] | undefined {
@@ -199,6 +263,10 @@ function toHyperFormulaValue(cell: CalculationCell, sheetName: string, refIndex:
   if (cell.kind === "formula" && cell.formula) {
     return translateFormulaForEngine(cell.formula, sheetName, refIndex, output.diagnostics, cell.row, buildHeaderIndex(cell.formulaHeaders));
   }
+  return literalHyperFormulaValue(cell);
+}
+
+function literalHyperFormulaValue(cell: CalculationCell): Scalar {
   // HyperFormula otherwise parses text again, including leading "=" and numeric identifiers.
   return cell.inferredType === "text" && typeof cell.value === "string" ? "'" + cell.value : cell.value;
 }

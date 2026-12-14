@@ -795,6 +795,12 @@ impl Workbook<'_> {
         out.push_str("]}");
     }
 
+    pub(crate) fn write_calculation_cell(&self,out:&mut String,sheet:usize,row:usize,col:usize,global_row:usize)->Option<()>{
+        let cell=self.sheets.get(sheet)?.rows.get(row)?.cells.get(col)?;
+        write_cell_json(out,cell,global_row+1,col+1,true);
+        Some(())
+    }
+
     pub(crate) fn append_sheet_rows(&self,out:&mut String,index:usize,start:usize,row_offset:usize,line_offset:usize,calculation:bool){
         for (r,row) in self.sheets[index].rows.iter().enumerate().skip(start){
             if !out.ends_with('['){out.push(',');}
@@ -803,29 +809,33 @@ impl Workbook<'_> {
                 if !calculation { out.push_str(r#","modifiers":"#); modifiers(out, &row.modifiers); }
                 out.push_str(r#","cells":"#);
                 array(out, &row.cells, |out, c, cell| {
-                    write!(out, r#"{{"row":{},"col":{}"#, r + 1 + row_offset, c + 1).unwrap();
-                    if !calculation { out.push_str(r#","raw":"#); string(out, &cell.raw); }
-                    out.push_str(r#","kind":"#); string(out, cell.kind);
-                    out.push_str(r#","inferredType":"#); string(out, cell.inferred);
-                    out.push_str(r#","value":"#);
-                    match &cell.value {
-                        Value::Text(s) => string(out, s),
-                        Value::Number(n) => write!(out, "{}", if *n == 0.0 { 0.0 } else { *n }).unwrap(),
-                        Value::Boolean(b) => write!(out, "{b}").unwrap(),
-                        Value::Null => out.push_str("null"),
-                    }
-                    if !calculation { out.push_str(r#","modifiers":"#); modifiers(out, &cell.modifiers); }
-                    if let Some(f) = cell.formula {
-                        out.push_str(r#","formula":"#); string(out, f);
-                        out.push_str(r#","formulaHeaders":"#);
-                        array(out, &cell.formula_headers, |out, _, h| string(out, h));
-                    }
-                    if !calculation { write!(out, r#","colspan":{},"rowspan":{}"#, cell.colspan, cell.rowspan).unwrap(); }
-                    out.push('}');
+                    write_cell_json(out,cell,r+1+row_offset,c+1,calculation);
                 });
                 out.push('}');
         }
     }
+}
+
+fn write_cell_json(out:&mut String,cell:&Cell<'_>,row:usize,col:usize,calculation:bool){
+        write!(out, r#"{{"row":{},"col":{}"#, row, col).unwrap();
+        if !calculation { out.push_str(r#","raw":"#); string(out, &cell.raw); }
+        out.push_str(r#","kind":"#); string(out, cell.kind);
+        out.push_str(r#","inferredType":"#); string(out, cell.inferred);
+        out.push_str(r#","value":"#);
+        match &cell.value {
+            Value::Text(s) => string(out, s),
+            Value::Number(n) => write!(out, "{}", if *n == 0.0 { 0.0 } else { *n }).unwrap(),
+            Value::Boolean(b) => write!(out, "{b}").unwrap(),
+            Value::Null => out.push_str("null"),
+        }
+        if !calculation { out.push_str(r#","modifiers":"#); modifiers(out, &cell.modifiers); }
+        if let Some(f) = cell.formula {
+            out.push_str(r#","formula":"#); string(out, f);
+            out.push_str(r#","formulaHeaders":"#);
+            array(out, &cell.formula_headers, |out, _, h| string(out, h));
+        }
+        if !calculation { write!(out, r#","colspan":{},"rowspan":{}"#, cell.colspan, cell.rowspan).unwrap(); }
+        out.push('}');
 }
 
 #[cfg(test)]

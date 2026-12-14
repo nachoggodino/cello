@@ -1,7 +1,7 @@
 /** Shared WASM transport for Cello hosts. Rust owns parsing and document state. */
 import type { CellKind, DocumentSummary, ParsedCelloDocument, RowKind, ViewColumnRule, WorkbookAst } from "../shared/types.js";
 import type { TableViewProjection } from "../shared/table-view-engine.js";
-import type { CalculationInput } from "../evaluator/calculation.js";
+import type { CalculationDelta, CalculationInput } from "../evaluator/calculation.js";
 
 type Layout = "compact" | "pretty";
 type HistoryMode = "source" | "visual";
@@ -24,7 +24,7 @@ const numericExports = [
   "history_open", "history_close", "history_clear", "history_record"
 ] as const;
 const packedExports = [
-  "format_semantic", "parse_native_document", "parse_document_external", "document_revision", "document_source", "document_snapshot", "document_workbook", "document_calculation", "document_summary",
+  "format_semantic", "parse_native_document", "parse_document_external", "document_revision", "document_source", "document_snapshot", "document_workbook", "document_calculation", "document_calculation_delta", "document_summary",
   "document_window", "document_project", "document_project_saved", "document_project_collated",
   "document_sort_keys", "document_saved_rules", "document_project_evaluated", "document_render_body",
   "document_parsed_blocks", "document_history_bytes", "document_history_depth", "history_depth", "history_travel"
@@ -204,6 +204,12 @@ export async function createWasmHost(bytes: BufferSource) {
       summary(expected = revision()) {
         live(); requireIndexes(expected);
         return json<DocumentSummary>(e.document_summary(id, expected));
+      },
+      calculationDelta(base: number, expected = revision()) {
+        live(); requireIndexes(base, expected);
+        if (expected !== revision()) throw new Error("stale revision");
+        const packed = e.document_calculation_delta(id, expected, base);
+        return packed === 0n ? undefined : json<CalculationDelta>(packed);
       },
       calculation(expected = revision()) {
         live(); requireIndexes(expected);

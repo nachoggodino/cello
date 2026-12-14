@@ -136,3 +136,39 @@ console.log("Calculation transfer bytes: "+JSON.stringify(transfer));
     console.log("Retained HyperFormula graph: "+JSON.stringify({builds:owner.builds,updates:owner.updates,updatedCells:owner.updatedCells,freshMedianMs:median(freshTimes),incrementalMedianMs:median(retainedTimes)}));
   }finally{closeCalculationOwner(owner);rs.close();}
 }
+
+{
+  const owner=createCalculationOwner();
+  // Compact 300-row input exercises the row-block boundary, and Unicode,
+  // numeric and text typing must come from the canonical parser.
+  const source=createFormulaWorkbook(300).replaceAll(" | ","|").replaceAll("| ","|").replaceAll(" |","|");
+  const rs=host.open(source,true);
+  let transferred=0;
+  try {
+    assert.equal(rs.calculationDelta(0),undefined);
+    assert.deepEqual(await evaluateSemanticWorkbook(bindCalculation(rs.calculation(),owner,0)),await evaluateSemanticWorkbook(rs.calculation()));
+    const fullBytes=bytes(rs.calculation());
+    for(const [row,col,value] of [[1,0,"42"],[129,1,"TRUE"],[257,0,'"007"'],[130,1,"😀"],[1,0,""]]){
+      const base=rs.revision;
+      assert.equal(rs.edit(base,0,row,col,value),true);
+      const delta=rs.calculationDelta(base);
+      assert.equal(delta.base,base);
+      assert.equal(delta.revision,rs.revision);
+      assert.equal(delta.cells.length,1);
+      const full=rs.calculation();
+      assert.deepEqual(delta.cells[0].cell,full.sheets[0].rows[row].cells[col]);
+      transferred+=bytes(delta);
+      assert.throws(()=>rs.calculationDelta(base,base));
+      assert.equal(rs.calculationDelta(base+1),undefined);
+      const input=bindCalculation({ambiguous:false,sheets:[],diagnostics:[],delta},owner,rs.revision,()=>{throw Error("unexpected full projection");});
+      assert.deepEqual(await evaluateSemanticWorkbook(input),await evaluateSemanticWorkbook(full));
+    }
+    assert.equal(owner.builds,1);
+    assert.equal(owner.updates,5);
+    assert.equal(rs.editToken(rs.revision,0,1,0,"=1+1"),true);
+    assert.equal(rs.calculationDelta(rs.revision-1),undefined);
+    assert.equal(rs.undo(rs.revision),true);
+    assert.equal(rs.calculationDelta(rs.revision-1),undefined);
+    console.log("Verified scalar calculation delta transfer: "+JSON.stringify({fullBytes,meanDeltaBytes:transferred/5,updates:owner.updates}));
+  } finally { closeCalculationOwner(owner);rs.close(); }
+}

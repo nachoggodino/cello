@@ -1,7 +1,7 @@
 //! Retained document and optimistic revision contract. Owns source and borrowed
 //! semantic data without copying every token or exposing internal pointers.
 use crate::{document::{Document, OwnedDocument, ScalarEdit}, incremental::IncrementalDocument, Layout};
-use std::borrow::Cow;
+use std::{borrow::Cow,fmt::Write};
 
 /// Exactly one live semantic representation. Incremental storage is an
 /// optimization of the same session, not a second editor or shadow workbook.
@@ -34,6 +34,12 @@ impl Storage {
     }
     fn summary_json(&self)->String{
         match self{Self::Full(doc)=>doc.borrow_dependent().summary_json(),Self::Partitioned(doc)=>doc.summary_json()}
+    }
+    fn write_calculation_cell(&self,out:&mut String,sheet:usize,row:usize,col:usize)->Option<()>{
+        match self{
+            Self::Full(doc)=>doc.borrow_dependent().write_calculation_cell(out,sheet,row,col,row),
+            Self::Partitioned(doc)=>doc.write_calculation_cell(out,sheet,row,col)
+        }
     }
     fn calculation_json(&self)->String{
         match self{Self::Full(doc)=>doc.borrow_dependent().calculation_json(),Self::Partitioned(doc)=>doc.calculation_json()}
@@ -79,6 +85,8 @@ pub struct Session {
     history: Option<History>,
     collation: Option<CollationCache>,
     computed: Option<crate::computed::ComputedValues>,
+    // Only the last verified literal mutation is eligible for a calculation delta.
+    scalar_delta: Option<(u32,Vec<(usize,usize,usize)>)>,
 }
 
 impl Session {
@@ -95,6 +103,7 @@ impl Session {
             history: Some(History::new(100)?),
             collation: None,
             computed: None,
+            scalar_delta: None,
         })
     }
 
@@ -104,6 +113,19 @@ impl Session {
     pub fn snapshot_json(&self)->Result<String,&'static str>{self.document.json()}
     pub fn workbook_json(&self)->String{self.document.workbook_json()}
     pub fn calculation_json(&self)->String{self.document.calculation_json()}
+    pub fn calculation_delta_json(&self,base:u32)->Option<String>{
+        let (previous,addresses)=self.scalar_delta.as_ref()?;
+        if *previous!=base||base.checked_add(1)!=Some(self.revision){return None;}
+        let mut out=format!(r#"{{"base":{},"revision":{},"cells":["#,base,self.revision);
+        for (i,&(sheet,row,col)) in addresses.iter().enumerate(){
+            if i>0{out.push(',');}
+            write!(out,r#"{{"sheet":{},"cell":"#,sheet).unwrap();
+            self.document.write_calculation_cell(&mut out,sheet,row,col)?;
+            out.push('}');
+        }
+        out.push_str("]}");
+        Some(out)
+    }
     pub fn summary_json(&self)->String{self.document.summary_json()}
     pub fn parsed_blocks(&self)->usize{self.last_parsed_blocks}
     pub fn window(&self,sheet:usize,start:usize,count:usize)->Option<String>{
@@ -135,6 +157,7 @@ impl Session {
         self.revision = revision;
         self.collation = None;
         self.computed = None;
+        self.scalar_delta = None;
     }
 
     /// Browser composition hosts can own the same delta engine separately
@@ -201,7 +224,11 @@ impl Session {
     }
 
     pub fn edit_batch(&mut self, expected: u32, edits: &[ScalarEdit<'_>], layout: Layout) -> Result<(), &'static str> {
-        self.edit_batch_kind(expected,edits,layout,false)
+        self.edit_batch_kind(expected,edits,layout,false)?;
+        if self.revision!=expected && edits.len()<=1024{
+            self.scalar_delta=Some((expected,edits.iter().map(|e|(e.sheet,e.row,e.col)).collect()));
+        }
+        Ok(())
     }
 
     /// Complete cell-source tokens, not evaluated formula values. This uses
@@ -255,7 +282,7 @@ impl Session {
         else{
             // A typing group may return to its starting text. Undo/redo still
             // consumes that history entry and advances the semantic revision.
-            self.revision=revision;self.last_parsed_blocks=0;self.collation=None;self.computed=None;
+            self.revision=revision;self.last_parsed_blocks=0;self.collation=None;self.computed=None;self.scalar_delta=None;
         }
         Ok(true)
     }
