@@ -27,8 +27,8 @@ console.log("Sheet addition/removal, generated name collision and reversible his
 for(const layout of ["compact","pretty"]){
   for(const source of ["| 1 | 2 |", "// keep\r\n@header | A | B |\r\n| 2 | =A*3 |"]){
     for(const [command,apply] of [
-      [{type:"rename-sheet",sheetIndex:0,name:"Renamed"},rs=>rs.renameSheet(0,0,"Renamed")],
-      [{type:"set-sheet-columns",sheetIndex:0,mode:"fit"},rs=>rs.setSheetLayout(0,0,"columns",true)],
+      [{type:"rename-sheet",sheetIndex:0,name:"Renamed"},rs=>rs.renameSheet(0,0,"Renamed",layout)],
+      [{type:"set-sheet-columns",sheetIndex:0,mode:"fit"},rs=>rs.setSheetLayout(0,0,"columns",true,layout)],
       [{type:"add-sheet"},rs=>rs.appendSheet(0,layout)]
     ]){
       const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
@@ -44,3 +44,11 @@ for(const layout of ["compact","pretty"]){
   }
 }
 console.log("Implicit sheet materialization, source preservation and undo parity passed.");
+
+const unchanged=host.open("| 1 | 2 |");
+try {
+  assert.equal(unchanged.renameSheet(0,0,"Sheet1"),true);
+  assert.equal(unchanged.setSheetLayout(0,0,"columns",false),true);
+  assert.equal(unchanged.source(),"| 1 | 2 |");
+  assert.equal(unchanged.revision,0);
+} finally {unchanged.close();}

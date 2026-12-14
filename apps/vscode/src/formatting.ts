@@ -1,4 +1,3 @@
-import { formatSource } from "@nachoggodino/cello";
 import * as vscode from "vscode";
 import { getRustRuntime } from "./rustRuntime.js";
 
@@ -21,7 +20,7 @@ export function buildFormattingEdits(document: Pick<vscode.TextDocument, "getTex
   const source = document.getText();
   let formatted: string;
   try {
-    formatted = (getRustRuntime()?.formatSource ?? formatSource)(source, { layout: "pretty" });
+    formatted = getRustRuntime().formatSource(source, { layout: "pretty" });
   } catch {
     // Incomplete input cannot be safely formatted; keep the original text.
     return [];

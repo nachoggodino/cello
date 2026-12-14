@@ -98,14 +98,14 @@ function rangeEdits(command: Extract<EditorDocumentCommand, { type: "fill-range"
 function executeCommand(session: WasmDocument, command: EditorDocumentCommand, layout: Layout): boolean {
   const revision = session.revision;
   switch (command.type) {
-    case "set-sheet-columns": return session.setSheetLayout(revision, command.sheetIndex, "columns", command.mode === "fit");
-    case "set-sheet-rows": return session.setSheetLayout(revision, command.sheetIndex, "rows", command.mode === "ellipsis");
+    case "set-sheet-columns": return session.setSheetLayout(revision, command.sheetIndex, "columns", command.mode === "fit",layout);
+    case "set-sheet-rows": return session.setSheetLayout(revision, command.sheetIndex, "rows", command.mode === "ellipsis",layout);
     case "add-row": return session.insertRow(revision, command.sheetIndex, command.afterRowIndex, layout);
     case "add-column": return session.insertColumn(revision, command.sheetIndex, command.afterColIndex, layout);
     case "add-sheet": return session.appendSheet(revision, layout);
     case "remove-sheet": return session.removeSheet(revision, command.sheetIndex, layout);
     case "save-view": return session.saveView(revision, command.sheetIndex, command.name, command.columns, layout);
-    case "rename-sheet": return session.renameSheet(revision, command.sheetIndex, command.name);
+    case "rename-sheet": return session.renameSheet(revision, command.sheetIndex, command.name,layout);
     case "update-cell": {
       const { sheetIndex, rowIndex, colIndex } = command.address;
       return session.editCell(revision,sheetIndex,rowIndex,colIndex,command.source,command.mode,layout);

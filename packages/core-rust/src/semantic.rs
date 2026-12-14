@@ -1367,10 +1367,12 @@ impl<'a> Workbook<'a>{
         Ok(())
     }
 
-    pub(crate) fn expect_sheet_layout(&mut self,sheet:usize,columns:Option<Option<&'static str>>,rows:Option<Option<&'static str>>)->Result<String,&'static str>{
+    pub(crate) fn expect_sheet_layout(&mut self,sheet:usize,columns:Option<Option<&'static str>>,rows:Option<Option<&'static str>>)->Result<Option<String>,&'static str>{
         if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
         let s=self.sheets.get_mut(sheet).ok_or("sheet address")?;
         if s.format!=Format::Native||s.external{return Err("native sheet required");}
+        let changed=columns.is_some_and(|v|v!=s.layout_columns)||rows.is_some_and(|v|v!=s.layout_rows);
+        if !changed{return Ok(None);}
         if let Some(value)=columns{s.layout_columns=value;}
         if let Some(value)=rows{s.layout_rows=value;}
         let mut text=format!("@sheet {}",s.name);
@@ -1378,7 +1380,7 @@ impl<'a> Workbook<'a>{
         if let Some(value)=s.layout_columns{write!(tokens,"[columns:{value}]").unwrap();}
         if let Some(value)=s.layout_rows{write!(tokens,"[rows:{value}]").unwrap();}
         if !tokens.is_empty(){text.push(' ');text.push_str(&tokens);}
-        Ok(text)
+        Ok(Some(text))
     }
 
     /// Materializing the implicit sheet adds one physical source line but

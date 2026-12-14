@@ -564,10 +564,16 @@ impl Session{
         self.apply_structure(expected,|source|crate::document::with_save_view(source,sheet,name,rules,layout,verified_document))
     }
     pub fn set_sheet_layout(&mut self,expected:u32,sheet:usize,columns:Option<Option<&'static str>>,rows:Option<Option<&'static str>>)->Result<(),&'static str>{
-        self.apply_structure(expected,|source|crate::document::with_sheet_layout(source,sheet,columns,rows,verified_document))
+        self.set_sheet_layout_with_layout(expected,sheet,columns,rows,Layout::Compact)
+    }
+    pub fn set_sheet_layout_with_layout(&mut self,expected:u32,sheet:usize,columns:Option<Option<&'static str>>,rows:Option<Option<&'static str>>,layout:Layout)->Result<(),&'static str>{
+        self.apply_structure(expected,|source|crate::document::with_sheet_layout(source,sheet,columns,rows,layout,verified_document))
     }
     pub fn rename_sheet(&mut self,expected:u32,sheet:usize,name:&str)->Result<(),&'static str>{
-        self.apply_structure(expected,|source|crate::document::with_rename(source,sheet,name,verified_document))
+        self.rename_sheet_with_layout(expected,sheet,name,Layout::Compact)
+    }
+    pub fn rename_sheet_with_layout(&mut self,expected:u32,sheet:usize,name:&str,layout:Layout)->Result<(),&'static str>{
+        self.apply_structure(expected,|source|crate::document::with_rename(source,sheet,name,layout,verified_document))
     }
     pub fn insert_column(&mut self,expected:u32,sheet:usize,after:Option<usize>,layout:Layout)->Result<(),&'static str>{
         self.apply_structure(expected,|source|crate::document::with_insert_column(source,sheet,after,layout,verified_document))

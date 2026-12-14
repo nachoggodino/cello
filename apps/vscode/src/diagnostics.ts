@@ -1,5 +1,4 @@
 import type { Diagnostic as CelloDiagnostic } from "@nachoggodino/cello";
-import { evaluate, parse } from "@nachoggodino/cello";
 import type { ExtensionContext, TextDocument } from "vscode";
 import * as vscode from "vscode";
 import { createExternalSourceResolver } from "./externalSources.js";
@@ -37,19 +36,19 @@ export function registerDiagnostics(context: ExtensionContext): void {
 }
 
 function refreshDiagnostics(document: TextDocument, collection: vscode.DiagnosticCollection, pending: Map<TextDocument, NodeJS.Timeout>) {
-  const workbook = parseDocument(document);
+  const validation = prepareValidation(document);
   const publish = (diagnostics: CelloDiagnostic[]) => {
     collection.set(
       document.uri,
       diagnostics.map((diagnostic) => toVsCodeDiagnostic(document, diagnostic))
     );
   };
-  publish(workbook.diagnostics);
-  if (!workbook.sheets.some((sheet) => sheet.rows.some((row) => row.cells.some((cell) => cell.kind === "formula")))) return;
+  publish(validation.diagnostics);
+  if (!validation.requiresEvaluation) return;
   // Keep syntax feedback immediate and coalesce evaluation while typing.
   const version = document.version;
   const timer = setTimeout(() => {
-    void evaluate(workbook)
+    void validation.finish()
       .then((result) => {
         if (pending.get(document) === timer && !document.isClosed && version === document.version) publish(result.diagnostics);
       })
@@ -60,18 +59,17 @@ function refreshDiagnostics(document: TextDocument, collection: vscode.Diagnosti
   pending.set(document, timer);
 }
 
-function parseDocument(document: TextDocument) {
+function prepareValidation(document: TextDocument) {
   const text = document.getText();
-  const parseSource = getRustRuntime()?.parse ?? parse;
+  const runtime = getRustRuntime();
+  let options;
   try {
-    const externalSources = createExternalSourceResolver({
+    options = createExternalSourceResolver({
       documentUri: document.uri,
       workspaceFolders: vscode.workspace.workspaceFolders
     });
-    return parseSource(text, externalSources);
-  } catch {
-    return parseSource(text);
-  }
+  } catch { /* An untitled document has no filesystem authority. */ }
+  return runtime.prepareValidation(text,options);
 }
 
 function toVsCodeDiagnostic(document: TextDocument, diagnostic: CelloDiagnostic): vscode.Diagnostic {

@@ -19,7 +19,7 @@ const numericExports = [
   "history_open", "history_close", "history_clear", "history_record"
 ] as const;
 const packedExports = [
-  "format_semantic", "parse_native_document", "parse_document_external", "external_requests", "document_revision", "document_source", "document_snapshot", "document_workbook", "document_calculation", "document_calculation_delta", "document_summary",
+  "format_semantic", "format_semantic_range", "parse_native_document", "parse_document_external", "external_requests", "document_revision", "document_source", "document_snapshot", "document_workbook", "document_calculation", "document_calculation_delta", "document_summary",
   "document_window", "document_visual_metadata", "document_project", "document_project_saved", "document_project_collated",
   "document_sort_keys", "document_saved_rules", "document_project_evaluated", "document_render_body",
   "document_parsed_blocks", "document_history_bytes", "document_history_depth", "history_depth", "history_travel"
@@ -278,11 +278,11 @@ export async function createWasmHost(bytes: BufferSource) {
       saveView(expected: number, sheet: number, name: string, columns: readonly { filter?: string; sort?: "asc" | "desc" }[], layout: Layout = "compact") {
         return mutateText(e.document_save_view, JSON.stringify({name,columns}), [expected,sheet], [layoutFlag(layout)]);
       },
-      setSheetLayout(expected: number, sheet: number, field: "columns" | "rows", enabled: boolean) {
-        return mutate(e.document_set_sheet_layout, expected, sheet, field === "columns" ? 0 : 1, Number(enabled));
+      setSheetLayout(expected: number, sheet: number, field: "columns" | "rows", enabled: boolean, layout: Layout = "compact") {
+        return mutate(e.document_set_sheet_layout, expected, sheet, field === "columns" ? 0 : 1, Number(enabled),layoutFlag(layout));
       },
-      renameSheet(expected: number, sheet: number, name: string) {
-        return mutateText(e.document_rename_sheet, name, [expected, sheet]);
+      renameSheet(expected: number, sheet: number, name: string, layout: Layout = "compact") {
+        return mutateText(e.document_rename_sheet, name, [expected, sheet],[layoutFlag(layout)]);
       },
       undo(expected: number, mode: HistoryMode = "visual") { return mutate(e.document_undo, expected, historyMode(mode)); },
       redo(expected: number, mode: HistoryMode = "visual") { return mutate(e.document_redo, expected, historyMode(mode)); },
@@ -314,8 +314,11 @@ export async function createWasmHost(bytes: BufferSource) {
   return {
     open, createHistory, initializationMs,
     memoryBytes: () => e.memory.buffer.byteLength,
-    formatSource(source: string, layout: Layout) {
-      return output(input(source, (ptr, len) => e.format_semantic(ptr, len, layoutFlag(layout))));
+    formatSource(source: string, layout: Layout, range?: { start: number; end: number }) {
+      if (range) requireIndexes(range.start,range.end);
+      return output(input(source, (ptr, len) => range
+        ? e.format_semantic_range(ptr,len,layoutFlag(layout),range.start,range.end)
+        : e.format_semantic(ptr,len,layoutFlag(layout))));
     },
     externalRequests(source: string): string[] {
       return json(input(source, e.external_requests));

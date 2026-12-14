@@ -82,3 +82,22 @@ assert.deepEqual(await runtime.validate(externalSource, externalOptions), await 
 assert.equal(reads, 6);
 assert.equal(await runtime.render(externalSource, {...externalOptions, nonce:"external",interactive:false}), await cello.render(externalSource, {...externalOptions,nonce:"external",interactive:false}));
 assert.equal(reads, 8);
+
+const ranged = "@sheet S\r\n| 😀 | 2 |\r\n// preserve\r\n| 3 | 4 |";
+for (const layout of ["compact","pretty"]) {
+  const range = {start:ranged.indexOf("😀"),end:ranged.indexOf("😀")+2};
+  assert.equal(runtime.formatSource(ranged,{layout,range}),cello.formatSource(ranged,{layout,range}));
+}
+const ambiguous = "@sheet A\n| 1 |\n@sheet A\n| 2 |";
+assert.throws(()=>runtime.parse(ambiguous,{strict:true}),/Parse error:/);
+await assert.rejects(runtime.evaluate(ambiguous,{strict:true}),/Parse error:/);
+await assert.rejects(runtime.validate(ambiguous,{strict:true}),/Parse error:/);
+await assert.rejects(runtime.render(ambiguous,{strict:true}),/Parse error:/);
+const pending = runtime.prepareValidation(externalSource,externalOptions);
+assert.equal(pending.requiresEvaluation,true);
+assert.equal(reads,9);
+assert.deepEqual(pending.diagnostics,[]);
+assert.equal((await pending.finish()).valid,true);
+assert.equal(pending.finish(),pending.finish());
+assert.equal(reads,9);
+assert.equal(runtime.prepareValidation("@sheet Literal\n| 2 |").requiresEvaluation,false);

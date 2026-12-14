@@ -8,7 +8,8 @@ export async function initializeRustRuntime(bytes: Uint8Array): Promise<void> {
   runtime = await createCelloRuntime(new Uint8Array(bytes));
 }
 
-export function getRustRuntime(): CelloRuntime | undefined {
+export function getRustRuntime(): CelloRuntime {
+  if (!runtime) throw new Error("Cello runtime has not been initialized.");
   return runtime;
 }
 

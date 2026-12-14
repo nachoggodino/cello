@@ -348,6 +348,13 @@ pub unsafe extern "C" fn format_semantic(ptr:*const u8,len:usize,pretty:u32)->u6
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn format_semantic_range(ptr:*const u8,len:usize,pretty:u32,start:usize,end:usize)->u64{
+    let Ok(source)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
+    let layout=match pretty{0=>Layout::Compact,1=>Layout::Pretty,_=>return 0};
+    crate::document::format_verified_range(source,layout,Some((start,end))).map_or(0,packed_string)
+}
+
+#[no_mangle]
 pub extern "C" fn document_insert_row(id:u32,expected:u32,sheet:usize,after:u32,pretty:u32)->u32{
     let layout=match pretty{0=>Layout::Compact,1=>Layout::Pretty,_=>return 0};
     let after=if after==u32::MAX{None}else{Some(after as usize)};
@@ -372,19 +379,21 @@ pub unsafe extern "C" fn document_save_view(id:u32,expected:u32,sheet:usize,ptr:
 }
 
 #[no_mangle]
-pub extern "C" fn document_set_sheet_layout(id:u32,expected:u32,sheet:usize,field:u32,value:u32)->u32{
+pub extern "C" fn document_set_sheet_layout(id:u32,expected:u32,sheet:usize,field:u32,value:u32,pretty:u32)->u32{
+    let layout=match pretty{0=>Layout::Compact,1=>Layout::Pretty,_=>return 0};
     let (columns,rows)=match (field,value){
         (0,0)=>(Some(None),None),(0,1)=>(Some(Some("fit")),None),
         (1,0)=>(None,Some(None)),(1,1)=>(None,Some(Some("ellipsis"))),
         _=>return 0
     };
-    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.set_sheet_layout(expected,sheet,columns,rows).is_ok())))
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.set_sheet_layout_with_layout(expected,sheet,columns,rows,layout).is_ok())))
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn document_rename_sheet(id:u32,expected:u32,sheet:usize,ptr:*const u8,len:usize)->u32{
+pub unsafe extern "C" fn document_rename_sheet(id:u32,expected:u32,sheet:usize,ptr:*const u8,len:usize,pretty:u32)->u32{
+    let layout=match pretty{0=>Layout::Compact,1=>Layout::Pretty,_=>return 0};
     let Ok(name)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
-    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.rename_sheet(expected,sheet,name).is_ok())))
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.rename_sheet_with_layout(expected,sheet,name,layout).is_ok())))
 }
 #[no_mangle]
 pub extern "C" fn document_insert_column(id:u32,expected:u32,sheet:usize,after:u32,pretty:u32)->u32{

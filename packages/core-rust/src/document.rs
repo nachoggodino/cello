@@ -362,8 +362,13 @@ pub fn format_native(source: &str, layout: Layout, range: Option<(usize, usize)>
 /// Public formatting verifies semantics inside Rust instead of exporting two
 /// full ASTs to the host merely to compare them.
 pub fn format_verified(source: &str, layout: Layout) -> Result<String, &'static str> {
+    format_verified_range(source,layout,None)
+}
+
+pub fn format_verified_range(source:&str,layout:Layout,range:Option<(usize,usize)>)->Result<String,&'static str>{
+    if range.is_some_and(|(start,end)|start>end){return Err("invalid format range");}
     let before = parse_document(source)?;
-    let output = format_document(&before, layout, None)?;
+    let output = format_document(&before, layout, range)?;
     if output != source && semantic::parse(&output)? != before.workbook {
         return Err("format semantic postcondition failed");
     }
@@ -831,10 +836,10 @@ pub(crate) fn with_header_command<T>(source:&str,index:usize,columns:&[usize],op
     finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
-pub(crate) fn with_sheet_layout<T>(source:&str,index:usize,columns:Option<Option<&'static str>>,rows:Option<Option<&'static str>>,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+pub(crate) fn with_sheet_layout<T>(source:&str,index:usize,columns:Option<Option<&'static str>>,rows:Option<Option<&'static str>>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
     let sheet=doc.sheets.get(index).ok_or("sheet address")?;
-    let mut text=doc.workbook.expect_sheet_layout(index,columns,rows)?;
+    let Some(mut text)=doc.workbook.expect_sheet_layout(index,columns,rows)?else{return finish(source.to_owned(),&doc.workbook);};
     let (start,end)=if let Some(declaration)=&sheet.declaration{
         (byte_at_utf16(source,declaration.span.start)?,byte_at_utf16(source,declaration.span.end)?)
     }else{
@@ -845,15 +850,16 @@ pub(crate) fn with_sheet_layout<T>(source:&str,index:usize,columns:Option<Option
     };
     let mut next=String::with_capacity(source.len()+text.len());
     next.push_str(&source[..start]);next.push_str(&text);next.push_str(&source[end..]);
-    finish(next,&doc.workbook)
+    finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
-pub(crate) fn with_rename<T>(source:&str,sheet_index:usize,name:&str,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+pub(crate) fn with_rename<T>(source:&str,sheet_index:usize,name:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
     let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;
     if sheet.external.is_some(){return Err("external sheet");}
     let name=name.trim_matches(ws);
     doc.workbook.expect_rename(sheet_index,name)?;
+    if sheet.name==name{return finish(source.to_owned(),&doc.workbook);}
     let (start,end,text)=if let Some(declaration)=&sheet.declaration{
         (byte_at_utf16(source,declaration.name.start)?,byte_at_utf16(source,declaration.name.end)?,name.to_owned())
     }else{
@@ -864,7 +870,7 @@ pub(crate) fn with_rename<T>(source:&str,sheet_index:usize,name:&str,finish:impl
     };
     let mut next=String::with_capacity(source.len()+text.len());
     next.push_str(&source[..start]);next.push_str(&text);next.push_str(&source[end..]);
-    finish(next,&doc.workbook)
+    finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
 pub(crate) fn with_insert_column<T>(source:&str,sheet_index:usize,after:Option<usize>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
