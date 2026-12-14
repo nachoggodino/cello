@@ -44,14 +44,16 @@ export function App() {
       source: initialState.source,
       experimentalBackend: {
             tryVerifiedScalar: (...args: Parameters<RustCommandBackend["tryVerifiedScalar"]>) => {
-              const parsed = rustBackend.current?.tryVerifiedScalar(...args);
-              if (parsed) {
-                window.dispatchEvent(new Event("cello:rust-verified-scalar"));
-                window.dispatchEvent(new Event("cello:rust-parse"));
-              }
-              return parsed;
+              const source = rustBackend.current?.tryVerifiedScalar(...args);
+              if (source !== undefined) window.dispatchEvent(new Event("cello:rust-verified-scalar"));
+              return source;
             },
             tryCommand: (...args: Parameters<RustCommandBackend["tryCommand"]>) => rustBackend.current?.tryCommand(...args),
+            tryFormat: (...args: Parameters<RustCommandBackend["tryFormat"]>) => {
+              const source = rustBackend.current?.tryFormat(...args);
+              if (source !== undefined) window.dispatchEvent(new Event("cello:rust-format"));
+              return source;
+            },
             tryDescribe: (source: string) => {
               const retained = rustBackend.current?.tryDescribe(source);
               if (!retained) return undefined;
@@ -169,39 +171,8 @@ export function App() {
   };
 
   const formatSource = () => {
-    const finish = (result: ReturnType<EditorSession["format"]>) => {
-      if (result.ok) {
-        setActionMessage("Source formatted.");
-      } else {
-        setActionMessage(`Format failed: ${result.message}`);
-      }
-    };
-    const revision = session.getSnapshot().revision;
-    void (async () => {
-      const { loadRustFormatter } = await import("./rustFormatter");
-      const formatter = await loadRustFormatter();
-      // Never apply an asynchronously loaded formatter to a newer document.
-      if (!session.isCurrentRevision(revision)) return;
-      let usedRust = false;
-      const result = session.format("pretty", (source, layout) => {
-        try {
-          const formatted = formatter?.(source, layout);
-          usedRust = formatted !== undefined;
-          return formatted;
-        } catch {
-          return undefined;
-        }
-      });
-      // The existing TypeScript semantic postcondition remains authoritative.
-      if (!result.ok && usedRust) {
-        finish(session.format("pretty"));
-        return;
-      }
-      if(result.ok && usedRust) window.dispatchEvent(new Event("cello:rust-format"));
-      finish(result);
-    })().catch(() => {
-      if (session.isCurrentRevision(revision)) finish(session.format("pretty"));
-    });
+    const result = session.format("pretty");
+    setActionMessage(result.ok ? "Source formatted." : `Format failed: ${result.message}`);
   };
 
   const navigateToPage = (nextPage: PlaygroundPage) => {

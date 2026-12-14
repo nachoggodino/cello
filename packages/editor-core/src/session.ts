@@ -218,7 +218,17 @@ class EditorSessionStore implements EditorSession {
   }
 
   format(layout: CelloSourceLayout, experimentalFormatter?: (source: string, layout: CelloSourceLayout) => string | undefined): EditorCommandResult {
-    const result = formatEditorDocument(this.#snapshot.document, layout, this.#documentOptions, experimentalFormatter ?? this.#experimentalBackend?.tryFormat, this.#experimentalBackend?.tryParse);
+    const document = this.#snapshot.document;
+    let result: EditorCommandResult;
+    const verified = experimentalFormatter === undefined && document.summary && !document.summary.hasExternalSources && this.#experimentalBackend?.tryFormat;
+    if (verified) {
+      const source = verified(document.source, layout);
+      result = source === undefined
+        ? { ok: false, reason: "postcondition-failed", message: "Formatting changed workbook semantics, so the source change was discarded.", document }
+        : { ok: true, source, document: source === document.source ? document : this.#createDocument(source) };
+    } else {
+      result = formatEditorDocument(document, layout, this.#documentOptions, experimentalFormatter, this.#experimentalBackend?.tryParse);
+    }
     if (!result.ok) {
       return result;
     }

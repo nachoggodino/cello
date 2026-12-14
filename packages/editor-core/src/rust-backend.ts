@@ -10,7 +10,7 @@ import type { DescribeEditorDocument } from "./document.js";
 
 type Layout = "compact" | "pretty";
 export interface RustCommandBackend {
-  tryVerifiedScalar(source: string, command: EditorDocumentCommand, layout: Layout): ParsedCelloDocument | undefined;
+  tryVerifiedScalar(source: string, command: EditorDocumentCommand, layout: Layout): string | undefined;
   tryCommand(source: string, command: EditorDocumentCommand, layout: Layout): string | undefined;
   tryParse(source: string): ParsedCelloDocument | undefined;
   tryDescribe: DescribeEditorDocument;
@@ -244,14 +244,13 @@ export function createRustCommandBackend(host: WasmHost): RustCommandBackend {
       }catch{return undefined;}
     },
     tryVerifiedScalar(source, command, layout) {
-      if (command.type !== "update-cell" || !supportsCommand(command)) return undefined;
+      if (command.type !== "update-cell" || !supportsCommand(command) || typeof command.source !== "string" ||
+          !["source", "content", "raw"].includes(command.mode)) return undefined;
       try {
         const document = synchronize(source);
         const { sheetIndex, rowIndex, colIndex } = command.address;
         if (!document || !document.edit(document.revision, sheetIndex, rowIndex, colIndex, command.source, layout)) return undefined;
-        const parsed = document.snapshot();
-        currentSource = parsed.source;
-        return parsed;
+        return currentSource = document.source();
       } catch {
         disposeDocument();
         return undefined;

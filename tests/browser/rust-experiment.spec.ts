@@ -8,6 +8,8 @@ test("uses Rust formatting by default, preserves undo and rejects destructive fo
   await page.addInitScript(() => {
     document.addEventListener("DOMContentLoaded", () => {
       document.documentElement.dataset.rustFormats = "0";
+      document.documentElement.dataset.rustParses = "0";
+      window.addEventListener("cello:rust-parse", () => { document.documentElement.dataset.rustParses = String(Number(document.documentElement.dataset.rustParses) + 1); });
       window.addEventListener("cello:rust-format", () => {
         document.documentElement.dataset.rustFormats = String(Number(document.documentElement.dataset.rustFormats) + 1);
       });
@@ -18,9 +20,11 @@ test("uses Rust formatting by default, preserves undo and rejects destructive fo
   await page.goto("/");
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
   await editor.fill(source);
+  const before = await page.locator("html").getAttribute("data-rust-parses");
   await page.getByRole("button", { name: "Format", exact: true }).click();
   await expect(page.getByText("Source formatted.", { exact: true })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-rust-formats", "1");
+  await expect(page.locator("html")).toHaveAttribute("data-rust-parses", before!);
   await expect(editor).toContainText("22");
   expect(requests).toHaveLength(1);
   await editor.click();
@@ -33,7 +37,7 @@ test("uses Rust formatting by default, preserves undo and rejects destructive fo
   await expect(editor).toContainText("Métricas [unknown]");
   await expect(page.locator("html")).toHaveAttribute("data-rust-formats", "2");
   // A malformed row is not a license to discard its last token. The
-  // temporary reference fallback must reject a destructive format.
+  // verified Rust formatter must reject a destructive format.
   await editor.fill("@sheet Métricas\n| 1 | 2");
   await page.getByRole("button", { name: "Format", exact: true }).click();
   await expect(page.getByText("Format failed: Formatting changed workbook semantics, so the source change was discarded.", { exact: true })).toBeVisible();
@@ -182,7 +186,8 @@ test("the source session transfers metadata and materializes visual snapshots on
   await page.getByRole("gridcell", { name: "A2", exact: true }).dblclick();
   await page.getByRole("textbox", { name: "A2", exact: true }).fill("8");
   await page.getByRole("textbox", { name: "A2", exact: true }).press("Enter");
-  await expect.poll(count).toBeGreaterThan(before);
+  await expect(page.getByRole("gridcell", { name: "A2", exact: true })).toContainText("8");
+  expect(await count()).toBe(before);
   await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
   await expect(editor).toContainText("|8|2|");
   const priorWorkbooks = await workbookCount();

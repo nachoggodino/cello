@@ -1,6 +1,6 @@
-import { applyWorkbookPatch, createEditorDocument } from "./document.js";
+import { applyWorkbookPatch, createEditorDocument, verifiedScalarProjection } from "./document.js";
 import { persistedWorkbooksEqual } from "./equality.js";
-import type { CelloSourceLayout, ParsedCelloDocument, WorkbookAst, ViewColumnRule } from "../../core/src/internal.js";
+import type { CelloSourceLayout, WorkbookAst, ViewColumnRule } from "../../core/src/internal.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import type { DescribeEditorDocument, ParseEditorDocument } from "./document.js";
 import type { TableViewProjection } from "../../core/src/shared/table-view-engine.js";
@@ -19,8 +19,8 @@ export interface EditorHistoryBackend {
 export type RenderEditorBody = (source: string, computed: ComputedCellValues, interactive: boolean, hosted: boolean) => string | undefined;
 
 export interface ExperimentalCommandBackend {
-  /** Trusted native scalar mutation with its own semantic postcondition. */
-  tryVerifiedScalar?(source: string, command: EditorDocumentCommand, layout: CelloSourceLayout): ParsedCelloDocument | undefined;
+  /** Trusted native scalar mutation with its own semantic postcondition. Returns only source. */
+  tryVerifiedScalar?(source: string, command: EditorDocumentCommand, layout: CelloSourceLayout): string | undefined;
   tryCommand(source: string, command: EditorDocumentCommand, layout: CelloSourceLayout): string | undefined;
   tryParse?: ParseEditorDocument;
   tryDescribe?: DescribeEditorDocument;
@@ -53,6 +53,20 @@ export function executeWithViewLocks(
   locked: (sheet: EditorSheet, index: number) => boolean,
   experimentalBackend?: ExperimentalCommandBackend
 ): EditorCommandResult {
+  // Rust proves that only the addressed unstyled scalar changes. The host can
+  // publish metadata plus a local UI delta without loading either full AST.
+  if (document.summary && !document.summary.hasExternalSources && !document.diagnostics.length &&
+      options.sourceLayout && command.type === "update-cell" && experimentalBackend?.tryVerifiedScalar) {
+    const source = experimentalBackend.tryVerifiedScalar(document.source, command, options.sourceLayout);
+    if (source !== undefined) {
+      const { sheetIndex, rowIndex, colIndex } = command.address;
+      const candidate = source === document.source ? document : createEditorDocument(source, options,
+        experimentalBackend.tryParse, experimentalBackend.tryDescribe,
+        verifiedScalarProjection(document, sheetIndex, rowIndex, colIndex, command.source));
+      experimentalBackend.onAccepted?.();
+      return { ok: true, source, document: candidate };
+    }
+  }
   const validationMessage = validateEditorDocumentCommand(document.workbook, command);
   if (validationMessage) {
     return {
@@ -65,21 +79,6 @@ export function executeWithViewLocks(
   const nativeEligible = options.sourceLayout !== undefined && options.strict !== true && options.anonymousSheetName === undefined &&
     document.diagnostics.length === 0 &&
     document.sourceMap.sheets.every((sheet) => sheet.editable && sheet.format.kind === "cello" && sheet.externalSources.length === 0);
-  // A verified scalar edit cannot change row/column counts, merge geometry,
-  // headers, modifiers or any other cell. Rust checks that invariant before
-  // committing, so there is no need to run the reference reducer as well.
-  if (nativeEligible && options.sourceLayout && command.type === "update-cell" && experimentalBackend?.tryVerifiedScalar) {
-    try {
-      const parsed = experimentalBackend.tryVerifiedScalar(document.source, command, options.sourceLayout);
-      if (parsed && parsed.workbook.diagnostics.length === 0) {
-        const candidate = createEditorDocument(parsed.source, options, () => parsed);
-        experimentalBackend.onAccepted?.();
-        return { ok: true, source: candidate.source, document: candidate };
-      }
-    } catch {
-      // Unsupported scalar edits still use the checked command path below.
-    }
-  }
   const nextWorkbook = reduceEditorDocumentCommand(document.workbook, command);
   for (const [index, sheet] of document.workbook.sheets.entries()) {
     const next = nextWorkbook.sheets[index];

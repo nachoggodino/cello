@@ -11,7 +11,6 @@ import {
 } from "react";
 import {
   composeCellSource,
-  evaluateEditorWorkbookAst,
   evaluateSemanticWorkbook,
   createEditorDocument,
   DEFAULT_SHEET_NAME,
@@ -139,10 +138,7 @@ function SessionCelloVisualEditor({
   const sessionOptions = session.getDocumentOptions();
   const getSemanticEvaluation = useCallback((source: string) => {
     if (source !== snapshot.source || baseDir !== undefined || readExternalSource !== undefined || strict === true) return undefined;
-    const shared = session.getSemanticEvaluation?.(snapshot.revision, evaluateSemanticWorkbook);
-    if (shared) return shared.then(result => result.values);
-    const ast = session.getSemanticWorkbook?.(snapshot.revision);
-    return ast ? evaluateEditorWorkbookAst(ast) : undefined;
+    return session.getSemanticEvaluation?.(snapshot.revision, evaluateSemanticWorkbook)?.then(result => result.values);
   }, [session, snapshot.source, snapshot.revision, snapshot.document, baseDir, readExternalSource, strict]);
   const projectView: ProjectEditorView = useCallback((source, sheet, rules, computed) => {
     if (source !== snapshot.source || baseDir !== undefined || readExternalSource !== undefined || strict === true) return undefined;
