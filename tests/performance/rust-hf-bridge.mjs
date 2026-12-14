@@ -82,7 +82,7 @@ for(const [name,source] of [
     const input=literal.calculation();
     assert.deepEqual(input,{ambiguous:false,sheets:[],diagnostics:[]});
     transfer.push({name:"100,000 literal data cells",fullBytes:bytes(literal.workbook()),calculationBytes:bytes(input)});
-    assert.equal(literal.edit(0,0,1,0,"=1+1"),true);
+    assert.equal(literal.editToken(0,0,1,0,"=1+1"),true);
     assert.throws(()=>literal.calculation(0));
     assert.deepEqual((await evaluateSemanticWorkbook(literal.calculation())).values,{"0:1:0":2});
     assert.equal(literal.undo(1),true);
