@@ -1,8 +1,6 @@
 export { parse, parseDocument } from "./parser/parse.js";
-export { evaluate } from "./evaluator/evaluate.js";
 export { formatSource } from "./formatter/source-layout.js";
 export type { CelloSourceLayout, FormatSourceOptions } from "./formatter/source-layout.js";
-export { validate } from "./validator/validate.js";
 export { DIAGNOSTIC_CODES } from "./shared/types.js";
 
 export type {

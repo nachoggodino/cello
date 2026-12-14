@@ -1,7 +1,7 @@
+import { evaluateEditorWorkbookSource } from "../../native-core.js";
 import { describe, expect, it } from "vitest";
 import {
   createEditorSession,
-  evaluateEditorWorkbookSource,
   getVisualCellSpan,
   getCellFormattedDisplayText,
   hasEditorVerticalMerges,

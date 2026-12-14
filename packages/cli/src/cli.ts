@@ -3,7 +3,7 @@ import { realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { evaluateCalculation } from "../../core/src/evaluator/evaluate.js";
+import { evaluateCalculation } from "../../core/src/evaluator/native.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import { wrapWorkbookHtml } from "../../core/src/renderer/shell.js";
 import { loadRuntime } from "./runtime.js";

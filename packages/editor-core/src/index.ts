@@ -27,7 +27,6 @@ export type {
   ToggleModifierKey
 } from "./model.js";
 export type { CreateEditorWorkbookOptions } from "./options.js";
-export type { EvaluateEditorWorkbookOptions } from "./evaluation.js";
 export type { CellRange } from "./ranges.js";
 export type { EditorCommandTarget, EditorDocumentCommand } from "./document-command-model.js";
 export type {

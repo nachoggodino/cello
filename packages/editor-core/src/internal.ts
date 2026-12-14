@@ -9,7 +9,7 @@ export * from "./layout.js";
 export * from "./source.js";
 export * from "./selectors.js";
 export * from "./commands.js";
-export * from "./evaluation.js";
+export * from "./semantic-evaluation.js";
 export * from "./ranges.js";
 export {
   ROW_HEIGHT_PRESETS,

@@ -3,7 +3,7 @@ import { projectTableView, viewCell } from "../../core/src/shared/table-view-eng
 import type { ViewColumnRule } from "../../core/src/internal.js";
 import { inferType } from "../../core/src/shared/utils.js";
 import type { ComputedCellValues, EditorSheet } from "./model.js";
-import { getCellAddressKey } from "./evaluation.js";
+import { getCellAddressKey } from "./semantic-evaluation.js";
 import { isMergeToken } from "./source.js";
 
 export function projectEditorSheetView(sheet: EditorSheet, sheetIndex: number, rules: readonly ViewColumnRule[], computedValues: ComputedCellValues) {

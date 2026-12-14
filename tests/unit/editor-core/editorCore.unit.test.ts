@@ -1,3 +1,4 @@
+import { evaluateEditorWorkbookSource } from "../../native-core.js";
 import { describe, expect, it } from "vitest";
 import type { EditorWorkbook } from "@cello/editor-core";
 import {
@@ -9,7 +10,6 @@ import {
   createEditorDocument,
   DEFAULT_SHEET_NAME,
   ensureColumnHeaderRow,
-  evaluateEditorWorkbookSource,
   executeEditorCommand,
   formatEditorDocument,
   getCellAddressKey,

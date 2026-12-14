@@ -25,7 +25,7 @@ function pushEvaluationDiagnostic(workbook: CalculationWorkbook, severity: Diagn
 
 let hyperFormulaCtor: HyperFormulaCtor | null = null;
 
-export async function evaluateFormulaCells<T extends CalculationWorkbook>(output: T, options: EvaluateOptions, referenceTranslations?: Record<string, string>): Promise<T> {
+export async function evaluateFormulaCells(output: CalculationInput, options: EvaluateOptions): Promise<CalculationInput> {
   if (!(await loadHyperFormula(output))) {
     return output;
   }
@@ -35,10 +35,10 @@ export async function evaluateFormulaCells<T extends CalculationWorkbook>(output
     return output;
   }
 
-  const input = "ambiguous" in output ? output as unknown as CalculationInput : undefined;
-  const owner = input && currentCalculationOwner(input);
+  const input = output;
+  const owner = currentCalculationOwner(input);
   try {
-    if (input?.delta) {
+    if (input.delta) {
       if (owner && evaluateDelta(input, owner, input.delta)) return output;
       // A stale request or an unsupported incremental mutation is evaluated
       // against its own immutable canonical revision, never the active handle.
@@ -47,7 +47,7 @@ export async function evaluateFormulaCells<T extends CalculationWorkbook>(output
       Object.assign(input, full);
       delete input.delta;
     }
-    const sheetsData = buildSheetsData(output, input?.translated ?? referenceTranslations);
+    const sheetsData = buildSheetsData(output, input.translated);
     const hf = owner ? retainedEngine(owner, ctor, sheetsData) : ctor.buildFromSheets(sheetsData, { licenseKey: "gpl-v3" });
     try {
       if (owner) {

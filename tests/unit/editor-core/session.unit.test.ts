@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { createEditorSession } from "../../../packages/editor-core/src/session.js";
 import { parse, parseDocument } from "../../../packages/core/src/parser/parse.js";
-import { evaluateSemanticWorkbook } from "../../../packages/editor-core/src/evaluation.js";
+import { evaluateNativeSemanticWorkbook } from "../../../packages/editor-core/src/semantic-evaluation.js";
+import { host } from "../../native-core.js";
 
 describe("editor session", () => {
   it("publishes verified scalar changes without materializing either revision", () => {
@@ -87,27 +88,27 @@ describe("editor session", () => {
   });
 
   it("shares only calculation results per semantic revision and invalidates them on backend refresh", async () => {
-    const tryWorkbook = vi.fn((source: string) => parse(source));
+    const tryCalculation = vi.fn((source: string) => {const document=host.open(source);try{return document.calculation();}finally{document.close();}});
     const session = createEditorSession({
       source: "@sheet S\n| =1+1 |",
-      experimentalBackend: { tryWorkbook, tryParse: source => parseDocument(source), tryCommand: () => undefined }
+      experimentalBackend: { tryCalculation, tryParse: source => parseDocument(source), tryCommand: () => undefined }
     });
-    const first = session.getSemanticEvaluation?.(0, evaluateSemanticWorkbook);
+    const first = session.getSemanticEvaluation?.(0, evaluateNativeSemanticWorkbook);
     expect(first).toBeDefined();
-    expect(session.getSemanticEvaluation?.(0, evaluateSemanticWorkbook)).toBe(first);
+    expect(session.getSemanticEvaluation?.(0, evaluateNativeSemanticWorkbook)).toBe(first);
     expect(await first).toEqual({ values: { "0:0:0": 2 }, diagnostics: [], ambiguous: false });
     session.setSourceLayout("pretty");
-    expect(session.getSemanticEvaluation?.(0, evaluateSemanticWorkbook)).toBe(first);
-    expect(tryWorkbook).toHaveBeenCalledTimes(1);
+    expect(session.getSemanticEvaluation?.(0, evaluateNativeSemanticWorkbook)).toBe(first);
+    expect(tryCalculation).toHaveBeenCalledTimes(1);
 
     session.setSource("@sheet S\n| =2+2 |");
-    expect(session.getSemanticEvaluation?.(0, evaluateSemanticWorkbook)).toBeUndefined();
-    const second = session.getSemanticEvaluation?.(1, evaluateSemanticWorkbook);
+    expect(session.getSemanticEvaluation?.(0, evaluateNativeSemanticWorkbook)).toBeUndefined();
+    const second = session.getSemanticEvaluation?.(1, evaluateNativeSemanticWorkbook);
     expect(second).not.toBe(first);
     expect(await second).toEqual({ values: { "0:0:0": 4 }, diagnostics: [], ambiguous: false });
     session.refreshBackend?.();
-    expect(session.getSemanticEvaluation?.(1, evaluateSemanticWorkbook)).not.toBe(second);
-    expect(tryWorkbook).toHaveBeenCalledTimes(3);
+    expect(session.getSemanticEvaluation?.(1, evaluateNativeSemanticWorkbook)).not.toBe(second);
+    expect(tryCalculation).toHaveBeenCalledTimes(3);
   });
 
   it("protects the structure of every active view, including batches and range edits", () => {
