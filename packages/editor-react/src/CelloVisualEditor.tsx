@@ -108,6 +108,7 @@ interface InternalCelloVisualEditorProps extends Omit<SessionCelloVisualEditorPr
   document: EditorDocument;
   getSemanticEvaluation: (source: string) => Promise<ComputedCellValues> | undefined;
   projectView: ProjectEditorView;
+  filterValid: (source: string) => boolean;
   executeCommand: (command: EditorDocumentCommand) => EditorCommandResult;
   historyController: VisualHistoryController;
   tableViewState: SheetTableViewState;
@@ -137,6 +138,7 @@ export function CelloVisualEditor({
       document={snapshot.document}
       getSemanticEvaluation={getSemanticEvaluation}
       projectView={projectView}
+      filterValid={source => session.filterValid?.(source) ?? false}
       executeCommand={(command) => session.execute(command)}
       activeSheetName={snapshot.activeSheetName}
       onActiveSheetChange={(sheetName) => {
@@ -175,6 +177,7 @@ function VisualGrid({
   document: providedDocument,
   getSemanticEvaluation,
   projectView,
+  filterValid,
   executeCommand,
   historyController,
   tableViewState: providedTableViewState,
@@ -890,6 +893,7 @@ function VisualGrid({
                 labels={labels}
                 onSelectColumn={selectColumn}
                 onUpdateRule={updateColumnViewRule}
+                filterValid={filterValid}
                 onSelectAll={(next) => {
                   setSelection(next);
                   setEditingDraft(null);

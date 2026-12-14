@@ -180,3 +180,5 @@ Formatting retains the currently authorized input snapshot when replacing the ed
 - Native package and playground sessions now construct the shared revision store with native-only document materialization, command dispatch and formatting operations. The reference factory supplies its own operations for differential tests; it is no longer imported by the production factory. Native batch validation uses a leaf-only validator without the reference reducer. This separates bundle reachability before physically deleting the differential oracle.
 
 - Hosted preview rendering and row projection now require the native session; no reference renderer or row projection is reachable from these controls. Production visual and preview calculation adapters accept only native calculation projections. Shared source/visual/preview integration tests create native sessions; reference evaluation remains for differential tests.
+
+- Visual and hosted preview filter validation now calls the canonical Rust filter parser through the session ABI. Native saved-view validation uses the same parser. The TypeScript filter parser remains only in the differential reference path.

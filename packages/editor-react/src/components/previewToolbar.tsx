@@ -1,6 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from "react";
 import { readTableViewRows } from "../../../core/src/renderer/table-view-rows.js";
-import { parseViewFilter } from "../../../core/src/shared/table-view-engine.js";
 import type { TableViewProjection } from "../../../core/src/shared/table-view-engine.js";
 import type { SheetView, ViewColumnRule, ViewSortDirection } from "../../../core/src/shared/types.js";
 import { columnLetter } from "../../../core/src/shared/utils.js";
@@ -12,6 +11,7 @@ interface PreviewToolbarProps {
   activeSheet: string;
   onSheetChange: (name: string) => void;
   projectSheet?: (sheet: number, rules: readonly ViewColumnRule[]) => TableViewProjection | undefined;
+  filterValid: (source: string) => boolean;
 }
 
 interface PreviewSheet {
@@ -24,7 +24,7 @@ interface PreviewSheet {
   views: SheetView[];
 }
 
-export function PreviewToolbar({ document, activeSheet, onSheetChange, projectSheet }: PreviewToolbarProps) {
+export function PreviewToolbar({ document, activeSheet, onSheetChange, projectSheet, filterValid }: PreviewToolbarProps) {
   const sheets = useMemo(() => readPreviewSheets(document), [document]);
   const active = sheets.find((sheet) => sheet.name === activeSheet) ?? sheets[0];
   const [stored, setStored] = useState<{ document: Document; views: Map<string, SheetTableViewState> }>();
@@ -59,6 +59,7 @@ export function PreviewToolbar({ document, activeSheet, onSheetChange, projectSh
         sheet={active}
         state={state}
         {...(projectSheet ? { projectSheet } : {})}
+        filterValid={filterValid}
         onChange={(next) => {
           setStored({ document, views: new Map(views).set(active.name, next) });
         }}
@@ -88,7 +89,7 @@ function readPreviewSheets(document: Document): PreviewSheet[] {
   });
 }
 
-function PreviewFilters({ sheet, state, onChange, projectSheet }: { sheet: PreviewSheet; state: SheetTableViewState; onChange: (state: SheetTableViewState) => void; projectSheet?: PreviewToolbarProps["projectSheet"] }) {
+function PreviewFilters({ sheet, state, onChange, projectSheet, filterValid }: { sheet: PreviewSheet; state: SheetTableViewState; onChange: (state: SheetTableViewState) => void; projectSheet?: PreviewToolbarProps["projectSheet"]; filterValid: PreviewToolbarProps["filterValid"] }) {
   const enabled = state.enabled && !sheet.disabled;
   const projection = useMemo(() => {
     const rules = enabled ? state.columns : [];
@@ -115,6 +116,7 @@ function PreviewFilters({ sheet, state, onChange, projectSheet }: { sheet: Previ
         <PreviewColumnRules
           columns={sheet.columns}
           rules={state.columns}
+          filterValid={filterValid}
           onChange={(columns) => {
             onChange({ enabled: true, columns });
           }}
@@ -150,11 +152,11 @@ function PreviewSavedViews({ sheet, selected, onChange }: { sheet: PreviewSheet;
   );
 }
 
-function PreviewColumnRules({ columns, rules, onChange }: { columns: number; rules: readonly ViewColumnRule[]; onChange: (rules: ViewColumnRule[]) => void }) {
+function PreviewColumnRules({ columns, rules, onChange, filterValid }: { columns: number; rules: readonly ViewColumnRule[]; onChange: (rules: ViewColumnRule[]) => void; filterValid: (source: string) => boolean }) {
   const [index, setIndex] = useState(0);
   const rule = rules[index];
   const label = columnLetter(index + 1);
-  const invalid = Boolean(rule?.filter?.trim() && !parseViewFilter(rule.filter));
+  const invalid = Boolean(rule?.filter?.trim() && !filterValid(rule.filter));
 
   return (
     <>

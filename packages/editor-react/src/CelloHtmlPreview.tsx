@@ -150,6 +150,7 @@ export function CelloHtmlPreview({
           <PreviewToolbar
             document={frameDocument}
             activeSheet={snapshot.activeSheetName}
+            filterValid={source => session.filterValid?.(source) ?? false}
             {...(projectSheet ? { projectSheet } : {})}
             onSheetChange={(name) => {
               session.setActiveSheetName(name);

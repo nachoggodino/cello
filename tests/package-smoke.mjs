@@ -37,6 +37,8 @@ assert.equal((await runtime.validate(source)).valid, true);
 assert.equal((await runtime.evaluate(source)).sheets[0].rows[1].cells[1].computed, 6);
 const { session, dispose } = editorRuntime.createEditorSession({source});
 try {
+  assert.equal(session.filterValid(">1"),true);
+  assert.equal(session.filterValid(">abc"),false);
   assert.equal(session.execute({type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:0},source:"9",mode:"content"}).ok,true);
   assert.equal(session.undo("visual"),true);
   assert.equal(session.getSnapshot().source,source);
