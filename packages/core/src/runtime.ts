@@ -127,9 +127,13 @@ export async function createCelloRuntime(bytes: BufferSource) {
       } finally { document.close(); }
     },
     async render(source: string, options: RenderOptions = {}) {
-      options = cachedOptions(options);
-      const document = open(source, options);
-      if (!document) return (await renderWorkbookHtml(source, options, true)).html;
+      const parseOptions = cachedOptions({
+        ...(options.strict === undefined ? {} : { strict: options.strict }),
+        ...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
+        ...(options.readExternalSource === undefined ? {} : { readExternalSource: options.readExternalSource })
+      });
+      const document = open(source, parseOptions);
+      if (!document) return (await renderWorkbookHtml(source, { ...options, ...parseOptions }, true)).html;
       try {
         // Each render owns its revision and any authorized external contents.
         const { diagnostics } = document.summary();
