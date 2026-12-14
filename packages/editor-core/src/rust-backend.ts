@@ -144,9 +144,10 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
     computedInput = undefined;
     computedRevision = -1;
   };
-  const synchronize = (source: string): WasmDocument | undefined => {
+  const synchronize = (source: string, retainInputs = false): WasmDocument | undefined => {
     if (session && source !== currentSource) {
-      if (session.replace(session.revision, source)) currentSource = source;
+      if ((!inputs.length || retainInputs) && session.replace(session.revision, source)) currentSource = source;
+      else if (retainInputs) return undefined;
       else disposeDocument();
     }
     if (!session) {
@@ -187,20 +188,15 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
         if(next!==source && session && currentSource===source && inputs.length){
           // Formatting is not an external refresh: keep the exact authorized
           // input snapshot when the source layout alone changes.
-          const captured=inputs;
-          const replacement=host.open(next,false,captured);
-          if(!replacement.detachHistory()){replacement.close();return undefined;}
-          disposeDocument();
-          session=replacement;
+          if(!session.replace(session.revision,next))return undefined;
           currentSource=next;
-          inputs=captured;
         }
         return next;
       } catch { return undefined; }
     },
-    tryDescribe(source) {
+    tryDescribe(source, retainInputs) {
       try {
-        const document = synchronize(source);
+        const document = synchronize(source, retainInputs);
         if (!document) return undefined;
         const revision = document.revision;
         const summary = document.summary(revision);
@@ -301,7 +297,7 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
           // has succeeded. No TypeScript workbook reducer runs here.
           if (!parsePersistedEditorCommand(createPersistedEditorCommand(command)).ok) return undefined;
           const pending = [...command.commands].reverse();
-          const candidate = host.open(source, true);
+          const candidate = host.open(source, !inputs.length, inputs);
           try {
             candidate.detachHistory();
             let count = 0;

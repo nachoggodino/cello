@@ -1423,7 +1423,7 @@ impl<'a> Workbook<'a>{
         let target=self.sheets.get_mut(sheet).ok_or("sheet address")?;
         if target.format!=Format::Native||target.external||target.views.iter().any(|v|v.name.to_lowercase()==view.name.to_lowercase()){return Err("unsupported or duplicate saved view");}
         target.views.push(view);
-        for s in &mut self.sheets{for r in &mut s.rows{if r.line>=line{r.line+=1;}}}
+        for s in &mut self.sheets{if s.external{continue;}for r in &mut s.rows{if r.line>=line{r.line+=1;}}}
         Ok(())
     }
 
@@ -1722,9 +1722,11 @@ impl<'a> Workbook<'a>{
     }
     pub(crate) fn expect_remove_sheet(&mut self,sheet:usize,first_line:usize,removed_lines:usize)->Result<(),&'static str>{
         if self.sheets.len()<=1||sheet>=self.sheets.len()||!self.diagnostics.is_empty()||!self.aliases.is_empty()||
-           self.sheets.iter().any(|s|s.format!=Format::Native||s.external){return Err("unsupported sheet removal");}
+           self.sheets[sheet].format!=Format::Native||self.sheets[sheet].external||
+           self.sheets.iter().any(|s|s.format!=Format::Native&&!s.external){return Err("unsupported sheet removal");}
         self.sheets.remove(sheet);
         for s in &mut self.sheets{
+            if s.external{continue;}
             for r in &mut s.rows{
                 if r.line>first_line{r.line=r.line.checked_sub(removed_lines).ok_or("line rebase")?;}
             }

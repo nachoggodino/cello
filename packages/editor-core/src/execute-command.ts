@@ -74,7 +74,7 @@ export function executeWithViewLocks(
   // A verified native result needs no reference reducer. Compound commands
   // validate their leaves against successive native revisions instead.
   if (experimentalBackend && options.sourceLayout && document.summary &&
-      (!document.summary.hasExternalSources || ["update-cell", "fill-range", "clear-range", "paste-matrix", "update-modifiers", "toggle-modifier", "set-color", "set-tone"].includes(command.type)) && !document.diagnostics.length &&
+      !document.diagnostics.length &&
       (command.type === "batch" || !validate())) {
     try {
       const source = experimentalBackend.tryCommand(document.source, command, options.sourceLayout);
@@ -93,7 +93,7 @@ export function executeWithViewLocks(
   for (const [index, sheet] of before.sheets.entries()) {
     const next = nextWorkbook.sheets[index];
     if (next && next !== sheet && locked(sheet, index) && structureChanged(sheet, next)) {
-      if (candidate) experimentalBackend?.tryDescribe?.(document.source);
+      if (candidate) experimentalBackend?.tryDescribe?.(document.source, true);
       return { ok: false, reason: "invalid-command", message: "Turn off the active table view before inserting rows or columns or changing merges.", document };
     }
   }

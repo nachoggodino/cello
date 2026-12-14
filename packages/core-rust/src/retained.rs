@@ -11,6 +11,20 @@ enum Storage {
 }
 impl Storage {
     fn parse(source:String,prefer_incremental:bool,previous:Option<&Self>)->Result<Self,&'static str>{
+        // A retained capability can only be reused for the same requested
+        // paths. Changes to the dependency set require a new host resolution.
+        if let Some(Self::Full(previous))=previous{
+            let external=&previous.borrow_owner().external;
+            if !external.is_empty(){
+                let paths=crate::semantic::external_request_paths(&source)?;
+                if paths.len()!=external.len()||external.iter().any(|input|{
+                    use crate::foreign::OwnedExternalInput::*;
+                    let path=match input{Loaded{path,..}|Failed{path,..}=>path.as_str()};
+                    !paths.contains(&path)
+                }){return Err("external capability set changed");}
+                return Ok(Self::Full(OwnedDocument::parse_shared_external(source,external.clone())?));
+            }
+        }
         if prefer_incremental {
             let incremental=match previous {
                 Some(Self::Partitioned(document))=>{
@@ -22,9 +36,6 @@ impl Storage {
             if let Ok(document)=incremental{return Ok(Self::Partitioned(document));}
         }
         Ok(Self::Full(OwnedDocument::parse(source)?))
-    }
-    fn read_only_inputs(&self)->bool{
-        matches!(self,Self::Full(doc) if !doc.borrow_owner().external.is_empty())
     }
     fn source(&self)->Cow<'_,str>{
         match self{
@@ -160,7 +171,6 @@ impl Session {
     }
 
     fn prepare(&self, expected:u32,source:String)->Result<Option<(Storage,u32)>,&'static str>{
-        if self.document.read_only_inputs(){return Err("external snapshot is read only");}
         if expected != self.revision { return Err("stale revision"); }
         if self.source().as_ref()==source.as_str(){return Ok(None);}
         let revision = self.revision.checked_add(1).ok_or("revision exhausted")?;
@@ -214,24 +224,24 @@ impl Session {
         if let Ok(replacement)=self.document.full()?.compose_edit(sheet,row,col,source,mode){
             self.edit_tokens(expected,&[ScalarEdit{sheet,row,col,replacement:&replacement}],layout)
         }else{
-            self.apply_structure(expected,|text|crate::document::with_geometry_edit(text,sheet,row,col,source,layout,verified_document))
+            self.apply_structure(expected,|text,inputs|crate::document::with_geometry_edit(text,inputs,sheet,row,col,source,layout,|next,expected|verified_document(next,expected,inputs)))
         }
     }
 
     pub fn edit_default(&mut self,expected:u32,sheet:usize,col:usize,value:&str,layout:Layout)->Result<(),&'static str>{
-        self.apply_structure(expected,|source|crate::document::with_default_edit(source,sheet,col,value,layout,verified_document))
+        self.apply_structure(expected,|source,inputs|crate::document::with_default_edit(source,inputs,sheet,col,value,layout,|next,expected|verified_document(next,expected,inputs)))
     }
 
     pub fn edit_header(&mut self,expected:u32,sheet:usize,columns:&[usize],op:&str,key:&str,value:&str,layout:Layout)->Result<(),&'static str>{
         if columns.len()>1024{return Err("column limit");}
-        self.apply_structure(expected,|source|crate::document::with_header_command(source,sheet,columns,op,key,value,layout,verified_document))
+        self.apply_structure(expected,|source,inputs|crate::document::with_header_command(source,inputs,sheet,columns,op,key,value,layout,|next,expected|verified_document(next,expected,inputs)))
     }
 
     pub fn edit_modifiers(&mut self,expected:u32,addresses:&[(usize,usize,usize)],row_scope:bool,op:&str,key:&str,value:&str,layout:Layout)->Result<(),&'static str>{
         if expected!=self.revision{return Err("stale revision");}
         if addresses.len()>10_000{return Err("batch limit");}
         if row_scope{
-            return self.apply_structure(expected,|source|crate::document::with_row_modifiers(source,addresses,op,key,value,layout,verified_document));
+            return self.apply_structure(expected,|source,inputs|crate::document::with_row_modifiers(source,inputs,addresses,op,key,value,layout,|next,expected|verified_document(next,expected,inputs)));
         }
         self.ensure_full()?;
         let doc=self.document.full()?;
@@ -332,6 +342,18 @@ mod tests {
         assert_eq!(session.window(0,0,2).unwrap(),imported);
         assert!(session.source().contains("-> data.csv"));
         assert!(session.source().contains("=SUM(Data!amount[*])"));
+        session.insert_row(2,1,Some(0),Layout::Compact).unwrap();
+        assert_eq!(session.revision(),3);
+        assert_eq!(session.window(0,0,2).unwrap(),imported);
+        session.append_sheet(3,Layout::Compact).unwrap();
+        assert_eq!(session.revision(),4);
+        assert_eq!(session.window(0,0,2).unwrap(),imported);
+        let next=session.source().replace("@sheet Local","@sheet Report");
+        session.replace(4,next).unwrap();
+        assert_eq!(session.window(0,0,2).unwrap(),imported);
+        assert!(session.replace(5,"@sheet Local".into()).is_err());
+        assert!(session.replace(5,session.source().replace("data.csv","other.csv")).is_err());
+        assert_eq!(session.revision(),5);
     }
 
     #[test]
@@ -539,7 +561,7 @@ mod collation_cache_tests {
 
 impl Session {
     pub fn insert_row(&mut self,expected:u32,sheet:usize,after:Option<usize>,layout:Layout)->Result<(),&'static str>{
-        self.apply_structure(expected,|source|crate::document::with_insert_row(source,sheet,after,layout,verified_document))
+        self.apply_structure(expected,|source,inputs|crate::document::with_insert_row(source,inputs,sheet,after,layout,|next,expected|verified_document(next,expected,inputs)))
     }
 }
 
@@ -560,10 +582,11 @@ impl Session{
 }
 
 impl Session{
-    fn apply_structure(&mut self,expected:u32,build:impl FnOnce(&str)->Result<OwnedDocument,&'static str>)->Result<(),&'static str>{
-        if self.document.read_only_inputs(){return Err("external snapshot is read only");}
+    fn apply_structure(&mut self,expected:u32,build:impl FnOnce(&str,&std::sync::Arc<[crate::foreign::OwnedExternalInput]>)->Result<OwnedDocument,&'static str>)->Result<(),&'static str>{
         if expected!=self.revision{return Err("stale revision");}
-        let document=build(self.source().as_ref())?;
+        let empty=Default::default();
+        let external=match &self.document{Storage::Full(doc)=>&doc.borrow_owner().external,Storage::Partitioned(_)=>&empty};
+        let document=build(self.source().as_ref(),external)?;
         self.commit_visual(document)
     }
     fn commit_visual(&mut self,document:OwnedDocument)->Result<(),&'static str>{
@@ -585,37 +608,37 @@ impl Session{
         Ok(())
     }
     pub fn save_view(&mut self,expected:u32,sheet:usize,name:&str,rules:&[crate::projection::Rule],layout:Layout)->Result<(),&'static str>{
-        self.apply_structure(expected,|source|crate::document::with_save_view(source,sheet,name,rules,layout,verified_document))
+        self.apply_structure(expected,|source,inputs|crate::document::with_save_view(source,inputs,sheet,name,rules,layout,|next,expected|verified_document(next,expected,inputs)))
     }
     pub fn set_sheet_layout(&mut self,expected:u32,sheet:usize,columns:Option<Option<&'static str>>,rows:Option<Option<&'static str>>)->Result<(),&'static str>{
         self.set_sheet_layout_with_layout(expected,sheet,columns,rows,Layout::Compact)
     }
     pub fn set_sheet_layout_with_layout(&mut self,expected:u32,sheet:usize,columns:Option<Option<&'static str>>,rows:Option<Option<&'static str>>,layout:Layout)->Result<(),&'static str>{
-        self.apply_structure(expected,|source|crate::document::with_sheet_layout(source,sheet,columns,rows,layout,verified_document))
+        self.apply_structure(expected,|source,inputs|crate::document::with_sheet_layout(source,inputs,sheet,columns,rows,layout,|next,expected|verified_document(next,expected,inputs)))
     }
     pub fn rename_sheet(&mut self,expected:u32,sheet:usize,name:&str)->Result<(),&'static str>{
         self.rename_sheet_with_layout(expected,sheet,name,Layout::Compact)
     }
     pub fn rename_sheet_with_layout(&mut self,expected:u32,sheet:usize,name:&str,layout:Layout)->Result<(),&'static str>{
-        self.apply_structure(expected,|source|crate::document::with_rename(source,sheet,name,layout,verified_document))
+        self.apply_structure(expected,|source,inputs|crate::document::with_rename(source,inputs,sheet,name,layout,|next,expected|verified_document(next,expected,inputs)))
     }
     pub fn insert_column(&mut self,expected:u32,sheet:usize,after:Option<usize>,layout:Layout)->Result<(),&'static str>{
-        self.apply_structure(expected,|source|crate::document::with_insert_column(source,sheet,after,layout,verified_document))
+        self.apply_structure(expected,|source,inputs|crate::document::with_insert_column(source,inputs,sheet,after,layout,|next,expected|verified_document(next,expected,inputs)))
     }
 }
 
-fn verified_document(next:String,expected:&crate::semantic::Workbook<'_>)->Result<OwnedDocument,&'static str>{
-    let doc=OwnedDocument::parse(next)?;
+fn verified_document(next:String,expected:&crate::semantic::Workbook<'_>,external:&std::sync::Arc<[crate::foreign::OwnedExternalInput]>)->Result<OwnedDocument,&'static str>{
+    let doc=OwnedDocument::parse_shared_external(next,external.clone())?;
     if !doc.borrow_dependent().matches_workbook(expected){return Err("structural postcondition failed");}
     Ok(doc)
 }
 
 impl Session{
     pub fn append_sheet(&mut self,expected:u32,layout:Layout)->Result<(),&'static str>{
-        self.apply_structure(expected,|source|crate::document::with_append_sheet(source,layout,verified_document))
+        self.apply_structure(expected,|source,inputs|crate::document::with_append_sheet(source,inputs,layout,|next,expected|verified_document(next,expected,inputs)))
     }
     pub fn remove_sheet(&mut self,expected:u32,sheet:usize,layout:Layout)->Result<(),&'static str>{
-        self.apply_structure(expected,|source|crate::document::with_remove_sheet(source,sheet,layout,verified_document))
+        self.apply_structure(expected,|source,inputs|crate::document::with_remove_sheet(source,inputs,sheet,layout,|next,expected|verified_document(next,expected,inputs)))
     }
 }
 

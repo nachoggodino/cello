@@ -131,3 +131,5 @@ DOM virtualization is deliberately out of scope for this migration. Keep the exi
 Formatting retains the currently authorized input snapshot when replacing the editor handle, so layout-only changes cannot silently import newer data.
 
 - Verified scalar and token edits to native sheets now retain the immutable authorized external-input snapshot in Rust (shared ownership, without copying file contents). Imported cells remain read-only, including in mixed atomic batches. The editor uses the native path for supported local cell and range edits even when other sheets are external. Structural commands and external-document history restoration remain cutover cases.
+
+- Native structural planning and its independent postcondition now parse against the same immutable external capability set. Local structural commands and isolated compound batches can use Rust even with external dependencies; ordinary source edits still request a fresh host resolution, while formatting and view-lock restoration retain the existing authorized snapshot. A retained replacement rejects a changed dependency path set. External sheet removal and history restoration remain separate cases.

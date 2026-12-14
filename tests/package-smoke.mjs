@@ -185,6 +185,14 @@ try{
   assert.equal(editor.getSnapshot().source,formula.source);
   assert.equal(formula.document.workbook.sheets[0].rows[1].cells[0].raw,"8");
   assert.equal(initial.document.workbook.sheets[1].rows[0].cells[0].raw,"1");
-  assert.equal(editor.getSnapshot().histories.visual.undoDepth,2);
+  const compound=editor.execute({type:"batch",commands:[
+    {type:"update-cell",address:{sheetIndex:1,rowIndex:0,colIndex:0},source:"4",mode:"content"},
+    {type:"add-row",sheetIndex:1,afterRowIndex:0}
+  ]});
+  assert.equal(compound.ok,true,compound.message);
+  assert.equal(compound.document.workbook.sheets[1].rows.length,2);
+  assert.equal(compound.document.workbook.sheets[1].rows[0].cells[0].raw,"4");
+  assert.equal(compound.document.workbook.sheets[0].rows[1].cells[0].raw,"8");
+  assert.equal(editor.getSnapshot().histories.visual.undoDepth,3);
   assert.equal(mutationReads,1);
 }finally{externalMutation.dispose();}

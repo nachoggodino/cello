@@ -73,6 +73,12 @@ pub fn parse_document_with_external<'a>(source: &'a str, external: &[ExternalInp
     parse_document_with_resolutions(source,external,&[])
 }
 
+fn parse_owned_inputs<'a>(source:&'a str,external:&'a [crate::foreign::OwnedExternalInput])->Result<Document<'a>,&'static str>{
+    let inputs:Vec<_>=external.iter().filter_map(|input|input.borrowed()).collect();
+    let failures:Vec<_>=external.iter().filter_map(|input|input.failure()).collect();
+    parse_document_with_resolutions(source,&inputs,&failures)
+}
+
 pub(crate) fn parse_document_with_resolutions<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[ExternalFailure<'a>])->Result<Document<'a>,&'static str>{
     let workbook=semantic::parse_with_resolutions(source,external,failures)?;
     let mut sheets: Vec<SheetLocation> = Vec::new();
@@ -633,8 +639,8 @@ fn byte_at_utf16(source:&str,offset:usize)->Result<usize,&'static str>{
 }
 
 /// Insert one blank row with an independently constructed expected workbook.
-pub(crate) fn with_insert_row<T>(source:&str,sheet_index:usize,after:Option<usize>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
-    let mut doc=parse_document(source)?;
+pub(crate) fn with_insert_row<T>(source:&str,external:&[crate::foreign::OwnedExternalInput],sheet_index:usize,after:Option<usize>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_owned_inputs(source,external)?;
     let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;
     if sheet.defaults.is_some() || !sheet.external.is_empty(){return Err("unsupported structural source");}
     let count=sheet.rows.len();
@@ -707,10 +713,10 @@ impl Document<'_>{
     }
 }
 
-pub(crate) fn with_save_view<T>(source:&str,index:usize,name:&str,rules:&[crate::projection::Rule],layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+pub(crate) fn with_save_view<T>(source:&str,external:&[crate::foreign::OwnedExternalInput],index:usize,name:&str,rules:&[crate::projection::Rule],layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let emitted=crate::views::emit_saved_view(name,rules)?;
     let view=crate::views::parse_view(&emitted)?.ok_or("invalid saved view")?;
-    let mut doc=parse_document(source)?;
+    let mut doc=parse_owned_inputs(source,external)?;
     let sheet=doc.sheets.get(index).ok_or("sheet address")?;
     if !sheet.external.is_empty(){return Err("external sheet");}
     let ending=if source.contains("\r\n"){"\r\n"}else{"\n"};
@@ -727,8 +733,8 @@ pub(crate) fn with_save_view<T>(source:&str,index:usize,name:&str,rules:&[crate:
     finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
-pub(crate) fn with_row_modifiers<T>(source:&str,addresses:&[(usize,usize,usize)],op:&str,key:&str,value:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
-    let mut doc=parse_document(source)?;
+pub(crate) fn with_row_modifiers<T>(source:&str,external:&[crate::foreign::OwnedExternalInput],addresses:&[(usize,usize,usize)],op:&str,key:&str,value:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_owned_inputs(source,external)?;
     let mut patches=Vec::new();
     let mut seen=std::collections::BTreeSet::new();
     for &(si,ri,_) in addresses{
@@ -754,8 +760,8 @@ pub(crate) fn with_row_modifiers<T>(source:&str,addresses:&[(usize,usize,usize)]
     finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
-pub(crate) fn with_default_edit<T>(source:&str,index:usize,col:usize,replacement:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
-    let mut doc=parse_document(source)?;
+pub(crate) fn with_default_edit<T>(source:&str,external:&[crate::foreign::OwnedExternalInput],index:usize,col:usize,replacement:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_owned_inputs(source,external)?;
     let sheet=doc.sheets.get(index).ok_or("sheet address")?;
     if sheet.format!=Format::Native||!sheet.external.is_empty(){return Err("native default required");}
     let header=sheet.rows.iter().find(|r|r.kind=="header").ok_or("explicit header required")?;
@@ -796,8 +802,8 @@ pub(crate) fn with_default_edit<T>(source:&str,index:usize,col:usize,replacement
     finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
-pub(crate) fn with_geometry_edit<T>(source:&str,si:usize,ri:usize,ci:usize,replacement:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
-    let mut doc=parse_document(source)?;
+pub(crate) fn with_geometry_edit<T>(source:&str,external:&[crate::foreign::OwnedExternalInput],si:usize,ri:usize,ci:usize,replacement:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_owned_inputs(source,external)?;
     let row=doc.sheets.get(si).and_then(|s|s.rows.get(ri)).ok_or("row address")?;
     let loc=row.cells.get(ci).ok_or("cell address")?;
     if loc.kind=="omitted"||replacement.is_empty()&&loc.default.is_some(){return Err("ambiguous geometry provenance");}
@@ -813,8 +819,8 @@ pub(crate) fn with_geometry_edit<T>(source:&str,si:usize,ri:usize,ci:usize,repla
     finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
-pub(crate) fn with_header_command<T>(source:&str,index:usize,columns:&[usize],op:&str,key:&str,value:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
-    let mut doc=parse_document(source)?;
+pub(crate) fn with_header_command<T>(source:&str,external:&[crate::foreign::OwnedExternalInput],index:usize,columns:&[usize],op:&str,key:&str,value:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_owned_inputs(source,external)?;
     let sheet=doc.sheets.get(index).ok_or("sheet address")?;
     if sheet.format!=Format::Native||!sheet.external.is_empty()||columns.is_empty(){return Err("native sheet required");}
     let has_header=sheet.rows.iter().any(|r|r.kind=="header");
@@ -866,8 +872,8 @@ pub(crate) fn with_header_command<T>(source:&str,index:usize,columns:&[usize],op
     finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
-pub(crate) fn with_sheet_layout<T>(source:&str,index:usize,columns:Option<Option<&'static str>>,rows:Option<Option<&'static str>>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
-    let mut doc=parse_document(source)?;
+pub(crate) fn with_sheet_layout<T>(source:&str,external:&[crate::foreign::OwnedExternalInput],index:usize,columns:Option<Option<&'static str>>,rows:Option<Option<&'static str>>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_owned_inputs(source,external)?;
     let sheet=doc.sheets.get(index).ok_or("sheet address")?;
     let Some(mut text)=doc.workbook.expect_sheet_layout(index,columns,rows)?else{return finish(source.to_owned(),&doc.workbook);};
     let (start,end)=if let Some(declaration)=&sheet.declaration{
@@ -883,8 +889,8 @@ pub(crate) fn with_sheet_layout<T>(source:&str,index:usize,columns:Option<Option
     finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
-pub(crate) fn with_rename<T>(source:&str,sheet_index:usize,name:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
-    let mut doc=parse_document(source)?;
+pub(crate) fn with_rename<T>(source:&str,external:&[crate::foreign::OwnedExternalInput],sheet_index:usize,name:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_owned_inputs(source,external)?;
     let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;
     if !sheet.external.is_empty(){return Err("external sheet");}
     let name=name.trim_matches(ws);
@@ -903,8 +909,8 @@ pub(crate) fn with_rename<T>(source:&str,sheet_index:usize,name:&str,layout:Layo
     finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
-pub(crate) fn with_insert_column<T>(source:&str,sheet_index:usize,after:Option<usize>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
-    let mut doc=parse_document(source)?;
+pub(crate) fn with_insert_column<T>(source:&str,external:&[crate::foreign::OwnedExternalInput],sheet_index:usize,after:Option<usize>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_owned_inputs(source,external)?;
     let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;
     if sheet.defaults.is_some()||!sheet.external.is_empty()||!sheet.views.is_empty(){return Err("unsupported column source");}
     doc.workbook.expect_insert_column(sheet_index,after)?;
@@ -939,9 +945,9 @@ impl Document<'_>{
     }
 }
 
-pub(crate) fn with_append_sheet<T>(source:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
-    let mut doc=parse_document(source)?;
-    if doc.sheets.is_empty()||doc.sheets.iter().any(|s|!s.external.is_empty()){return Err("unsupported sheet addition");}
+pub(crate) fn with_append_sheet<T>(source:&str,external:&[crate::foreign::OwnedExternalInput],layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_owned_inputs(source,external)?;
+    if doc.sheets.is_empty(){return Err("unsupported sheet addition");}
     let name=doc.workbook.next_sheet_name();
     doc.workbook.expect_append_sheet(&name)?;
     let ending=if source.contains("\r\n"){"\r\n"}else{"\n"};
@@ -956,8 +962,8 @@ pub(crate) fn with_append_sheet<T>(source:&str,layout:Layout,finish:impl FnOnce(
     finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
-pub(crate) fn with_remove_sheet<T>(source:&str,index:usize,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
-    let mut doc=parse_document(source)?;
+pub(crate) fn with_remove_sheet<T>(source:&str,external:&[crate::foreign::OwnedExternalInput],index:usize,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_owned_inputs(source,external)?;
     let sheet=doc.sheets.get(index).ok_or("sheet address")?;
     if doc.sheets.iter().any(|s|s.declaration.is_none())||source.contains('\r'){return Err("unsupported removal provenance");}
     let first=sheet.declaration.as_ref().unwrap().line;
@@ -1062,10 +1068,6 @@ impl OwnedDocument {
         Self::parse_shared_external(source,external.into())
     }
     pub(crate) fn parse_shared_external(source:String,external:std::sync::Arc<[crate::foreign::OwnedExternalInput]>)->Result<Self,&'static str>{
-        Self::try_new(DocumentOwner{source,external},|owner|{
-            let inputs:Vec<_>=owner.external.iter().filter_map(|input|input.borrowed()).collect();
-            let failures:Vec<_>=owner.external.iter().filter_map(|input|input.failure()).collect();
-            parse_document_with_resolutions(&owner.source,&inputs,&failures)
-        })
+        Self::try_new(DocumentOwner{source,external},|owner|parse_owned_inputs(&owner.source,&owner.external))
     }
 }

@@ -16,7 +16,7 @@ import type { PatchPlan, SourcePatch } from "./patch-planner/types.js";
 /** Temporary cutover seam: the Rust host can supply a canonical parsed document. */
 export type ParseEditorDocument = (source: string) => ParsedCelloDocument | undefined;
 
-export type DescribeEditorDocument = (source: string) => {
+export type DescribeEditorDocument = (source: string, retainInputs?: boolean) => {
   summary: DocumentSummary;
   materialize(): ParsedCelloDocument;
   materializeWorkbook?(): EditorWorkbook;
