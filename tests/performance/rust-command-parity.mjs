@@ -106,3 +106,37 @@ for(const layout of ["compact","pretty"]){
   }finally{rs.close();}
 }
 console.log("Atomic cell and row modifier commands and style-preserving clear parity passed.");
+
+for(const layout of ["compact","pretty"]){
+  for(const source of [
+    "@width wide [width:36ch]\r\n@sheet S [columns:fit]\r\n@header | A[italic] | B |\r\n| 2 | =A*3 |\r\n// preserve\r\n@header | Cost | Total |\r\n| 4 | =Cost*2 |",
+    "@sheet S\n// preserve\n| 2 | =1+1 |\n| 4 | 5 |",
+    "@sheet S"
+  ]){
+    const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+    const target={scope:"column",sheetIndex:0,colIndexes:[0]};
+    const run=(op,key="",value="")=>rs.editHeader(rs.revision,0,[0],op,key,value,layout);
+    try{
+      const cases=[
+        [{type:"update-header",sheetIndex:0,colIndex:0,source:"Price[bold]"},()=>run("header","","Price[bold]")],
+        [{type:"toggle-modifier",target,key:"italic"},()=>run("toggle","italic")],
+        [{type:"set-color",target,key:"bg",value:"red"},()=>run("set","bg","red")],
+        [{type:"set-column-width",sheetIndex:0,colIndex:0,value:"wide"},()=>run("width","","wide")],
+        [{type:"toggle-column-fit",sheetIndex:0,colIndex:0},()=>run("fit")],
+        [{type:"set-column-width",sheetIndex:0,colIndex:0,value:"short"},()=>run("width","","short")]
+      ];
+      for(const [command,execute] of cases){
+        const expected=ts.execute(command);
+        assert.equal(expected.ok,true,expected.message);
+        assert.equal(execute(),true,JSON.stringify(command));
+        assert.equal(rs.source(),expected.source,source+" "+JSON.stringify(command));
+        assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(parse(expected.source))));
+      }
+      const before=rs.source(),rev=rs.revision;
+      assert.equal(rs.editHeader(rev,0,[0,100],"toggle","bold","",layout),false);
+      assert.equal(rs.source(),before);assert.equal(rs.revision,rev);
+      for(let i=0;i<cases.length;i++){assert.equal(rs.undo(rs.revision),ts.undo("visual"));assert.equal(rs.source(),ts.getSnapshot().source);}
+    }finally{rs.close();}
+  }
+}
+console.log("Native header creation, naming and column modifier parity passed.");

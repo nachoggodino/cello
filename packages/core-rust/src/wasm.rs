@@ -348,6 +348,21 @@ pub extern "C" fn document_insert_column(id:u32,expected:u32,sheet:usize,after:u
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn document_edit_header(id:u32,expected:u32,ptr:*const u8,len:usize,pretty:u32)->u32{
+    if len>1024*1024{return 0;}
+    let layout=match pretty{0=>Layout::Compact,1=>Layout::Pretty,_=>return 0};
+    let Ok(input)=serde_json::from_slice::<serde_json::Value>(std::slice::from_raw_parts(ptr,len))else{return 0;};
+    let Some(sheet)=input["sheet"].as_u64().and_then(|v|usize::try_from(v).ok())else{return 0;};
+    let Some(values)=input["columns"].as_array()else{return 0;};
+    if values.len()>1024{return 0;}
+    let Some(columns)=values.iter().map(|v|v.as_u64().and_then(|n|usize::try_from(n).ok())).collect::<Option<Vec<_>>>()else{return 0;};
+    let Some(op)=input["op"].as_str()else{return 0;};
+    let key=input["key"].as_str().unwrap_or("");
+    let value=input["value"].as_str().unwrap_or("");
+    SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.edit_header(expected,sheet,&columns,op,key,value,layout).is_ok())))
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn document_edit_modifiers(id:u32,expected:u32,ptr:*const u8,len:usize,pretty:u32)->u32{
     if len>16*1024*1024{return 0;}
     let layout=match pretty{0=>Layout::Compact,1=>Layout::Pretty,_=>return 0};

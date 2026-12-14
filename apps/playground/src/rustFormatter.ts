@@ -68,7 +68,10 @@ function supportsCommand(command: EditorDocumentCommand): boolean {
     case "toggle-modifier":
     case "set-color":
     case "set-tone":
-      return command.target.scope !== "column";
+    case "update-header":
+    case "toggle-column-fit":
+    case "set-column-width":
+      return true;
     case "toggle-row-wrap":
     case "set-row-height":
     case "clear-range":
@@ -124,13 +127,16 @@ function executeCommand(session: WasmDocument, command: EditorDocumentCommand, l
     case "toggle-modifier":
     case "set-color":
     case "set-tone": {
-      if(command.target.scope==="column")return false;
-      const addresses=command.target.addresses.map(a=>({sheet:a.sheetIndex,row:a.rowIndex,col:a.colIndex}));
       const op=command.type==="update-modifiers"?"replace":command.type==="toggle-modifier"?"toggle":"set";
       const key=command.type==="set-tone"?"tone":command.type==="set-color"||command.type==="toggle-modifier"?command.key:"";
       const value=command.type==="update-modifiers"?command.source:command.type==="set-color"||command.type==="set-tone"?command.value:"";
+      if(command.target.scope==="column")return session.editHeader(revision,command.target.sheetIndex,command.target.colIndexes,op,key,value,layout);
+      const addresses=command.target.addresses.map(a=>({sheet:a.sheetIndex,row:a.rowIndex,col:a.colIndex}));
       return session.editModifiers(revision,addresses,command.target.scope==="row",op,key,value,layout);
     }
+    case "update-header": return session.editHeader(revision,command.sheetIndex,[command.colIndex],"header","",command.source,layout);
+    case "toggle-column-fit": return session.editHeader(revision,command.sheetIndex,[command.colIndex],"fit","","",layout);
+    case "set-column-width": return session.editHeader(revision,command.sheetIndex,[command.colIndex],"width","",command.value??"",layout);
     case "toggle-row-wrap":
     case "set-row-height": {
       const a=command.address;

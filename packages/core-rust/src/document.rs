@@ -687,6 +687,59 @@ pub(crate) fn with_row_modifiers<T>(source:&str,addresses:&[(usize,usize,usize)]
     finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
+pub(crate) fn with_header_command<T>(source:&str,index:usize,columns:&[usize],op:&str,key:&str,value:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_document(source)?;
+    let sheet=doc.sheets.get(index).ok_or("sheet address")?;
+    if sheet.format!=Format::Native||sheet.external.is_some()||columns.is_empty(){return Err("native sheet required");}
+    let has_header=sheet.rows.iter().any(|r|r.kind=="header");
+    let insertion=if !has_header{
+        if sheet.defaults.is_some(){return Err("header insertion with defaults");}
+        let ending=if source.contains("\r\n"){"\r\n"}else{"\n"};
+        let (point,line,before)=if let Some(row)=sheet.rows.first(){(row.span.start,row.line,true)}
+        else if let Some(decl)=&sheet.declaration{(decl.span.end,decl.line+1,false)}
+        else{return Err("missing header anchor");};
+        doc.workbook.expect_insert_header(index,line)?;
+        Some((byte_at_utf16(source,point)?,ending,before))
+    }else{None};
+    let mut changes=std::collections::BTreeMap::<usize,Vec<(usize,String)>>::new();
+    let mut seen=std::collections::BTreeSet::new();
+    for &col in columns{
+        if !seen.insert(col){return Err("duplicate column");}
+        let (row,token)=doc.workbook.expect_header_command(index,col,op,key,value)?;
+        if let Some(token)=token{changes.entry(row).or_default().push((col,token));}
+    }
+    let mut patches=Vec::new();
+    if let Some((point,ending,before))=insertion{
+        let text=doc.workbook.header_source(index,0)?;
+        patches.push((point,point,if before{format!("{text}{ending}")}else{format!("{ending}{text}")}));
+    }else{
+        for (row,edits) in changes{
+            let loc=&sheet.rows[row];
+            let line_start=byte_at_utf16(source,loc.span.start)?;
+            let line_end=byte_at_utf16(source,loc.span.end)?;
+            if !source[line_start..line_end].trim_end_matches(ws).ends_with('|'){return Err("incomplete header");}
+            for (col,text) in edits{
+                let cell=loc.cells.get(col).ok_or("column source address")?;
+                if cell.kind=="omitted"{return Err("omitted header");}
+                let start=byte_at_utf16(source,cell.span.start)?;
+                let end=byte_at_utf16(source,cell.span.end)?;
+                let token_end=byte_at_utf16(source,cell.token.end)?;
+                let trailing=&source[end..token_end];
+                let end=if width(trailing)>1&&trailing.chars().all(ws){end+trailing.char_indices().last().map_or(0,|(i,_)|i)}else{end};
+                patches.push((start,end,text));
+            }
+        }
+    }
+    patches.sort_unstable_by_key(|p|p.0);
+    let mut next=String::with_capacity(source.len());
+    let mut cursor=0;
+    for (start,end,text) in patches{
+        next.push_str(&source[cursor..start]);next.push_str(&text);cursor=end;
+    }
+    next.push_str(&source[cursor..]);
+    finish(format_changed(source,&next,layout)?,&doc.workbook)
+}
+
 pub(crate) fn with_sheet_layout<T>(source:&str,index:usize,columns:Option<Option<&'static str>>,rows:Option<Option<&'static str>>,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
     let declaration=doc.sheets.get(index).and_then(|s|s.declaration.as_ref()).ok_or("explicit sheet required")?;

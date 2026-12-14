@@ -781,6 +781,102 @@ impl<'a> Workbook<'a> {
         Ok(token)
     }
 
+    pub(crate) fn expect_insert_header(&mut self,si:usize,line:usize)->Result<(),&'static str>{
+        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        let sheet=self.sheets.get(si).ok_or("sheet address")?;
+        if sheet.format!=Format::Native||sheet.external||sheet.rows.iter().any(|r|r.header)||sheet.columns.iter().any(|c|c.default.is_some()){return Err("unsupported header insertion");}
+        let width=sheet.columns.len().max(sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(0)).max(1);
+        if width>1024{return Err("header width");}
+        for s in &mut self.sheets{
+            if s.external{continue;}
+            for r in &mut s.rows{if r.line>=line{r.line+=1;}}
+        }
+        let sheet=&mut self.sheets[si];
+        sheet.columns.resize(width,Header::default());
+        let cells=(0..width).map(|_|header_cell(&Header::default())).collect::<Result<Vec<_>,_>>()?;
+        for row in &mut sheet.rows{
+            for c in &mut row.cells{
+                if c.formula.is_some(){c.formula_headers=vec![Cow::Borrowed("");width];}
+            }
+        }
+        sheet.rows.insert(0,Row{line,header:true,modifiers:Vec::new(),cells});
+        Ok(())
+    }
+
+    pub(crate) fn expect_header_command(&mut self,si:usize,col:usize,op:&str,key:&str,value:&str)->Result<(usize,Option<String>),&'static str>{
+        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        let sheet=self.sheets.get(si).ok_or("sheet address")?;
+        if sheet.format!=Format::Native||sheet.external{return Err("native header required");}
+        let first=sheet.rows.iter().position(|r|r.header).ok_or("header required")?;
+        let last=sheet.rows.iter().rposition(|r|r.header&&r.cells.len()>col).ok_or("column address")?;
+        let ri=if matches!(op,"width"|"fit"){last}else{first};
+        let cell=sheet.rows[ri].cells.get(col).ok_or("column address")?;
+        let mut mods=cell.modifiers.clone();
+        let mut name=cell.raw.to_string();
+        match op{
+            "header"=>{
+                if value.contains(['|','\r','\n']){return Err("invalid header source");}
+                let (base,incoming)=trailing(value,value.starts_with('='));
+                name=base.to_owned();
+                if !incoming.is_empty(){
+                    mods.retain(|m|!incoming.iter().any(|i|i.key==m.key));
+                    mods.extend(incoming);
+                }
+            },
+            "width"|"fit"=>{
+                let fit=mods.iter().any(|m|m.key=="fit")||mods.iter().rev().find(|m|m.key=="width").and_then(|m|m.value.as_deref())
+                    .map_or(sheet.layout_columns==Some("fit"),|v|self.alias_value("width",v).trim().eq_ignore_ascii_case("fit"));
+                mods.retain(|m|!matches!(m.key.as_str(),"fit"|"width"));
+                if op=="width"{
+                    if value.contains(['[',']','|','\n','\r'])||trim(value)!=value{return Err("invalid width");}
+                    if !value.is_empty(){mods.push(modifier(&format!("width:{value}")));}
+                }else if fit==(sheet.layout_columns==Some("fit")){
+                    mods.push(modifier(if fit{"width:normal"}else{"fit"}));
+                }
+            },
+            _=>mods=transform_modifiers(&mods,op,key,value,None)?
+        }
+        let mut token=name.clone();
+        for m in &mods{write!(token,"[{}]",m.raw).unwrap();}
+        let (parsed,parsed_mods)=trailing(&token,false);
+        if parsed!=name||parsed_mods!=mods||mods.iter().any(|m|m.key=="default"){return Err("ambiguous header token");}
+        if name==cell.raw&&mods==cell.modifiers{return Ok((ri,None));}
+        let sheet=&mut self.sheets[si];
+        let cell=&mut sheet.rows[ri].cells[col];
+        cell.raw=Cow::Owned(name.clone());
+        cell.value=Value::Text(Cow::Owned(name.clone()));
+        cell.modifiers=mods.clone();
+        if last==ri{
+            let h=sheet.columns.get_mut(col).ok_or("column address")?;
+            h.name=Cow::Owned(name.clone());
+            let default=h.modifiers.iter().find(|m|m.key=="default").cloned();
+            h.modifiers=mods;
+            if let Some(default)=default{h.modifiers.push(default);}
+        }
+        for row in &mut sheet.rows[ri+1..]{
+            if row.header{break;}
+            for cell in &mut row.cells{
+                if cell.formula.is_some(){
+                    let header=cell.formula_headers.get_mut(col).ok_or("formula header address")?;
+                    *header=Cow::Owned(name.clone());
+                }
+            }
+        }
+        Ok((ri,Some(token)))
+    }
+
+    pub(crate) fn header_source(&self,si:usize,ri:usize)->Result<String,&'static str>{
+        let row=self.sheets.get(si).and_then(|s|s.rows.get(ri)).ok_or("row address")?;
+        if !row.header{return Err("header required");}
+        let mut text=String::from("@header |");
+        for cell in &row.cells{
+            write!(text," {}",cell.raw).unwrap();
+            for m in &cell.modifiers{write!(text,"[{}]",m.raw).unwrap();}
+            text.push_str(" |");
+        }
+        Ok(text)
+    }
+
     pub(crate) fn expect_row_modifiers(&mut self,sheet:usize,row:usize,op:&str,key:&str,value:&str)->Result<Option<String>,&'static str>{
         if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
         let sheet=self.sheets.get_mut(sheet).ok_or("sheet address")?;

@@ -59,3 +59,5 @@ node tests/performance/rust-editor.mjs
 - Native cell/row modifier operations (toggle, replace, color, tone, wrap and height) and style-preserving range clear use atomic Rust commands. Column modifiers and header/default declarations remain separate structural work.
 
 - Native parser now recovers unfinished pipe rows and wrong-scope formula modifiers; source maps retain omitted-token provenance and formatting rejects incomplete rows rather than discarding the last value. The browser test requires Rust parsing of unfinished input, not a TypeScript fallback.
+
+- Native header and column commands use the same Rust modifier semantics, with header creation for sheets without declarations, formula-header updates, width aliases and first/last header scope. Header insertion with inherited defaults and extending header widths remain guarded.

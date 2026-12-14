@@ -166,6 +166,11 @@ impl Session {
         self.edit_tokens(expected,&[ScalarEdit{sheet,row,col,replacement:&replacement}],layout)
     }
 
+    pub fn edit_header(&mut self,expected:u32,sheet:usize,columns:&[usize],op:&str,key:&str,value:&str,layout:Layout)->Result<(),&'static str>{
+        if columns.len()>1024{return Err("column limit");}
+        self.apply_structure(expected,|source|crate::document::with_header_command(source,sheet,columns,op,key,value,layout,verified_document))
+    }
+
     pub fn edit_modifiers(&mut self,expected:u32,addresses:&[(usize,usize,usize)],row_scope:bool,op:&str,key:&str,value:&str,layout:Layout)->Result<(),&'static str>{
         if expected!=self.revision{return Err("stale revision");}
         if addresses.len()>10_000{return Err("batch limit");}
