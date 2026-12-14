@@ -86,6 +86,7 @@ struct Diagnostic<'a> {
 #[derive(Debug, PartialEq)]
 enum DiagnosticLocation<'a> {
     Syntax { sheet: &'a str, line: usize, prefix: Option<&'a str> },
+    FormulaModifier { sheet: &'a str, line: usize, modifier: String },
     Declaration { line: usize, namespace: Option<&'a str> },
     Identity { sheet: Option<&'a str>, line: Option<usize> },
 }
@@ -206,12 +207,6 @@ fn literal<'a>(raw: &'a str, base: &'a str, modifiers: Vec<Modifier>, header: bo
 fn cell<'a>(raw: &'a str, headers: &[Header<'a>]) -> Result<Cell<'a>, &'static str> {
     if raw.starts_with('=') {
         let (base, modifiers) = trailing(raw, true);
-        if modifiers.is_empty() {
-            let (_, all) = trailing(raw, false);
-            if all.iter().any(|m| matches!(m.key.as_str(), "default" | "width" | "height" | "columns" | "rows" | "wrap" | "ellipsis" | "fit" | "normal")) {
-                return Err("formula modifier diagnostic");
-            }
-        }
         Ok(Cell { raw: Cow::Borrowed(raw), kind: "formula", inferred: "text", value: Value::Text(Cow::Borrowed(base)), modifiers, formula: Some(base), formula_headers: headers.iter().map(|h| h.name.clone()).collect(), colspan: 1, rowspan: 1 })
     } else {
         let (base, modifiers) = trailing(raw, false);
@@ -232,9 +227,21 @@ fn update_columns<'a>(sheet: &mut Sheet<'a>, headers: &[Header<'a>]) {
     for (index, header) in headers.iter().enumerate() { sheet.columns[index] = header.clone(); }
 }
 
-fn tokens(body: &str) -> Result<Vec<&str>, &'static str> {
-    let body = body.strip_prefix('|').and_then(|b| b.strip_suffix('|')).ok_or("missing outer pipe")?;
-    Ok(body.split('|').map(trim).collect())
+pub(crate) fn tokens(body:&str)->Vec<&str>{
+    let mut parts=body.split('|').map(trim).peekable();
+    if parts.peek()==Some(&""){parts.next();}
+    let mut tokens:Vec<_>=parts.collect();
+    if tokens.last()==Some(&""){tokens.pop();}
+    tokens
+}
+
+pub(crate) fn native_directive(line:&str)->Option<(&'static str,&str)>{
+    for (marker,kind) in [("@header","header"),("@defaults","defaults")]{
+        if let Some(tail)=line.strip_prefix(marker){
+            if tail.is_empty()||tail.starts_with(ws){return Some((kind,trim(tail)));}
+        }
+    }
+    None
 }
 
 /// Parses well-formed native sheets with headers, defaults, values, modifiers,
@@ -463,8 +470,9 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
             continue;
         };
         let prefix = trim(&line[..pipe]);
-        let raw_cells = tokens(&line[pipe..])?;
-        if prefix == "@header" {
+        let directive=native_directive(line);
+        let raw_cells=tokens(directive.map_or(&line[pipe..],|(_,body)|body));
+        if directive.is_some_and(|(kind,_)|kind=="header") {
             headers = raw_cells.iter().map(|raw| {
                 let (name, mut modifiers) = trailing(raw, false);
                 modifiers.retain(|m| m.key != "default");
@@ -476,7 +484,7 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
             previous.clear();
             continue;
         }
-        if prefix == "@defaults" {
+        if directive.is_some_and(|(kind,_)|kind=="defaults") {
             if headers.len() < raw_cells.len() { headers.resize(raw_cells.len(), Header::default()); }
             for (index, raw) in raw_cells.iter().enumerate() {
                 if raw.is_empty() { continue; }
@@ -515,7 +523,18 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
                 cells.push(merge(raw));
             } else {
                 let effective = if raw.is_empty() { headers.get(col).and_then(|h| h.default).unwrap_or(raw) } else { raw };
-                cells.push(cell(effective, &headers)?);
+                let parsed=cell(effective,&headers)?;
+                if parsed.formula.is_some()&&parsed.modifiers.is_empty()&&effective.ends_with(']'){
+                    let (_,all)=trailing(effective,false);
+                    if let Some(m)=all.into_iter().find(|m|matches!(m.key.as_str(),"default"|"width"|"height"|"columns"|"rows"|"wrap"|"ellipsis"|"fit")){
+                        book.diagnostics.push(Diagnostic{
+                            code:"invalid-formula-modifier-scope",
+                            message:format!("Formula cell modifier [{}] is a known Cello modifier, but it is not valid on cells. Keeping it as formula text.",m.raw),
+                            location:DiagnosticLocation::FormulaModifier{sheet:sheet.name,line:line_index+1,modifier:m.raw}
+                        });
+                    }
+                }
+                cells.push(parsed);
                 current.push(Some((row_index, col)));
             }
         }
@@ -634,7 +653,7 @@ impl Workbook<'_> {
         out.push_str(r#","diagnostics":"#);
         array(&mut out, &self.diagnostics, |out, _, d| {
             match &d.location {
-                DiagnosticLocation::Syntax { .. } | DiagnosticLocation::Declaration { .. } => out.push_str(r#"{"level":"warning","severity":"warning","stage":"parse","category":"syntax","code":"#),
+                DiagnosticLocation::Syntax { .. } | DiagnosticLocation::Declaration { .. } | DiagnosticLocation::FormulaModifier { .. } => out.push_str(r#"{"level":"warning","severity":"warning","stage":"parse","category":"syntax","code":"#),
                 DiagnosticLocation::Identity { .. } => out.push_str(r#"{"level":"error","severity":"error","stage":"parse","category":"identity","code":"#),
             }
             string(out, d.code);
@@ -645,6 +664,12 @@ impl Workbook<'_> {
                     write!(out, r#","line":{},"primary":{{"line":{},"sheet":"#, line, line).unwrap();
                     string(out, sheet); out.push('}');
                     if let Some(prefix) = prefix { out.push_str(r#","context":{"prefix":"#); string(out, prefix); out.push('}'); }
+                }
+                DiagnosticLocation::FormulaModifier { sheet,line,modifier } => {
+                    out.push_str(r#","sheet":"#);string(out,sheet);
+                    write!(out,r#","line":{},"primary":{{"line":{},"sheet":"#,line,line).unwrap();
+                    string(out,sheet);out.push('}');
+                    out.push_str(r#","context":{"modifier":"#);string(out,modifier);out.push('}');
                 }
                 DiagnosticLocation::Declaration { line, namespace } => {
                     write!(out,r#","line":{},"primary":{{"line":{}}}"#,line,line).unwrap();

@@ -57,3 +57,5 @@ node tests/performance/rust-editor.mjs
 - Native CLI render uses a single host process: Rust sends the semantic AST, HyperFormula returns only addressed scalar formula results, Rust emits the escaped interactive body, and Node adds the shared HTML shell and output handling. No TypeScript body renderer runs on this path.
 
 - Native cell/row modifier operations (toggle, replace, color, tone, wrap and height) and style-preserving range clear use atomic Rust commands. Column modifiers and header/default declarations remain separate structural work.
+
+- Native parser now recovers unfinished pipe rows and wrong-scope formula modifiers; source maps retain omitted-token provenance and formatting rejects incomplete rows rather than discarding the last value. The browser test requires Rust parsing of unfinished input, not a TypeScript fallback.

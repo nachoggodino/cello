@@ -23,7 +23,13 @@ const sources=[
   "@sheet S [csv][tsv]\nname,value\nMadrid,1",
   "@sheet S [csv:custom]\nname,value\nMadrid,1",
   "@sheet S [é]\nnameévalue\nMadridé1",
-  "@sheet S [;:ignored:noheader]\nMadrid;1"
+  "@sheet S [;:ignored:noheader]\nMadrid;1",
+  "@sheet S\n| 1 | 2",
+  "@sheet S\n| 😀 | 2 | 3\n|\n||",
+  "@sheet S\n@header | A | B\n@defaults | 7 | 8\n|",
+  "@sheet S\n@header Foo | B |\n| 2 | =1[height:2] |",
+  "@sheet S\n@header| A | B |\n| =A1[fit] | =B1[normal] |",
+  "@sheet S\n@header | A | B |\n@defaults | =1[width:3ch] | |\n| | =2[height:3][italic] |"
 ];
 for(const source of sources){
   const expected=JSON.parse(JSON.stringify(parseDocument(source)));
@@ -38,3 +44,6 @@ for(const source of ["@sheet Café [csv]\na,b\n1,2\n@sheet Café [csv]\na,b\n3,
   assert.throws(()=>host.parseDocument(source));
 }
 console.log("Unicode identity, radix inference, declaration recovery and sheet-format selection passed.");
+
+assert.throws(()=>host.formatSource("@sheet S\n| 1 | 2","compact"));
+console.log("Incomplete rows and wrong-scope formula modifiers recover without losing source.");

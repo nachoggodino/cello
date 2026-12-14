@@ -133,8 +133,9 @@ pub fn parse_document_with_external<'a>(source: &'a str, external: &[ExternalInp
             continue;
         }
         let Some(first) = line.find('|') else { continue; };
-        let prefix = line[..first].trim_matches(ws);
-        let kind = match prefix { "@header" => "header", "@defaults" => "defaults", _ => "row" };
+        let directive=semantic::native_directive(trimmed);
+        let kind=directive.map_or("row",|(kind,_)|kind);
+        let semantic_tokens=semantic::tokens(directive.map_or(&line[first..],|(_,body)|body));
         let mut pipe_offset = start + width(&line[..first]);
         let mut segments = line[first..].split('|');
         segments.next();
@@ -151,17 +152,15 @@ pub fn parse_document_with_external<'a>(source: &'a str, external: &[ExternalInp
             pipe_offset = token_end;
         }
         match kind {
-            "header" => defaults = vec![false; cells.len()],
+            "header" => defaults=vec![false;semantic_tokens.len()],
             "defaults" => {
-                if defaults.len() < cells.len() { defaults.resize(cells.len(), false); }
-                for (col, cell) in cells.iter().enumerate() {
-                    if cell.kind == "explicit-value" { defaults[col] = true; }
-                }
+                if defaults.len()<semantic_tokens.len(){defaults.resize(semantic_tokens.len(),false);}
+                for (col,token) in semantic_tokens.iter().enumerate(){if !token.is_empty(){defaults[col]=true;}}
             }
             _ => {}
         }
-        for col in cells.len()..defaults.len() {
-            let active = kind == "row" && defaults[col];
+        for col in cells.len()..defaults.len().max(semantic_tokens.len()) {
+            let active=kind=="row"&&defaults.get(col).copied().unwrap_or(false);
             let default = if active { sheet.defaults.as_ref().and_then(|row| row.cells.get(col)).map(|cell| cell.span) } else { None };
             let span = Span { start: pipe_offset, end: pipe_offset };
             cells.push(CellLocation { span, token: span, kind: "omitted", origin: if active { "default-derived" } else { "absent" }, default });
@@ -367,11 +366,14 @@ pub fn format_native(source: &str, layout: Layout, range: Option<(usize, usize)>
             else { (*raw, "") };
         let first = line.find('|').ok_or("row pipe")?;
         let prefix = line[..first].trim_matches(ws);
-        if !semantic::native_prefix(prefix) {
+        if !semantic::native_prefix(prefix) || (location.kind=="row" && matches!(prefix,"@header"|"@defaults")) || (location.kind=="header"&&prefix!="@header") || (location.kind=="defaults"&&prefix!="@defaults") {
             emit_block(&mut block, &mut output, layout, range, &originals);
             output.push_str(raw);
             continue;
         }
+        // Incomplete rows are valid editor input but their last token has
+        // no unambiguous source-map interval. Never discard it when formatting.
+        if !line.trim_end_matches(ws).ends_with('|'){return Err("incomplete native row cannot be formatted safely");}
         let mut parts = line[first..].split('|');
         parts.next();
         let mut parts = parts.peekable();
@@ -474,7 +476,8 @@ pub(crate) fn edit_source(&self, edits: &[ScalarEdit<'_>], layout: Layout, token
         let first=row.cells.iter().position(|c|c.kind=="omitted").ok_or("missing omitted cell")?;
         let last=changes.iter().map(|(col,_)|*col).max().ok_or("empty omitted edits")?;
         let point=byte_at_utf16(source,row.cells[first].span.start)?;
-        if source.as_bytes().get(point)!=Some(&b'|'){return Err("missing closing pipe");}
+        let row_end=byte_at_utf16(source,row.span.end)?;
+        if source.as_bytes().get(point)!=Some(&b'|')||!source[point+1..row_end].chars().all(ws){return Err("missing closing pipe");}
         let mut tokens=vec!["";last-first+1];
         for (col,replacement) in changes{tokens[col-first]=replacement;}
         let text=if matches!(layout,Layout::Compact){format!("|{}",tokens.join("|"))}else{format!("| {} ",tokens.join(" | "))};

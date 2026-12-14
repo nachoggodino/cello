@@ -103,9 +103,9 @@ test("the actual playground adapter connects structural and token commands and r
       const parsed = backend.tryParse(source);
       if (!parsed || parsed.source !== source) throw new Error("Missing retained snapshot");
       const workbook = backend.tryWorkbook(source);
-      const rejectedParse = backend.tryParse("@sheet S\n| 1 | 2") === undefined;
+      const incomplete = backend.tryParse("@sheet S\n| 1 | 2");
       const recovered = backend.tryParse(source);
-      return { renamed, column, appended, removed, token, rejected, rawEdited, afterRejected, pasted, filled, cleared, invalidPaste, parsed, workbook, rejectedParse, recovered };
+      return { renamed, column, appended, removed, token, rejected, rawEdited, afterRejected, pasted, filled, cleared, invalidPaste, parsed, workbook, incomplete, recovered };
     } finally {
       backend.dispose();
     }
@@ -127,7 +127,7 @@ test("the actual playground adapter connects structural and token commands and r
   expect(results.cleared).toContain("|||");
   expect(results.invalidPaste).toBe(true);
   expect(results.parsed.workbook).toEqual(results.workbook);
-  expect(results.rejectedParse).toBe(true);
+  expect(results.incomplete?.workbook.sheets[0]?.rows[0]?.cells.map(c=>c.raw)).toEqual(["1","2"]);
   expect(results.recovered).toEqual(results.parsed);
 });
 
@@ -212,7 +212,7 @@ test("Rust renders hosted and downloadable HTML", async ({ page }) => {
   await expect.poll(()=>page.locator("html").getAttribute("data-rust-render").then(Number)).toBeGreaterThan(before);
 });
 
-test("Rust history retains incomplete source across parser fallback", async ({ page }) => {
+test("Rust history retains incomplete source across parsing and recovery", async ({ page }) => {
   await page.addInitScript(() => {
     window.addEventListener("cello:rust-history", () => {document.documentElement.dataset.rustHistory="ready";});
   });
