@@ -17,6 +17,30 @@ pub struct ExternalInput<'a> {
     pub text: &'a str,
 }
 
+pub(crate) struct OwnedExternalInput {
+    pub path:String,
+    pub resolved_path:String,
+    pub text:String,
+}
+impl OwnedExternalInput {
+    pub(crate) fn borrowed(&self)->ExternalInput<'_>{
+        ExternalInput{path:&self.path,resolved_path:&self.resolved_path,text:&self.text}
+    }
+}
+pub(crate) fn decode_external_inputs(bytes:&[u8])->Result<Vec<OwnedExternalInput>,&'static str>{
+    if bytes.len()>64*1024*1024{return Err("external input limit");}
+    let values:Vec<serde_json::Value>=serde_json::from_slice(bytes).map_err(|_|"invalid external inputs")?;
+    if values.len()>1024{return Err("external source count limit");}
+    let mut paths=std::collections::BTreeSet::new();
+    let mut inputs=Vec::with_capacity(values.len());
+    for value in &values{
+        let (Some(path),Some(resolved_path),Some(text))=(value.get("path").and_then(|v|v.as_str()),value.get("resolvedPath").and_then(|v|v.as_str()),value.get("text").and_then(|v|v.as_str()))else{return Err("invalid external input");};
+        if path.is_empty()||resolved_path.is_empty()||text.len()>10*1024*1024||!paths.insert(path){return Err("invalid or duplicate external source");}
+        inputs.push(OwnedExternalInput{path:path.to_owned(),resolved_path:resolved_path.to_owned(),text:text.to_owned()});
+    }
+    Ok(inputs)
+}
+
 fn trim(s: &str) -> &str { s.trim_matches(ws) }
 
 impl Format {
@@ -64,7 +88,7 @@ pub fn external_path(line: &str) -> Option<&str> {
     Some(trim(tail))
 }
 
-pub fn external_text<'a>(format: Format, path: &str, inputs: &[ExternalInput<'a>]) -> Result<ExternalInput<'a>, &'static str> {
+pub(crate) fn validate_external_path(format: Format,path:&str)->Result<(),&'static str>{
     let lower = path.to_ascii_lowercase();
     if path.contains("://") || lower.ends_with(".cel") { return Err("unsupported external path"); }
     let valid_extension = match format {
@@ -76,6 +100,11 @@ pub fn external_text<'a>(format: Format, path: &str, inputs: &[ExternalInput<'a>
         Format::Delimited { .. } => [".txt", ".csv", ".tsv"].iter().any(|e| lower.ends_with(e)),
     };
     if !valid_extension { return Err("external format mismatch"); }
+    Ok(())
+}
+
+pub fn external_text<'a>(format: Format, path: &str, inputs: &[ExternalInput<'a>]) -> Result<ExternalInput<'a>, &'static str> {
+    validate_external_path(format,path)?;
     let input = inputs.iter().find(|i| i.path == path).copied().ok_or("external source not supplied by host")?;
     if input.text.len() > 10 * 1024 * 1024 || input.text.contains('\u{fffd}') { return Err("external text limit or invalid UTF-8"); }
     if input.text.as_bytes().iter().enumerate().any(|(i,b)| *b == b'\r' && input.text.as_bytes().get(i+1) != Some(&b'\n')) {

@@ -11,7 +11,7 @@ export interface WasmCellEdit { sheet: number; row: number; col: number; replace
 export interface WasmComputedCell { sheet: number; row: number; col: number; value: string | number | boolean | null }
 
 const numericExports = [
-  "allocate", "open_document", "open_document_incremental", "close_document", "document_replace",
+  "allocate", "open_document", "open_document_incremental", "open_document_external", "close_document", "document_replace",
   "document_edit_scalar", "document_edit_token", "document_edit_cell", "document_edit_modifiers", "document_edit_header", "document_edit_default", "document_edit_batch", "document_edit_token_batch",
   "document_insert_row", "document_insert_column", "document_append_sheet", "document_remove_sheet",
   "document_rename_sheet", "document_set_sheet_layout", "document_save_view", "document_undo", "document_redo", "document_set_computed",
@@ -19,7 +19,7 @@ const numericExports = [
   "history_open", "history_close", "history_clear", "history_record"
 ] as const;
 const packedExports = [
-  "format_semantic", "parse_native_document", "parse_document_external", "document_revision", "document_source", "document_snapshot", "document_workbook", "document_calculation", "document_calculation_delta", "document_summary",
+  "format_semantic", "parse_native_document", "parse_document_external", "external_requests", "document_revision", "document_source", "document_snapshot", "document_workbook", "document_calculation", "document_calculation_delta", "document_summary",
   "document_window", "document_visual_metadata", "document_project", "document_project_saved", "document_project_collated",
   "document_sort_keys", "document_saved_rules", "document_project_evaluated", "document_render_body",
   "document_parsed_blocks", "document_history_bytes", "document_history_depth", "history_depth", "history_travel"
@@ -128,8 +128,12 @@ export async function createWasmHost(bytes: BufferSource) {
     };
   }
   const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
-  function open(source: string, incremental = false) {
-    const id = input(source, incremental ? e.open_document_incremental : e.open_document) >>> 0;
+  function externalInput<T>(source: string, external: readonly WasmExternalInput[], fn: (ptr: number, len: number, ep: number, el: number) => T): T {
+    if (external.length > 1024 || external.some(v => !wellFormed(v.path) || !wellFormed(v.resolvedPath) || !wellFormed(v.text))) throw new Error("invalid external input");
+    return input(source, (ptr, len) => input(JSON.stringify(external), (ep, el) => fn(ptr, len, ep, el)));
+  }
+  function open(source: string, incremental = false, external: readonly WasmExternalInput[] = []) {
+    const id = (external.length ? externalInput(source, external, e.open_document_external) : input(source, incremental ? e.open_document_incremental : e.open_document)) >>> 0;
     if (!id) throw new Error("unsupported source");
     let closed = false;
     function live(): void { if (closed) throw new Error("closed document"); }
@@ -313,10 +317,12 @@ export async function createWasmHost(bytes: BufferSource) {
     formatSource(source: string, layout: Layout) {
       return output(input(source, (ptr, len) => e.format_semantic(ptr, len, layoutFlag(layout))));
     },
+    externalRequests(source: string): string[] {
+      return json(input(source, e.external_requests));
+    },
     parseDocument(source: string, external: readonly WasmExternalInput[] = []) {
       if (external.length === 0) return json<ParsedCelloDocument>(input(source, e.parse_native_document));
-      if (external.length > 1024 || external.some(v => !wellFormed(v.path) || !wellFormed(v.resolvedPath) || !wellFormed(v.text))) throw new Error("invalid external input");
-      return json<ParsedCelloDocument>(input(source, (ptr, len) => input(JSON.stringify(external), (ep, el) => e.parse_document_external(ptr, len, ep, el))));
+      return json<ParsedCelloDocument>(externalInput(source, external, e.parse_document_external));
     }
   };
 }

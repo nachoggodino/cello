@@ -42,19 +42,19 @@ impl SheetStorage {
     }
     fn matches_source(&self,source:&str)->bool{
         match self{
-            Self::Whole(doc)=>doc.borrow_owner()==source,
+            Self::Whole(doc)=>doc.borrow_owner().source==source,
             Self::Blocks(blocks)=>blocks.matches_source(source),
         }
     }
     fn append_source(&self,out:&mut String){
         match self{
-            Self::Whole(doc)=>out.push_str(doc.borrow_owner()),
+            Self::Whole(doc)=>out.push_str(&doc.borrow_owner().source),
             Self::Blocks(blocks)=>blocks.append_source(out),
         }
     }
     fn newline_count(&self)->usize{
         match self{
-            Self::Whole(doc)=>doc.borrow_owner().bytes().filter(|b|*b==b'\n').count(),
+            Self::Whole(doc)=>doc.borrow_owner().source.bytes().filter(|b|*b==b'\n').count(),
             Self::Blocks(blocks)=>blocks.newline_count()
         }
     }

@@ -23,9 +23,12 @@ impl Storage {
         }
         Ok(Self::Full(OwnedDocument::parse(source)?))
     }
+    fn read_only_inputs(&self)->bool{
+        matches!(self,Self::Full(doc) if !doc.borrow_owner().external.is_empty())
+    }
     fn source(&self)->Cow<'_,str>{
         match self{
-            Self::Full(document)=>Cow::Borrowed(document.borrow_owner().as_str()),
+            Self::Full(document)=>Cow::Borrowed(document.borrow_owner().source.as_str()),
             Self::Partitioned(document)=>Cow::Owned(document.source()),
         }
     }
@@ -97,6 +100,15 @@ impl Session {
     pub fn open_incremental(source:String)->Result<Self,&'static str>{Self::open_mode(source,true)}
     fn open_mode(source:String,prefer_incremental:bool)->Result<Self,&'static str>{
         let document=Storage::parse(source,prefer_incremental,None)?;
+        Self::from_storage(document,prefer_incremental)
+    }
+    pub(crate) fn open_external(source:String,external:Vec<crate::foreign::OwnedExternalInput>)->Result<Self,&'static str>{
+        let document=Storage::Full(OwnedDocument::parse_external(source,external)?);
+        let mut session=Self::from_storage(document,false)?;
+        session.detach_history();
+        Ok(session)
+    }
+    fn from_storage(document:Storage,prefer_incremental:bool)->Result<Self,&'static str>{
         let last_parsed_blocks=document.parsed_blocks();
         Ok(Self {
             document,
@@ -148,6 +160,7 @@ impl Session {
     }
 
     fn prepare(&self, expected:u32,source:String)->Result<Option<(Storage,u32)>,&'static str>{
+        if self.document.read_only_inputs(){return Err("external snapshot is read only");}
         if expected != self.revision { return Err("stale revision"); }
         if self.source().as_ref()==source.as_str(){return Ok(None);}
         let revision = self.revision.checked_add(1).ok_or("revision exhausted")?;
@@ -242,6 +255,7 @@ impl Session {
     }
 
     fn edit_batch_kind(&mut self, expected: u32, edits: &[ScalarEdit<'_>], layout: Layout, token:bool) -> Result<(), &'static str> {
+        if self.document.read_only_inputs(){return Err("external snapshot is read only");}
         if expected != self.revision { return Err("stale revision"); }
         if edits.len()>10_000{return Err("batch limit");}
         if edits.is_empty(){self.last_parsed_blocks=0;return Ok(());}
@@ -523,6 +537,7 @@ impl Session{
 
 impl Session{
     fn apply_structure(&mut self,expected:u32,build:impl FnOnce(&str)->Result<OwnedDocument,&'static str>)->Result<(),&'static str>{
+        if self.document.read_only_inputs(){return Err("external snapshot is read only");}
         if expected!=self.revision{return Err("stale revision");}
         let document=build(self.source().as_ref())?;
         self.commit_visual(document)

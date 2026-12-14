@@ -18,7 +18,7 @@ struct Block{
     parsed:OwnedDocument,
 }
 impl Block{
-    fn data(&self)->&str{&self.parsed.borrow_owner()[self.prefix_len..]}
+    fn data(&self)->&str{&self.parsed.borrow_owner().source[self.prefix_len..]}
 }
 #[derive(Clone)]
 pub(crate) struct RowBlocks{

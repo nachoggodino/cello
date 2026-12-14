@@ -5,13 +5,14 @@ import type { EvaluateOptions, ParseOptions, RenderOptions, WorkbookAst } from "
 import { evaluateCalculation, evaluateOwned } from "./evaluator/evaluate.js";
 import { validateDiagnostics } from "./validator/validate.js";
 import type { ValidateOptions } from "./validator/validate.js";
-import { renderWorkbookHtml, renderOwnedWorkbookHtml, wrapWorkbookHtml } from "./renderer/render.js";
+import { renderWorkbookHtml, wrapWorkbookHtml } from "./renderer/render.js";
 import { createWasmHost } from "./wasm/host.js";
-import type { WasmDocument } from "./wasm/host.js";
+import type { WasmDocument, WasmExternalInput } from "./wasm/host.js";
+import { loadExternalSourceText } from "./parser/external-source.js";
 import { createRustCommandBackend } from "../../editor-core/src/rust-backend.js";
 import { createEditorSession } from "../../editor-core/src/session.js";
 import type { CreateEditorSessionOptions } from "../../editor-core/src/session-model.js";
-import { computedCellValues, evaluateSemanticWorkbook } from "../../editor-core/src/evaluation.js";
+
 
 /**
  * Initialize one Rust runtime from the packaged WASM bytes. No network or file
@@ -22,10 +23,38 @@ export async function createCelloRuntime(bytes: BufferSource) {
   const host = await createWasmHost(bytes);
   const canParse = (options: Pick<ParseOptions, "strict" | "anonymousSheetName" | "externalLimits">) =>
     options.strict !== true && options.anonymousSheetName === undefined && options.externalLimits === undefined;
+  // Capability reads are cached only for this operation, including failures.
+  // A cutover fallback must never re-read a changed or rejected external file.
+  function cachedOptions<T extends ParseOptions>(options: T): T {
+    const read = options.readExternalSource;
+    if (!read) return options;
+    const cache = new Map<string, { text: string } | { error: unknown }>();
+    return { ...options, readExternalSource(path, context) {
+      let entry = cache.get(context.resolvedPath);
+      if (!entry) {
+        try { entry = { text: read(path, context) }; }
+        catch (error) { entry = { error }; }
+        cache.set(context.resolvedPath, entry);
+      }
+      if ("error" in entry) throw entry.error;
+      return entry.text;
+    }};
+  }
+  function externalInputs(source: string, options: ParseOptions): WasmExternalInput[] {
+    if (!options.readExternalSource) return [];
+    // Only the canonical Rust parser determines which declarations are legal.
+    return host.externalRequests(source).map(path => ({ path, ...loadExternalSourceText(options, path) }));
+  }
   function parseDocument(source: string, options: ParseOptions = {}) {
+    options = cachedOptions(options);
     if (canParse(options)) {
       try { return host.parseDocument(source); }
-      catch { /* Unsupported source, including host-managed external sources. */ }
+      catch {
+        try {
+          const inputs = externalInputs(source, options);
+          if (inputs.length) return host.parseDocument(source, inputs);
+        } catch { /* Preserve tolerant external-error diagnostics during cutover. */ }
+      }
     }
     return referenceParseDocument(source, options);
   }
@@ -49,15 +78,22 @@ export async function createCelloRuntime(bytes: BufferSource) {
   }
   function open(source: string, options: ParseOptions): WasmDocument | undefined {
     if (!canParse(options)) return undefined;
-    try { return host.open(source, true); } catch { return undefined; }
+    try { return host.open(source, true); }
+    catch {
+      try {
+        const inputs = externalInputs(source, options);
+        return inputs.length ? host.open(source, false, inputs) : undefined;
+      } catch { return undefined; }
+    }
   }
 
   // The evaluator receives the native compact projection, not the public AST.
   // Merge only addressed computed values and evaluation diagnostics into the
   // requested output; validation does not need a full workbook at all.
   async function evaluate(source: string, options: ParseOptions & EvaluateOptions = {}): Promise<WorkbookAst> {
+    options = cachedOptions(options);
     const document = open(source, options);
-    if (!document) return evaluateOwned(parse(source, options), options);
+    if (!document) return evaluateOwned(referenceParseDocument(source, options).workbook, options);
     try {
       const ast = document.workbook();
       const evaluated = await evaluateCalculation(document.calculation(), options);
@@ -78,9 +114,10 @@ export async function createCelloRuntime(bytes: BufferSource) {
     evaluate,
     formatSource,
     async validate(source: string, options: ValidateOptions = {}) {
+      options = cachedOptions(options);
       const document = open(source, options);
       if (!document) {
-        const ast = parse(source, options);
+        const ast = referenceParseDocument(source, options).workbook;
         return validateDiagnostics(options.structuralOnly ? ast : await evaluateOwned(ast, options), options);
       }
       try {
@@ -90,22 +127,29 @@ export async function createCelloRuntime(bytes: BufferSource) {
       } finally { document.close(); }
     },
     async render(source: string, options: RenderOptions = {}) {
-      // A render owns an isolated retained handle, so overlapping async
-      // HyperFormula evaluations cannot overwrite another render's revision.
-      const backend = createRustCommandBackend(host);
+      options = cachedOptions(options);
+      const document = open(source, options);
+      if (!document) return (await renderWorkbookHtml(source, options, true)).html;
       try {
-        const input = canParse(options) ? backend.tryCalculation(source) : undefined;
-        if (input) {
-          if (input.ambiguous) throw new Error("Cannot render a workbook with ambiguous sheet or alias identities.");
-          const values = options.evaluate === false ? {} : (await evaluateSemanticWorkbook(input)).values;
-          const body = backend.tryRender(source, values, options.interactive !== false, false);
-          if (body !== undefined) return wrapWorkbookHtml(body, options, true);
+        // Each render owns its revision and any authorized external contents.
+        const { diagnostics } = document.summary();
+        if (diagnostics.some(d => d.code === "duplicate-sheet-identity" || d.code === "duplicate-alias-identity")) {
+          throw new Error("Cannot render a workbook with ambiguous sheet or alias identities.");
         }
-        const workbook = canParse(options) ? backend.tryWorkbook(source) : undefined;
-        if (!workbook) return (await renderWorkbookHtml(source, options, true)).html;
-        return (await renderOwnedWorkbookHtml(workbook, options, true, (evaluated, interactive, hosted) =>
-          backend.tryRender(source, computedCellValues(evaluated), interactive, hosted))).html;
-      } finally { backend.dispose(); }
+        let evaluated = false;
+        if (options.evaluate !== false) {
+          const calculation = await evaluateCalculation(document.calculation(), options);
+          const computed = calculation.sheets.flatMap((sheet, si) => sheet.rows.flatMap(row => row.cells.flatMap(cell =>
+            cell.kind === "formula" && cell.computed !== undefined
+              ? [{ sheet: si, row: row.index - 1, col: cell.col - 1, value: cell.computed }] : [])));
+          if (computed.length) {
+            if (!document.setComputed(document.revision, computed)) throw new Error("Incomplete Rust calculation results");
+            evaluated = true;
+          }
+        }
+        const body = document.renderBody(evaluated, options.interactive === false ? "static" : "standalone");
+        return wrapWorkbookHtml(body, options, true);
+      } finally { document.close(); }
     },
     createEditorSession(options: Omit<CreateEditorSessionOptions, "experimentalBackend">) {
       const backend = createRustCommandBackend(host);

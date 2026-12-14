@@ -415,6 +415,21 @@ fn append_json<'a>(sheet: &mut Sheet<'a>, lines: &[&str]) -> Result<(), &'static
 }
 
 pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) -> Result<Workbook<'a>, &'static str> {
+    parse_impl(source,external,None)
+}
+
+/// Discover only declarations accepted by the canonical parser. This dry run
+/// never reads files; it rejects invalid declarations before host I/O.
+pub(crate) fn external_requests(source:&str)->Result<String,&'static str>{
+    let mut requests=Vec::new();
+    parse_impl(source,&[],Some(&mut requests))?;
+    let mut seen=std::collections::BTreeSet::new();
+    requests.retain(|path|seen.insert(*path));
+    if requests.len()>1024{return Err("external source count limit");}
+    serde_json::to_string(&requests).map_err(|_|"external request encoding")
+}
+
+fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],mut requests:Option<&mut Vec<&'a str>>)->Result<Workbook<'a>,&'static str>{
     let mut book = Workbook { sheets: Vec::new(), aliases: Vec::new(), diagnostics: Vec::new() };
     let mut headers: Vec<Header<'_>> = Vec::new();
     let mut previous: Vec<Anchor> = Vec::new();
@@ -463,9 +478,14 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
         if book.sheets.is_empty() { book.sheets.push(new_sheet("Sheet1")); sheet_lines.push(None); json_buffers.push(Vec::new()); }
         let sheet = book.sheets.last_mut().unwrap();
         if let Some(path) = external_path(line) {
-            if sheet.format == Format::Native || sheet.external || !sheet.rows.is_empty() { return Err("invalid external declaration"); }
-            let input = external_text(sheet.format, path, external)?;
+            if sheet.format == Format::Native || sheet.external || !sheet.rows.is_empty() || !json_buffers.last().unwrap().is_empty() { return Err("invalid external declaration"); }
             sheet.external = true;
+            if let Some(paths)=requests.as_deref_mut(){
+                crate::foreign::validate_external_path(sheet.format,path)?;
+                paths.push(path);
+                continue;
+            }
+            let input = external_text(sheet.format, path, external)?;
             if sheet.format == Format::Json { json_buffers.last_mut().unwrap().push(input.text); continue; }
             let mut total = 0usize;
             for (index, raw) in input.text.split_terminator('\n').enumerate() {

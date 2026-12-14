@@ -23,19 +23,26 @@ pub unsafe extern "C" fn parse_native_document(ptr: *const u8, len: usize) -> u6
 /// No filesystem or network capability is imported into WASM.
 #[no_mangle]
 pub unsafe extern "C" fn parse_document_external(ptr:*const u8,len:usize,external_ptr:*const u8,external_len:usize)->u64{
-    if external_len>64*1024*1024{return 0;}
     let Ok(source)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
-    let Ok(values)=serde_json::from_slice::<Vec<serde_json::Value>>(std::slice::from_raw_parts(external_ptr,external_len))else{return 0;};
-    if values.len()>1024{return 0;}
-    let mut inputs=Vec::with_capacity(values.len());
-    let mut paths=std::collections::BTreeSet::new();
-    for value in &values{
-        let (Some(path),Some(resolved_path),Some(text))=(value.get("path").and_then(|v|v.as_str()),value.get("resolvedPath").and_then(|v|v.as_str()),value.get("text").and_then(|v|v.as_str()))else{return 0;};
-        if path.is_empty()||resolved_path.is_empty()||!paths.insert(path)||text.len()>10*1024*1024{return 0;}
-        inputs.push(crate::foreign::ExternalInput{path,resolved_path,text});
-    }
+    let Ok(values)=crate::foreign::decode_external_inputs(std::slice::from_raw_parts(external_ptr,external_len))else{return 0;};
+    let inputs:Vec<_>=values.iter().map(|v|v.borrowed()).collect();
     let Ok(document)=crate::document::parse_document_with_external(source,&inputs)else{return 0;};
     packed_string(document.json())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn external_requests(ptr:*const u8,len:usize)->u64{
+    let Ok(source)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
+    crate::semantic::external_requests(source).map_or(0,packed_string)
+}
+
+/// Owned, immutable external-input revision for source-based runtime operations.
+#[no_mangle]
+pub unsafe extern "C" fn open_document_external(ptr:*const u8,len:usize,external_ptr:*const u8,external_len:usize)->u32{
+    let Ok(source)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
+    let Ok(values)=crate::foreign::decode_external_inputs(std::slice::from_raw_parts(external_ptr,external_len))else{return 0;};
+    let Ok(session)=Session::open_external(source.to_owned(),values)else{return 0;};
+    register(session)
 }
 
 use crate::retained::{Session,HistoryMode};

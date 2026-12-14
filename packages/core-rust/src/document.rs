@@ -988,9 +988,14 @@ mod changed_range_tests{
     }
 }
 
+pub(crate) struct DocumentOwner {
+    pub source:String,
+    pub external:Vec<crate::foreign::OwnedExternalInput>,
+}
+
 self_cell::self_cell!(
     pub(crate) struct OwnedDocument {
-        owner: String,
+        owner: DocumentOwner,
         #[covariant]
         dependent: Document,
     }
@@ -998,6 +1003,12 @@ self_cell::self_cell!(
 
 impl OwnedDocument {
     pub(crate) fn parse(source:String)->Result<Self,&'static str>{
-        Self::try_new(source,|source|parse_document(source))
+        Self::parse_external(source,Vec::new())
+    }
+    pub(crate) fn parse_external(source:String,external:Vec<crate::foreign::OwnedExternalInput>)->Result<Self,&'static str>{
+        Self::try_new(DocumentOwner{source,external},|owner|{
+            let inputs:Vec<_>=owner.external.iter().map(|input|input.borrowed()).collect();
+            parse_document_with_external(&owner.source,&inputs)
+        })
     }
 }

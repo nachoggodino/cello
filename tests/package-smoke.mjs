@@ -65,3 +65,20 @@ try {
   assert.equal(session.undo("visual"),true);
   assert.equal(session.getSnapshot().source,source);
 } finally { dispose(); }
+
+const externalSource = "@sheet Sales [csv]\n-> ./sales.csv\n@sheet Report\n| =SUM(Sales!amount[*]) |";
+let reads = 0;
+const externalOptions = { baseDir: "/workspace", readExternalSource(path, context) {
+  reads++;
+  assert.equal(path, "./sales.csv");
+  assert.equal(context.resolvedPath, "/workspace/sales.csv");
+  return "amount\n2\n3\n";
+}};
+assert.deepEqual(runtime.parseDocument(externalSource, externalOptions), cello.parseDocument(externalSource, externalOptions));
+assert.equal(reads, 2);
+assert.deepEqual(await runtime.evaluate(externalSource, externalOptions), await cello.evaluate(cello.parse(externalSource, externalOptions)));
+assert.equal(reads, 4);
+assert.deepEqual(await runtime.validate(externalSource, externalOptions), await cello.validate(externalSource, externalOptions));
+assert.equal(reads, 6);
+assert.equal(await runtime.render(externalSource, {...externalOptions, nonce:"external",interactive:false}), await cello.render(externalSource, {...externalOptions,nonce:"external",interactive:false}));
+assert.equal(reads, 8);

@@ -12,6 +12,27 @@ const input=join(dir,"input.cel"),cli=resolve("packages/core-rust/target/release
 const run=(args,env=process.env)=>spawnSync(cli,args,{encoding:"utf8",env,maxBuffer:64*1024*1024});
 const ok=r=>{assert.equal(r.status,0,r.stderr);return r.stdout;};
 try{
+  // Discovery precedes any host I/O, and external snapshots use the same
+  // calculation/renderer path without allowing source mutations.
+  const sourceExternal="@sheet Sales [csv]\n-> ./sales.csv\n@sheet Summary\n| =SUM(Sales!amount[*]) |";
+  const inputs=[{path:"./sales.csv",resolvedPath:"/workspace/sales.csv",text:"amount\n2\n3\n"}];
+  assert.deepEqual(wasm.externalRequests(sourceExternal),["./sales.csv"]);
+  assert.throws(()=>wasm.externalRequests("@sheet S\n-> ./sales.csv"));
+  assert.throws(()=>wasm.externalRequests("@sheet S [csv]\n-> https://example.com/data.csv"));
+  assert.throws(()=>wasm.externalRequests("@sheet S [json]\n[]\n-> ./data.json"));
+  assert.throws(()=>wasm.externalRequests("@sheet S [csv]\n-> ./sales.csv\n-> ./other.csv"));
+  const external=wasm.open(sourceExternal,false,inputs);
+  try{
+    assert.deepEqual(external.snapshot(),wasm.parseDocument(sourceExternal,inputs));
+    assert.equal(external.summary().hasExternalSources,true);
+    assert.deepEqual(external.calculation().translated,{"1:1:1":"=SUM(Sales!A2:A3)"});
+    assert.equal(external.replace(0,"@sheet X\n|1|"),false);
+    assert.equal(external.edit(0,0,1,0,"9"),false);
+    assert.equal(external.appendSheet(0),false);
+    assert.equal(external.revision,0);
+    assert.equal(external.setComputed(0,[{sheet:1,row:0,col:0,value:5}]),true);
+    assert(external.renderBody(true).includes(">5<"));
+  }finally{external.close();}
   const renderer=join(dir,"renderer.mjs");
   await build({entryPoints:["packages/core/src/renderer/render.ts"],bundle:true,format:"esm",platform:"node",packages:"external",outfile:renderer});
   const {renderWorkbookHtml}=await import(pathToFileURL(renderer).href);
