@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parse,evaluate } from "../../dist/core/src/index.js";
+import { createCelloRuntime } from "../../dist/core/src/runtime.js";
+const {evaluate}=await createCelloRuntime(readFileSync("dist/core/src/cello-core.wasm"));
 import { createEditorSession } from "../../dist/editor-core/src/index.js";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
@@ -21,7 +22,7 @@ for(const layout of ["compact","pretty"]){
       assert.equal(expected.ok,true,expected.message);
       assert.equal(rs.batch(rs.revision,matrixEdits(matrix),layout,true),true);
       assert.equal(rs.source(),expected.source,JSON.stringify(command));
-      const evaluated=await evaluate(parse(rs.source()));
+      const evaluated=await evaluate(rs.source());
       const values=evaluated.sheets.flatMap((s,sheet)=>s.rows.flatMap((r,row)=>r.cells.flatMap((c,col)=>c.kind==="formula"?[{sheet,row,col,value:c.computed}]:[])));
       assert.equal(rs.setComputed(rs.revision,values),true);
     }

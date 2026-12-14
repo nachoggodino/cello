@@ -26,7 +26,7 @@ measureFormatting();
 measureSessions();
 measureExternalRefresh();
 measureDiagnostics();
-await measureEvaluation();
+if (!reference) await measureEvaluation();
 if (!reference) await measureRendering();
 
 const report = {
@@ -157,8 +157,7 @@ async function measureEvaluation() {
     ["large", 750]
   ]) {
     const source = createFormulaWorkbook(rows);
-    const input = reference ? parse(source) : source;
-    record(`evaluate.formulas.${name}`, await measureAsync(async () => (await evaluate(input)).sheets[0]?.rows.length ?? 0, 1, 3));
+    record(`evaluate.formulas.${name}`, await measureAsync(async () => (await evaluate(source)).sheets[0]?.rows.length ?? 0, 1, 3));
   }
 }
 

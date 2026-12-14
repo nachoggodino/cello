@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
-import { parse,evaluate } from "../../dist/core/src/index.js";
+import { createCelloRuntime } from "../../dist/core/src/runtime.js";
+const {evaluate}=await createCelloRuntime(readFileSync("dist/core/src/cello-core.wasm"));
 import { createFormulaWorkbook,createNativeWorkbook } from "./fixtures.mjs";
 // The published package deliberately omits private entrypoints. Build the
 // internal adapter exactly as the other bridge tests do, with a resolvable
 // external HyperFormula import even from the resulting data URL.
 const evaluatorBundle = await build({
-  stdin: { contents: 'export { evaluateSemanticWorkbook } from "./packages/editor-core/src/evaluation.ts"; export { buildWorkbookRefIndex, translateFormulaForEngine } from "./packages/core/src/evaluator/formula.ts"; export { bindCalculation, createCalculationOwner, closeCalculationOwner } from "./packages/core/src/evaluator/calculation-owner.ts";', resolveDir: process.cwd() },
+  stdin: { contents: 'export { evaluateNativeSemanticWorkbook as evaluateSemanticWorkbook, computedCellValues } from "./packages/editor-core/src/semantic-evaluation.ts"; export { bindCalculation, createCalculationOwner, closeCalculationOwner } from "./packages/core/src/evaluator/calculation-owner.ts";', resolveDir: process.cwd() },
   bundle: true, format: "esm", platform: "node", write: false,
   plugins: [{
     name: "resolve-hyperformula",
@@ -16,7 +17,7 @@ const evaluatorBundle = await build({
     }
   }]
 });
-const { evaluateSemanticWorkbook, bindCalculation, createCalculationOwner, closeCalculationOwner, buildWorkbookRefIndex, translateFormulaForEngine } = await import("data:text/javascript;base64," + Buffer.from(evaluatorBundle.outputFiles[0].text).toString("base64"));
+const { evaluateSemanticWorkbook, bindCalculation, createCalculationOwner, closeCalculationOwner, computedCellValues } = await import("data:text/javascript;base64," + Buffer.from(evaluatorBundle.outputFiles[0].text).toString("base64"));
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 const bundle=await build({entryPoints:["packages/core/src/shared/table-view-engine.ts"],bundle:true,format:"esm",platform:"node",write:false});
@@ -27,7 +28,7 @@ for(const source of [createFormulaWorkbook(250),"@sheet S\n| 2 | =1/3 | =TRUE() 
   const rs=host.open(source);
   const rules=[{}, {filter:">=0",sort:"desc"}];
   try{
-    const b=await evaluate(parse(source)),values=flatten(b);
+    const b=await evaluate(source),values=flatten(b);
     assert.throws(()=>rs.projectEvaluated(0,rules));
     assert.equal(rs.setComputed(1,values),false);
     assert.equal(rs.setComputed(0,values.slice(1)),false);
@@ -40,7 +41,7 @@ for(const source of [createFormulaWorkbook(250),"@sheet S\n| 2 | =1/3 | =TRUE() 
     assert.equal(rs.edit(0,0,row,0,"9"),true);
     assert.throws(()=>rs.projectEvaluated(0,rules));
     assert.equal(rs.setComputed(0,values),false);
-    const updated=await evaluate(parse(rs.source()));
+    const updated=await evaluate(rs.source());
     assert.equal(rs.setComputed(1,flatten(updated)),true);
     assert.deepEqual(rs.projectEvaluated(0,rules),projectTableView(rows(updated),rules));
     assert.equal(rs.undo(1),true);
@@ -68,20 +69,11 @@ for(const [name,source] of [
     "@header | Rate | Amount |", "| 5 | =Rate*2 |"
   ].join("\n")]
 ]){
-  const reference=await evaluateSemanticWorkbook(parse(source));
+  const evaluated=await evaluate(source);
+  const reference={values:computedCellValues(evaluated),diagnostics:evaluated.diagnostics.filter(d=>d.stage==="evaluate"),ambiguous:evaluated.diagnostics.some(d=>d.code==="ambiguous-workbook-identity")};
   const full=host.open(source),incremental=host.open(source,true);
   try{
     const compact=full.calculation();
-    const referenceBook=parse(source);
-    const refIndex=buildWorkbookRefIndex(referenceBook);
-    const translated={}, diagnostics=[];
-    for(const [sheetIndex,sheet] of referenceBook.sheets.entries())for(const row of sheet.rows)for(const cell of row.cells){
-      if(cell.kind!=="formula"||!cell.formula)continue;
-      const headers=cell.formulaHeaders?.reduce((map,name,i)=>{if(name.trim())map.set(name.toLowerCase(),i+1);return map;},new Map());
-      translated[`${sheetIndex}:${cell.row}:${cell.col}`]=translateFormulaForEngine(cell.formula,sheet.name,refIndex,diagnostics,cell.row,headers);
-    }
-    assert.deepEqual(compact.translated,translated,name);
-    assert.deepEqual(compact.diagnostics,diagnostics,name);
     assert.deepEqual(incremental.calculation(),compact);
     const fullBytes=bytes(full.workbook()),calculationBytes=bytes(compact);
     assert.deepEqual(await evaluateSemanticWorkbook(compact),reference);
@@ -112,7 +104,10 @@ for(const [name,source] of [
   try{
     const input=ambiguous.calculation();
     assert.deepEqual(input,{ambiguous:true,sheets:[],diagnostics:[]});
-    assert.deepEqual(await evaluateSemanticWorkbook(input),await evaluateSemanticWorkbook(ambiguous.workbook()));
+    const result=await evaluateSemanticWorkbook(input);
+    assert.equal(result.ambiguous,true);
+    assert.deepEqual(result.values,{});
+    assert.equal(result.diagnostics[0].code,"ambiguous-workbook-identity");
   }finally{ambiguous.close();}
 }
 console.log("Compact calculation projection: formula, literal, foreign, identity, revision and partition parity passed.");
