@@ -13,8 +13,7 @@ export function useComputedValues(source: string, workbookOptions: WorkbookParse
   useEffect(() => {
     if (!source.includes("=")) return;
     let cancelled = false;
-    const evaluation = (workbookOptions.strict !== true ? getEvaluation?.(source) : undefined)
-      ?? evaluateEditorWorkbookSource(source, { parse: workbookOptions });
+    const evaluation = getEvaluation?.(source) ?? evaluateEditorWorkbookSource(source, { parse: workbookOptions });
     void evaluation.then(
       (values) => {
         if (!cancelled) setResult({ source, values });

@@ -1,6 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { EditorSession } from "../../editor-core/src/internal.js";
-import { computedCellValues } from "../../editor-core/src/evaluation.js";
 import type { TableViewProjection } from "../../core/src/shared/table-view-engine.js";
 import type { Diagnostic, RenderOptions, ViewColumnRule } from "../../core/src/shared/types.js";
 import { synchronizePreviewSheet } from "./previewDom.js";
@@ -193,18 +192,7 @@ async function renderDefaultPreview(session: EditorSession, source: string, revi
     if (result) return { ...result, ...(project ? { project } : {}) };
   }
   const ast = retained ? session.getSemanticWorkbook?.(revision) : undefined;
-  const result = ast
-    ? await renderOwnedWorkbookHtml(ast, options, embedScript, (workbook, interactive, hosted) => {
-      if (!session.isCurrentRevision(revision)) return undefined;
-      const computed = computedCellValues(workbook);
-      const html = session.renderBody?.(source, computed, interactive, hosted);
-      if (html !== undefined && hosted && renderOptions?.evaluate !== false && session.projectView) {
-        project = (sheet, rules) => session.isCurrentRevision(revision)
-          ? session.projectView?.(source, sheet, rules, computed)
-          : undefined;
-      }
-      return html;
-    })
-    : await renderWorkbookHtml(source, options, embedScript);
-  return { ...result, ...(project ? { project } : {}) };
+  return ast
+    ? renderOwnedWorkbookHtml(ast, options, embedScript)
+    : renderWorkbookHtml(source, options, embedScript);
 }

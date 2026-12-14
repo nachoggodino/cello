@@ -29,12 +29,15 @@ export function createEditorDocument(source: string, options: CreateEditorWorkbo
     if (!summary.sheets.length) summary.sheets.push({ name: DEFAULT_SHEET_NAME, views: [] });
     let full: EditorDocument | undefined;
     const load = () => full ??= createEditorDocument(source, options, materialize);
-    return {
+    const document: EditorDocument = {
       source, summary, diagnostics: summary.diagnostics,
       cachedProjection: () => projection ?? full?.workbook,
       get workbook() { return projection ??= load().workbook; },
       get sourceMap() { return load().sourceMap; }
     };
+    // These are explicit queries, not enumerable state. React development
+    // instrumentation must not evaluate them while diffing component props.
+    return Object.defineProperties(document, { workbook: { enumerable: false }, sourceMap: { enumerable: false } });
   }
   const candidate = eligible ? backend?.(source) : undefined;
   const parsed = candidate?.source === source ? candidate : parseDocument(source, createParseOptions(options));

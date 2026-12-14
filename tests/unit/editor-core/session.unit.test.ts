@@ -20,7 +20,11 @@ describe("editor session", () => {
         }
       }
     });
-    const first = session.getSnapshot().document.workbook;
+    const initial = session.getSnapshot().document;
+    expect(Object.keys(initial)).not.toContain("sourceMap");
+    expect(Object.keys(initial)).not.toContain("workbook");
+    expect(materialize).not.toHaveBeenCalled();
+    const first = initial.workbook;
     expect(materialize).toHaveBeenCalledTimes(1);
     const command = { type: "update-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, source: "8", mode: "content" } as const;
     expect(session.execute(command).ok).toBe(true);
