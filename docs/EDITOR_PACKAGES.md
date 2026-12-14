@@ -96,11 +96,8 @@ The repository playground intentionally composes the three public views directly
 one session because it uses a side-by-side source/preview layout on desktop. It does not
 maintain a second editor model, renderer hook, or mode synchronization layer.
 
-The existing controlled visual API remains supported for a single embedded editor:
-
-```tsx
-<CelloVisualEditor source={source} onSourceChange={onChange} />
-```
+All visual editor integrations use a session. Subscribe to its source revisions for
+host persistence; there is no separate controlled-source editing engine.
 
 ### React editor internals
 
@@ -108,7 +105,7 @@ The React adapter keeps its public component API small while separating internal
 responsibilities by change axis:
 
 - `components/` contains toolbar, sheet-tab, grid-row, and reusable control views.
-- `hooks/` owns asynchronous visual evaluation and the controlled-mode history fallback.
+- `hooks/` owns asynchronous visual evaluation and session command dispatch.
 - `interactions/` translates grid keyboard and pointer behavior into editor actions.
 - `selection.ts` and `derivedSelection.ts` contain React-independent selection logic.
 - `fitColumns.ts` and `textPresentation.tsx` isolate DOM measurement and display formatting.

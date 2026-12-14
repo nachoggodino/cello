@@ -5,6 +5,12 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CelloVisualEditor } from "@cello/editor-react";
+import { readFileSync } from "node:fs";
+import { createEditorRuntime } from "../../../packages/editor-core/src/native-runtime.js";
+import type { CreateEditorSessionOptions } from "../../../packages/editor-core/src/session-model.js";
+
+const runtime = await createEditorRuntime(readFileSync("dist/core/src/cello-core.wasm"));
+let disposeSession: (() => void) | undefined;
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -15,6 +21,8 @@ afterEach(() => {
     act(() => root?.unmount());
     root = undefined;
   }
+  disposeSession?.();
+  disposeSession = undefined;
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
@@ -941,13 +949,21 @@ describe("CelloVisualEditor", () => {
 async function renderEditor(
   source: string,
   onSourceChange: (source: string) => void,
-  props: Partial<Extract<Parameters<typeof CelloVisualEditor>[0], { source: string }>> = {}
+  props: Omit<Parameters<typeof CelloVisualEditor>[0], "session"> & Pick<CreateEditorSessionOptions,"readExternalSource"> = {}
 ): Promise<void> {
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
+  const { readExternalSource, ...visualProps } = props;
+  const { session, dispose } = runtime.createEditorSession({ source, ...(readExternalSource ? {readExternalSource} : {}) });
+  disposeSession = dispose;
+  let previous = source;
+  session.subscribe(() => {
+    const current = session.getSnapshot().source;
+    if (current !== previous) { previous = current; onSourceChange(current); }
+  });
   await act(async () => {
-    root?.render(<CelloVisualEditor source={source} onSourceChange={onSourceChange} {...props} />);
+    root?.render(<CelloVisualEditor session={session} {...visualProps} />);
   });
 }
 

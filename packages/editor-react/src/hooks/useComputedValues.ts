@@ -1,19 +1,17 @@
 import { useEffect, useState } from "react";
-import { evaluateEditorWorkbookSource } from "../../../editor-core/src/internal.js";
-import type { ComputedCellValues, EvaluateEditorWorkbookOptions } from "../../../editor-core/src/internal.js";
+import type { ComputedCellValues } from "../../../editor-core/src/internal.js";
 
 
-type WorkbookParseOptions = NonNullable<EvaluateEditorWorkbookOptions["parse"]>;
 
 const emptyValues: ComputedCellValues = {};
 
-export function useComputedValues(source: string, workbookOptions: WorkbookParseOptions, getEvaluation?: (source: string) => Promise<ComputedCellValues> | undefined, native = false): ComputedCellValues {
+export function useComputedValues(source: string, getEvaluation: (source: string) => Promise<ComputedCellValues> | undefined): ComputedCellValues {
   const [result, setResult] = useState<{ source: string; values: ComputedCellValues }>();
 
   useEffect(() => {
     if (!source.includes("=")) return;
     let cancelled = false;
-    const evaluation = getEvaluation?.(source) ?? (native ? undefined : evaluateEditorWorkbookSource(source, { parse: workbookOptions }));
+    const evaluation = getEvaluation(source);
     if (!evaluation) return;
     void evaluation.then(
       (values) => {
@@ -26,7 +24,7 @@ export function useComputedValues(source: string, workbookOptions: WorkbookParse
     return () => {
       cancelled = true;
     };
-  }, [source, workbookOptions, getEvaluation, native]);
+  }, [source, getEvaluation]);
 
   return result?.source === source ? result.values : emptyValues;
 }

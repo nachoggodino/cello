@@ -1,4 +1,4 @@
-export type { CelloVisualEditorLabels, CelloVisualEditorProps, ControlledCelloVisualEditorProps, SessionCelloVisualEditorProps } from "./CelloVisualEditor.js";
+export type { CelloVisualEditorLabels, CelloVisualEditorProps, SessionCelloVisualEditorProps } from "./CelloVisualEditor.js";
 export { CelloVisualEditor } from "./CelloVisualEditor.js";
 export type { CelloSourceEditorProps } from "./CelloSourceEditor.js";
 export { CelloSourceEditor } from "./CelloSourceEditor.js";
