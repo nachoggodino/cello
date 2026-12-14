@@ -261,3 +261,9 @@ export interface RenderOptions {
   interactive?: boolean;
   nonce?: string;
 }
+
+/** Strict-mode policy is shared by all native source and editor consumers. */
+export function checkStrict(diagnostics: readonly Diagnostic[], options: Pick<ParseOptions, "strict">): void {
+  const error = options.strict ? diagnostics.find(d => d.severity === "error") : undefined;
+  if (error) throw new Error(`Parse error: ${error.message}${error.line ? ` (line ${error.line})` : ""}`);
+}

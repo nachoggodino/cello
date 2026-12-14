@@ -1,7 +1,8 @@
 import { parseDocument as referenceParseDocument } from "./parser/parse.js";
 import { formatSource as referenceFormatSource } from "./formatter/source-layout.js";
 import type { FormatSourceOptions } from "./formatter/source-layout.js";
-import type { Diagnostic, EvaluateOptions, ParsedCelloDocument, ParseOptions, RenderOptions, WorkbookAst } from "./shared/types.js";
+import type { EvaluateOptions, ParsedCelloDocument, ParseOptions, RenderOptions, WorkbookAst } from "./shared/types.js";
+import { checkStrict } from "./shared/types.js";
 import { evaluateCalculation, evaluateOwned } from "./evaluator/evaluate.js";
 import { validateDiagnostics } from "./validator/validate.js";
 import { workbookHasFormulas } from "./shared/utils.js";
@@ -22,10 +23,6 @@ import type { CreateEditorSessionOptions } from "../../editor-core/src/session-m
  */
 export async function createCelloRuntime(bytes: BufferSource) {
   const host = await createWasmHost(bytes);
-  function checkStrict(diagnostics: Diagnostic[],options: ParseOptions): void {
-    const error = options.strict ? diagnostics.find(d => d.severity === "error") : undefined;
-    if (error) throw new Error(`Parse error: ${error.message}${error.line ? ` (line ${error.line})` : ""}`);
-  }
   function parseDocument(source: string, options: ParseOptions = {}) {
     options = cachedOptions(options);
     let parsed: ParsedCelloDocument | undefined;
@@ -157,6 +154,7 @@ export async function createCelloRuntime(bytes: BufferSource) {
     },
     createEditorSession(options: Omit<CreateEditorSessionOptions, "experimentalBackend">) {
       const backend = createRustCommandBackend(host, {
+        ...(options.strict === undefined ? {} : { strict: options.strict }),
         ...(options.anonymousSheetName === undefined ? {} : { anonymousSheetName: options.anonymousSheetName }),
         ...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
         ...(options.readExternalSource === undefined ? {} : { readExternalSource: options.readExternalSource })

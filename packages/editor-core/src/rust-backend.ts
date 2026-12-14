@@ -12,6 +12,7 @@ import { createEditorWorkbookFromAst, createEditorWorkbookFromProjection } from 
 import { validateEditorDocumentCommand } from "./validate-command.js";
 import { parsePersistedEditorCommand, createPersistedEditorCommand } from "./persisted-command.js";
 import type { RowNode, ParseOptions } from "../../core/src/shared/types.js";
+import { checkStrict } from "../../core/src/shared/types.js";
 import { cachedOptions, externalInputs } from "../../core/src/wasm/external-inputs.js";
 import { rejectExternalSource } from "./options.js";
 
@@ -195,6 +196,7 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
       } catch { return undefined; }
     },
     tryDescribe(source, retainInputs) {
+      const result = (() => {
       try {
         const document = synchronize(source, retainInputs);
         if (!document) return undefined;
@@ -224,10 +226,16 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
           } : {})
         };
       } catch { disposeDocument(); return undefined; }
+      })();
+      if(result)checkStrict(result.summary.diagnostics,options);
+      return result;
     },
     tryParse(source) {
-      try { return synchronize(source)?.snapshot(); }
+      let result: ParsedCelloDocument | undefined;
+      try { result=synchronize(source)?.snapshot(); }
       catch { disposeDocument(); return undefined; }
+      if(result)checkStrict(result.workbook.diagnostics,options);
+      return result;
     },
     tryCalculation(source) {
       try {

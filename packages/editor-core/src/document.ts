@@ -26,7 +26,6 @@ export function createEditorDocument(source: string, options: CreateEditorWorkbo
   const retained = describe?.(source, retainInputs);
   if (retained) {
     const { summary, materialize } = retained;
-    assertStrict(summary.diagnostics,options.strict);
     // External snapshots already have authoritative provenance; project
     // the editor-specific read-only metadata and host diagnostics once.
     if (summary.hasExternalSources) return { ...createEditorDocument(source, options, materialize), summary };
@@ -45,17 +44,11 @@ export function createEditorDocument(source: string, options: CreateEditorWorkbo
   }
   const candidate = backend?.(source);
   const parsed = candidate?.source === source ? candidate : parseDocument(source, createParseOptions(options));
-  assertStrict(parsed.workbook.diagnostics,options.strict);
   const sourceMap = parsed.sourceMap.sheets.length > 0 ? parsed.sourceMap : { sheets: [createImplicitSheetLocation()] };
   const diagnostics = collectEditorDiagnostics(parsed.workbook.diagnostics, sourceMap.sheets, options.readExternalSource !== undefined);
   const workbook = createEditorWorkbookFromAst(parsed.workbook);
   applyExternalSourceMetadata(workbook, sourceMap.sheets, options.readExternalSource !== undefined);
   return { source, workbook, sourceMap, diagnostics };
-}
-
-function assertStrict(diagnostics: readonly EditorDiagnostic[],strict?: boolean): void {
-  const error=strict && diagnostics.find(d=>d.severity==="error");
-  if(error)throw new Error(`Parse error: ${error.message}${error.line ? ` (line ${error.line})` : ""}`);
 }
 
 function createParseOptions(options: CreateEditorWorkbookOptions): NonNullable<Parameters<typeof parseDocument>[1]> {
