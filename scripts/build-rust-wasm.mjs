@@ -21,7 +21,7 @@ copyFileSync(resolve(target, "wasm32-unknown-unknown/release/cello_core_experime
 // independent of network access without embedding the parser/editor runtime.
 const projectionTarget = resolve(target, "standalone-projection");
 const projection = spawnSync("cargo", ["build", "--release", "--locked", "--lib", "--features", "standalone-projection", "--target", "wasm32-unknown-unknown", "--manifest-path", resolve(root, "packages/core-rust/Cargo.toml"), "--target-dir", projectionTarget], {
-  cwd: root, stdio: "inherit", env: { ...process.env, CARGO_PROFILE_RELEASE_OPT_LEVEL: "z", CARGO_PROFILE_RELEASE_STRIP: "symbols" }
+  cwd: root, stdio: "inherit", env: { ...process.env, CARGO_PROFILE_RELEASE_OPT_LEVEL: "z", CARGO_PROFILE_RELEASE_LTO: "fat" }
 });
 if (projection.error || projection.status !== 0) throw new Error("Cannot build standalone Cello projection.", { cause: projection.error });
 const generate = spawnSync(process.execPath, [resolve(root, "scripts/generate-table-view-engine.mjs")], { cwd: root, stdio: "inherit" });

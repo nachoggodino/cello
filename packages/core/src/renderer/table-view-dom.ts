@@ -4,9 +4,9 @@ import { readTableViewRows } from "./table-view-rows.js";
 import type { ViewColumnRule } from "../shared/types.js";
 
 /** Bind the same controls in standalone HTML and in the script-disabled preview. */
-export function initializeWorkbookTableViews(root: HTMLElement, encoded: string): void {
+export async function initializeWorkbookTableViews(root: HTMLElement, encoded: string): Promise<void> {
   if (root.dataset.celloViewsInitialized === "true") return;
-  const engine = createNativeViewEngine(encoded);
+  const engine = await createNativeViewEngine(encoded);
   root.querySelectorAll<HTMLElement>(".cello-sheet").forEach(sheet => initializeSheetTableView(sheet, engine));
   root.dataset.celloViewsInitialized = "true";
   root.dataset.celloProjectionEngine = "rust";

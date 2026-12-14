@@ -47,9 +47,11 @@ export interface NativeViewEngine {
   filterValid(source: string): boolean;
 }
 
-export function createNativeViewEngine(encoded: string): NativeViewEngine {
-  const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
-  const exports = new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports as unknown as ProjectionExports;
+export async function createNativeViewEngine(encoded: string): Promise<NativeViewEngine> {
+  const compressed = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+  const bytes = await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  const { instance } = await WebAssembly.instantiate(bytes);
+  const exports = instance.exports as unknown as ProjectionExports;
   function withInput<T>(bytes: Uint8Array, run: (pointer: number, length: number) => T): T {
     const pointer = exports.allocate(bytes.length);
     try {

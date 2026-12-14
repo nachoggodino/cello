@@ -1,7 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import { parse } from "../../../packages/core/src/parser/parse.js";
 import { render } from "../../../packages/core/src/renderer/render.js";
+
+async function interactiveDom(html: string): Promise<JSDOM> {
+  const dom = new JSDOM(html, {
+    runScripts: "dangerously",
+    beforeParse(window) {
+      Object.assign(window, { TextEncoder, Blob, Response, DecompressionStream });
+    }
+  });
+  await vi.waitFor(() => expect(dom.window.document.querySelector(".cello-workbook")?.getAttribute("data-cello-projection-engine")).toBe("rust"));
+  return dom;
+}
 
 describe("render", () => {
   it("keeps the original owner across a rectangular merge and renders blanks as empty text", async () => {
@@ -247,7 +258,7 @@ describe("render", () => {
       '@sheet Sales\n@view Match [default] | @where =Madrid | | @where >0.5 |\n| *Madrid* | < | 0.75[%] |\n| Madrid | < | 0.25[%] |\n| Madrid | < | "0.75" |'
     );
     expect(html).not.toContain("data-cello-values");
-    const dom = new JSDOM(html, { runScripts: "dangerously", beforeParse(window) { Object.assign(window, { TextEncoder }); } });
+    const dom = await interactiveDom(html);
     const rows = Array.from(dom.window.document.querySelectorAll<HTMLTableRowElement>("tbody tr"));
     expect(dom.window.document.querySelector(".cello-workbook")?.getAttribute("data-cello-projection-engine")).toBe("rust");
     expect(rows.map((row) => row.hidden)).toEqual([false, true, true]);
@@ -274,7 +285,7 @@ describe("render", () => {
     expect(html).toContain('class="cello-view-button" aria-pressed="false" disabled');
     expect(html).toContain('class="cello-view-select" aria-label="Saved view" disabled');
     expect(html).toContain("Filters unavailable: vertical merges");
-    const dom = new JSDOM(html, { runScripts: "dangerously", beforeParse(window) { Object.assign(window, { TextEncoder }); } });
+    const dom = await interactiveDom(html);
     expect(Array.from(dom.window.document.querySelectorAll<HTMLTableRowElement>("tbody tr")).every((row) => !row.hidden)).toBe(true);
     expect(dom.window.document.querySelector(".cello-view-count")?.textContent).toBe("2 rows");
     dom.window.close();
@@ -292,7 +303,7 @@ describe("render", () => {
         "| Bilbao | 300 |"
       ].join("\n")
     );
-    const dom = new JSDOM(html, { runScripts: "dangerously", beforeParse(window) { Object.assign(window, { TextEncoder }); } });
+    const dom = await interactiveDom(html);
     const rows = Array.from(dom.window.document.querySelectorAll<HTMLTableRowElement>("tbody tr"));
 
     expect(rows.filter((row) => !row.hidden).map((row) => row.cells[0]?.textContent)).toEqual(["1", "3", "2", "4"]);
@@ -310,7 +321,7 @@ describe("render", () => {
 
   it("updates the HTML filter while typing without modifying table cells", async () => {
     const html = await render("@sheet Sales\n| Madrid | 2 |\n| Bilbao | 3 |");
-    const dom = new JSDOM(html, { runScripts: "dangerously", beforeParse(window) { Object.assign(window, { TextEncoder }); } });
+    const dom = await interactiveDom(html);
     const document = dom.window.document;
     const trigger = document.querySelector<HTMLButtonElement>('.cello-column-filter[data-col="0"]');
     const input = document.querySelector<HTMLInputElement>(".cello-filter-popover input");
@@ -336,7 +347,7 @@ describe("render", () => {
 
   it("compares only actual numeric cells in the HTML runtime", async () => {
     const html = await render(["@sheet Values", "@view Positive [default] | @where >0 |", "| |", '| "1" |', "| TRUE |", "| 2 |"].join("\n"));
-    const dom = new JSDOM(html, { runScripts: "dangerously", beforeParse(window) { Object.assign(window, { TextEncoder }); } });
+    const dom = await interactiveDom(html);
     const rows = Array.from(dom.window.document.querySelectorAll<HTMLTableRowElement>("tbody tr"));
 
     expect(rows.filter((row) => !row.hidden).map((row) => row.cells[0]?.textContent)).toEqual(["4"]);

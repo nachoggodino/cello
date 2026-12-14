@@ -24,5 +24,5 @@ export const WORKBOOK_SCRIPT = `    (() => {
     });
     activateSheet(tabs.find((tab) => tab.classList.contains("active"))?.getAttribute("data-sheet"));
     ${TABLE_VIEW_ENGINE_SCRIPT}
-    CelloTableViews.initializeWorkbookTableViews(root, "${TABLE_VIEW_ENGINE_WASM}");
+    void CelloTableViews.initializeWorkbookTableViews(root, "${TABLE_VIEW_ENGINE_WASM}");
     })();`;
