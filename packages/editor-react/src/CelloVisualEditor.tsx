@@ -11,7 +11,6 @@ import {
 } from "react";
 import {
   composeCellSource,
-  evaluateSemanticWorkbook,
   DEFAULT_SHEET_NAME,
   getCellAddressKey,
   getCellAt,
@@ -102,6 +101,7 @@ const inlineStrikeMarker = "~~";
 
 type GridMode = "navigate" | "edit";
 import type { ProjectEditorView } from "../../editor-core/src/execute-command.js";
+import { evaluateNativeSemanticWorkbook } from "../../editor-core/src/semantic-evaluation.js";
 
 interface InternalCelloVisualEditorProps extends Omit<SessionCelloVisualEditorProps,"session"> {
   activeSheetName: string;
@@ -126,7 +126,7 @@ export function CelloVisualEditor({
   const snapshot = useEditorSession(session);
   const getSemanticEvaluation = useCallback((source: string) => {
     if (source !== snapshot.source) return undefined;
-    return session.getSemanticEvaluation?.(snapshot.revision, evaluateSemanticWorkbook)?.then(result => result.values);
+    return session.getSemanticEvaluation?.(snapshot.revision, evaluateNativeSemanticWorkbook)?.then(result => result.values);
   }, [session, snapshot.source, snapshot.revision, snapshot.document]);
   const projectView: ProjectEditorView = useCallback((source, sheet, rules, computed) => {
     if (source !== snapshot.source) return undefined;

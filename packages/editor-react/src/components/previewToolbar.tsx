@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useState } from "react";
 import { readTableViewRows } from "../../../core/src/renderer/table-view-rows.js";
-import { parseViewFilter, projectTableView } from "../../../core/src/shared/table-view-engine.js";
+import { parseViewFilter } from "../../../core/src/shared/table-view-engine.js";
 import type { TableViewProjection } from "../../../core/src/shared/table-view-engine.js";
 import type { SheetView, ViewColumnRule, ViewSortDirection } from "../../../core/src/shared/types.js";
 import { columnLetter } from "../../../core/src/shared/utils.js";
@@ -21,7 +21,6 @@ interface PreviewSheet {
   table: ReturnType<typeof readTableViewRows>;
   columns: number;
   disabled: boolean;
-  native: boolean;
   views: SheetView[];
 }
 
@@ -83,7 +82,6 @@ function readPreviewSheets(document: Document): PreviewSheet[] {
         table: readTableViewRows(body),
         columns: (table?.tHead?.rows[0]?.cells.length ?? 1) - 1,
         disabled: Boolean(body.querySelector("[rowspan]")),
-        native: element.parentElement?.hasAttribute("data-cello-preview-revision") ?? false,
         views: element.dataset.views ? (JSON.parse(element.dataset.views) as SheetView[]) : []
       }
     ];
@@ -94,7 +92,7 @@ function PreviewFilters({ sheet, state, onChange, projectSheet }: { sheet: Previ
   const enabled = state.enabled && !sheet.disabled;
   const projection = useMemo(() => {
     const rules = enabled ? state.columns : [];
-    return projectSheet?.(sheet.index, rules) ?? (sheet.native ? undefined : projectTableView(sheet.table.rows, rules));
+    return projectSheet?.(sheet.index, rules);
   }, [enabled, sheet, state.columns, projectSheet]);
   useLayoutEffect(() => {
     if (!sheet.disabled && projection) sheet.table.apply(projection);
