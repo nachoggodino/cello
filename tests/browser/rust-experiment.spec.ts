@@ -215,6 +215,9 @@ test("Rust renders hosted and downloadable HTML", async ({ page }) => {
   expect(Number(workbookTransfers)).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
   await expect(page.getByRole("gridcell", { name: "B2", exact: true })).toContainText("€0.33");
+  await expect(page.locator("html")).toHaveAttribute("data-rust-workbook",workbookTransfers!);
+  await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
+  await expect(iframe.locator(".cello-sheet.active tbody")).toContainText("€0.33");
   const download=page.waitForEvent("download");
   await page.getByRole("button",{name:"Download HTML"}).click();
   await download;
