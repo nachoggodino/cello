@@ -60,3 +60,24 @@ try{
   assert.equal(deniedDoc.replace(0,"@sheet X"),false);
 }finally{deniedDoc.close();}
 assert.throws(()=>host.parseDocument(refusedSource,[{...denied[0],text:"unauthorized",resolvedPath:"/x"}]));
+
+const invalidDeclarations=[
+  "@sheet Native\n-> bad.csv\n| 2 |\n@sheet Good\n| 4 |",
+  "@sheet Data [csv]\n-> https://example.invalid/data.csv\n-> workbook.cel\n-> wrong.json\n@sheet Good\n| 4 |",
+  "@sheet Data [csv]\na,b\n1,2\n-> data.csv\n@sheet Good\n| 4 |",
+];
+for(const source of invalidDeclarations){
+  const expected=parseDocument(source,{readExternalSource(){throw Error("must not read invalid source");}});
+  assert.deepEqual(host.externalRequests(source),[]);
+  assert.deepEqual(host.parseDocument(source),expected,source);
+  const native=spawnSync("packages/core-rust/target/release/cello-document",["parse"],{input:source,encoding:"utf8"});
+  assert.equal(native.status,0,native.stderr);
+  assert.deepEqual(JSON.parse(native.stdout),expected,source);
+}
+const duplicate="@sheet Data [csv]\n-> data.csv\n-> second.csv\n@sheet Good\n| 4 |";
+assert.deepEqual(host.externalRequests(duplicate),["data.csv"]);
+const duplicateExpected=parseDocument(duplicate,{readExternalSource(path){assert.equal(path,"data.csv");return "amount\n2\n";}});
+assert.deepEqual(host.parseDocument(duplicate,[{path:"data.csv",resolvedPath:duplicateExpected.dependencies[0].resolvedPath,text:"amount\n2\n"}]),duplicateExpected);
+const absentDuplicate=parseDocument(duplicate,{readExternalSource(path){assert.equal(path,"data.csv");throw Error("missing");}});
+assert.deepEqual(host.parseDocument(duplicate,[{path:"data.csv",error:"missing"}]),absentDuplicate);
+console.log("Invalid external declarations recover with exact maps and no unauthorized host requests.");

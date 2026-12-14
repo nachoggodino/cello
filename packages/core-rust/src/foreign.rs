@@ -111,7 +111,11 @@ pub fn external_path(line: &str) -> Option<&str> {
 
 pub(crate) fn validate_external_path(format: Format,path:&str)->Result<(),&'static str>{
     let lower = path.to_ascii_lowercase();
-    if path.contains("://") || lower.ends_with(".cel") { return Err("unsupported external path"); }
+    if format==Format::Native{return Err("External sources require an explicit raw-data sheet format.");}
+    if path.split_once("://").is_some_and(|(scheme,_)|scheme.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)&&scheme.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'+'|b'.'|b'-'))){
+        return Err("Network URLs are not supported.");
+    }
+    if lower.ends_with(".cel"){return Err("External Cello workbooks are not supported.");}
     let valid_extension = match format {
         Format::Native => false,
         Format::Markdown => lower.ends_with(".md") || lower.ends_with(".markdown"),
@@ -120,7 +124,7 @@ pub(crate) fn validate_external_path(format: Format,path:&str)->Result<(),&'stat
         Format::Delimited { alias: Some("tsv"), .. } => lower.ends_with(".tsv"),
         Format::Delimited { .. } => [".txt", ".csv", ".tsv"].iter().any(|e| lower.ends_with(e)),
     };
-    if !valid_extension { return Err("external format mismatch"); }
+    if !valid_extension { return Err("External source extension does not match a supported raw-data format."); }
     Ok(())
 }
 

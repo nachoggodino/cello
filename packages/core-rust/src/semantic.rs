@@ -439,6 +439,10 @@ fn unclosed_quote(sheet:&str,line:usize)->Diagnostic<'_>{
     Diagnostic{code:"foreign-format-error",message:"Unclosed quoted field. Multiline delimited fields are unsupported.".into(),location:DiagnosticLocation::ForeignRow{sheet,line}}
 }
 
+fn external_error<'a>(sheet:&'a str,line:usize,path:&'a str,message:&str)->Diagnostic<'a>{
+    Diagnostic{code:"external-source-error",message:format!("Failed to load external sheet source \"{path}\": {message}"),location:DiagnosticLocation::External{sheet,line,path}}
+}
+
 fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[ExternalFailure<'a>],mut requests:Option<&mut Vec<&'a str>>)->Result<Workbook<'a>,&'static str>{
     let mut book = Workbook { sheets: Vec::new(), aliases: Vec::new(), diagnostics: Vec::new() };
     let mut headers: Vec<Header<'_>> = Vec::new();
@@ -446,6 +450,7 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
     let mut json_buffers: Vec<Vec<&'a str>> = Vec::new();
     let mut sheet_lines = Vec::new();
     let mut alias_lines = Vec::new();
+    let mut accepted_external=false;
     for (line_index, raw_line) in source.split('\n').enumerate() {
         let line = trim(raw_line);
         if line.starts_with("//") { continue; }
@@ -471,6 +476,7 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
             book.sheets.push(sheet);
             sheet_lines.push(Some(line_index + 1));
             json_buffers.push(Vec::new());
+            accepted_external=false;
             headers.clear();
             previous.clear();
             continue;
@@ -488,22 +494,33 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
         if book.sheets.is_empty() { book.sheets.push(new_sheet("Sheet1")); sheet_lines.push(None); json_buffers.push(Vec::new()); }
         let sheet = book.sheets.last_mut().unwrap();
         if let Some(path) = external_path(line) {
-            if sheet.format == Format::Native || sheet.external || !sheet.rows.is_empty() || !json_buffers.last().unwrap().is_empty() { return Err("invalid external declaration"); }
-            sheet.external = true;
+            // A rejected arrow still marks this source region read-only,
+            // but does not prevent subsequent independent declarations.
+            sheet.external=true;
+            let number=line_index+1;
+            let rejection=if sheet.format==Format::Native{
+                Some("External sources require an explicit raw-data sheet format.")
+            }else if !sheet.rows.is_empty(){
+                Some("External sheet source (-> path) must appear before any rows in a sheet.")
+            }else if accepted_external{
+                Some("A sheet may declare only one external source.")
+            }else{crate::foreign::validate_external_path(sheet.format,path).err()};
+            if let Some(message)=rejection{
+                book.diagnostics.push(external_error(sheet.name,number,path,message));
+                continue;
+            }
             if let Some(paths)=requests.as_deref_mut(){
-                crate::foreign::validate_external_path(sheet.format,path)?;
+                accepted_external=true;
                 paths.push(path);
                 continue;
             }
-            crate::foreign::validate_external_path(sheet.format,path)?;
             if let Some(failure)=failures.iter().find(|f|f.path==path){
-                book.diagnostics.push(Diagnostic{
-                    code:"external-source-error",
-                    message:format!("Failed to load external sheet source \"{path}\": {}",failure.message),
-                    location:DiagnosticLocation::External{sheet:sheet.name,line:line_index+1,path},
-                });
+                // No capability is different from a failed authorized read.
+                accepted_external=failure.message!="This host did not provide external-source file access.";
+                book.diagnostics.push(external_error(sheet.name,number,path,failure.message));
                 continue;
             }
+            accepted_external=true;
             let input = external_text(sheet.format, path, external)?;
             if sheet.format == Format::Json { json_buffers.last_mut().unwrap().push(input.text); continue; }
             let mut total = 0usize;
@@ -519,7 +536,7 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
             continue;
         }
         if sheet.format != Format::Native {
-            if sheet.external { return Err("mixed external and inline rows"); }
+            if accepted_external { return Err("mixed external and inline rows"); }
             if sheet.format == Format::Json { json_buffers.last_mut().unwrap().push(raw_line); continue; }
             if let Some((values,unclosed)) = fields(sheet.format, raw_line)? {
                 if unclosed {book.diagnostics.push(unclosed_quote(sheet.name,line_index+1));}
@@ -882,6 +899,10 @@ impl Workbook<'_> {
         out.push_str(r#","views":"#);
         array(out,&sheet.views,|out,_,view|view.write_json(out));
         out.push('}');
+    }
+
+    pub(crate) fn external_rejected(&self,line:usize)->bool{
+        self.diagnostics.iter().any(|d|matches!(d.location,DiagnosticLocation::External{line:at,..} if at==line))
     }
 
     pub(crate) fn summary_json(&self)->String{

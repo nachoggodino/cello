@@ -123,3 +123,11 @@ assert.equal((await failedValidation.finish()).valid,false);
 assert.equal(failedReads,6);
 assert.deepEqual(runtime.parseDocument(failedSources),cello.parseDocument(failedSources));
 assert.throws(()=>runtime.parse(failedSources,{strict:true}),/This host did not provide external-source file access/);
+
+const invalidThenValid="@sheet Invalid [csv]\n-> https://example.invalid/data.csv\n-> bad.cel\n@sheet Valid [csv]\n-> good.csv\n@sheet Report\n| =SUM(Valid!amount[*]) |";
+let validOnly=0;
+const validOptions={baseDir:"/workspace",readExternalSource(path){assert.equal(path,"good.csv");validOnly++;return "amount\n2\n3\n";}};
+assert.deepEqual(runtime.parseDocument(invalidThenValid,validOptions),cello.parseDocument(invalidThenValid,validOptions));
+assert.equal(validOnly,2);
+assert.equal((await runtime.evaluate(invalidThenValid,validOptions)).sheets[2].rows[0].cells[0].computed,5);
+assert.equal(validOnly,3);

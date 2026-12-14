@@ -35,7 +35,7 @@ struct SheetLocation {
     views: Vec<ViewLocation>,
     format: Format,
     name: String,
-    external: Option<ExternalLocation>,
+    external: Vec<ExternalLocation>,
 }
 
 #[derive(Debug)]
@@ -93,14 +93,14 @@ pub(crate) fn parse_document_with_resolutions<'a>(source:&'a str,external:&[Exte
             let name_start = start + width(line) - width(line.trim_start_matches(ws)) + width(trimmed) - width(body) + width(raw_name) - width(raw_name.trim_start_matches(ws));
             sheets.push(SheetLocation {
                 span, declaration: Some(Declaration { line: index + 1, span, name: Span { start: name_start, end: name_start + width(name) } }),
-                rows: Vec::new(), defaults: None, views: Vec::new(), format: semantic::sheet_format(body)?, name: name.to_owned(), external: None,
+                rows: Vec::new(), defaults: None, views: Vec::new(), format: semantic::sheet_format(body)?, name: name.to_owned(), external: Vec::new(),
             });
             defaults.clear();
             continue;
         }
         if semantic::alias_declaration(trimmed).is_some() { continue; }
         if sheets.is_empty() {
-            sheets.push(SheetLocation { span: Span { start: 0, end: 0 }, declaration: None, rows: Vec::new(), defaults: None, views: Vec::new(), format: Format::Native, name: "Sheet1".into(), external: None });
+            sheets.push(SheetLocation { span: Span { start: 0, end: 0 }, declaration: None, rows: Vec::new(), defaults: None, views: Vec::new(), format: Format::Native, name: "Sheet1".into(), external: Vec::new() });
         }
         let sheet = sheets.last_mut().unwrap();
         // Malformed native header/default directives produce a warning but
@@ -130,9 +130,9 @@ pub(crate) fn parse_document_with_resolutions<'a>(source:&'a str,external:&[Exte
         }
         sheet.span.end = end;
         if let Some(path) = external_path(trimmed) {
-            let resolved=if failures.iter().any(|failure|failure.path==path){None}
+            let resolved=if workbook.external_rejected(index+1){None}
                 else{Some(external_text(sheet.format,path,external)?.resolved_path.to_owned())};
-            sheet.external = Some(ExternalLocation { path: path.into(), resolved, line: index + 1, span });
+            sheet.external.push(ExternalLocation { path: path.into(), resolved, line: index + 1, span });
             continue;
         }
         if sheet.format != Format::Native {
@@ -251,7 +251,7 @@ impl Document<'_> {
         out.push_str(r#"]},"dependencies":["#);
         let mut first = true;
         for sheet in &self.sheets {
-            if let Some(external) = &sheet.external {
+            for external in &sheet.external {
                 let Some(resolved)=&external.resolved else{continue;};
                 if !first { out.push(','); }
                 first = false;
@@ -279,7 +279,7 @@ impl Document<'_> {
         let sheet=&self.sheets[index];
         out.push_str(r#"{"sheetSpan":"#);
         span_json(out,Span{start:sheet.span.start,end:end.unwrap_or(sheet.span.end)},offset);
-        out.push_str(if sheet.external.is_some() { r#","editable":false,"format":"# } else { r#","editable":true,"format":"# });
+        out.push_str(if !sheet.external.is_empty() { r#","editable":false,"format":"# } else { r#","editable":true,"format":"# });
         sheet.format.write_json(out);
         out.push_str(r#","views":["#);
         for (j, view) in sheet.views.iter().enumerate() {
@@ -292,7 +292,8 @@ impl Document<'_> {
             out.push('}');
         }
         out.push_str(r#"],"externalSources":["#);
-        if let Some(external) = &sheet.external {
+        for (i,external) in sheet.external.iter().enumerate() {
+            if i>0{out.push(',');}
             out.push_str(r#"{"path":"#); string(out, &external.path);
             write!(out, r#","line":{},"lineSpan":"#, external.line+lines).unwrap();
             span_json(out, external.span,offset);
@@ -391,7 +392,7 @@ fn format_document(doc: &Document<'_>, layout: Layout, range: Option<(usize, usi
     let originals: Vec<_> = source.split_inclusive('\n').collect();
     let mut locations: Vec<Option<&RowLocation>> = vec![None; originals.len()];
     for sheet in &doc.sheets {
-        if sheet.format != Format::Native || sheet.external.is_some() { continue; }
+        if sheet.format != Format::Native || !sheet.external.is_empty() { continue; }
         for row in sheet.rows.iter().chain(sheet.defaults.iter()) {
             locations[row.line - 1] = Some(row);
         }
@@ -617,7 +618,7 @@ fn byte_at_utf16(source:&str,offset:usize)->Result<usize,&'static str>{
 pub(crate) fn with_insert_row<T>(source:&str,sheet_index:usize,after:Option<usize>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
     let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;
-    if sheet.defaults.is_some() || sheet.external.is_some(){return Err("unsupported structural source");}
+    if sheet.defaults.is_some() || !sheet.external.is_empty(){return Err("unsupported structural source");}
     let count=sheet.rows.len();
     let index=match after{Some(i) if i<count=>i+1,Some(_)=>return Err("row address"),None=>count};
     let (offset,line)=if index>0{
@@ -641,7 +642,7 @@ impl Document<'_>{
     pub(crate) fn is_native_compact(&self)->bool{
         let lines:Vec<_>=self.source.split('\n').collect();
         for sheet in &self.sheets{
-            if sheet.format!=Format::Native || sheet.external.is_some(){continue;}
+            if sheet.format!=Format::Native || !sheet.external.is_empty(){continue;}
             for location in sheet.rows.iter().chain(sheet.defaults.iter()){
                 let Some(raw)=lines.get(location.line-1)else{return false;};
                 let line=raw.strip_suffix('\r').unwrap_or(raw);
@@ -693,7 +694,7 @@ pub(crate) fn with_save_view<T>(source:&str,index:usize,name:&str,rules:&[crate:
     let view=crate::views::parse_view(&emitted)?.ok_or("invalid saved view")?;
     let mut doc=parse_document(source)?;
     let sheet=doc.sheets.get(index).ok_or("sheet address")?;
-    if sheet.external.is_some(){return Err("external sheet");}
+    if !sheet.external.is_empty(){return Err("external sheet");}
     let ending=if source.contains("\r\n"){"\r\n"}else{"\n"};
     let anchor=sheet.views.last().map(|v|(v.row.span.end,v.row.line)).or_else(||sheet.declaration.as_ref().map(|d|(d.span.end,d.line)));
     let (byte,line,patch)=if let Some((offset,line))=anchor{
@@ -738,7 +739,7 @@ pub(crate) fn with_row_modifiers<T>(source:&str,addresses:&[(usize,usize,usize)]
 pub(crate) fn with_default_edit<T>(source:&str,index:usize,col:usize,replacement:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
     let sheet=doc.sheets.get(index).ok_or("sheet address")?;
-    if sheet.format!=Format::Native||sheet.external.is_some(){return Err("native default required");}
+    if sheet.format!=Format::Native||!sheet.external.is_empty(){return Err("native default required");}
     let header=sheet.rows.iter().find(|r|r.kind=="header").ok_or("explicit header required")?;
     let sheet_start=byte_at_utf16(source,sheet.span.start)?;
     let sheet_end=byte_at_utf16(source,sheet.span.end)?;
@@ -797,7 +798,7 @@ pub(crate) fn with_geometry_edit<T>(source:&str,si:usize,ri:usize,ci:usize,repla
 pub(crate) fn with_header_command<T>(source:&str,index:usize,columns:&[usize],op:&str,key:&str,value:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
     let sheet=doc.sheets.get(index).ok_or("sheet address")?;
-    if sheet.format!=Format::Native||sheet.external.is_some()||columns.is_empty(){return Err("native sheet required");}
+    if sheet.format!=Format::Native||!sheet.external.is_empty()||columns.is_empty(){return Err("native sheet required");}
     let has_header=sheet.rows.iter().any(|r|r.kind=="header");
     let insertion=if !has_header{
         if sheet.defaults.is_some(){return Err("header insertion with defaults");}
@@ -867,7 +868,7 @@ pub(crate) fn with_sheet_layout<T>(source:&str,index:usize,columns:Option<Option
 pub(crate) fn with_rename<T>(source:&str,sheet_index:usize,name:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
     let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;
-    if sheet.external.is_some(){return Err("external sheet");}
+    if !sheet.external.is_empty(){return Err("external sheet");}
     let name=name.trim_matches(ws);
     doc.workbook.expect_rename(sheet_index,name)?;
     if sheet.name==name{return finish(source.to_owned(),&doc.workbook);}
@@ -887,7 +888,7 @@ pub(crate) fn with_rename<T>(source:&str,sheet_index:usize,name:&str,layout:Layo
 pub(crate) fn with_insert_column<T>(source:&str,sheet_index:usize,after:Option<usize>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
     let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;
-    if sheet.defaults.is_some()||sheet.external.is_some()||!sheet.views.is_empty(){return Err("unsupported column source");}
+    if sheet.defaults.is_some()||!sheet.external.is_empty()||!sheet.views.is_empty(){return Err("unsupported column source");}
     doc.workbook.expect_insert_column(sheet_index,after)?;
     let mut patches=Vec::with_capacity(sheet.rows.len());
     for row in &sheet.rows{
@@ -922,7 +923,7 @@ impl Document<'_>{
 
 pub(crate) fn with_append_sheet<T>(source:&str,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_document(source)?;
-    if doc.sheets.is_empty()||doc.sheets.iter().any(|s|s.external.is_some()){return Err("unsupported sheet addition");}
+    if doc.sheets.is_empty()||doc.sheets.iter().any(|s|!s.external.is_empty()){return Err("unsupported sheet addition");}
     let name=doc.workbook.next_sheet_name();
     doc.workbook.expect_append_sheet(&name)?;
     let ending=if source.contains("\r\n"){"\r\n"}else{"\n"};
