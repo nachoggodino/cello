@@ -161,7 +161,10 @@ export async function createCelloRuntime(bytes: BufferSource) {
       } finally { document.close(); }
     },
     createEditorSession(options: Omit<CreateEditorSessionOptions, "experimentalBackend">) {
-      const backend = createRustCommandBackend(host, options);
+      const backend = createRustCommandBackend(host, {
+        ...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
+        ...(options.readExternalSource === undefined ? {} : { readExternalSource: options.readExternalSource })
+      });
       try {
         const session = createEditorSession({ ...options, experimentalBackend: backend });
         return { session, dispose: () => backend.dispose() };
