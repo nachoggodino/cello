@@ -141,8 +141,9 @@ console.log("Calculation transfer bytes: "+JSON.stringify(transfer));
   const owner=createCalculationOwner();
   // Compact 300-row input exercises the row-block boundary, and Unicode,
   // numeric and text typing must come from the canonical parser.
-  const source=createFormulaWorkbook(300).replaceAll(" | ","|").replaceAll("| ","|").replaceAll(" |","|");
+  const source=createFormulaWorkbook(300).replaceAll(" | ","|").replaceAll("| ","|").replaceAll(" |","|").replace(/^@header\|/m,"@header |");
   const rs=host.open(source,true);
+  assert.equal(rs.parsedBlocks,3,"fixture must exercise actual row-block storage");
   let transferred=0;
   try {
     assert.equal(rs.calculationDelta(0),undefined);
@@ -165,7 +166,7 @@ console.log("Calculation transfer bytes: "+JSON.stringify(transfer));
     }
     assert.equal(owner.builds,1);
     assert.equal(owner.updates,5);
-    assert.equal(rs.editToken(rs.revision,0,1,0,"=1+1"),true);
+    assert.equal(rs.editToken(rs.revision,0,1,1,"=1+1"),true);
     assert.equal(rs.calculationDelta(rs.revision-1),undefined);
     assert.equal(rs.undo(rs.revision),true);
     assert.equal(rs.calculationDelta(rs.revision-1),undefined);
