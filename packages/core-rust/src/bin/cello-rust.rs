@@ -1,6 +1,6 @@
 //! Native CLI for the canonical Rust core. Filesystem authority is restricted
 //! to explicit CLI arguments; formulas cross the host boundary as an AST.
-use cello_core_experiment::{document::{parse_document,format_native},semantic::parse,Layout};
+use cello_core_experiment::{document::{parse_document,format_verified},semantic::parse,Layout};
 use std::{env,fs,io::{self,BufRead,BufReader,Read,Write},path::Path,process::{ExitCode,Command,Stdio}};
 
 const HELP:&str="Usage: cello-rust version | parse <file.cel> | document <file.cel> | evaluate <file.cel> | validate <file.cel> | render <file.cel> | render-body <file.cel> | validate-structure <file.cel> | format <file.cel> --check | format <file.cel> -o <new-file.cel> [--compact]\nFormula evaluation requires the HyperFormula host. Native format output files must not exist.\n";
@@ -132,9 +132,7 @@ fn run(args:&[String],out:&mut impl Write)->Result<u8,Box<dyn std::error::Error>
             return Ok(u8::from(!valid));
         }
         "format"=>{
-            let formatted=format_native(&source,if compact{Layout::Compact}else{Layout::Pretty},None)?;
-            // Formatting is never allowed to change the semantic AST.
-            if parse(&source)?!=parse(&formatted)?{return Err("format semantic postcondition failed".into());}
+            let formatted=format_verified(&source,if compact{Layout::Compact}else{Layout::Pretty})?;
             if check{
                 let changed=formatted!=source;
                 writeln!(out,"{}: {}",if changed{"Needs formatting"}else{"Already formatted"},fs::canonicalize(path)?.display())?;

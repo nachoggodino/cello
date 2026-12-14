@@ -5,7 +5,7 @@ import type { ParseOptions, RenderOptions, WorkbookAst } from "./shared/types.js
 import { evaluateOwned } from "./evaluator/evaluate.js";
 import { validateDiagnostics } from "./validator/validate.js";
 import type { ValidateOptions } from "./validator/validate.js";
-import { renderWorkbookHtml } from "./renderer/render.js";
+import { renderWorkbookHtml, renderOwnedWorkbookHtml } from "./renderer/render.js";
 import { createWasmHost } from "./wasm/host.js";
 import { createRustCommandBackend } from "../../editor-core/src/rust-backend.js";
 import { createEditorSession } from "../../editor-core/src/session.js";
@@ -32,17 +32,16 @@ export async function createCelloRuntime(bytes: BufferSource) {
     return parseDocument(source, options).workbook;
   }
   function formatSource(source: string, options: FormatSourceOptions = {}): string {
-    let candidate: string | undefined;
     if (options.range === undefined) {
-      try { candidate = host.formatSource(source, options.layout ?? "compact"); }
+      try { return host.formatSource(source, options.layout ?? "compact"); }
       catch { /* Preserve reference behavior for unsupported regions. */ }
     }
-    candidate ??= referenceFormatSource(source, options);
+    const candidate = referenceFormatSource(source, options);
     if (candidate === source) return source;
     // The formatting contract never permits loss of a source cell, even when
     // the reference formatter has to handle incomplete or unsupported syntax.
     const optionsForCheck = { readExternalSource: () => "" };
-    if (JSON.stringify(parse(source, optionsForCheck)) !== JSON.stringify(parse(candidate, optionsForCheck))) {
+    if (JSON.stringify(referenceParseDocument(source, optionsForCheck).workbook) !== JSON.stringify(referenceParseDocument(candidate, optionsForCheck).workbook)) {
       throw new Error("Formatting changed workbook semantics, so the source change was discarded.");
     }
     return candidate;
@@ -62,7 +61,7 @@ export async function createCelloRuntime(bytes: BufferSource) {
       try {
         const workbook = canParse(options) ? backend.tryWorkbook(source) : undefined;
         if (!workbook) return (await renderWorkbookHtml(source, options, true)).html;
-        return (await renderWorkbookHtml(workbook, options, true, (evaluated, interactive, hosted) =>
+        return (await renderOwnedWorkbookHtml(workbook, options, true, (evaluated, interactive, hosted) =>
           backend.tryRender(source, computedCellValues(evaluated), interactive, hosted))).html;
       } finally { backend.dispose(); }
     },

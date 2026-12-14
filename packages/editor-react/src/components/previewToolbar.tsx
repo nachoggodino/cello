@@ -192,6 +192,7 @@ function PreviewColumnPicker({ columns, index, onChange }: { columns: number; in
     <label>
       Column
       <select
+        aria-label="Column"
         value={index}
         onChange={(event) => {
           onChange(Number(event.target.value));

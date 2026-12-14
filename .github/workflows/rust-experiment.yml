@@ -81,6 +81,8 @@ jobs:
         run: node tests/performance/rust-hf-bridge.mjs
       - name: Expanded native command parity
         run: node tests/performance/rust-command-parity.mjs
+      - name: Real published runtime and editor session performance
+        run: node tests/performance/rust-runtime.mjs
       - name: Native parser edge-case parity
         run: node tests/performance/rust-parser-edges.mjs
       - name: Sheet-granularity incremental parsing

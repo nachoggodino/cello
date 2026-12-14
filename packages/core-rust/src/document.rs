@@ -349,7 +349,22 @@ fn emit_block(block: &mut Vec<FormatRow<'_>>, output: &mut String, layout: Layou
 
 /// Format only rows recognized by the semantic parser and source map.
 pub fn format_native(source: &str, layout: Layout, range: Option<(usize, usize)>) -> Result<String, &'static str> {
-    let doc = parse_document(source)?;
+    format_document(&parse_document(source)?, layout, range)
+}
+
+/// Public formatting verifies semantics inside Rust instead of exporting two
+/// full ASTs to the host merely to compare them.
+pub fn format_verified(source: &str, layout: Layout) -> Result<String, &'static str> {
+    let before = parse_document(source)?;
+    let output = format_document(&before, layout, None)?;
+    if output != source && semantic::parse(&output)? != before.workbook {
+        return Err("format semantic postcondition failed");
+    }
+    Ok(output)
+}
+
+fn format_document(doc: &Document<'_>, layout: Layout, range: Option<(usize, usize)>) -> Result<String, &'static str> {
+    let source = doc.source;
     let originals: Vec<_> = source.split_inclusive('\n').collect();
     let mut locations: Vec<Option<&RowLocation>> = vec![None; originals.len()];
     for sheet in &doc.sheets {

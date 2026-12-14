@@ -1,4 +1,4 @@
-import { evaluate } from "../evaluator/evaluate.js";
+import { evaluate, evaluateOwned } from "../evaluator/evaluate.js";
 import { resolveWorkbookIdentity } from "../shared/identity.js";
 import { parse } from "../parser/parse.js";
 import { CELLO_HEADING_STYLES, CELLO_INLINE_STYLES, CELLO_TONE_COLORS, CELLO_TONE_NAMES, formatDisplayValue } from "../shared/display.js";
@@ -36,8 +36,18 @@ export type RenderBodyBackend = (workbook: WorkbookAst, interactive: boolean, ho
 export async function renderWorkbookHtml(input: string | RenderWorkbook, options: RenderOptions, embedScript: boolean, bodyBackend?: RenderBodyBackend) {
   const parseOptions = getRenderParseOptions(options);
   const parsed = typeof input === "string" ? parse(input, parseOptions) : normalizeRenderWorkbook(input);
+  return renderPreparedWorkbookHtml(parsed, options, embedScript, bodyBackend, typeof input === "string");
+}
+
+/** The transient Rust AST belongs exclusively to this render. */
+export function renderOwnedWorkbookHtml(workbook: WorkbookAst, options: RenderOptions, embedScript: boolean, bodyBackend?: RenderBodyBackend) {
+  return renderPreparedWorkbookHtml(workbook, options, embedScript, bodyBackend, true);
+}
+
+async function renderPreparedWorkbookHtml(parsed: WorkbookAst, options: RenderOptions, embedScript: boolean, bodyBackend: RenderBodyBackend | undefined, owned: boolean) {
+  const parseOptions = getRenderParseOptions(options);
   const shouldEvaluate = options.evaluate !== false && workbookHasFormulas(parsed);
-  const evaluated = shouldEvaluate ? await evaluate(parsed, parseOptions) : parsed;
+  const evaluated = shouldEvaluate ? await (owned ? evaluateOwned : evaluate)(parsed, parseOptions) : parsed;
   const identity = resolveWorkbookIdentity(evaluated);
   if (identity.ambiguous) {
     throw new Error("Cannot render a workbook with ambiguous sheet or alias identities.");

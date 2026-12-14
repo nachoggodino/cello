@@ -172,23 +172,21 @@ function initializeCustomControls(frame: HTMLIFrameElement): void {
 }
 
 async function renderDefaultPreview(session: EditorSession, source: string, revision: number, renderOptions: RenderOptions | undefined, embedScript: boolean) {
-  const { renderWorkbookHtml } = await import("../../core/src/renderer/render.js");
+  const { renderWorkbookHtml, renderOwnedWorkbookHtml } = await import("../../core/src/renderer/render.js");
   const sessionOptions = session.getDocumentOptions();
   const ast = renderOptions?.strict !== true && renderOptions?.baseDir === undefined && renderOptions?.readExternalSource === undefined
     ? session.getSemanticWorkbook?.(revision)
     : undefined;
   let project: ProjectPreviewSheet | undefined;
-  const result = await renderWorkbookHtml(
-    ast ?? source,
-    {
-      ...(sessionOptions.baseDir === undefined ? {} : { baseDir: sessionOptions.baseDir }),
-      ...(sessionOptions.readExternalSource === undefined ? {} : { readExternalSource: sessionOptions.readExternalSource }),
-      ...(sessionOptions.strict === undefined ? {} : { strict: sessionOptions.strict }),
-      ...renderOptions,
-      interactive: true
-    },
-    embedScript,
-    ast ? (workbook, interactive, hosted) => {
+  const options = {
+    ...(sessionOptions.baseDir === undefined ? {} : { baseDir: sessionOptions.baseDir }),
+    ...(sessionOptions.readExternalSource === undefined ? {} : { readExternalSource: sessionOptions.readExternalSource }),
+    ...(sessionOptions.strict === undefined ? {} : { strict: sessionOptions.strict }),
+    ...renderOptions,
+    interactive: true
+  };
+  const result = ast
+    ? await renderOwnedWorkbookHtml(ast, options, embedScript, (workbook, interactive, hosted) => {
       if (!session.isCurrentRevision(revision)) return undefined;
       const computed = computedCellValues(workbook);
       const html = session.renderBody?.(source, computed, interactive, hosted);
@@ -198,7 +196,7 @@ async function renderDefaultPreview(session: EditorSession, source: string, revi
           : undefined;
       }
       return html;
-    } : undefined
-  );
+    })
+    : await renderWorkbookHtml(source, options, embedScript);
   return { ...result, ...(project ? { project } : {}) };
 }
