@@ -1132,21 +1132,25 @@ pub(crate) fn with_append_sheet<T>(source:&str,external:&crate::foreign::Documen
 pub(crate) fn with_remove_sheet<T>(source:&str,external:&crate::foreign::DocumentInputs,index:usize,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_owned_inputs(source,external)?;
     let sheet=doc.sheets.get(index).ok_or("sheet address")?;
-    let start=byte_at_utf16(source,sheet.span.start)?;
+    let mut start=byte_at_utf16(source,sheet.span.start)?;
     let mut end=byte_at_utf16(source,sheet.span.end)?;
-    // Remove whole lines, not both sides of their separator. This works
-    // equally for CRLF and LF, even with no blank line between sheets.
+    // Consume separators belonging to the deleted sheet, but keep a line
+    // boundary when surviving source follows it. Never join two lines.
     let ending_at=|at:usize|if source[at..].starts_with("\r\n"){2}else if source[at..].starts_with('\n'){1}else{0};
     end+=ending_at(end);
     end+=ending_at(end);
+    let aliases:String=source[start..end].split_inclusive('\n')
+        .filter(|line|semantic::alias_declaration(line.trim_matches(ws)).is_some()).collect();
+    if end==source.len()&&aliases.is_empty(){
+        while source[..start].ends_with('\n'){
+            start-=1;
+            if source[..start].ends_with('\r'){start-=1;}
+        }
+    }
     doc.workbook.expect_remove_sheet(index)?;
     let mut next=String::with_capacity(source.len()-(end-start));
     next.push_str(&source[..start]);
-    // Aliases are workbook-level declarations even inside a sheet span.
-    // Preserve them rather than deleting unrelated workbook semantics.
-    for line in source[start..end].split_inclusive('\n'){
-        if semantic::alias_declaration(line.trim_matches(ws)).is_some(){next.push_str(line);}
-    }
+    next.push_str(&aliases);
     next.push_str(&source[end..]);
     finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
