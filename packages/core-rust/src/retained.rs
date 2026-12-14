@@ -303,11 +303,7 @@ impl Session {
             return self.apply_structure(expected,|source,inputs|crate::document::with_foreign_rows(source,inputs,edits,|next,expected|verified_document(next,expected,inputs)));
         }
         if token&&edits.iter().any(|e|before.needs_row_edit(e)){
-            return self.apply_structure(expected,|source,inputs|crate::document::with_native_row_edits(source,inputs,edits,layout,|next,expected|{
-                let doc=OwnedDocument::parse_shared_inputs(next,inputs.clone())?;
-                if !doc.borrow_dependent().matches_persisted(expected){return Err("structural postcondition failed");}
-                Ok(doc)
-            }));
+            return self.apply_structure(expected,|source,inputs|crate::document::with_native_row_edits(source,inputs,edits,layout,|next,expected|verified_persisted(next,expected,inputs)));
         }
         let next=before.edit_source(edits,layout,token)?;
         if let Some(next)=next{
@@ -592,7 +588,7 @@ mod collation_cache_tests {
 
 impl Session {
     pub fn insert_row(&mut self,expected:u32,sheet:usize,after:Option<usize>,layout:Layout)->Result<(),&'static str>{
-        self.apply_structure(expected,|source,inputs|crate::document::with_insert_row(source,inputs,sheet,after,layout,|next,expected|verified_document(next,expected,inputs)))
+        self.apply_structure(expected,|source,inputs|crate::document::with_insert_row(source,inputs,sheet,after,layout,|next,expected|verified_persisted(next,expected,inputs)))
     }
 }
 
@@ -654,8 +650,14 @@ impl Session{
         self.apply_structure(expected,|source,inputs|crate::document::with_rename(source,inputs,sheet,name,layout,|next,expected|verified_document(next,expected,inputs)))
     }
     pub fn insert_column(&mut self,expected:u32,sheet:usize,after:Option<usize>,layout:Layout)->Result<(),&'static str>{
-        self.apply_structure(expected,|source,inputs|crate::document::with_insert_column(source,inputs,sheet,after,layout,|next,expected|verified_document(next,expected,inputs)))
+        self.apply_structure(expected,|source,inputs|crate::document::with_insert_column(source,inputs,sheet,after,layout,|next,expected|verified_persisted(next,expected,inputs)))
     }
+}
+
+fn verified_persisted(next:String,expected:&crate::semantic::Workbook<'_>,inputs:&std::sync::Arc<crate::foreign::DocumentInputs>)->Result<OwnedDocument,&'static str>{
+    let doc=OwnedDocument::parse_shared_inputs(next,inputs.clone())?;
+    if !doc.borrow_dependent().matches_persisted(expected){return Err("structural postcondition failed");}
+    Ok(doc)
 }
 
 fn verified_document(next:String,expected:&crate::semantic::Workbook<'_>,external:&std::sync::Arc<crate::foreign::DocumentInputs>)->Result<OwnedDocument,&'static str>{

@@ -797,8 +797,11 @@ pub(crate) fn with_native_row_edits<T>(source:&str,inputs:&crate::foreign::Docum
 /// Insert one blank row with an independently constructed expected workbook.
 pub(crate) fn with_insert_row<T>(source:&str,external:&crate::foreign::DocumentInputs,sheet_index:usize,after:Option<usize>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_owned_inputs(source,external)?;
+    if doc.sheets.is_empty()&&sheet_index==0&&after.is_none(){
+        return with_native_row_edits(source,external,&[ScalarEdit{sheet:0,row:0,col:0,replacement:""}],layout,finish);
+    }
     let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;
-    if sheet.defaults.is_some() || !sheet.external.is_empty(){return Err("unsupported structural source");}
+    if !sheet.external.is_empty(){return Err("external sheet is read only");}
     let count=sheet.rows.len();
     let index=match after{Some(i) if i<count=>i+1,Some(_)=>return Err("row address"),None=>count};
     let (offset,line)=if index>0{
@@ -1068,22 +1071,27 @@ pub(crate) fn with_rename<T>(source:&str,external:&crate::foreign::DocumentInput
 pub(crate) fn with_insert_column<T>(source:&str,external:&crate::foreign::DocumentInputs,sheet_index:usize,after:Option<usize>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_owned_inputs(source,external)?;
     let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;
-    if sheet.defaults.is_some()||!sheet.external.is_empty()||!sheet.views.is_empty(){return Err("unsupported column source");}
-    doc.workbook.expect_insert_column(sheet_index,after)?;
-    let mut patches=Vec::with_capacity(sheet.rows.len());
-    for row in &sheet.rows{
+    if !sheet.external.is_empty(){return Err("external sheet is read only");}
+    let views=doc.workbook.expect_insert_column(sheet_index,after)?;
+    let mut patches=Vec::with_capacity(sheet.rows.len()+views.len()+1);
+    for row in sheet.rows.iter().chain(sheet.defaults.iter()){
+        if row.cells.iter().any(|c|c.origin=="default-derived"){return Err("structural default provenance");}
         let start=byte_at_utf16(source,row.span.start)?;
         let end=byte_at_utf16(source,row.span.end)?;
         let line=&source[start..end];
         let first=line.find('|').ok_or("missing pipe")?;
         let prefix=line[..first].trim_matches(ws);
         let mut tokens:Vec<_>=line[first+1..].trim_end_matches(ws).strip_suffix('|').ok_or("missing closing pipe")?.split('|').map(|s|s.trim_matches(ws)).collect();
-        let i=after.map_or(tokens.len(),|i|i+1);
-        if i>tokens.len(){return Err("column source address");}
+        let i=after.map_or(tokens.len(),|i|(i+1).min(tokens.len()));
         tokens.insert(i,"");
         let text=format!("{}| {} |",if prefix.is_empty(){String::new()}else{format!("{prefix} ")},tokens.join(" | "));
         patches.push((start,end,text));
     }
+    for (index,text) in views{
+        let row=&sheet.views.get(index).ok_or("view source address")?.row;
+        patches.push((byte_at_utf16(source,row.span.start)?,byte_at_utf16(source,row.span.end)?,text));
+    }
+    patches.sort_unstable_by_key(|p|p.0);
     let mut next=String::with_capacity(source.len()+patches.len()*3);
     let mut cursor=0;
     for (start,end,text) in patches{

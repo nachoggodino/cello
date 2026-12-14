@@ -1295,8 +1295,8 @@ impl<'a> Workbook<'a> {
     pub(crate) fn matches_persisted(&self,other:&Self)->bool{
         self.aliases==other.aliases&&self.diagnostics==other.diagnostics&&self.sheets.len()==other.sheets.len()&&
         self.sheets.iter().zip(&other.sheets).all(|(a,b)|{
-            a.name==b.name&&a.format==b.format&&a.external==b.external&&a.layout_columns==b.layout_columns&&a.layout_rows==b.layout_rows&&a.views==b.views&&
-            a.columns.iter().filter_map(|c|c.default).eq(b.columns.iter().filter_map(|c|c.default))&&
+            a.name==b.name&&a.format==b.format&&a.external==b.external&&a.layout_columns==b.layout_columns&&a.layout_rows==b.layout_rows&&
+            a.views.len()==b.views.len()&&a.views.iter().zip(&b.views).all(|(v,w)|v.same_rules(w))&&
             (0..a.columns.len().max(b.columns.len())).all(|i|a.columns.get(i).and_then(|c|c.default)==b.columns.get(i).and_then(|c|c.default))&&
             a.rows.len()==b.rows.len()&&a.rows.iter().zip(&b.rows).all(|(r,s)|{
                 r.header==s.header&&r.modifiers==s.modifiers&&r.cells.len()==s.cells.len()&&
@@ -1669,17 +1669,9 @@ impl<'a> Workbook<'a> {
     pub(crate) fn expect_insert_row(&mut self,sheet_index:usize,index:usize,line:usize)->Result<usize,&'static str>{
         if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
         let sheet=self.sheets.get_mut(sheet_index).ok_or("sheet address")?;
-        if sheet.format!=Format::Native || sheet.external || sheet.columns.iter().any(|h|h.default.is_some()) ||
-            sheet.rows.iter().enumerate().any(|(i,r)|r.cells.iter().any(|c|c.rowspan>1 && i<index && i+c.rowspan>index)){
-            return Err("unsupported row insertion across inherited defaults or vertical merge");
-        }
+        if sheet.format!=Format::Native || sheet.external{return Err("editable native sheet required");}
         if index>sheet.rows.len(){return Err("row address");}
-        let width=sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(1).max(1);
-        // TS chooses the first differing row; adjacent identical blank rows
-        // are ambiguous when comments or whitespace are interleaved.
-        if sheet.rows.iter().any(|r|!r.header && r.modifiers.is_empty() && r.cells.len()==width && r.cells.iter().all(|c|c.raw.is_empty() && c.modifiers.is_empty())){
-            return Err("ambiguous blank row insertion");
-        }
+        let width=sheet.columns.len().max(sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(1)).max(1);
         if sheet.columns.len()<width {sheet.columns.resize(width,Header::default());}
         let cells=(0..width).map(|_|literal("","",vec![],false)).collect::<Result<Vec<_>,_>>()?;
         for s in &mut self.sheets {
@@ -1759,34 +1751,24 @@ impl<'a> Workbook<'a>{
         Ok(())
     }
 
-    pub(crate) fn expect_insert_column(&mut self,sheet:usize,after:Option<usize>)->Result<(),&'static str>{
+    pub(crate) fn expect_insert_column(&mut self,sheet:usize,after:Option<usize>)->Result<Vec<(usize,String)>,&'static str>{
         if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
         let sheet=self.sheets.get_mut(sheet).ok_or("sheet address")?;
-        if sheet.format!=Format::Native || sheet.external || !sheet.views.is_empty() || sheet.rows.is_empty() || sheet.columns.iter().any(|c|c.default.is_some()) ||
-            sheet.rows.iter().any(|r|r.cells.iter().any(|c|c.colspan!=1||c.rowspan!=1||c.kind.starts_with("merge-"))){
-            return Err("unsupported column semantics");
+        if sheet.format!=Format::Native||sheet.external{return Err("editable native sheet required");}
+        let width=sheet.columns.len().max(sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(0));
+        if width>=1024||after.is_some_and(|i|i>=width){return Err("column address");}
+        let index=|len:usize|after.map_or(len,|i|(i+1).min(len));
+        sheet.columns.insert(index(sheet.columns.len()),Header::default());
+        let mut views=Vec::new();
+        for (i,view) in sheet.views.iter_mut().enumerate(){
+            if let Some(text)=view.insert_column(after)?{views.push((i,text));}
         }
-        let max=sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(0);
-        if max==0||max>=1024||sheet.columns.len()!=max||sheet.rows.iter().any(|r|r.cells.len()!=max){return Err("ragged or oversized columns");}
-        let index=match after{Some(i) if i<max=>i+1,Some(_)=>return Err("column address"),None=>max};
-        sheet.columns.insert(index,Header::default());
-        let mut has_header=false;
         for row in &mut sheet.rows{
-            if row.header{has_header=true;}
-            // The formula source stays unchanged; only the active header
-            // mapping used by HyperFormula shifts with the inserted column.
-            if !row.header&&has_header{
-                for cell in &mut row.cells{
-                    if cell.formula.is_some(){
-                        if index>cell.formula_headers.len(){return Err("incomplete formula headers");}
-                        cell.formula_headers.insert(index,Cow::Borrowed(""));
-                    }
-                }
-            }
-            row.cells.insert(index,if row.header{header_cell(&Header::default())?}else{literal("","",vec![],false)?});
+            row.cells.insert(index(row.cells.len()),if row.header{header_cell(&Header::default())?}else{literal("","",vec![],false)?});
         }
-        Ok(())
+        Ok(views)
     }
+
 }
 
 fn radix_number(digits:&str,radix:u32)->Option<f64>{

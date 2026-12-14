@@ -182,6 +182,22 @@ pub fn parse_view(line:&str)->Result<Option<View<'_>>,&'static str>{
 }
 
 impl View<'_> {
+    fn meaningful_columns(&self)->&[Rule]{
+        let end=self.columns.iter().rposition(|r|r.filter.as_ref().is_some_and(|f|!f.is_empty())||r.sort.is_some()).map_or(0,|i|i+1);
+        &self.columns[..end]
+    }
+    pub(crate) fn same_rules(&self,other:&Self)->bool{
+        self.name==other.name&&self.default==other.default&&self.meaningful_columns()==other.meaningful_columns()
+    }
+    pub(crate) fn insert_column(&mut self,after:Option<usize>)->Result<Option<String>,&'static str>{
+        let index=after.map_or(self.columns.len(),|i|(i+1).min(self.columns.len()));
+        if index>=self.meaningful_columns().len(){return Ok(None);}
+        self.columns.insert(index,Rule{filter:None,sort:None});
+        let rules:Vec<_>=self.meaningful_columns().iter().map(|r|crate::projection::Rule{filter:r.filter.clone(),sort:r.sort.map(str::to_owned)}).collect();
+        let mut text=emit_saved_view(self.name,&rules)?;
+        if self.default{text.insert_str(6+self.name.len()," [default]");}
+        Ok(Some(text))
+    }
     pub(crate) fn write_json(&self, out: &mut String) {
         out.push_str(r#"{"name":"#); string(out, self.name);
         out.push_str(if self.default { r#","default":true,"columns":["# } else { r#","default":false,"columns":["# });

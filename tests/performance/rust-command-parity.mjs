@@ -271,6 +271,31 @@ for(const layout of ["compact","pretty"]){
 }
 console.log("Native row growth, empty-document materialization and header token commands preserve source and history.");
 
+for(const layout of ["compact","pretty"]){
+  const source="@sheet S\r\n@view All [default] | @where X | @sort desc |\r\n@header | A | B | C |\r\n| X | < |\r\n// preserve\r\n| ^ | 2 | 3 |\r\n@sheet T\r\n| 7 |";
+  const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+  ts.setSheetTableViewState("S",{enabled:false,columns:[]});
+  try{
+    for(const [command,run] of [
+      [{type:"add-column",sheetIndex:0,afterColIndex:0},()=>rs.insertColumn(rs.revision,0,0,layout)],
+      [{type:"add-row",sheetIndex:0,afterRowIndex:1},()=>rs.insertRow(rs.revision,0,1,layout)]
+    ]){
+      const expected=ts.execute(command);
+      assert.equal(expected.ok,true,expected.message);
+      assert.equal(run(),true,JSON.stringify(command));
+      assert.equal(rs.source(),expected.source);
+      assert.deepEqual(rs.workbook(),parse(expected.source));
+    }
+  }finally{rs.close();}
+  const inherited=host.open("@sheet S\n@header | A | B |\n@defaults | Pending | |\n| | 2 |");
+  try{assert.equal(inherited.insertColumn(0,0,0,layout),false);assert.equal(inherited.revision,0);}
+  finally{inherited.close();}
+  const blank=host.open("");
+  try{assert.equal(blank.insertRow(0,0,undefined,layout),true);assert.equal(blank.workbook().sheets[0].rows.length,1);}
+  finally{blank.close();}
+}
+console.log("Native structural inserts preserve ragged rows, saved rules, merges and inherited-default protections.");
+
  // Exercise the real session seam rather than only testing the WASM ABI.
  const { build } = await import("esbuild");
  const { mkdtempSync, rmSync } = await import("node:fs");
