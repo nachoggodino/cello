@@ -3,13 +3,12 @@ import { realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { evaluate, evaluateCalculation } from "../../core/src/evaluator/evaluate.js";
+import { evaluateCalculation } from "../../core/src/evaluator/evaluate.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
-import { formatSource } from "../../core/src/formatter/source-layout.js";
-import { parse } from "../../core/src/parser/parse.js";
-import { render, wrapWorkbookHtml } from "../../core/src/renderer/render.js";
+import { wrapWorkbookHtml } from "../../core/src/renderer/render.js";
+import { loadRuntime } from "./runtime.js";
 import { createInterface } from "node:readline";
-import { validate } from "../../core/src/validator/validate.js";
+import type { ValidateResult } from "../../core/src/validator/validate.js";
 import { VERSION } from "../../core/src/version.js";
 import { createNodeExternalSourceOptions } from "../../core/src/node.js";
 import { startServe } from "./serve.js";
@@ -120,20 +119,16 @@ async function runCliRequest(request: CliRequest | HelpRequest | VersionRequest,
 
   const text = await deps.readFileFn(request.inputPath, "utf8");
   const externalSourceOptions = createNodeExternalSourceOptions(resolve(request.inputPath, ".."));
-  let ast: ReturnType<typeof parse> | undefined;
-  const getAst = (): ReturnType<typeof parse> => {
-    ast ??= parse(text, externalSourceOptions);
-    return ast;
-  };
+  const runtime = await loadRuntime();
 
   const handlers: Record<NonServeCliCommand, () => Promise<number>> = {
-    parse: () => Promise.resolve(writeStdoutJson(getAst(), deps.stdoutWrite)),
-    evaluate: async () => writeStdoutJson(await evaluate(getAst()), deps.stdoutWrite),
-    format: async () => writeFormattedOutput(formatSource(text, { layout: "pretty" }), text, request, deps),
-    validate: async () => writeValidationResult(await validate(text, externalSourceOptions), deps.stdoutWrite),
+    parse: () => Promise.resolve(writeStdoutJson(runtime.parse(text, externalSourceOptions), deps.stdoutWrite)),
+    evaluate: async () => writeStdoutJson(await runtime.evaluate(text, externalSourceOptions), deps.stdoutWrite),
+    format: async () => writeFormattedOutput(runtime.formatSource(text, { layout: "pretty" }), text, request, deps),
+    validate: async () => writeValidationResult(await runtime.validate(text, externalSourceOptions), deps.stdoutWrite),
     render: async () =>
       writeCliOutput(
-        await render(text, {
+        await runtime.render(text, {
           ...externalSourceOptions,
           evaluate: request.evaluate,
           ...(request.renderFormat ? { format: request.renderFormat } : {})
@@ -254,7 +249,7 @@ function formatTerminalLink(url: string): string {
   return `\u001B]8;;${url}\u0007${url}\u001B]8;;\u0007`;
 }
 
-function writeValidationResult(value: Awaited<ReturnType<typeof validate>>, stdoutWrite: (text: string) => void): number {
+function writeValidationResult(value: ValidateResult, stdoutWrite: (text: string) => void): number {
   writeStdoutJson(value, stdoutWrite);
   return value.valid ? CLI_EXIT_CODES.success : CLI_EXIT_CODES.failure;
 }

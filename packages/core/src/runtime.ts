@@ -1,12 +1,13 @@
 import { parseDocument as referenceParseDocument } from "./parser/parse.js";
 import { formatSource as referenceFormatSource } from "./formatter/source-layout.js";
 import type { FormatSourceOptions } from "./formatter/source-layout.js";
-import type { ParseOptions, RenderOptions, WorkbookAst } from "./shared/types.js";
-import { evaluateOwned } from "./evaluator/evaluate.js";
+import type { EvaluateOptions, ParseOptions, RenderOptions, WorkbookAst } from "./shared/types.js";
+import { evaluateCalculation, evaluateOwned } from "./evaluator/evaluate.js";
 import { validateDiagnostics } from "./validator/validate.js";
 import type { ValidateOptions } from "./validator/validate.js";
 import { renderWorkbookHtml, renderOwnedWorkbookHtml, wrapWorkbookHtml } from "./renderer/render.js";
 import { createWasmHost } from "./wasm/host.js";
+import type { WasmDocument } from "./wasm/host.js";
 import { createRustCommandBackend } from "../../editor-core/src/rust-backend.js";
 import { createEditorSession } from "../../editor-core/src/session.js";
 import type { CreateEditorSessionOptions } from "../../editor-core/src/session-model.js";
@@ -46,13 +47,47 @@ export async function createCelloRuntime(bytes: BufferSource) {
     }
     return candidate;
   }
+  function open(source: string, options: ParseOptions): WasmDocument | undefined {
+    if (!canParse(options)) return undefined;
+    try { return host.open(source, true); } catch { return undefined; }
+  }
+
+  // The evaluator receives the native compact projection, not the public AST.
+  // Merge only addressed computed values and evaluation diagnostics into the
+  // requested output; validation does not need a full workbook at all.
+  async function evaluate(source: string, options: ParseOptions & EvaluateOptions = {}): Promise<WorkbookAst> {
+    const document = open(source, options);
+    if (!document) return evaluateOwned(parse(source, options), options);
+    try {
+      const ast = document.workbook();
+      const evaluated = await evaluateCalculation(document.calculation(), options);
+      for (const [sheetIndex, sheet] of evaluated.sheets.entries()) {
+        for (const row of sheet.rows) {
+          for (const cell of row.cells) {
+            if (cell.computed !== undefined) ast.sheets[sheetIndex]!.rows[row.index - 1]!.cells[cell.col - 1]!.computed = cell.computed;
+          }
+        }
+      }
+      ast.diagnostics.push(...evaluated.diagnostics);
+      return ast;
+    } finally { document.close(); }
+  }
   return {
     parseDocument,
     parse,
+    evaluate,
     formatSource,
     async validate(source: string, options: ValidateOptions = {}) {
-      const ast = parse(source, options);
-      return validateDiagnostics(options.structuralOnly ? ast : await evaluateOwned(ast, options), options);
+      const document = open(source, options);
+      if (!document) {
+        const ast = parse(source, options);
+        return validateDiagnostics(options.structuralOnly ? ast : await evaluateOwned(ast, options), options);
+      }
+      try {
+        const { diagnostics } = document.summary();
+        if (!options.structuralOnly) diagnostics.push(...(await evaluateCalculation(document.calculation(), options)).diagnostics);
+        return { valid: !diagnostics.some(d => d.severity === "error" || options.warningsAsErrors === true), diagnostics };
+      } finally { document.close(); }
     },
     async render(source: string, options: RenderOptions = {}) {
       // A render owns an isolated retained handle, so overlapping async

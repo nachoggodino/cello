@@ -32,14 +32,15 @@ export async function evaluateOwned(output: WorkbookAst, options: EvaluateOption
 }
 
 /** Evaluate the projection produced by Rust without reconstructing a workbook. */
-export async function evaluateCalculation(input: CalculationInput): Promise<CalculationInput> {
+export async function evaluateCalculation(input: CalculationInput, options: EvaluateOptions = {}): Promise<CalculationInput> {
   if (input.ambiguous) {
     recordAmbiguousIdentity(input);
+    if (options.strict) throw new Error("Formula evaluation failed: workbook identities are ambiguous.");
     return input;
   }
   if (!input.delta && input.sheets.length === 0) return input;
   const { evaluateFormulaCells } = await import("./engine.js");
-  return evaluateFormulaCells(input, {});
+  return evaluateFormulaCells(input, options);
 }
 
 function recordAmbiguousIdentity(output: CalculationWorkbook): void {

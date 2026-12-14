@@ -51,6 +51,7 @@ try{
   writeFileSync(input,"@sheet S\n| 2 | =1/3 | =SUM(A1:A1) |");
   const env={...process.env,CELLO_HOST_CLI:host};
   const expected=spawnSync(process.execPath,[host,"evaluate",input],{encoding:"utf8"});
+  assert.deepEqual(JSON.parse(ok(expected)),await evaluate(parse(readFileSync(input,"utf8"))));
   assert.deepEqual(JSON.parse(ok(run(["evaluate",input],env))),JSON.parse(ok(expected)));
   assert.equal(run(["evaluate",input],{...process.env,CELLO_HOST_CLI:""}).status,1);
   assert.deepEqual(JSON.parse(ok(run(["validate",input],env))),await validate(readFileSync(input,"utf8")));
@@ -83,6 +84,12 @@ try{
     writeFileSync(input,source);
     assert.deepEqual(JSON.parse(ok(run(["evaluate",input],env))),await evaluate(parse(source)));
     const validation=run(["validate",input],env),expectedValidation=await validate(source);
+    const npmRun=(command,...args)=>spawnSync(process.execPath,[host,command,input,...args],{encoding:"utf8"});
+    assert.deepEqual(JSON.parse(ok(npmRun("evaluate"))),await evaluate(parse(source)));
+    const npmValidation=npmRun("validate");
+    assert.equal(npmValidation.status,expectedValidation.valid?0:1,npmValidation.stderr);
+    assert.deepEqual(JSON.parse(npmValidation.stdout),expectedValidation);
+    assert.deepEqual(JSON.parse(ok(npmRun("parse"))),parse(source));
     assert.equal(validation.status,expectedValidation.valid?0:1,validation.stderr);
     assert.deepEqual(JSON.parse(validation.stdout),expectedValidation);
   }

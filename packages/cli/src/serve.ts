@@ -3,7 +3,7 @@ import { readFile, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { basename, dirname, resolve } from "node:path";
 import { spawn } from "node:child_process";
-import { render } from "../../core/src/renderer/render.js";
+import { loadRuntime } from "./runtime.js";
 
 const LIVE_VERSION_PATH = "/__cello/version";
 
@@ -90,7 +90,7 @@ function createCachedRenderer(
         return cached;
       }
       const text = await readFile(inputPath, "utf8");
-      cached = await render(text, {
+      cached = await (await loadRuntime()).render(text, {
         baseDir: dirname(inputPath),
         evaluate: evaluateFormulas,
         title: inputPath

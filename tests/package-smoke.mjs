@@ -58,6 +58,7 @@ assert.deepEqual(runtime.parseDocument(source), cello.parseDocument(source));
 assert.equal(runtime.formatSource(source), cello.formatSource(source));
 assert.equal(await runtime.render(source,{nonce:"package",interactive:false}), await cello.render(source,{nonce:"package",interactive:false}));
 assert.deepEqual(await runtime.validate(source), await cello.validate(source));
+assert.deepEqual(await runtime.evaluate(source), await cello.evaluate(cello.parse(source)));
 const { session, dispose } = runtime.createEditorSession({source});
 try {
   assert.equal(session.execute({type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:0},source:"9",mode:"content"}).ok,true);

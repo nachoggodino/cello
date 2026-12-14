@@ -100,3 +100,9 @@ node tests/performance/rust-editor.mjs
 - Canonical Rust calculation projections now resolve Cello's named references, workbook shortcuts, aggregate ranges, selectors and function aliases before HyperFormula receives them. A compact translated-formula map replaces formula-header context on the WASM transport. Both retained storage modes share the native translator, including reference warnings. HyperFormula continues to evaluate translated expressions; the TypeScript translator remains temporarily for the legacy public AST evaluation entry point and differential oracle. Direct translation and diagnostic parity tests supplement evaluated-result parity.
 
 - Native CLI evaluate/validate/render now use the same Rust calculation projection and translated expressions as WASM. Node returns only computed cells and evaluation diagnostics; the native CLI assembles the public AST/validation output itself. A subprocess spy checks that the exact WASM calculation contract, not the original source or full AST, crosses the process boundary.
+
+## Final cutover priorities
+
+DOM virtualization is deliberately out of scope for this migration. Keep the existing per-sheet lazy projections; no virtualized grid or new scrolling dependency is required to make Rust canonical.
+
+- The installed npm CLI and live server now initialize the packaged Rust runtime (the same WASM asset as the playground and VSIX) on demand. Source-based evaluation and validation use native calculation translations and typed values; validation only reads the summary and compact calculation projection. Native evaluation assembles computed values into the requested public AST without calling the reference translator. Reference fallbacks for unsupported parser options/external inputs and the legacy standalone package entry points are still pending removal.
