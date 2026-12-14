@@ -254,5 +254,42 @@ console.log("Default declaration edits preserve inherited-cell rejection and sou
      assert.equal(retained.getSnapshot().document.workbook.sheets[1].rows[1].cells[0].raw,"5");
      assert.deepEqual(snapshots,[]);
    }finally{backend.dispose();}
+   // The actual session uses the verified native structural planner. Reading
+   // a source map to compare an oracle would be an unnecessary full snapshot.
+   for(const layout of ["compact","pretty"]){
+     snapshots.length=0;
+     const source="@sheet S\n@header | A | B |\n| 2 | =A*3 |\n// preserve\n| 3 | 4 |";
+     let accepted=0;
+     const backend=createRustCommandBackend(instrumented);
+     const retained=createEditorSession({source,sourceLayout:layout,experimentalBackend:{...backend,onAccepted(){accepted++;}}});
+     const reference=createEditorSession({source,sourceLayout:layout});
+     try{
+       const cases=[
+         {type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:1},source:"=A*4[bold]",mode:"content"},
+         {type:"set-sheet-columns",sheetIndex:0,mode:"fit"},
+         {type:"add-row",sheetIndex:0,afterRowIndex:1},
+         {type:"add-column",sheetIndex:0,afterColIndex:0},
+         {type:"save-view",sheetIndex:0,name:"All",columns:[{sort:"asc"}]}
+       ];
+       for(const command of cases){
+         const expected=reference.execute(command),actual=retained.execute(command);
+         assert.equal(actual.ok,true,actual.message);
+         assert.equal(expected.ok,true,expected.message);
+         assert.equal(actual.source,expected.source);
+         assert.deepEqual(actual.document.workbook,expected.document.workbook);
+       }
+       assert.equal(accepted,cases.length);
+       assert.deepEqual(snapshots,[]);
+       // UI view locks still reject changes atomically; the subsequent
+       // command must use the original revision, not the rejected candidate.
+       const locked="@sheet S\n@view Active [default] | @sort asc |\n@header | A | B |\n| 2 | 3 |";
+       retained.setSource(locked);
+       const failed=retained.execute({type:"add-row",sheetIndex:0});
+       assert.equal(failed.ok,false);
+       assert.equal(retained.getSnapshot().source,locked);
+       assert.equal(retained.execute({type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:0},mode:"content",source:"9"}).ok,true);
+       assert.equal(accepted,cases.length+1);
+     }finally{backend.dispose();}
+   }
  }finally{rmSync(dir,{recursive:true,force:true});}
- console.log("Verified scalar session dispatch bypasses the TypeScript reducer; complex edits retain the oracle.");
+ console.log("Verified native scalar and structural dispatch bypasses the TypeScript reducer for accepted commands.");

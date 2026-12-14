@@ -1,6 +1,5 @@
 import { applyWorkbookPatch, createEditorDocument } from "./document.js";
 import { updateCellRaw } from "./commands.js";
-import { persistedWorkbooksEqual } from "./equality.js";
 import type { CelloSourceLayout, WorkbookAst, ViewColumnRule } from "../../core/src/internal.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import type { DescribeEditorDocument, ParseEditorDocument } from "./document.js";
@@ -22,6 +21,7 @@ export type RenderEditorBody = (source: string, computed: ComputedCellValues, in
 export interface ExperimentalCommandBackend {
   /** Trusted native scalar mutation with its own semantic postcondition. Returns only source. */
   tryVerifiedScalar?(source: string, command: EditorDocumentCommand, layout: CelloSourceLayout): string | undefined;
+  /** Native commands publish only after the core verifies their postcondition. */
   tryCommand(source: string, command: EditorDocumentCommand, layout: CelloSourceLayout): string | undefined;
   tryParse?: ParseEditorDocument;
   tryDescribe?: DescribeEditorDocument;
@@ -77,33 +77,44 @@ export function executeWithViewLocks(
       document
     };
   }
-  const nativeEligible = options.sourceLayout !== undefined && options.strict !== true && options.anonymousSheetName === undefined &&
-    document.diagnostics.length === 0 &&
-    document.sourceMap.sheets.every((sheet) => sheet.editable && sheet.format.kind === "cello" && sheet.externalSources.length === 0);
-  const nextWorkbook = reduceEditorDocumentCommand(document.workbook, command);
-  for (const [index, sheet] of document.workbook.sheets.entries()) {
-    const next = nextWorkbook.sheets[index];
-    if (next && next !== sheet && locked(sheet, index) && structureChanged(sheet, next)) {
-      return { ok: false, reason: "invalid-command", message: "Turn off the active table view before inserting rows or columns or changing merges.", document };
+  const before = document.workbook;
+  const lockFailure = (nextWorkbook: typeof before): EditorCommandResult | undefined => {
+    for (const [index, sheet] of before.sheets.entries()) {
+      const next = nextWorkbook.sheets[index];
+      if (next && next !== sheet && locked(sheet, index) && structureChanged(sheet, next)) {
+        return { ok: false, reason: "invalid-command", message: "Turn off the active table view before inserting rows or columns or changing merges.", document };
+      }
     }
-  }
-  // Complex native mutations still use the reference semantic oracle until
-  // their cutover contracts have been validated independently.
-  if (experimentalBackend && options.sourceLayout && nativeEligible) {
+  };
+
+  // No reference reducer or whole-document equality oracle is needed once a
+  // native command has verified its own intended semantic change.
+  if (experimentalBackend && options.sourceLayout && document.summary &&
+      !document.summary.hasExternalSources && !document.diagnostics.length &&
+      before.sheets.every(sheet => sheet.format.kind === "cello")) {
     try {
       const source = experimentalBackend.tryCommand(document.source, command, options.sourceLayout);
       if (source !== undefined) {
-        const candidate = createEditorDocument(source, options, experimentalBackend.tryParse);
-        if (candidate.diagnostics.length === 0 && persistedWorkbooksEqual(candidate.workbook, nextWorkbook)) {
+        const candidate = source === document.source ? document : createEditorDocument(
+          source, options, experimentalBackend.tryParse, experimentalBackend.tryDescribe);
+        if (candidate.summary && !candidate.diagnostics.length) {
+          const rejected = lockFailure(candidate.workbook);
+          if (rejected) {
+            // Restore the retained handle before returning a failed command.
+            experimentalBackend.tryDescribe?.(document.source);
+            return rejected;
+          }
           experimentalBackend.onAccepted?.();
           return { ok: true, source, document: candidate };
         }
       }
     } catch {
-      // The reference backend remains the fallback for unsupported input or failed postconditions.
+      // Only commands not yet represented by the native planner use the
+      // temporary cutover path; accepted native mutations never use it.
     }
   }
-  return applyWorkbookPatch(document, nextWorkbook, options, experimentalBackend?.tryParse);
+  const nextWorkbook = reduceEditorDocumentCommand(before, command);
+  return lockFailure(nextWorkbook) ?? applyWorkbookPatch(document, nextWorkbook, options, experimentalBackend?.tryParse);
 }
 
 function structureChanged(before: EditorSheet, after: EditorSheet): boolean {
