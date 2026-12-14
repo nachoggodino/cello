@@ -38,7 +38,16 @@ for(const source of ["@sheet S\n@header | A |\n@defaults | 1 |\n| |","@sheet S [
 {
   const source="@sheet S\n| 1 |\n| ^ |";
   const rs=host.open(source);
-  try{assert.equal(rs.insertRow(0,0,0),false);assert.equal(rs.revision,0);assert.equal(rs.source(),source);}finally{rs.close();}
+  const ts=createEditorSession({source,sourceLayout:"compact"});
+  try{
+    const expected=ts.execute({type:"add-row",sheetIndex:0,afterRowIndex:0});
+    assert.equal(expected.ok,true,expected.message);
+    assert.equal(rs.insertRow(0,0,0),true);
+    assert.equal(rs.revision,1);
+    assert.equal(rs.source(),expected.source);
+    assert.equal(rs.undo(1),true);
+    assert.equal(rs.source(),source);
+  }finally{rs.close();}
 }
 const results=[];
 for(const [name,shape] of Object.entries(PERFORMANCE_SCENARIOS)){
