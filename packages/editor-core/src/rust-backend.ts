@@ -7,9 +7,9 @@ import { bindCalculation, closeCalculationOwner, createCalculationOwner } from "
 import type { WasmHost, WasmDocument, WasmCellEdit, WasmComputedCell, WasmHistory, WasmExternalInput } from "../../core/src/wasm/host.js";
 
 import type { ProjectEditorView, RenderEditorBody } from "./execute-command.js";
-import type { DescribeEditorDocument } from "./document.js";
+import type { DescribeEditorDocument } from "./document-projection.js";
 import { createEditorWorkbookFromAst, createEditorWorkbookFromProjection } from "./workbook.js";
-import { validateEditorDocumentCommand } from "./validate-command.js";
+import { validateEditorLeaf } from "./validate-leaf.js";
 import { parsePersistedEditorCommand, createPersistedEditorCommand } from "./persisted-command.js";
 import type { RowNode, ParseOptions } from "../../core/src/shared/types.js";
 import { checkStrict } from "../../core/src/shared/types.js";
@@ -317,7 +317,7 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
                 continue;
               }
               const workbook = createEditorWorkbookFromAst(candidate.workbook());
-              if (validateEditorDocumentCommand(workbook, leaf) || !supportsCommand(leaf)) return undefined;
+              if (validateEditorLeaf(workbook, leaf) || !supportsCommand(leaf)) return undefined;
               if (leaf.type === "update-default" && leaf.ensureHeader &&
                   !workbook.sheets[leaf.sheetIndex]?.rows.some(row => row.kind === "header")) {
                 if (!candidate.editHeader(candidate.revision,leaf.sheetIndex,[0],"header","","",layout)) return undefined;

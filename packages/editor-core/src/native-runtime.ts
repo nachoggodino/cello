@@ -1,6 +1,6 @@
 import { createWasmHost } from "../../core/src/wasm/host.js";
 import { createRustCommandBackend } from "./rust-backend.js";
-import { createEditorSession } from "./session.js";
+import { createNativeSession } from "./native-session.js";
 import type { CreateEditorSessionOptions } from "./session-model.js";
 
 /** An editor host owns its native runtime and explicitly disposes each session. */
@@ -15,7 +15,7 @@ export async function createEditorRuntime(bytes: BufferSource) {
         ...(options.readExternalSource === undefined ? {} : { readExternalSource: options.readExternalSource })
       });
       try {
-        const session = createEditorSession({ ...options, experimentalBackend: backend });
+        const session = createNativeSession(options,backend);
         return { session, dispose: () => backend.dispose() };
       } catch (error) {
         backend.dispose();

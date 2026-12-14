@@ -1,56 +1,28 @@
-import { diagnosticSeverity, parseDocument } from "../../core/src/internal.js";
-import type { ParsedCelloDocument } from "../../core/src/internal.js";
-import type { DocumentSummary } from "../../core/src/shared/types.js";
+import { parseDocument } from "../../core/src/internal.js";
 import type { EditorCommandResult, EditorDiagnostic, EditorDocument, EditorSheet, EditorSheetSourceLocation, EditorWorkbook } from "./model.js";
-import { DEFAULT_SHEET_NAME, rejectExternalSource } from "./options.js";
+import { rejectExternalSource } from "./options.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
-import { createEditorWorkbookFromAst } from "./workbook.js";
 import { aliasesEqual, persistedWorkbooksEqual, sheetEqual, viewsEqual } from "./equality.js";
 import { emitEditorView } from "./syntax-emitter.js";
 import { formatChangedSource } from "./layout-scope.js";
 import { planDefaultsPatches, planNativeRowPatches } from "./patch-planner/native.js";
 import { applySourcePatches, getSourceLineEnding } from "./patch-planner/source.js";
-import { createImplicitSheetLocation, planForeignSheet, planSheetDeclaration, planSheetStructure, readonlySheetFailure } from "./patch-planner/sheets.js";
+import { planForeignSheet, planSheetDeclaration, planSheetStructure, readonlySheetFailure } from "./patch-planner/sheets.js";
 import type { PatchPlan, SourcePatch } from "./patch-planner/types.js";
 
-/** Temporary cutover seam: the Rust host can supply a canonical parsed document. */
-export type ParseEditorDocument = (source: string) => ParsedCelloDocument | undefined;
+import { createNativeDocument, projectParsedDocument } from "./document-projection.js";
+import type { DescribeEditorDocument, ParseEditorDocument } from "./document-projection.js";
+export type { DescribeEditorDocument, ParseEditorDocument } from "./document-projection.js";
 
-export type DescribeEditorDocument = (source: string, retainInputs?: boolean) => {
-  summary: DocumentSummary;
-  materialize(): ParsedCelloDocument;
-  materializeWorkbook?(): EditorWorkbook;
-} | undefined;
-
-export function createEditorDocument(source: string, options: CreateEditorWorkbookOptions = {}, backend?: ParseEditorDocument, describe?: DescribeEditorDocument, projection?: EditorWorkbook, retainInputs?: boolean): EditorDocument {
-  const retained = describe?.(source, retainInputs);
-  if (retained) {
-    const { summary, materialize } = retained;
-    // External snapshots already have authoritative provenance; project
-    // the editor-specific read-only metadata and host diagnostics once.
-    if (summary.hasExternalSources) return { ...createEditorDocument(source, options, materialize), summary };
-    if (!summary.sheets.length) summary.sheets.push({ name: options.anonymousSheetName ?? DEFAULT_SHEET_NAME, views: [] });
-    let full: EditorDocument | undefined;
-    const load = () => full ??= createEditorDocument(source, options, materialize);
-    const document: EditorDocument = {
-      source, summary, diagnostics: summary.diagnostics,
-      cachedProjection: () => projection ?? full?.workbook,
-      get workbook() { return projection ??= retained.materializeWorkbook?.() ?? load().workbook; },
-      get sourceMap() { return load().sourceMap; }
-    };
-    // These are explicit queries, not enumerable state. React development
-    // instrumentation must not evaluate them while diffing component props.
-    return Object.defineProperties(document, { workbook: { enumerable: false }, sourceMap: { enumerable: false } });
+export function createEditorDocument(source:string,options:CreateEditorWorkbookOptions={},backend?:ParseEditorDocument,describe?:DescribeEditorDocument,projection?:EditorWorkbook,retainInputs?:boolean):EditorDocument{
+  if (describe) {
+    const retained=describe(source,retainInputs);
+    if(retained) return createNativeDocument(source,options,()=>retained,projection);
+    if(retainInputs) throw new Error("Cannot restore native document revision.");
   }
-  if (retainInputs && describe) throw new Error("Cannot restore native document revision.");
-  const candidate = backend?.(source);
-  if (backend && candidate?.source !== source) throw new Error("Native document unavailable.");
-  const parsed = candidate ?? parseDocument(source, createParseOptions(options));
-  const sourceMap = parsed.sourceMap.sheets.length > 0 ? parsed.sourceMap : { sheets: [createImplicitSheetLocation()] };
-  const diagnostics = collectEditorDiagnostics(parsed.workbook.diagnostics, sourceMap.sheets, options.readExternalSource !== undefined);
-  const workbook = createEditorWorkbookFromAst(parsed.workbook);
-  applyExternalSourceMetadata(workbook, sourceMap.sheets, options.readExternalSource !== undefined);
-  return { source, workbook, sourceMap, diagnostics };
+  const candidate=backend?.(source);
+  if(backend&&candidate?.source!==source)throw new Error("Native document unavailable.");
+  return projectParsedDocument(source,candidate??parseDocument(source,createParseOptions(options)),options);
 }
 
 function createParseOptions(options: CreateEditorWorkbookOptions): NonNullable<Parameters<typeof parseDocument>[1]> {
@@ -62,47 +34,6 @@ function createParseOptions(options: CreateEditorWorkbookOptions): NonNullable<P
   };
 }
 
-function collectEditorDiagnostics(
-  parsedDiagnostics: readonly EditorDiagnostic[],
-  sourceSheets: readonly EditorSheetSourceLocation[],
-  externalSupported: boolean
-): EditorDiagnostic[] {
-  const diagnostics = [...parsedDiagnostics];
-  if (externalSupported) {
-    return diagnostics;
-  }
-  for (const sourceSheet of sourceSheets) {
-    diagnostics.push(...sourceSheet.externalSources.map(createUnsupportedExternalDiagnostic));
-  }
-  return diagnostics;
-}
-
-function createUnsupportedExternalDiagnostic(externalSource: EditorSheetSourceLocation["externalSources"][number]): EditorDiagnostic {
-  return {
-    ...diagnosticSeverity("warning"),
-    line: externalSource.line,
-    code: "external-source-unsupported",
-    stage: "parse",
-    category: "external",
-    primary: { line: externalSource.line },
-    context: { path: externalSource.path },
-    message: "External sources are not available in this editor host: " + externalSource.path
-  };
-}
-
-function applyExternalSourceMetadata(workbook: EditorWorkbook, sourceSheets: readonly EditorSheetSourceLocation[], externalSupported: boolean): void {
-  for (const [sheetIndex, sheet] of workbook.sheets.entries()) {
-    const externalSource = sourceSheets[sheetIndex]?.externalSources[0];
-    if (!externalSource) {
-      continue;
-    }
-    sheet.externalSource = {
-      path: externalSource.path,
-      status: externalSupported ? "loaded" : "unsupported",
-      ...(externalSupported ? {} : { message: "External sources are not available in this editor host." })
-    };
-  }
-}
 
 export function applyWorkbookPatch(document: EditorDocument, nextWorkbook: EditorWorkbook, options: CreateEditorWorkbookOptions = {}, backend?: ParseEditorDocument): EditorCommandResult {
   if (document.diagnostics.some((diagnostic) => diagnostic.code === "duplicate-sheet-identity" || diagnostic.code === "duplicate-alias-identity")) {

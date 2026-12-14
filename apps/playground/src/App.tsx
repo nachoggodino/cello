@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import { renderRetainedEditorHtml } from "../../../packages/editor-core/src/session-render.js";
 import type { Diagnostic } from "@cello/core";
-import { createEditorSession } from "@cello/editor-core";
+import { createNativeSession } from "../../../packages/editor-core/src/native-session.js";
 import type { EditorSession } from "@cello/editor-core";
 import type { RustCommandBackend } from "./rustFormatter";
 import { CelloHtmlPreview, CelloSourceEditor, CelloVisualEditor, useEditorSession } from "@cello/editor-react";
@@ -37,9 +37,12 @@ const initialPreviewState: CelloPreviewState = {
 /** Create the sole session after the canonical engine has loaded, outside
  * React's strict-mode render lifecycle. */
 export function createPlaygroundSession(backend: RustCommandBackend, initialState: StoredState): EditorSession {
-  return createEditorSession({
+  return createNativeSession({
       source: initialState.source,
-      experimentalBackend: {
+      readExternalSource(path) {
+        throw new Error(`External file sources are not available in the browser playground: ${path}`);
+      }
+    }, {
             tryVerifiedScalar: (...args: Parameters<RustCommandBackend["tryVerifiedScalar"]>) => {
               const source = backend.tryVerifiedScalar(...args);
               if (source !== undefined) window.dispatchEvent(new Event("cello:rust-verified-scalar"));
@@ -99,12 +102,9 @@ export function createPlaygroundSession(backend: RustCommandBackend, initialStat
               if(history)window.dispatchEvent(new Event("cello:rust-history"));
               return history;
             },
+            dispose: () => backend.dispose(),
             onAccepted: () => { window.dispatchEvent(new Event("cello:rust-command")); }
-          },
-      readExternalSource(path) {
-        throw new Error(`External file sources are not available in the browser playground: ${path}`);
-      }
-    });
+          });
 }
 
 export function App({ session, initialState }: { session: EditorSession; initialState: StoredState }) {
