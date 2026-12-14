@@ -80,7 +80,7 @@ describe("formula translation", () => {
   });
 
   it("keeps !! token when workbook has no sheets", () => {
-    const index = buildWorkbookRefIndex({ version: "1.0", aliases: [], sheets: [], diagnostics: [] });
+    const index = buildWorkbookRefIndex({ sheets: [], diagnostics: [] });
     const diagnostics: Diagnostic[] = [];
     const translated = translateFormulaForEngine("=SUM(!!Amount)", "S", index, diagnostics);
     expect(translated).toBe("=SUM(!!Amount)");
