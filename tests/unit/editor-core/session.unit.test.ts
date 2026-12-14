@@ -7,7 +7,7 @@ describe("editor session", () => {
   it("uses retained metadata without loading row data and materializes old snapshots independently", () => {
     const materialize = vi.fn((source: string) => parseDocument(source));
     const session = createEditorSession({
-      source: "@sheet S\n| A |",
+      source: "@sheet S\n@view All [default] | @sort desc |\n| A |",
       experimentalBackend: {
         tryCommand: () => undefined,
         tryDescribe(source) {
@@ -22,7 +22,7 @@ describe("editor session", () => {
     const first = session.getSnapshot();
     session.setSource("@sheet S\n@view All [default] | @sort asc |\n| B |\n@sheet T\n| C |");
     expect(session.setActiveSheetName("T")).toBe(true);
-    expect(session.getSnapshot().tableViews.S?.enabled).toBe(true);
+    expect(session.getSnapshot().tableViews.S).toMatchObject({ enabled: true, columns: [{ sort: "asc" }] });
     expect(session.getSnapshot().document.diagnostics).toEqual([]);
     expect(materialize).not.toHaveBeenCalled();
     expect(first.document.workbook.sheets[0]?.rows[0]?.cells[0]?.raw).toBe("A");
