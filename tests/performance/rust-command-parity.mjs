@@ -282,7 +282,7 @@ console.log("Default declaration edits preserve inherited-cell rejection and sou
        assert.deepEqual(snapshots,[]);
        // UI view locks still reject changes atomically; the subsequent
        // command must use the original revision, not the rejected candidate.
-       const locked="@sheet S\n@view Active [default] | @sort asc |\n@header | A | B |\n| 2 | 3 |";
+       const locked="@sheet Locked\n@view Active [default] | @sort asc |\n@header | A | B |\n| 2 | 3 |";
        retained.setSource(locked);
        const failed=retained.execute({type:"add-row",sheetIndex:0});
        assert.equal(failed.ok,false);
