@@ -76,12 +76,12 @@ class EditorSessionStore implements EditorSession {
   readonly getSnapshot = (): EditorSessionSnapshot => this.#snapshot;
 
   readonly getSemanticWorkbook = (revision: number): WorkbookAst | undefined => {
-    if (!this.isCurrentRevision(revision) || this.#documentOptions.anonymousSheetName !== undefined || this.#documentOptions.strict === true) return undefined;
+    if (!this.isCurrentRevision(revision) || !this.#nativeOptions()) return undefined;
     return this.#experimentalBackend?.tryWorkbook?.(this.#snapshot.source);
   };
 
   readonly getSemanticEvaluation = (revision: number, evaluate: (ast: WorkbookAst | CalculationInput) => Promise<SemanticEvaluation>): Promise<SemanticEvaluation> | undefined => {
-    if (!this.isCurrentRevision(revision) || this.#documentOptions.anonymousSheetName !== undefined || this.#documentOptions.strict === true ||
+    if (!this.isCurrentRevision(revision) || !this.#nativeOptions() ||
         hasExternalSources(this.#snapshot.document)) return undefined;
     if (this.#semanticEvaluation) return this.#semanticEvaluation;
     const ast = this.#experimentalBackend?.tryCalculation?.(this.#snapshot.source) ?? this.getSemanticWorkbook(revision);
@@ -93,19 +93,21 @@ class EditorSessionStore implements EditorSession {
   };
 
   readonly projectView: ProjectEditorView = (source, sheet, rules, computed) => {
-    if (source !== this.#snapshot.source || this.#documentOptions.strict === true ||
-        this.#documentOptions.anonymousSheetName !== undefined ||
+    if (source !== this.#snapshot.source || !this.#nativeOptions() ||
         hasExternalSources(this.#snapshot.document) ||
         this.#snapshot.document.diagnostics.length > 0) return undefined;
     return this.#experimentalBackend?.tryProject?.(source, sheet, rules, computed);
   };
 
   readonly renderBody: RenderEditorBody = (source, computed, interactive, hosted) => {
-    if(source !== this.#snapshot.source || this.#documentOptions.strict === true ||
-      this.#documentOptions.anonymousSheetName !== undefined ||
+    if(source !== this.#snapshot.source || !this.#nativeOptions() ||
       hasExternalSources(this.#snapshot.document)) return undefined;
     return this.#experimentalBackend?.tryRender?.(source,computed,interactive,hosted);
   };
+
+  #nativeOptions(): boolean {
+    return this.#documentOptions.strict !== true && this.#documentOptions.anonymousSheetName === undefined;
+  }
 
   // Rebuild only the UI projection after asynchronous WASM initialization.
   // Source, semantic revision and both histories remain unchanged.

@@ -160,6 +160,7 @@ test("the source session transfers metadata and materializes visual snapshots on
       });
       window.addEventListener("cello:rust-parse", () => {
         document.documentElement.dataset.rustParses = String(Number(document.documentElement.dataset.rustParses) + 1);
+        document.documentElement.dataset.rustParseStack = new Error().stack;
       });
     });
   });
@@ -190,7 +191,7 @@ test("the source session transfers metadata and materializes visual snapshots on
   await page.getByRole("textbox", { name: "A2", exact: true }).press("Enter");
   await expect(page.getByRole("gridcell", { name: "A2", exact: true })).toContainText("8");
   await expect(page.locator("html")).toHaveAttribute("data-rust-scalars", "1");
-  expect(await count()).toBe(before);
+  expect(await count(), (await page.locator("html").getAttribute("data-rust-parse-stack")) ?? "unexpected snapshot").toBe(before);
   await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
   await expect(editor).toContainText("|8|2|");
   const priorWorkbooks = await workbookCount();
