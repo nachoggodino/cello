@@ -3,7 +3,6 @@ import type { DiagnosticCategory, DiagnosticCode, DiagnosticLevel, EvaluateOptio
 import type { CalculationCell, CalculationDelta, CalculationInput, CalculationSheet, CalculationWorkbook } from "./calculation.js";
 import { currentCalculationOwner, materializeCalculation } from "./calculation-owner.js";
 import type { CalculationOwner } from "./calculation-owner.js";
-import { buildWorkbookRefIndex, translateFormulaForEngine } from "./formula.js";
 
 interface HyperFormulaEngine {
   destroy(): void;
@@ -26,7 +25,7 @@ function pushEvaluationDiagnostic(workbook: CalculationWorkbook, severity: Diagn
 
 let hyperFormulaCtor: HyperFormulaCtor | null = null;
 
-export async function evaluateFormulaCells<T extends CalculationWorkbook>(output: T, options: EvaluateOptions): Promise<T> {
+export async function evaluateFormulaCells<T extends CalculationWorkbook>(output: T, options: EvaluateOptions, referenceTranslations?: Record<string, string>): Promise<T> {
   if (!(await loadHyperFormula(output))) {
     return output;
   }
@@ -48,7 +47,7 @@ export async function evaluateFormulaCells<T extends CalculationWorkbook>(output
       Object.assign(input, full);
       delete input.delta;
     }
-    const sheetsData = buildSheetsData(output, input?.translated);
+    const sheetsData = buildSheetsData(output, input?.translated ?? referenceTranslations);
     const hf = owner ? retainedEngine(owner, ctor, sheetsData) : ctor.buildFromSheets(sheetsData, { licenseKey: "gpl-v3" });
     try {
       if (owner) {
@@ -209,14 +208,11 @@ function isHyperFormulaCtor(value: unknown): value is HyperFormulaCtor {
 }
 
 function buildSheetsData(workbook: CalculationWorkbook, translated?: Record<string, string>): Matrices {
-  const refIndex = translated ? undefined : buildWorkbookRefIndex(workbook);
-  return Object.fromEntries(workbook.sheets.map((sheet, index) => [sheet.name, buildSheetMatrix(sheet, workbook, refIndex, translated, index)]));
+  return Object.fromEntries(workbook.sheets.map((sheet, index) => [sheet.name, buildSheetMatrix(sheet, translated, index)]));
 }
 
 function buildSheetMatrix(
   sheet: CalculationSheet,
-  workbook: CalculationWorkbook,
-  refIndex: ReturnType<typeof buildWorkbookRefIndex> | undefined,
   translated: Record<string, string> | undefined,
   sheetIndex: number
 ): Array<Array<string | number | boolean | null>> {
@@ -231,12 +227,12 @@ function buildSheetMatrix(
       if (cell.kind === "merge-left" || cell.kind === "merge-up") {
         continue;
       }
-      if (translated && cell.kind === "formula" && cell.formula) {
-        const formula = translated[`${sheetIndex}:${cell.row}:${cell.col}`];
+      if (cell.kind === "formula" && cell.formula) {
+        const formula = translated?.[`${sheetIndex}:${cell.row}:${cell.col}`];
         if (formula === undefined) throw new Error("Missing canonical formula translation.");
         matrixRow[cell.col - 1] = formula;
       } else {
-        matrixRow[cell.col - 1] = toHyperFormulaValue(cell, sheet.name, refIndex!, workbook);
+        matrixRow[cell.col - 1] = literalHyperFormulaValue(cell);
       }
     }
   }
@@ -267,29 +263,9 @@ function applyComputedValues(workbook: CalculationWorkbook, hf: HyperFormulaEngi
   }
 }
 
-function toHyperFormulaValue(cell: CalculationCell, sheetName: string, refIndex: ReturnType<typeof buildWorkbookRefIndex>, output: CalculationWorkbook): string | number | boolean | null {
-  if (cell.kind === "formula" && cell.formula) {
-    return translateFormulaForEngine(cell.formula, sheetName, refIndex, output.diagnostics, cell.row, buildHeaderIndex(cell.formulaHeaders));
-  }
-  return literalHyperFormulaValue(cell);
-}
-
 function literalHyperFormulaValue(cell: CalculationCell): Scalar {
   // HyperFormula otherwise parses text again, including leading "=" and numeric identifiers.
   return cell.inferredType === "text" && typeof cell.value === "string" ? "'" + cell.value : cell.value;
-}
-
-function buildHeaderIndex(headers: string[] | undefined): ReadonlyMap<string, number> | undefined {
-  if (!headers) {
-    return undefined;
-  }
-  const index = new Map<string, number>();
-  for (const [column, header] of headers.entries()) {
-    if (header.trim().length > 0) {
-      index.set(header.toLowerCase(), column + 1);
-    }
-  }
-  return index;
 }
 
 function normalizeValue(value: unknown, formula?: string): string | number | boolean | null {

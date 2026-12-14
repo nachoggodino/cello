@@ -1,9 +1,9 @@
 import type { FormatSourceOptions } from "./formatter/source-layout.js";
 import type { EvaluateOptions, ParsedCelloDocument, ParseOptions, RenderOptions, WorkbookAst } from "./shared/types.js";
 import { checkStrict } from "./shared/types.js";
-import { evaluateCalculation } from "./evaluator/evaluate.js";
+import { evaluateCalculation } from "./evaluator/native.js";
 import type { ValidateOptions, ValidateResult } from "./validator/validate.js";
-import { wrapWorkbookHtml } from "./renderer/render.js";
+import { wrapWorkbookHtml } from "./renderer/shell.js";
 import { createWasmHost } from "./wasm/host.js";
 import type { WasmDocument, WasmExternalInput } from "./wasm/host.js";
 import { cachedOptions, externalInputs } from "./wasm/external-inputs.js";

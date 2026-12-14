@@ -1,6 +1,6 @@
 import type { RenderOptions } from "../../core/src/shared/types.js";
 import { checkStrict } from "../../core/src/shared/types.js";
-import { wrapWorkbookHtml } from "../../core/src/renderer/render.js";
+import { wrapWorkbookHtml } from "../../core/src/renderer/shell.js";
 import type { ComputedCellValues } from "./model.js";
 import { evaluateSemanticWorkbook } from "./evaluation.js";
 import type { EditorSession } from "./session-model.js";
