@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createEditorSession } from "../../../packages/editor-core/src/session.js";
 import { parse, parseDocument } from "../../../packages/core/src/parser/parse.js";
+import { evaluateSemanticWorkbook } from "../../../packages/editor-core/src/evaluation.js";
 
 describe("editor session", () => {
   it("shares only calculation results per semantic revision and invalidates them on backend refresh", async () => {
@@ -9,21 +10,21 @@ describe("editor session", () => {
       source: "@sheet S\n| =1+1 |",
       experimentalBackend: { tryWorkbook, tryParse: source => parseDocument(source), tryCommand: () => undefined }
     });
-    const first = session.getSemanticEvaluation?.(0);
+    const first = session.getSemanticEvaluation?.(0, evaluateSemanticWorkbook);
     expect(first).toBeDefined();
-    expect(session.getSemanticEvaluation?.(0)).toBe(first);
+    expect(session.getSemanticEvaluation?.(0, evaluateSemanticWorkbook)).toBe(first);
     expect(await first).toEqual({ values: { "0:0:0": 2 }, diagnostics: [], ambiguous: false });
     session.setSourceLayout("pretty");
-    expect(session.getSemanticEvaluation?.(0)).toBe(first);
+    expect(session.getSemanticEvaluation?.(0, evaluateSemanticWorkbook)).toBe(first);
     expect(tryWorkbook).toHaveBeenCalledTimes(1);
 
     session.setSource("@sheet S\n| =2+2 |");
-    expect(session.getSemanticEvaluation?.(0)).toBeUndefined();
-    const second = session.getSemanticEvaluation?.(1);
+    expect(session.getSemanticEvaluation?.(0, evaluateSemanticWorkbook)).toBeUndefined();
+    const second = session.getSemanticEvaluation?.(1, evaluateSemanticWorkbook);
     expect(second).not.toBe(first);
     expect(await second).toEqual({ values: { "0:0:0": 4 }, diagnostics: [], ambiguous: false });
     session.refreshBackend?.();
-    expect(session.getSemanticEvaluation?.(1)).not.toBe(second);
+    expect(session.getSemanticEvaluation?.(1, evaluateSemanticWorkbook)).not.toBe(second);
     expect(tryWorkbook).toHaveBeenCalledTimes(3);
   });
 

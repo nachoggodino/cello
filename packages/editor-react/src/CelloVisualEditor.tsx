@@ -12,6 +12,7 @@ import {
 import {
   composeCellSource,
   evaluateEditorWorkbookAst,
+  evaluateSemanticWorkbook,
   createEditorDocument,
   DEFAULT_SHEET_NAME,
   getCellAddressKey,
@@ -138,7 +139,7 @@ function SessionCelloVisualEditor({
   const sessionOptions = session.getDocumentOptions();
   const getSemanticEvaluation = useCallback((source: string) => {
     if (source !== snapshot.source || baseDir !== undefined || readExternalSource !== undefined || strict === true) return undefined;
-    const shared = session.getSemanticEvaluation?.(snapshot.revision);
+    const shared = session.getSemanticEvaluation?.(snapshot.revision, evaluateSemanticWorkbook);
     if (shared) return shared.then(result => result.values);
     const ast = session.getSemanticWorkbook?.(snapshot.revision);
     return ast ? evaluateEditorWorkbookAst(ast) : undefined;

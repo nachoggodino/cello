@@ -1,6 +1,7 @@
 import type { RenderOptions } from "../../core/src/shared/types.js";
 import { wrapWorkbookHtml } from "../../core/src/renderer/render.js";
 import type { ComputedCellValues } from "./model.js";
+import { evaluateSemanticWorkbook } from "./evaluation.js";
 import type { EditorSession } from "./session-model.js";
 
 /** Render a retained revision without a second semantic AST or evaluation. */
@@ -10,7 +11,7 @@ export async function renderRetainedEditorHtml(
 ) {
   if (options.evaluate === false || options.strict === true) return undefined;
   const document = session.getSnapshot().document;
-  const evaluation = session.getSemanticEvaluation?.(revision);
+  const evaluation = session.getSemanticEvaluation?.(revision, evaluateSemanticWorkbook);
   if (!evaluation) return undefined;
   const { values, diagnostics, ambiguous } = await evaluation;
   if (!session.isCurrentRevision(revision) || session.getSnapshot().document !== document) {

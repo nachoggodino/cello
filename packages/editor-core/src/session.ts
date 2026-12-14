@@ -1,7 +1,5 @@
 import type { CelloSourceLayout, WorkbookAst } from "../../core/src/internal.js";
 import { createEditorDocument } from "./document.js";
-import { evaluateOwned } from "../../core/src/evaluator/evaluate.js";
-import { computedCellValues } from "./evaluation.js";
 import { hasEditorVerticalMerges } from "./table-view.js";
 import { executeWithViewLocks } from "./execute-command.js";
 import type { ExperimentalCommandBackend, ProjectEditorView, RenderEditorBody, EditorHistoryBackend } from "./execute-command.js";
@@ -81,7 +79,7 @@ class EditorSessionStore implements EditorSession {
     return this.#experimentalBackend?.tryWorkbook?.(this.#snapshot.source);
   };
 
-  readonly getSemanticEvaluation = (revision: number): Promise<SemanticEvaluation> | undefined => {
+  readonly getSemanticEvaluation = (revision: number, evaluate: (ast: WorkbookAst) => Promise<SemanticEvaluation>): Promise<SemanticEvaluation> | undefined => {
     if (!this.isCurrentRevision(revision) ||
         this.#snapshot.document.sourceMap.sheets.some(sheet => sheet.externalSources.length > 0)) return undefined;
     if (this.#semanticEvaluation) return this.#semanticEvaluation;
@@ -89,11 +87,7 @@ class EditorSessionStore implements EditorSession {
     if (!ast) return undefined;
     // Concurrent visual, preview and download consumers share the calculation,
     // not the workbook. The owned AST is released after extracting results.
-    this.#semanticEvaluation = evaluateOwned(ast).then(evaluated => ({
-      values: computedCellValues(evaluated),
-      diagnostics: evaluated.diagnostics.filter(d => d.stage === "evaluate"),
-      ambiguous: evaluated.diagnostics.some(d => d.code === "ambiguous-workbook-identity")
-    }));
+    this.#semanticEvaluation = evaluate(ast);
     return this.#semanticEvaluation;
   };
 

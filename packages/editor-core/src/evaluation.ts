@@ -3,6 +3,7 @@ import { evaluateOwned } from "../../core/src/evaluator/evaluate.js";
 import type { EvaluateOptions, ParseOptions, WorkbookAst } from "../../core/src/internal.js";
 import type { CellAddress, ComputedCellValues } from "./model.js";
 import { rejectExternalSource } from "./options.js";
+import type { SemanticEvaluation } from "./session-model.js";
 
 export interface EvaluateEditorWorkbookOptions {
   evaluate?: EvaluateOptions;
@@ -26,6 +27,16 @@ export async function evaluateEditorWorkbookSource(source: string, options: Eval
 /** The incoming AST belongs exclusively to this evaluation. */
 export async function evaluateEditorWorkbookAst(ast: WorkbookAst, options?: EvaluateOptions): Promise<ComputedCellValues> {
   return computedCellValues(await evaluateOwned(ast, options));
+}
+
+/** Host calculation adapter; only compact results survive the owned AST. */
+export async function evaluateSemanticWorkbook(ast: WorkbookAst): Promise<SemanticEvaluation> {
+  const evaluated = await evaluateOwned(ast);
+  return {
+    values: computedCellValues(evaluated),
+    diagnostics: evaluated.diagnostics.filter(d => d.stage === "evaluate"),
+    ambiguous: evaluated.diagnostics.some(d => d.code === "ambiguous-workbook-identity")
+  };
 }
 
 /** Extract only evaluated cells, not literal cells or unevaluated formulas. */

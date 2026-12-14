@@ -64,7 +64,7 @@ export interface EditorSession {
   getDocumentOptions: () => Readonly<CreateEditorWorkbookOptions>;
   /** Internal migration boundary for semantic consumers; returns a transient AST. */
   getSemanticWorkbook?: (revision: number) => WorkbookAst | undefined;
-  getSemanticEvaluation?: (revision: number) => Promise<SemanticEvaluation> | undefined;
+  getSemanticEvaluation?: (revision: number, evaluate: (ast: WorkbookAst) => Promise<SemanticEvaluation>) => Promise<SemanticEvaluation> | undefined;
   projectView?: ProjectEditorView;
   renderBody?: RenderEditorBody;
   refreshBackend?: () => void;
