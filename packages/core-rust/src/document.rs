@@ -579,8 +579,8 @@ pub(crate) fn edit_source(&self, edits: &[ScalarEdit<'_>], layout: Layout, token
     Ok(Some(next))
 }
 
-pub(crate) fn row_oriented_foreign(&self,sheet:usize)->bool{
-    self.workbook.row_oriented_foreign(sheet)
+pub(crate) fn foreign_literal(&self,sheet:usize)->bool{
+    self.workbook.foreign_literal(sheet)
 }
 
 pub(crate) fn modifier_token(&self,sheet:usize,row:usize,col:usize,op:&str,key:&str,value:&str)->Result<String,&'static str>{
@@ -647,20 +647,100 @@ fn byte_at_utf16(source:&str,offset:usize)->Result<usize,&'static str>{
     if current==offset{Ok(source.len())}else{Err("invalid offset")}
 }
 
-/// Literal updates in embedded delimited/Markdown rows keep the original
-/// declaration, comments, line endings and all unrelated source intact.
+/// Locate the exact source spans of scalars in a validated array of flat
+/// JSON objects. Ignore full-line Cello comments and aliases exactly as the
+/// parser does. Duplicate keys resolve to the last occurrence, like JSON.parse.
+fn json_field_spans(source:&str,start:usize,end:usize)->Result<std::collections::BTreeMap<(usize,String),(usize,usize)>,&'static str>{
+    let mut tokens=Vec::<(usize,usize)>::new();
+    let mut offset=start;
+    for line in source[start..end].split_inclusive('\n'){
+        let trimmed=line.trim_matches(ws);
+        if trimmed.starts_with("//")||semantic::alias_declaration(trimmed).is_some(){offset+=line.len();continue;}
+        let bytes=line.as_bytes();
+        let mut i=0;
+        while i<bytes.len(){
+            let ch=line[i..].chars().next().ok_or("invalid JSON source")?;
+            if ws(ch){i+=ch.len_utf8();continue;}
+            let begin=i;
+            match bytes[i]{
+                b'['|b']'|b'{'|b'}'|b','|b':'=>i+=1,
+                b'"'=>{
+                    i+=1;
+                    loop{
+                        match bytes.get(i).copied().ok_or("unclosed JSON token")?{
+                            b'\\'=>i+=2,
+                            b'"'=>{i+=1;break;},
+                            _=>i+=1,
+                        }
+                    }
+                }
+                _=>{
+                    while i<bytes.len()&&!matches!(bytes[i],b' '|b'\t'|b'\r'|b'\n'|b','|b'}'|b']'){i+=1;}
+                }
+            }
+            if begin==i{return Err("invalid JSON token");}
+            tokens.push((offset+begin,offset+i));
+        }
+        offset+=line.len();
+    }
+    let mut fields=std::collections::BTreeMap::new();
+    let mut row=0;
+    let mut i=0;
+    while i<tokens.len(){
+        let (a,b)=tokens[i];
+        match &source[a..b]{
+            "{"=>{row+=1;i+=1;},
+            "["|"]"|"}"|","=>i+=1,
+            key=>{
+                let name:String=serde_json::from_str(key).map_err(|_|"invalid JSON key")?;
+                let &(c,d)=tokens.get(i+1).ok_or("missing JSON colon")?;
+                if &source[c..d]!=":"{return Err("missing JSON colon");}
+                let &(v,w)=tokens.get(i+2).ok_or("missing JSON value")?;
+                fields.insert((row,name),(v,w));
+                i+=3;
+            }
+        }
+    }
+    Ok(fields)
+}
+
+/// Literal updates in embedded sheets keep all unrelated source intact.
+/// JSON changes replace only the requested scalar spans, preserving precision
+/// and fields that are not projected into the visible table.
 pub(crate) fn with_foreign_rows<T>(source:&str,inputs:&crate::foreign::DocumentInputs,edits:&[ScalarEdit<'_>],finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_owned_inputs(source,inputs)?;
-    let patches=doc.workbook.expect_foreign_rows(edits)?;
-    let by_line:std::collections::BTreeMap<_,_>=patches.into_iter().collect();
-    let mut next=String::with_capacity(source.len());
+    let (row_edits,json_edits):(Vec<_>,Vec<_>)=edits.iter().copied().partition(|e|doc.workbook.row_oriented_foreign(e.sheet));
+    let rows=doc.workbook.expect_foreign_rows(&row_edits)?;
+    let json=doc.workbook.expect_json_edits(&json_edits)?;
+    let mut patches=Vec::new();
+    let mut offset=0;
+    let by_line:std::collections::BTreeMap<_,_>=rows.into_iter().collect();
     for (i,line) in source.split_inclusive('\n').enumerate(){
         if let Some(replacement)=by_line.get(&(i+1)){
-            next.push_str(replacement);
-            if line.ends_with("\r\n"){next.push_str("\r\n");}
-            else if line.ends_with('\n'){next.push('\n');}
-        }else{next.push_str(line);}
+            let body=line.strip_suffix("\r\n").or_else(||line.strip_suffix('\n')).unwrap_or(line);
+            patches.push((offset,offset+body.len(),replacement.clone()));
+        }
+        offset+=line.len();
     }
+    let mut maps=std::collections::BTreeMap::new();
+    for (sheet,row,key,value) in json{
+        if !maps.contains_key(&sheet){
+            let loc=doc.sheets.get(sheet).ok_or("sheet address")?;
+            let start=byte_at_utf16(source,loc.declaration.as_ref().ok_or("missing JSON declaration")?.span.end)?;
+            let end=byte_at_utf16(source,loc.span.end)?;
+            maps.insert(sheet,json_field_spans(source,start,end)?);
+        }
+        let &(a,b)=maps[&sheet].get(&(row,key)).ok_or("missing JSON source field")?;
+        patches.push((a,b,value));
+    }
+    patches.sort_unstable_by_key(|p|p.0);
+    let mut next=String::with_capacity(source.len());
+    let mut position=0;
+    for (start,end,replacement) in patches{
+        if start<position{return Err("overlapping edits");}
+        next.push_str(&source[position..start]);next.push_str(&replacement);position=end;
+    }
+    next.push_str(&source[position..]);
     finish(next,&doc.workbook)
 }
 

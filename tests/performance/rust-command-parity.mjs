@@ -214,6 +214,32 @@ for(const source of [
 }
 console.log("Native literal delimited and Markdown edits preserve comments, geometry, atomicity and history.");
 
+{
+  const source='@sheet Data [json]\r\n[{"name":"Ana","amount":2,"flag":true},\r\n// preserve\r\n{"name":"Luis","amount":1.234567890123456789,"flag":false,"extra":"unprojected"}]\r\n@sheet Local\r\n| 7 |';
+  const rs=host.open(source),ts=createEditorSession({source});
+  try{
+    const cases=[[1,0,'A "quoted" name'],[1,1,"3e2"],[1,2,"false"],[2,0,""]];
+    for(const [row,col,value] of cases){
+      const expected=ts.execute({type:"update-cell",address:{sheetIndex:0,rowIndex:row,colIndex:col},source:value,mode:"content"});
+      assert.equal(expected.ok,true,expected.message);
+      assert.equal(rs.editCell(rs.revision,0,row,col,value,"content"),true);
+      assert.equal(rs.source(),expected.source);
+      assert.ok(rs.source().includes('1.234567890123456789'));
+      assert.ok(rs.source().includes('"extra":"unprojected"'));
+      assert.ok(rs.source().includes("// preserve"));
+    }
+    const before=rs.source(),rev=rs.revision;
+    assert.equal(rs.batch(rev,[{sheet:0,row:1,col:0,replacement:"x"},{sheet:0,row:0,col:1,replacement:"new header"}],"compact",true),false);
+    assert.equal(rs.source(),before);assert.equal(rs.revision,rev);
+    assert.equal(rs.batch(rev,[{sheet:0,row:1,col:0,replacement:"x"},{sheet:0,row:2,col:2,replacement:"true"}],"compact",true),true);
+    assert.equal(rs.undo(rs.revision),true);assert.equal(rs.source(),before);
+  }finally{rs.close();}
+  const missing=host.open('@sheet Data [json]\n[{"name":"A","value":2},{"name":"B"}]');
+  try{assert.equal(missing.editCell(0,0,2,1,"3","content"),false);assert.equal(missing.revision,0);}
+  finally{missing.close();}
+}
+console.log("Native JSON scalar edits preserve exact unedited tokens, comments, missing fields and atomicity.");
+
  // Exercise the real session seam rather than only testing the WASM ABI.
  const { build } = await import("esbuild");
  const { mkdtempSync, rmSync } = await import("node:fs");

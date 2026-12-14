@@ -403,6 +403,21 @@ impl From<String> for JsonError{
     fn from(message:String)->Self{Self{message,position:None}}
 }
 
+fn json_cell<'a>(input:&serde_json::Value)->Result<Cell<'a>,&'static str>{
+    let (inferred, value, raw) = match input {
+        serde_json::Value::Null => ("empty", Value::Null, String::new()),
+        serde_json::Value::Bool(b) => ("boolean", Value::Boolean(*b), b.to_string()),
+        serde_json::Value::Number(n) => {
+            let n = n.as_f64().filter(|n| n.is_finite()).ok_or("unsupported JSON number")?;
+            let raw = ryu_js::Buffer::new().format(n).to_owned();
+            ("number", Value::Number(n), raw)
+        }
+        serde_json::Value::String(text) => ("text", Value::Text(Cow::Owned(text.clone())), text.clone()),
+        _ => return Err("JSON scalar required"),
+    };
+    Ok(Cell { raw: Cow::Owned(raw), kind: if inferred == "empty" { "empty" } else { "value" }, inferred, value, modifiers: vec![], formula: None, formula_headers: vec![], colspan: 1, rowspan: 1 })
+}
+
 fn append_json<'a>(sheet: &mut Sheet<'a>, raw: &str,policy:&ParsePolicy) -> Result<(), JsonError> {
     if raw.is_empty() { return Ok(()); }
     let parsed: serde_json::Value = serde_json::from_str(raw).map_err(|error|{
@@ -440,18 +455,7 @@ fn append_json<'a>(sheet: &mut Sheet<'a>, raw: &str,policy:&ParsePolicy) -> Resu
         let obj = record.as_object().ok_or("JSON record")?;
         let mut cells = Vec::with_capacity(keys.len());
         for key in &keys {
-            let (inferred, value, raw) = match obj.get(key).unwrap_or(&serde_json::Value::Null) {
-                serde_json::Value::Null => ("empty", Value::Null, String::new()),
-                serde_json::Value::Bool(b) => ("boolean", Value::Boolean(*b), b.to_string()),
-                serde_json::Value::Number(n) => {
-                    let n = n.as_f64().filter(|n| n.is_finite()).ok_or("unsupported JSON number")?;
-                    let raw = ryu_js::Buffer::new().format(n).to_owned();
-                    ("number", Value::Number(n), raw)
-                }
-                serde_json::Value::String(text) => ("text", Value::Text(Cow::Owned(text.clone())), text.clone()),
-                _ => return Err("JSON scalar required".into()),
-            };
-            cells.push(Cell { raw: Cow::Owned(raw), kind: if inferred == "empty" { "empty" } else { "value" }, inferred, value, modifiers: vec![], formula: None, formula_headers: vec![], colspan: 1, rowspan: 1 });
+            cells.push(json_cell(obj.get(key).unwrap_or(&serde_json::Value::Null))?);
         }
         sheet.rows.push(Row { line: 0, header: false, modifiers: vec![], cells });
     }
@@ -1276,6 +1280,40 @@ impl<'a> Workbook<'a> {
         let mut prefix=String::new();
         for m in &row.modifiers{write!(prefix,"[{}]",m.raw).unwrap();}
         Ok(Some(prefix))
+    }
+
+    pub(crate) fn foreign_literal(&self,sheet:usize)->bool{
+        self.sheets.get(sheet).is_some_and(|s|s.format!=Format::Native)
+    }
+
+    /// JSON edits affect only an existing projected scalar, with the same
+    /// literal type-preservation rule as the visual editor. The original
+    /// source token is located by the document layer, never reserialized.
+    pub(crate) fn expect_json_edits(&mut self,edits:&[crate::document::ScalarEdit<'_>])->Result<Vec<(usize,usize,String,String)>,&'static str>{
+        let mut seen=std::collections::BTreeSet::new();
+        let mut fields=Vec::new();
+        for edit in edits{
+            if !seen.insert((edit.sheet,edit.row,edit.col)){return Err("duplicate batch address");}
+            let sheet=self.sheets.get_mut(edit.sheet).ok_or("sheet address")?;
+            if !matches!(sheet.format,Format::Json{..})||sheet.external{return Err("editable JSON sheet required");}
+            if self.diagnostics.iter().any(|d|matches!(&d.location,DiagnosticLocation::Json{sheet:name,..} if *name==sheet.name)){return Err("foreign format errors");}
+            if edit.row==0||!sheet.rows.first().is_some_and(|r|r.header){return Err("JSON structure cannot be changed visually");}
+            let key=sheet.rows[0].cells.get(edit.col).ok_or("column address")?.raw.to_string();
+            let target=sheet.rows.get_mut(edit.row).and_then(|r|r.cells.get_mut(edit.col)).ok_or("cell address")?;
+            if target.raw==edit.replacement{continue;}
+            let raw=edit.replacement;
+            let encoded=match &target.value{
+                Value::Number(_) if serde_json::from_str::<serde_json::Value>(raw).is_ok_and(|v|v.is_number())=>raw.to_owned(),
+                Value::Boolean(_) if matches!(raw,"true"|"false")=>raw.to_owned(),
+                Value::Text(_)=>serde_json::to_string(raw).map_err(|_|"JSON scalar encoding")?,
+                _ if raw.is_empty()=>"null".into(),
+                _=>serde_json::to_string(raw).map_err(|_|"JSON scalar encoding")?,
+            };
+            let value=serde_json::from_str(&encoded).map_err(|_|"JSON scalar encoding")?;
+            *target=json_cell(&value)?;
+            fields.push((edit.sheet,edit.row,key,encoded));
+        }
+        Ok(fields)
     }
 
     pub(crate) fn row_oriented_foreign(&self,sheet:usize)->bool{

@@ -229,7 +229,7 @@ impl Session {
         if mode==1&&self.edit(expected,sheet,row,col,source,layout).is_ok(){return Ok(());}
         if mode>2{return Err("invalid content mode");}
         self.ensure_full()?;
-        if self.document.full()?.row_oriented_foreign(sheet){
+        if self.document.full()?.foreign_literal(sheet){
             return self.edit_tokens(expected,&[ScalarEdit{sheet,row,col,replacement:source}],layout);
         }
         if let Ok(replacement)=self.document.full()?.compose_edit(sheet,row,col,source,mode){
@@ -256,7 +256,7 @@ impl Session {
         }
         self.ensure_full()?;
         let doc=self.document.full()?;
-        if op=="clear"&&addresses.iter().all(|&(sheet,_,_)|doc.row_oriented_foreign(sheet)){
+        if op=="clear"&&addresses.iter().all(|&(sheet,_,_)|doc.foreign_literal(sheet)){
             let edits=addresses.iter().map(|&(sheet,row,col)|ScalarEdit{sheet,row,col,replacement:""}).collect::<Vec<_>>();
             return self.edit_tokens(expected,&edits,layout);
         }
@@ -293,7 +293,7 @@ impl Session {
         }
         self.ensure_full()?;
         let before=self.document.full()?;
-        if token&&edits.iter().all(|e|before.row_oriented_foreign(e.sheet)){
+        if token&&edits.iter().all(|e|before.foreign_literal(e.sheet)){
             return self.apply_structure(expected,|source,inputs|crate::document::with_foreign_rows(source,inputs,edits,|next,expected|verified_document(next,expected,inputs)));
         }
         let next=before.edit_source(edits,layout,token)?;
