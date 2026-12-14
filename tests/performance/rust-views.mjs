@@ -11,7 +11,11 @@ const cases = [
   ["numeric-radix-and-escapes", '@sheet S\n@view Radix | @where >0x10 | @whereq "\\uD83D\\uDE00|\\t" @sort asc |\n| 32 | 😀 |'],
   ["contextual-sigma", "@sheet S\n@view Greek | @where =ΟΣ |\n| ΟΣ |"],
   ["implicit", "@view Recent | @where =a | @sort asc |\n| a | 1 |"],
-  ["unterminated-row", "@sheet Sales\n@view Recent | @where =a | @sort asc\n| a | 1 |"]
+  ["unterminated-row", "@sheet Sales\n@view Recent | @where =a | @sort asc\n| a | 1 |"],
+  ["duplicate-view", "@sheet S\n@view A [default] | @sort asc |\n@view a | @where =x |\n@view B [default] | @sort desc |\n| x | 1 |"],
+  ["malformed-rules", '@sheet S\n@view A [unknown] | @where | @sort bad | bad rule | @sort asc @sort desc | @sort asc | @where > @where =x |\n| x | 1 |'],
+  ["bad-quoted", '@sheet S\n@view A | @whereq "\\q" | @whereq "a|b" junk | @whereq broken |\n| x | 1 |'],
+  ["bad-name", "@sheet S\n@view\n@view [default] | @sort asc |\n@view NoRules\n| x | 1 |"]
 ];
 for (const [name, source] of cases) {
   const expected = JSON.parse(JSON.stringify(parseDocument(source)));

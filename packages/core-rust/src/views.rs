@@ -1,5 +1,6 @@
-//! Saved view declarations and exact byte locations for valid native rules.
-use crate::semantic::{string, view_name, ws};
+//! One tolerant saved-view grammar, shared by source parsing, source maps
+//! and the strict command emitter.
+use crate::semantic::{letter, string, trailing, ws};
 
 #[derive(Debug, PartialEq)]
 pub struct Rule {
@@ -28,12 +29,19 @@ fn marker(line: &str) -> Option<(&'static str, usize)> {
     None
 }
 
-// Use the existing JSON decoder rather than maintaining a second escape grammar.
-fn quoted(s:&str)->Result<(String,usize),&'static str>{
-    if !s.starts_with('"'){return Err("expected quoted filter");}
-    let mut stream=serde_json::Deserializer::from_str(s).into_iter::<String>();
-    let value=stream.next().ok_or("missing quoted filter")?.map_err(|_|"invalid quoted filter")?;
-    Ok((value,stream.byte_offset()))
+// Tokenization must recognize the complete quoted lexeme even when the
+// JSON escape sequence is invalid. Decoding happens during rule validation.
+fn quoted_end(s:&str)->Option<usize>{
+    if !s.starts_with('"'){return None;}
+    let mut chars=s[1..].char_indices();
+    while let Some((i,ch))=chars.next(){
+        match ch {
+            '"' => return Some(i+2),
+            '\\' => {let (_,escaped)=chars.next()?;if matches!(escaped,'\r'|'\n'|'\u{2028}'|'\u{2029}'){return None;}},
+            _=>{}
+        }
+    }
+    None
 }
 
 fn filter_valid(s: &str) -> bool {
@@ -63,69 +71,114 @@ pub(crate) fn emit_saved_view(name:&str,rules:&[crate::projection::Rule])->Resul
     Ok(format!("@view {name} | {text}{}|",if text.is_empty(){""}else{" "}))
 }
 
-pub fn parse_view(line: &str) -> Result<Option<View<'_>>, &'static str> {
-    let leading = line.len() - line.trim_start_matches(ws).len();
-    let content = &line[leading..];
-    let Some(tail) = content.strip_prefix("@view") else { return Ok(None); };
-    if !tail.is_empty() && !tail.starts_with(ws) { return Ok(None); }
-    let first = line.find('|').ok_or("view requires pipes")?;
-    let raw_name = &line[leading + 5..first];
-    let (name, default) = view_name(raw_name)?;
-    let name_offset = leading + 5 + raw_name.len() - raw_name.trim_start_matches(ws).len();
-    let end = line.trim_end_matches(ws).len();
-    let mut pipes = vec![first];
-    let mut columns = Vec::new();
-    let mut start = first + 1;
-    let mut i = start;
-    let mut rule = Rule { filter: None, sort: None };
-    let mut sorted = false;
-    loop {
-        if i >= end || line.as_bytes()[i] == b'|' {
-            if !trim(&line[start..i]).is_empty() { return Err("unsupported view rule"); }
-            if i < end || start < end || rule.filter.is_some() || rule.sort.is_some() {
-                columns.push(rule);
-                rule = Rule { filter: None, sort: None };
-            }
-            if i == end { break; }
-            pipes.push(i);
-            i += 1;
-            start = i;
-            continue;
-        }
-        if let Some((kind, size)) = marker(&line[i..end]) {
-            if !trim(&line[start..i]).is_empty() { return Err("unsupported view rule"); }
-            i += size;
-            if kind == "@whereq" {
-                let tail = &line[i..end];
-                let quoted_start = tail.trim_start_matches([' ', '\t']);
-                if quoted_start.len() == tail.len() { return Err("quoted filter whitespace"); }
-                i += tail.len() - quoted_start.len();
-                let (value, consumed) = quoted(&line[i..end])?;
-                i += consumed;
-                if rule.filter.is_some() || !filter_valid(&value) { return Err("invalid or duplicate filter"); }
-                rule.filter = Some(value);
-                start = i;
-                continue;
-            }
-            let value_start = i;
-            while i < end && line.as_bytes()[i] != b'|' && marker(&line[i..end]).is_none() {
-                i += line[i..].chars().next().unwrap().len_utf8();
-            }
-            let value = trim(&line[value_start..i]);
-            if kind == "@where" {
-                if rule.filter.is_some() || !filter_valid(value) { return Err("invalid or duplicate filter"); }
-                rule.filter = Some(value.to_owned());
-            } else {
-                if sorted { return Err("duplicate view sort"); }
-                rule.sort = Some(match value { "asc" => "asc", "desc" => "desc", _ => return Err("invalid sort") });
-                sorted = true;
-            }
-            start = i;
-        } else {
-            i += line[i..].chars().next().unwrap().len_utf8();
+pub(crate) fn is_view(line:&str)->bool{
+    line.trim_start_matches(ws).strip_prefix("@view").is_some_and(|tail|tail.is_empty()||tail.starts_with(ws))
+}
+
+struct RuleMarker<'a>{
+    start:usize,
+    end:usize,
+    sort:bool,
+    literal:Option<&'a str>,
+}
+
+fn rule_marker(line:&str,start:usize)->Option<RuleMarker<'_>>{
+    let tail=&line[start..];
+    let (kind,size)=marker(tail)?;
+    if kind=="@whereq"{
+        let after=&tail[size..];
+        let literal=after.trim_start_matches([' ','\t']);
+        if literal.len()==after.len(){return None;}
+        let size=quoted_end(literal)?;
+        return Some(RuleMarker{start,end:start+tail.len()-literal.len()+size,sort:false,literal:Some(&literal[..size])});
+    }
+    Some(RuleMarker{start,end:start+size,sort:kind=="@sort",literal:None})
+}
+
+fn read_column(line:&str,start:usize,end:usize,markers:&[RuleMarker<'_>],column:&str,sorted:&mut bool,warn:&mut impl FnMut(String))->Rule{
+    let mut rule=Rule{filter:None,sort:None};
+    let (mut seen_filter,mut seen_sort)=(false,false);
+    for (i,marker) in markers.iter().enumerate(){
+        let value=trim(&line[marker.end..markers.get(i+1).map_or(end,|m|m.start)]);
+        let seen=if marker.sort{&mut seen_sort}else{&mut seen_filter};
+        let kind=if marker.sort{"sort"}else{"where"};
+        if *seen{warn(format!("Only one @{kind} is allowed in column {column}; the last valid value wins."));}
+        *seen=true;
+        if marker.sort{
+            if matches!(value,"asc"|"desc"){rule.sort=Some(if value=="asc"{"asc"}else{"desc"});}
+            else{warn(format!("@sort in column {column} must be asc or desc."));}
+        }else{
+            let expression=match marker.literal{
+                Some(literal) if value.is_empty()=>serde_json::from_str::<String>(literal).ok(),
+                Some(_)=>None,
+                None=>Some(value.to_owned()),
+            };
+            if let Some(expression)=expression.filter(|s|!s.is_empty()&&filter_valid(s)){
+                rule.filter=Some(expression);
+            }else if marker.literal.is_some()||!value.is_empty(){
+                warn(format!("Invalid @where expression in column {column}: {}.",marker.literal.unwrap_or(value)));
+            }else{warn(format!("@where in column {column} requires an expression."));}
         }
     }
-    Ok(Some(View { name, default, columns, pipes, name_offset }))
+    if markers.is_empty(){
+        let token=trim(&line[start..end]);
+        if !token.is_empty(){warn(format!("Unknown @view rule in column {column}: {token}."));}
+    }
+    if rule.sort.is_some(){
+        if *sorted{
+            warn(format!("Only one @sort is allowed per @view; ignoring the sort in column {column}."));
+            rule.sort=None;
+        }else{*sorted=true;}
+    }
+    rule
+}
+
+pub(crate) fn parse_view_recover(line:&str,mut warn:impl FnMut(String))->Option<View<'_>>{
+    if !is_view(line){return None;}
+    let leading=line.len()-line.trim_start_matches(ws).len();
+    let prefix_end=leading+5;
+    let first=line[prefix_end..].find('|').map(|i|i+prefix_end);
+    let raw_name=&line[prefix_end..first.unwrap_or(line.len())];
+    let (name,modifiers)=trailing(raw_name,false);
+    let Some(first)=first.filter(|_|!name.is_empty())else{
+        warn("@view requires a name and a pipe-separated rule row.".to_owned());
+        return None;
+    };
+    let end=line.trim_end_matches(ws).len();
+    let mut pipes=vec![first];
+    let mut columns=Vec::new();
+    let mut sorted=false;
+    let mut start=first+1;
+    let mut cursor=start;
+    let mut markers=Vec::new();
+    while cursor<end{
+        if line.as_bytes()[cursor]==b'|'{
+            columns.push(read_column(line,start,cursor,&markers,&letter(columns.len()+1),&mut sorted,&mut warn));
+            pipes.push(cursor);
+            start=cursor+1;
+            markers.clear();
+            cursor=start;
+        }else if let Some(marker)=rule_marker(&line[..end],cursor){
+            cursor=marker.end;
+            markers.push(marker);
+        }else{cursor+=line[cursor..].chars().next().unwrap().len_utf8();}
+    }
+    if start<end{columns.push(read_column(line,start,end,&markers,&letter(columns.len()+1),&mut sorted,&mut warn));}
+    let mut default=false;
+    for modifier in modifiers{
+        if modifier.key=="default"&&modifier.value.is_none(){default=true;}
+        else{warn(format!("Unknown @view modifier: [{}].",modifier.raw));}
+    }
+    let name_offset=prefix_end+raw_name.len()-raw_name.trim_start_matches(ws).len();
+    Some(View{name,default,columns,pipes,name_offset})
+}
+
+/// Mutating commands reject malformed rules rather than publishing a recovered
+/// version. Source parsing uses the tolerant result and its diagnostics.
+pub fn parse_view(line:&str)->Result<Option<View<'_>>,&'static str>{
+    let mut invalid=false;
+    let result=parse_view_recover(line,|_|invalid=true);
+    if invalid{Err("invalid view declaration")}else{Ok(result)}
 }
 
 impl View<'_> {

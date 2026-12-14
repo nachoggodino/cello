@@ -89,6 +89,7 @@ enum DiagnosticLocation<'a> {
     FormulaModifier { sheet: &'a str, line: usize, modifier: String },
     Declaration { line: usize, namespace: Option<&'a str> },
     Identity { sheet: Option<&'a str>, line: Option<usize> },
+    View { sheet: &'a str, line: usize },
 }
 
 type Anchor = Option<(usize, usize)>;
@@ -156,7 +157,7 @@ fn transform_modifiers(current:&[Modifier],op:&str,key:&str,value:&str,sheet_row
     Ok(next)
 }
 
-fn trailing(mut s: &str, formula: bool) -> (&str, Vec<Modifier>) {
+pub(crate) fn trailing(mut s: &str, formula: bool) -> (&str, Vec<Modifier>) {
     s = s.trim_end_matches(ws);
     let mut modifiers = Vec::new();
     while s.ends_with(']') {
@@ -506,11 +507,19 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],mut requests:Opti
             }
             continue;
         }
-        if let Some(view) = crate::views::parse_view(raw_line)? {
-            if sheet.views.iter().any(|v| v.name.to_lowercase() == view.name.to_lowercase() || (v.default && view.default)) {
-                return Err("duplicate view name or default");
+        if crate::views::is_view(raw_line){
+            let mut warn=|message|book.diagnostics.push(Diagnostic{code:"invalid-view-directive",message,location:DiagnosticLocation::View{sheet:sheet.name,line:line_index+1}});
+            if let Some(mut view)=crate::views::parse_view_recover(raw_line,&mut warn){
+                if sheet.views.iter().any(|v|v.name.to_lowercase()==view.name.to_lowercase()){
+                    warn(format!("Duplicate @view name: {}.",view.name));
+                }else{
+                    if view.default&&sheet.views.iter().any(|v|v.default){
+                        warn(format!("Only one @view can be [default]; \"{}\" will remain selectable.",view.name));
+                        view.default=false;
+                    }
+                    sheet.views.push(view);
+                }
             }
-            sheet.views.push(view);
             continue;
         }
         let Some(pipe) = line.find('|') else {
@@ -664,7 +673,7 @@ fn modifiers(out: &mut String, values: &[Modifier]) {
     });
 }
 
-fn letter(mut i: usize) -> String {
+pub(crate) fn letter(mut i: usize) -> String {
     let mut chars = Vec::new();
     while i > 0 {
         i -= 1;
@@ -803,7 +812,7 @@ impl Workbook<'_> {
     fn write_diagnostics(&self,out:&mut String){
         array(out, &self.diagnostics, |out, _, d| {
             match &d.location {
-                DiagnosticLocation::Syntax { .. } | DiagnosticLocation::Declaration { .. } | DiagnosticLocation::FormulaModifier { .. } => out.push_str(r#"{"level":"warning","severity":"warning","stage":"parse","category":"syntax","code":"#),
+                DiagnosticLocation::Syntax { .. } | DiagnosticLocation::Declaration { .. } | DiagnosticLocation::FormulaModifier { .. } | DiagnosticLocation::View { .. } => out.push_str(r#"{"level":"warning","severity":"warning","stage":"parse","category":"syntax","code":"#),
                 DiagnosticLocation::Identity { .. } => out.push_str(r#"{"level":"error","severity":"error","stage":"parse","category":"identity","code":"#),
             }
             string(out, d.code);
@@ -824,6 +833,10 @@ impl Workbook<'_> {
                 DiagnosticLocation::Declaration { line, namespace } => {
                     write!(out,r#","line":{},"primary":{{"line":{}}}"#,line,line).unwrap();
                     if let Some(namespace)=namespace{out.push_str(r#","context":{"namespace":"#);string(out,namespace);out.push('}');}
+                }
+                DiagnosticLocation::View { sheet,line } => {
+                    out.push_str(r#","sheet":"#);string(out,sheet);
+                    write!(out,r#","line":{}"#,line).unwrap();
                 }
                 DiagnosticLocation::Identity { sheet, line } => {
                     if let Some(sheet) = sheet { out.push_str(r#","sheet":"#); string(out, sheet); }
@@ -1227,13 +1240,6 @@ impl Workbook<'_> {
     }
 }
 
-pub(crate) fn view_name(source: &str) -> Result<(&str, bool), &'static str> {
-    let (name, modifiers) = trailing(source, false);
-    if name.is_empty() || modifiers.iter().any(|m| m.key != "default" || m.value.is_some()) {
-        return Err("unsupported view name or modifier");
-    }
-    Ok((name, !modifiers.is_empty()))
-}
 
 impl Workbook<'_> {
     pub fn projection_json(&self, sheet: usize, rules: &[crate::projection::Rule]) -> Result<String, &'static str> {

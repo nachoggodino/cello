@@ -103,6 +103,27 @@ pub fn parse_document_with_external<'a>(source: &'a str, external: &[ExternalInp
         // do not touch the sheet's mapped region, just like TypeScript.
         if sheet.format==Format::Native && !trimmed.contains('|') &&
             ["@header","@defaults"].iter().any(|marker|trimmed.strip_prefix(marker).is_some_and(|tail|tail.is_empty()||tail.starts_with(ws))){continue;}
+        // A view with no name or rule row does not touch the mapped sheet.
+        // Valid/recovered rules use the same tolerant parser as semantics.
+        if sheet.format==Format::Native && crate::views::is_view(line){
+            let Some(view)=crate::views::parse_view_recover(line,|_|{})else{continue;};
+            sheet.span.end=end;
+            if sheet.views.iter().any(|v|v.name.to_lowercase()==view.name.to_lowercase()){continue;}
+            let mut cells=Vec::new();
+            for pair in view.pipes.windows(2){
+                let left=pair[0]+1;
+                let right=pair[1];
+                cells.push(location(&line[left..right],start+width(&line[..left]),start+width(&line[..right]),false,None));
+            }
+            let point=start+width(&line[..*view.pipes.last().ok_or("missing view pipe")?]);
+            while cells.len()<view.columns.len(){
+                let span=Span{start:point,end:point};
+                cells.push(CellLocation{span,token:span,kind:"omitted",origin:"absent",default:None});
+            }
+            let name_start=start+width(&line[..view.name_offset]);
+            sheet.views.push(ViewLocation{name:view.name.to_owned(),name_span:Span{start:name_start,end:name_start+width(view.name)},row:RowLocation{line:index+1,span,kind:"row",cells}});
+            continue;
+        }
         sheet.span.end = end;
         if let Some(path) = external_path(trimmed) {
             let input = external_text(sheet.format, path, external)?;
@@ -114,22 +135,6 @@ pub fn parse_document_with_external<'a>(source: &'a str, external: &[ExternalInp
                 let kind = if sheet.rows.is_empty() && !sheet.format.no_header() { "header" } else { "row" };
                 sheet.rows.push(RowLocation { line: index + 1, span, kind, cells: Vec::new() });
             }
-            continue;
-        }
-        if let Some(view) = crate::views::parse_view(line)? {
-            let mut cells = Vec::new();
-            for pair in view.pipes.windows(2) {
-                let left = pair[0] + 1;
-                let right = pair[1];
-                cells.push(location(&line[left..right], start + width(&line[..left]), start + width(&line[..right]), false, None));
-            }
-            let point = start + width(&line[..*view.pipes.last().ok_or("missing view pipe")?]);
-            while cells.len() < view.columns.len() {
-                let span = Span { start: point, end: point };
-                cells.push(CellLocation { span, token: span, kind: "omitted", origin: "absent", default: None });
-            }
-            let name_start = start + width(&line[..view.name_offset]);
-            sheet.views.push(ViewLocation { name: view.name.to_owned(), name_span: Span { start: name_start, end: name_start + width(view.name) }, row: RowLocation { line: index + 1, span, kind: "row", cells } });
             continue;
         }
         let Some(first) = line.find('|') else { continue; };
