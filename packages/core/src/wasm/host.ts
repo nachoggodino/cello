@@ -1,11 +1,12 @@
 /** Shared WASM transport for Cello hosts. Rust owns parsing and document state. */
-import type { DocumentSummary, ParsedCelloDocument, RowNode, VisualMetadata, ViewColumnRule, WorkbookAst } from "../shared/types.js";
+import type { DocumentSummary, ParsedCelloDocument, ParseOptions, RowNode, VisualMetadata, ViewColumnRule, WorkbookAst } from "../shared/types.js";
 import type { TableViewProjection } from "../shared/table-view-engine.js";
 import type { CalculationDelta, CalculationInput } from "../evaluator/calculation.js";
 
 type Layout = "compact" | "pretty";
 type HistoryMode = "source" | "visual";
 const historyMode = (mode: HistoryMode): number => mode === "source" ? 1 : 0;
+type ParsePolicy = Pick<ParseOptions, "anonymousSheetName" | "externalLimits">;
 export type WasmExternalInput = { path: string; resolvedPath: string; text: string } | { path: string; error: string };
 export interface WasmCellEdit { sheet: number; row: number; col: number; replacement: string }
 export interface WasmComputedCell { sheet: number; row: number; col: number; value: string | number | boolean | null }
@@ -128,12 +129,13 @@ export async function createWasmHost(bytes: BufferSource) {
     };
   }
   const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
-  function externalInput<T>(source: string, external: readonly WasmExternalInput[], fn: (ptr: number, len: number, ep: number, el: number) => T): T {
+  const hasPolicy = (policy: ParsePolicy) => policy.anonymousSheetName !== undefined || policy.externalLimits !== undefined;
+  function externalInput<T>(source: string, external: readonly WasmExternalInput[], policy: ParsePolicy, fn: (ptr: number, len: number, ep: number, el: number) => T): T {
     if (external.length > 1024 || external.some(v => !wellFormed(v.path) || ("error" in v ? !wellFormed(v.error) : !wellFormed(v.resolvedPath) || !wellFormed(v.text)))) throw new Error("invalid external input");
-    return input(source, (ptr, len) => input(JSON.stringify(external), (ep, el) => fn(ptr, len, ep, el)));
+    return input(source, (ptr, len) => input(JSON.stringify({external,anonymousSheetName:policy.anonymousSheetName,externalLimits:policy.externalLimits}), (ep, el) => fn(ptr, len, ep, el)));
   }
-  function open(source: string, incremental = false, external: readonly WasmExternalInput[] = []) {
-    const id = (external.length ? externalInput(source, external, e.open_document_external) : input(source, incremental ? e.open_document_incremental : e.open_document)) >>> 0;
+  function open(source: string, incremental = false, external: readonly WasmExternalInput[] = [], policy: ParsePolicy = {}) {
+    const id = (external.length || hasPolicy(policy) ? externalInput(source, external, policy, e.open_document_external) : input(source, incremental ? e.open_document_incremental : e.open_document)) >>> 0;
     if (!id) throw new Error("unsupported source");
     let closed = false;
     function live(): void { if (closed) throw new Error("closed document"); }
@@ -323,9 +325,9 @@ export async function createWasmHost(bytes: BufferSource) {
     externalRequests(source: string): string[] {
       return json(input(source, e.external_requests));
     },
-    parseDocument(source: string, external: readonly WasmExternalInput[] = []) {
-      if (external.length === 0) return json<ParsedCelloDocument>(input(source, e.parse_native_document));
-      return json<ParsedCelloDocument>(externalInput(source, external, e.parse_document_external));
+    parseDocument(source: string, external: readonly WasmExternalInput[] = [], policy: ParsePolicy = {}) {
+      if (external.length === 0 && !hasPolicy(policy)) return json<ParsedCelloDocument>(input(source, e.parse_native_document));
+      return json<ParsedCelloDocument>(externalInput(source, external, policy, e.parse_document_external));
     }
   };
 }

@@ -40,13 +40,31 @@ impl OwnedExternalInput {
         }
     }
 }
-pub(crate) fn decode_external_inputs(bytes:&[u8])->Result<Vec<OwnedExternalInput>,&'static str>{
+#[derive(Default)]
+pub(crate) struct DocumentInputs{
+    pub external:Vec<OwnedExternalInput>,
+    pub policy:crate::semantic::ParsePolicy,
+}
+pub(crate) fn decode_external_inputs(bytes:&[u8])->Result<DocumentInputs,&'static str>{
     if bytes.len()>64*1024*1024{return Err("external input limit");}
-    let values:Vec<serde_json::Value>=serde_json::from_slice(bytes).map_err(|_|"invalid external inputs")?;
+    let value:serde_json::Value=serde_json::from_slice(bytes).map_err(|_|"invalid external inputs")?;
+    let values=value.get("external").and_then(|v|v.as_array()).ok_or("invalid external inputs")?;
+    let mut policy=crate::semantic::ParsePolicy::default();
+    if let Some(name)=value.get("anonymousSheetName"){
+        policy.anonymous_name=Some(name.as_str().ok_or("invalid anonymous sheet name")?.to_owned());
+    }
+    if let Some(limits)=value.get("externalLimits"){
+        let limits=limits.as_object().ok_or("invalid external limits")?;
+        for (key,slot) in [("maxRows",&mut policy.max_rows),("maxColumns",&mut policy.max_columns),("maxCells",&mut policy.max_cells)]{
+            if let Some(limit)=limits.get(key){
+                *slot=limit.as_u64().and_then(|v|usize::try_from(v).ok()).ok_or("invalid external limit")?;
+            }
+        }
+    }
     if values.len()>1024{return Err("external source count limit");}
     let mut paths=std::collections::BTreeSet::new();
     let mut inputs=Vec::with_capacity(values.len());
-    for value in &values{
+    for value in values{
         let path=value.get("path").and_then(|v|v.as_str()).ok_or("invalid external path")?;
         if path.is_empty()||!paths.insert(path){return Err("invalid or duplicate external source");}
         if let Some(error)=value.get("error"){
@@ -59,7 +77,7 @@ pub(crate) fn decode_external_inputs(bytes:&[u8])->Result<Vec<OwnedExternalInput
             inputs.push(OwnedExternalInput::Loaded{path:path.to_owned(),resolved_path:resolved_path.to_owned(),text:text.to_owned()});
         }
     }
-    Ok(inputs)
+    Ok(DocumentInputs{external:inputs,policy})
 }
 
 fn trim(s: &str) -> &str { s.trim_matches(ws) }

@@ -22,8 +22,6 @@ import type { CreateEditorSessionOptions } from "../../editor-core/src/session-m
  */
 export async function createCelloRuntime(bytes: BufferSource) {
   const host = await createWasmHost(bytes);
-  const canParse = (options: Pick<ParseOptions, "anonymousSheetName" | "externalLimits">) =>
-    options.anonymousSheetName === undefined && options.externalLimits === undefined;
   function checkStrict(diagnostics: Diagnostic[],options: ParseOptions): void {
     const error = options.strict ? diagnostics.find(d => d.severity === "error") : undefined;
     if (error) throw new Error(`Parse error: ${error.message}${error.line ? ` (line ${error.line})` : ""}`);
@@ -31,14 +29,12 @@ export async function createCelloRuntime(bytes: BufferSource) {
   function parseDocument(source: string, options: ParseOptions = {}) {
     options = cachedOptions(options);
     let parsed: ParsedCelloDocument | undefined;
-    if (canParse(options)) {
-      try { parsed = host.parseDocument(source); }
-      catch {
-        try {
-          const inputs = externalInputs(host, source, options);
-          if (inputs.length) parsed = host.parseDocument(source, inputs);
-        } catch { /* Preserve tolerant external-error diagnostics during cutover. */ }
-      }
+    try { parsed = host.parseDocument(source, [], options); }
+    catch {
+      try {
+        const inputs = externalInputs(host, source, options);
+        if (inputs.length) parsed = host.parseDocument(source, inputs, options);
+      } catch { /* Preserve tolerant external-error diagnostics during cutover. */ }
     }
     if (!parsed) return referenceParseDocument(source, options);
     checkStrict(parsed.workbook.diagnostics,options);
@@ -61,12 +57,11 @@ export async function createCelloRuntime(bytes: BufferSource) {
     return candidate;
   }
   function open(source: string, options: ParseOptions): WasmDocument | undefined {
-    if (!canParse(options)) return undefined;
-    try { return host.open(source, true); }
+    try { return host.open(source, true, [], options); }
     catch {
       try {
         const inputs = externalInputs(host, source, options);
-        return inputs.length ? host.open(source, false, inputs) : undefined;
+        return inputs.length ? host.open(source, false, inputs, options) : undefined;
       } catch { return undefined; }
     }
   }

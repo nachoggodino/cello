@@ -14,7 +14,8 @@ impl Storage {
         // A retained capability can only be reused for the same requested
         // paths. Changes to the dependency set require a new host resolution.
         if let Some(Self::Full(previous))=previous{
-            let external=&previous.borrow_owner().external;
+            let inputs=&previous.borrow_owner().inputs;
+            let external=&inputs.external;
             if !external.is_empty(){
                 let paths=crate::semantic::external_request_paths(&source)?;
                 if paths.len()!=external.len()||external.iter().any(|input|{
@@ -22,7 +23,10 @@ impl Storage {
                     let path=match input{Loaded{path,..}|Failed{path,..}=>path.as_str()};
                     !paths.contains(&path)
                 }){return Err("external capability set changed");}
-                return Ok(Self::Full(OwnedDocument::parse_shared_external(source,external.clone())?));
+                return Ok(Self::Full(OwnedDocument::parse_shared_inputs(source,inputs.clone())?));
+            }
+            if inputs.policy!=crate::semantic::DEFAULT_POLICY{
+                return Ok(Self::Full(OwnedDocument::parse_shared_inputs(source,inputs.clone())?));
             }
         }
         if prefer_incremental {
@@ -114,9 +118,13 @@ impl Session {
         Self::from_storage(document,prefer_incremental)
     }
     pub(crate) fn open_external(source:String,external:Vec<crate::foreign::OwnedExternalInput>)->Result<Self,&'static str>{
-        let document=Storage::Full(OwnedDocument::parse_external(source,external)?);
+        Self::open_inputs(source,crate::foreign::DocumentInputs{external,policy:Default::default()})
+    }
+    pub(crate) fn open_inputs(source:String,inputs:crate::foreign::DocumentInputs)->Result<Self,&'static str>{
+        let detach=!inputs.external.is_empty();
+        let document=Storage::Full(OwnedDocument::parse_shared_inputs(source,std::sync::Arc::new(inputs))?);
         let mut session=Self::from_storage(document,false)?;
-        session.detach_history();
+        if detach{session.detach_history();}
         Ok(session)
     }
     fn from_storage(document:Storage,prefer_incremental:bool)->Result<Self,&'static str>{
@@ -283,7 +291,7 @@ impl Session {
             // Reuse the exact immutable, host-authorized inputs for a local
             // visual mutation. The postcondition checks all imported cells too.
             let Storage::Full(previous)=&self.document else{return Err("full document required");};
-            let document=OwnedDocument::parse_shared_external(next,previous.borrow_owner().external.clone())?;
+            let document=OwnedDocument::parse_shared_inputs(next,previous.borrow_owner().inputs.clone())?;
             if !document.borrow_dependent().matches_edit_update(before,edits,token)?{return Err("semantic postcondition failed");}
             self.commit_visual(document)?;
         }
@@ -582,10 +590,10 @@ impl Session{
 }
 
 impl Session{
-    fn apply_structure(&mut self,expected:u32,build:impl FnOnce(&str,&std::sync::Arc<[crate::foreign::OwnedExternalInput]>)->Result<OwnedDocument,&'static str>)->Result<(),&'static str>{
+    fn apply_structure(&mut self,expected:u32,build:impl FnOnce(&str,&std::sync::Arc<crate::foreign::DocumentInputs>)->Result<OwnedDocument,&'static str>)->Result<(),&'static str>{
         if expected!=self.revision{return Err("stale revision");}
         let empty=Default::default();
-        let external=match &self.document{Storage::Full(doc)=>&doc.borrow_owner().external,Storage::Partitioned(_)=>&empty};
+        let external=match &self.document{Storage::Full(doc)=>&doc.borrow_owner().inputs,Storage::Partitioned(_)=>&empty};
         let document=build(self.source().as_ref(),external)?;
         self.commit_visual(document)
     }
@@ -627,8 +635,8 @@ impl Session{
     }
 }
 
-fn verified_document(next:String,expected:&crate::semantic::Workbook<'_>,external:&std::sync::Arc<[crate::foreign::OwnedExternalInput]>)->Result<OwnedDocument,&'static str>{
-    let doc=OwnedDocument::parse_shared_external(next,external.clone())?;
+fn verified_document(next:String,expected:&crate::semantic::Workbook<'_>,external:&std::sync::Arc<crate::foreign::DocumentInputs>)->Result<OwnedDocument,&'static str>{
+    let doc=OwnedDocument::parse_shared_inputs(next,external.clone())?;
     if !doc.borrow_dependent().matches_workbook(expected){return Err("structural postcondition failed");}
     Ok(doc)
 }

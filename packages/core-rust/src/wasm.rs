@@ -25,9 +25,7 @@ pub unsafe extern "C" fn parse_native_document(ptr: *const u8, len: usize) -> u6
 pub unsafe extern "C" fn parse_document_external(ptr:*const u8,len:usize,external_ptr:*const u8,external_len:usize)->u64{
     let Ok(source)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
     let Ok(values)=crate::foreign::decode_external_inputs(std::slice::from_raw_parts(external_ptr,external_len))else{return 0;};
-    let inputs:Vec<_>=values.iter().filter_map(|v|v.borrowed()).collect();
-    let failures:Vec<_>=values.iter().filter_map(|v|v.failure()).collect();
-    let Ok(document)=crate::document::parse_document_with_resolutions(source,&inputs,&failures)else{return 0;};
+    let Ok(document)=crate::document::parse_owned_inputs(source,&values)else{return 0;};
     packed_string(document.json())
 }
 
@@ -42,7 +40,7 @@ pub unsafe extern "C" fn external_requests(ptr:*const u8,len:usize)->u64{
 pub unsafe extern "C" fn open_document_external(ptr:*const u8,len:usize,external_ptr:*const u8,external_len:usize)->u32{
     let Ok(source)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
     let Ok(values)=crate::foreign::decode_external_inputs(std::slice::from_raw_parts(external_ptr,external_len))else{return 0;};
-    let Ok(session)=Session::open_external(source.to_owned(),values)else{return 0;};
+    let Ok(session)=Session::open_inputs(source.to_owned(),values)else{return 0;};
     register(session)
 }
 

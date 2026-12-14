@@ -377,14 +377,33 @@ struct JsonError {
 impl From<&'static str> for JsonError{
     fn from(message:&'static str)->Self{Self{message:message.into(),position:None}}
 }
-fn table_limits(rows:usize,columns:usize,cells:usize)->Result<(),&'static str>{
-    if rows>100_000{return Err("Foreign table exceeds the 100000-row limit.");}
-    if columns>1024{return Err("Foreign table exceeds the 1024-column limit.");}
-    if cells>1_000_000{return Err("Foreign table exceeds the 1000000-cell limit.");}
-    Ok(())
+#[derive(Debug,PartialEq,Eq)]
+pub(crate) struct ParsePolicy{
+    pub anonymous_name:Option<String>,
+    pub max_rows:usize,
+    pub max_columns:usize,
+    pub max_cells:usize,
+}
+pub(crate) static DEFAULT_POLICY:ParsePolicy=ParsePolicy{
+    anonymous_name:None,max_rows:100_000,max_columns:1024,max_cells:1_000_000,
+};
+impl Default for ParsePolicy{
+    fn default()->Self{Self{anonymous_name:None,..DEFAULT_POLICY}}
+}
+impl ParsePolicy{
+    pub(crate) fn anonymous_name(&self)->&str{self.anonymous_name.as_deref().unwrap_or("Sheet1")}
+    fn table_limits(&self,rows:usize,columns:usize,cells:usize)->Result<(),String>{
+        for (value,limit,unit) in [(rows,self.max_rows,"row"),(columns,self.max_columns,"column"),(cells,self.max_cells,"cell")]{
+            if value>limit{return Err(format!("Foreign table exceeds the {limit}-{unit} limit."));}
+        }
+        Ok(())
+    }
+}
+impl From<String> for JsonError{
+    fn from(message:String)->Self{Self{message,position:None}}
 }
 
-fn append_json<'a>(sheet: &mut Sheet<'a>, raw: &str) -> Result<(), JsonError> {
+fn append_json<'a>(sheet: &mut Sheet<'a>, raw: &str,policy:&ParsePolicy) -> Result<(), JsonError> {
     if raw.is_empty() { return Ok(()); }
     let parsed: serde_json::Value = serde_json::from_str(raw).map_err(|error|{
         let line=error.line();
@@ -410,7 +429,7 @@ fn append_json<'a>(sheet: &mut Sheet<'a>, raw: &str) -> Result<(), JsonError> {
     let index = |s: &str| s.parse::<u32>().ok().filter(|n| *n != u32::MAX && n.to_string() == s);
     keys.sort_by_key(|s| index(s).unwrap_or(u32::MAX));
     let rows = records.len() + usize::from(!keys.is_empty());
-    table_limits(rows,keys.len(),rows.saturating_mul(keys.len()))?;
+    policy.table_limits(rows,keys.len(),rows.saturating_mul(keys.len()))?;
     let headers: Vec<_> = keys.iter().map(|name| Header { name: Cow::Owned(name.clone()), modifiers: vec![], default: None }).collect();
     if !headers.is_empty() {
         update_columns(sheet, &headers);
@@ -443,7 +462,11 @@ pub fn parse_with_external<'a>(source: &'a str, external: &[ExternalInput<'a>]) 
     parse_with_resolutions(source,external,&[])
 }
 pub(crate) fn parse_with_resolutions<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[ExternalFailure<'a>])->Result<Workbook<'a>,&'static str>{
-    parse_impl(source,external,failures,None)
+    parse_impl(source,external,failures,None,&DEFAULT_POLICY)
+}
+
+pub(crate) fn parse_with_policy<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[ExternalFailure<'a>],policy:&'a ParsePolicy)->Result<Workbook<'a>,&'static str>{
+    parse_impl(source,external,failures,None,policy)
 }
 
 /// Discover only declarations accepted by the canonical parser. This dry run
@@ -454,7 +477,7 @@ pub(crate) fn external_requests(source:&str)->Result<String,&'static str>{
 
 pub(crate) fn external_request_paths(source:&str)->Result<Vec<&str>,&'static str>{
     let mut requests=Vec::new();
-    parse_impl(source,&[],&[],Some(&mut requests))?;
+    parse_impl(source,&[],&[],Some(&mut requests),&DEFAULT_POLICY)?;
     let mut seen=std::collections::BTreeSet::new();
     requests.retain(|path|seen.insert(*path));
     if requests.len()>1024{return Err("external source count limit");}
@@ -469,7 +492,7 @@ fn external_error<'a>(sheet:&'a str,line:usize,path:&'a str,message:&str)->Diagn
     Diagnostic{code:"external-source-error",message:format!("Failed to load external sheet source \"{path}\": {message}"),location:DiagnosticLocation::External{sheet,line,path}}
 }
 
-fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[ExternalFailure<'a>],mut requests:Option<&mut Vec<&'a str>>)->Result<Workbook<'a>,&'static str>{
+fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[ExternalFailure<'a>],mut requests:Option<&mut Vec<&'a str>>,policy:&'a ParsePolicy)->Result<Workbook<'a>,&'static str>{
     let mut book = Workbook { sheets: Vec::new(), aliases: Vec::new(), diagnostics: Vec::new() };
     let mut headers: Vec<Header<'_>> = Vec::new();
     let mut previous: Vec<Anchor> = Vec::new();
@@ -516,7 +539,7 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
             alias_lines.push(line_index + 1);
             continue;
         }
-        if book.sheets.is_empty() { book.sheets.push(new_sheet("Sheet1")); sheet_lines.push(None); json_buffers.push((Vec::new(),None)); }
+        if book.sheets.is_empty() { book.sheets.push(new_sheet(policy.anonymous_name())); sheet_lines.push(None); json_buffers.push((Vec::new(),None)); }
         let sheet = book.sheets.last_mut().unwrap();
         if let Some(path) = external_path(line) {
             // A rejected arrow still marks this source region read-only,
@@ -556,7 +579,7 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
             // Imported rows are atomic: a failed limit check must not publish
             // any prefix of the external file or suppress following sheets.
             let loaded=(||{
-                table_limits(input.text.split_terminator('\n').count(),0,0)?;
+                policy.table_limits(input.text.split_terminator('\n').count(),0,0)?;
                 let mut imported=new_sheet(sheet.name);
                 imported.format=sheet.format;
                 let mut imported_headers=Vec::new();
@@ -565,11 +588,11 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
                     if let Some((values,unclosed))=fields(sheet.format,raw)?{
                         if unclosed{book.diagnostics.push(unclosed_quote(sheet.name,index+1));}
                         total=total.saturating_add(values.len());
-                        table_limits(imported.rows.len()+1,values.len(),total)?;
+                        policy.table_limits(imported.rows.len()+1,values.len(),total)?;
                         append_foreign(&mut imported,&mut imported_headers,raw,values,index+1)?;
                     }
                 }
-                Ok::<_,&'static str>((imported,imported_headers))
+                Ok::<_,String>((imported,imported_headers))
             })();
             match loaded{
                 Ok((imported,imported_headers))=>{
@@ -577,7 +600,7 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
                     sheet.columns=imported.columns;
                     headers=imported_headers;
                 }
-                Err(message)=>book.diagnostics.push(external_error(sheet.name,number,path,message)),
+                Err(message)=>book.diagnostics.push(external_error(sheet.name,number,path,&message)),
             }
             continue;
         }
@@ -685,7 +708,7 @@ fn parse_impl<'a>(source:&'a str,external:&[ExternalInput<'a>],failures:&[Extern
         if sheet.format!=Format::Json{continue;}
         let raw=lines.join("\n");
         let raw=trim(&raw);
-        if let Err(error)=append_json(sheet,raw){
+        if let Err(error)=append_json(sheet,raw,policy){
             sheet.rows.clear();
             sheet.columns=vec![Header::default()];
             sheet.rows.push(Row{line:0,header:false,modifiers:Vec::new(),cells:vec![foreign_cell(Cow::Owned(raw.to_owned()))?]});

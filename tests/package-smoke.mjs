@@ -132,6 +132,17 @@ assert.equal(validOnly,2);
 assert.equal((await runtime.evaluate(invalidThenValid,validOptions)).sheets[2].rows[0].cells[0].computed,5);
 assert.equal(validOnly,3);
 
+// Configured native parse/open must preserve the same workbook and limits.
+for(const [source,options] of [
+  ["| 1 |\n@sheet Explicit\n| 2 |",{anonymousSheetName:"Custom"}],
+  ['@sheet Data [json]\n[{"id":1},{"id":2}]',{externalLimits:{maxRows:2}}],
+  ["@sheet Data [csv]\n-> data.csv\n@sheet Local\n| 4 |",{externalLimits:{maxCells:3},readExternalSource:()=>"a,b\n1,2"}]
+]){
+  assert.deepEqual(runtime.parseDocument(source,options),cello.parseDocument(source,options));
+  assert.deepEqual(await runtime.evaluate(source,options),await cello.evaluate(cello.parse(source,options)));
+  assert.deepEqual(await runtime.validate(source,options),await cello.validate(source,options));
+}
+
 const externalEditorSource="@sheet Data [csv]\n-> data.csv\n@sheet Report\n| =SUM(Data!amount[*]) |";
 let editorReads=0,externalAmount=3;
 const externalEditor=runtime.createEditorSession({source:externalEditorSource,baseDir:"/workspace",readExternalSource(path){
