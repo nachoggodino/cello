@@ -7,7 +7,7 @@ import { createFormulaWorkbook,createNativeWorkbook } from "./fixtures.mjs";
 // internal adapter exactly as the other bridge tests do, with a resolvable
 // external HyperFormula import even from the resulting data URL.
 const evaluatorBundle = await build({
-  stdin: { contents: 'export { evaluateSemanticWorkbook } from "./packages/editor-core/src/evaluation.ts"; export { bindCalculation, createCalculationOwner, closeCalculationOwner } from "./packages/core/src/evaluator/calculation-owner.ts";', resolveDir: process.cwd() },
+  stdin: { contents: 'export { evaluateSemanticWorkbook } from "./packages/editor-core/src/evaluation.ts"; export { buildWorkbookRefIndex, translateFormulaForEngine } from "./packages/core/src/evaluator/formula.ts"; export { bindCalculation, createCalculationOwner, closeCalculationOwner } from "./packages/core/src/evaluator/calculation-owner.ts";', resolveDir: process.cwd() },
   bundle: true, format: "esm", platform: "node", write: false,
   plugins: [{
     name: "resolve-hyperformula",
@@ -16,7 +16,7 @@ const evaluatorBundle = await build({
     }
   }]
 });
-const { evaluateSemanticWorkbook, bindCalculation, createCalculationOwner, closeCalculationOwner } = await import("data:text/javascript;base64," + Buffer.from(evaluatorBundle.outputFiles[0].text).toString("base64"));
+const { evaluateSemanticWorkbook, bindCalculation, createCalculationOwner, closeCalculationOwner, buildWorkbookRefIndex, translateFormulaForEngine } = await import("data:text/javascript;base64," + Buffer.from(evaluatorBundle.outputFiles[0].text).toString("base64"));
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 const bundle=await build({entryPoints:["packages/core/src/shared/table-view-engine.ts"],bundle:true,format:"esm",platform:"node",write:false});
@@ -58,12 +58,30 @@ for(const [name,source] of [
   ["defaults and headers","@sheet S\n@header | A | B |\n@defaults | 7 | =A |\n| | |\n@header | X | Y |\n| 2 | =X*2 |"],
   ["cross-sheet","@sheet First\n@header | A | B |\n| 7 | =A*2 |\n@sheet Second\n| =SUM(First!B[*]) |"],
   ["foreign literal input","@sheet Foreign [csv]\na,b\n1,2\n@sheet S\n| =Foreign!B2 |"],
-  ["formula errors","@sheet S\n| 2 | =1/3 | =TRUE() | =1/0 |\n| 3 | =AVERAGE(A1:A2) | =FALSE() | =1+1 |"]
+  ["formula errors","@sheet S\n| 2 | =1/3 | =TRUE() | =1/0 |\n| 3 | =AVERAGE(A1:A2) | =FALSE() | =1+1 |"],
+  ["reference grammar", [
+    "@sheet Data", "@header | Amount | Rate |",
+    "| 5 | 7 |", "| 9 | 11 |",
+    "@sheet Empty", "@header | Amount |",
+    "@sheet Report", "@header | Amount | Rate |",
+    ...['=AVG (Amount)', '=SUM(Amount)', '=SUM(!!Amount[*])', '=Data!Amount[03]', '=SUM(Data!Amount[2:3])', '=Amount[1]+Rate', '=IF(TRUE,Amount,Rate)', '=SUM(Empty!Amount)', '=SUM(Unknown)', '=Ghost!Amount', '=IF(Amount>0,"Amount","Rate")', '=Data!A1+$A$1', '=SUM(Amount[*])', '=SUM(1,SUM(Amount))', '=SUM(Amount, Rate)', '=1+foo.Amount', '=AVERAGE(Amount [*])'].map(formula => "| 1 | "+formula+" |"),
+    "@header | Rate | Amount |", "| 5 | =Rate*2 |"
+  ].join("\n")]
 ]){
   const reference=await evaluateSemanticWorkbook(parse(source));
   const full=host.open(source),incremental=host.open(source,true);
   try{
     const compact=full.calculation();
+    const referenceBook=parse(source);
+    const refIndex=buildWorkbookRefIndex(referenceBook);
+    const translated={}, diagnostics=[];
+    for(const [sheetIndex,sheet] of referenceBook.sheets.entries())for(const row of sheet.rows)for(const cell of row.cells){
+      if(cell.kind!=="formula"||!cell.formula)continue;
+      const headers=cell.formulaHeaders?.reduce((map,name,i)=>{if(name.trim())map.set(name.toLowerCase(),i+1);return map;},new Map());
+      translated[`${sheetIndex}:${cell.row}:${cell.col}`]=translateFormulaForEngine(cell.formula,sheet.name,refIndex,diagnostics,cell.row,headers);
+    }
+    assert.deepEqual(compact.translated,translated,name);
+    assert.deepEqual(compact.diagnostics,diagnostics,name);
     assert.deepEqual(incremental.calculation(),compact);
     const fullBytes=bytes(full.workbook()),calculationBytes=bytes(compact);
     assert.deepEqual(await evaluateSemanticWorkbook(compact),reference);

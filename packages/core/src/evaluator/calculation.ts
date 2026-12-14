@@ -16,6 +16,8 @@ export interface CalculationWorkbook {
 export interface CalculationInput extends CalculationWorkbook {
   ambiguous: boolean;
   delta?: CalculationDelta;
+  /** Canonical Rust formula translations, keyed by zero-based sheet and one-based cell. */
+  translated?: Record<string, string>;
 }
 
 /** Verified literal-cell changes, with coordinates in the same 1-based calculation contract. */

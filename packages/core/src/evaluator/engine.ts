@@ -48,8 +48,7 @@ export async function evaluateFormulaCells<T extends CalculationWorkbook>(output
       Object.assign(input, full);
       delete input.delta;
     }
-    const refIndex = buildWorkbookRefIndex(output);
-    const sheetsData = buildSheetsData(output, refIndex);
+    const sheetsData = buildSheetsData(output, input?.translated);
     const hf = owner ? retainedEngine(owner, ctor, sheetsData) : ctor.buildFromSheets(sheetsData, { licenseKey: "gpl-v3" });
     try {
       if (owner) {
@@ -209,14 +208,17 @@ function isHyperFormulaCtor(value: unknown): value is HyperFormulaCtor {
   );
 }
 
-function buildSheetsData(workbook: CalculationWorkbook, refIndex: ReturnType<typeof buildWorkbookRefIndex>): Matrices {
-  return Object.fromEntries(workbook.sheets.map((sheet) => [sheet.name, buildSheetMatrix(sheet, workbook, refIndex)]));
+function buildSheetsData(workbook: CalculationWorkbook, translated?: Record<string, string>): Matrices {
+  const refIndex = translated ? undefined : buildWorkbookRefIndex(workbook);
+  return Object.fromEntries(workbook.sheets.map((sheet, index) => [sheet.name, buildSheetMatrix(sheet, workbook, refIndex, translated, index)]));
 }
 
 function buildSheetMatrix(
   sheet: CalculationSheet,
   workbook: CalculationWorkbook,
-  refIndex: ReturnType<typeof buildWorkbookRefIndex>
+  refIndex: ReturnType<typeof buildWorkbookRefIndex> | undefined,
+  translated: Record<string, string> | undefined,
+  sheetIndex: number
 ): Array<Array<string | number | boolean | null>> {
   const matrix = createEmptyMatrix(sheet.rows.length, sheet.columns.length);
 
@@ -229,7 +231,13 @@ function buildSheetMatrix(
       if (cell.kind === "merge-left" || cell.kind === "merge-up") {
         continue;
       }
-      matrixRow[cell.col - 1] = toHyperFormulaValue(cell, sheet.name, refIndex, workbook);
+      if (translated && cell.kind === "formula" && cell.formula) {
+        const formula = translated[`${sheetIndex}:${cell.row}:${cell.col}`];
+        if (formula === undefined) throw new Error("Missing canonical formula translation.");
+        matrixRow[cell.col - 1] = formula;
+      } else {
+        matrixRow[cell.col - 1] = toHyperFormulaValue(cell, sheet.name, refIndex!, workbook);
+      }
     }
   }
 

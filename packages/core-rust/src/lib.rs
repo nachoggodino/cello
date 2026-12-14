@@ -9,6 +9,7 @@ pub enum Layout {
 pub mod computed;
 pub mod document;
 pub mod foreign;
+mod formula;
 pub mod incremental;
 mod history;
 pub mod projection;

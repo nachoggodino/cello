@@ -254,7 +254,17 @@ impl IncrementalDocument{
     }
     pub(crate) fn calculation_json(&self)->String{
         // Independent partitions have no ambiguous identities.
-        crate::semantic::calculation_envelope(false,self.sheets.iter().any(|sheet|sheet.requires_evaluation_host()),|out|self.write_workbook_sheets(out,true))
+        crate::semantic::calculation_envelope(false,self.sheets.iter().any(|sheet|sheet.requires_evaluation_host()),|out|self.write_workbook_sheets(out,true),||{
+            let index:Vec<_>=self.sheets.iter().map(|sheet|{
+                let (doc,_)=sheet.row_document(0);
+                doc.formula_index(sheet.render_row_count(),|row|{let (doc,local)=sheet.row_document(row);doc.render_row(local)})
+            }).collect();
+            let mut translations=crate::formula::Translation::new();
+            for (i,sheet) in self.sheets.iter().enumerate(){
+                crate::semantic::Workbook::translate_sheet(i,sheet.render_row_count(),|row|{let (doc,local)=sheet.row_document(row);doc.render_row(local)},&index,&mut translations);
+            }
+            translations
+        })
     }
     fn write_workbook_sheets(&self,out:&mut String,calculation:bool){
         let mut lines=0;

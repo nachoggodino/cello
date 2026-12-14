@@ -672,10 +672,14 @@ pub(crate) fn summary_envelope(has_external:bool,write_diagnostics:impl FnOnce(&
     out
 }
 
-pub(crate) fn calculation_envelope(ambiguous:bool,has_formulas:bool,write_sheets:impl FnOnce(&mut String))->String{
+pub(crate) fn calculation_envelope(ambiguous:bool,has_formulas:bool,write_sheets:impl FnOnce(&mut String),translate:impl FnOnce()->crate::formula::Translation)->String{
     let mut out=if ambiguous{String::from(r#"{"ambiguous":true,"sheets":["#)}else{String::from(r#"{"ambiguous":false,"sheets":["#)};
-    if has_formulas&&!ambiguous{write_sheets(&mut out);}
-    out.push_str(r#"],"diagnostics":[]}"#);
+    if has_formulas&&!ambiguous{
+        write_sheets(&mut out);
+        out.push(']');
+        translate().write_json(&mut out);
+        out.push('}');
+    }else{out.push_str(r#"],"diagnostics":[]}"#);}
     out
 }
 
@@ -700,7 +704,33 @@ impl Workbook<'_> {
                 if i>0{out.push(',');}
                 self.write_sheet_json(out,i,true,|out|self.append_sheet_rows(out,i,0,0,0,true));
             }
+        },||{
+            let index:Vec<_>=self.sheets.iter().enumerate().map(|(i,s)|self.formula_index(i,s.rows.len(),|r|&s.rows[r])).collect();
+            let mut translations=crate::formula::Translation::new();
+            for (i,s) in self.sheets.iter().enumerate(){
+                Self::translate_sheet(i,s.rows.len(),|r|&s.rows[r],&index,&mut translations);
+            }
+            translations
         })
+    }
+
+    pub(crate) fn formula_index<'b>(&self,sheet:usize,count:usize,row_at:impl Fn(usize)->&'b Row<'b>)->crate::formula::SheetIndex{
+        let s=&self.sheets[sheet];
+        let first=(0..count).find(|&r|!row_at(r).header).map_or(0,|r|r+1);
+        let last=(0..count).rev().find(|&r|!row_at(r).header).map_or(0,|r|r+1);
+        crate::formula::SheetIndex{
+            name:s.name.to_owned(),first,last,empty:count+1,
+            columns:s.columns.iter().enumerate().filter(|(_,h)|!trim(&h.name).is_empty()).map(|(i,h)|(h.name.to_lowercase(),i+1)).collect()
+        }
+    }
+    pub(crate) fn translate_sheet<'b>(sheet:usize,count:usize,row_at:impl Fn(usize)->&'b Row<'b>,index:&[crate::formula::SheetIndex],translations:&mut crate::formula::Translation){
+        for row in 0..count{
+            for (col,cell) in row_at(row).cells.iter().enumerate(){
+                if let Some(formula)=cell.formula{
+                    translations.add(sheet,row+1,col+1,formula,index,&cell.formula_headers);
+                }
+            }
+        }
     }
 
     /// Canonical host JSON contract; not part of the timed parser.
@@ -872,8 +902,10 @@ fn write_cell_json(out:&mut String,cell:&Cell<'_>,row:usize,col:usize,calculatio
         if !calculation { out.push_str(r#","modifiers":"#); modifiers(out, &cell.modifiers); }
         if let Some(f) = cell.formula {
             out.push_str(r#","formula":"#); string(out, f);
-            out.push_str(r#","formulaHeaders":"#);
-            array(out, &cell.formula_headers, |out, _, h| string(out, h));
+            if !calculation {
+                out.push_str(r#","formulaHeaders":"#);
+                array(out, &cell.formula_headers, |out, _, h| string(out, h));
+            }
         }
         if !calculation { write!(out, r#","colspan":{},"rowspan":{}"#, cell.colspan, cell.rowspan).unwrap(); }
         out.push('}');
