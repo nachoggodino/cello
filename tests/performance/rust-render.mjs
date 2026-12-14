@@ -59,12 +59,16 @@ try{
   const referenceHtml=await render(readFileSync(input,"utf8"),{format:"fragment"});
   const normalizeNonce=s=>s.replace(/nonce="[0-9a-f]{32}"/g,'nonce="normalized"');
   assert.equal(normalizeNonce(html),normalizeNonce(referenceHtml));
-  // The host can only see the AST, not the original CEL path.
-  const spy=join(dir,"host-spy.mjs");
-  writeFileSync(spy,`import {readFileSync} from "node:fs";const ast=JSON.parse(readFileSync(0,"utf8"));console.log(JSON.stringify({args:process.argv.slice(2),ast}));`);
-  const observed=JSON.parse(ok(run(["evaluate",input],{...process.env,CELLO_HOST_CLI:spy})));
-  assert.deepEqual(observed.args,["--internal-rust-ast","evaluate"]);
-  assert.deepEqual(observed.ast,parse(readFileSync(input,"utf8")));
+  // Only compact translated formula input crosses the native process boundary.
+  const spy=join(dir,"host-spy.mjs"),capture=join(dir,"host-capture.json");
+  writeFileSync(spy,`import {readFileSync,writeFileSync} from "node:fs";const calculation=JSON.parse(readFileSync(0,"utf8"));writeFileSync(process.env.CELLO_CAPTURE,JSON.stringify({args:process.argv.slice(2),calculation}));console.log(JSON.stringify({computed:[],diagnostics:[]}));`);
+  assert.deepEqual(JSON.parse(ok(run(["evaluate",input],{...process.env,CELLO_HOST_CLI:spy,CELLO_CAPTURE:capture}))),parse(readFileSync(input,"utf8")));
+  const observed=JSON.parse(readFileSync(capture,"utf8"));
+  assert.deepEqual(observed.args,["--internal-rust-calculation"]);
+  const probe=wasm.open(readFileSync(input,"utf8"));
+  try{assert.deepEqual(observed.calculation,probe.calculation());}finally{probe.close();}
+  assert.equal("aliases" in observed.calculation,false);
+  assert.equal("raw" in observed.calculation.sheets[0].rows[0].cells[0],false);
   // Non-formula evaluation and validation are completely native.
   writeFileSync(input,"@sheet Literal\n| TRUE | 42 |");
   const noHost={...process.env,CELLO_HOST_CLI:""};
@@ -91,4 +95,4 @@ try{
   writeFileSync(input,"@sheet S\n| 1 [bg:red] |");
   assert(ok(run(["render-body",input])).includes("background:red"));
 }finally{rmSync(dir,{recursive:true,force:true});}
-console.log("Native static workbook-body parity, escaping, merges and Rust AST-only HyperFormula CLI boundary passed.");
+console.log("Native static workbook-body parity, escaping, merges and compact calculation-only HyperFormula CLI boundary passed.");

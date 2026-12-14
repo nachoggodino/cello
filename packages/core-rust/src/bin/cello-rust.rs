@@ -1,5 +1,5 @@
 //! Native CLI for the canonical Rust core. Filesystem authority is restricted
-//! to explicit CLI arguments; formulas cross the host boundary as an AST.
+//! to explicit CLI arguments; only typed calculation inputs cross the host boundary.
 use cello_core_experiment::{document::{parse_document,format_verified},semantic::parse,Layout};
 use std::{env,fs,io::{self,BufRead,BufReader,Read,Write},path::Path,process::{ExitCode,Command,Stdio}};
 
@@ -9,14 +9,30 @@ fn host_cli()->Result<std::ffi::OsString,&'static str>{
     env::var_os("CELLO_HOST_CLI").filter(|p|!p.is_empty()).ok_or("set CELLO_HOST_CLI to the Cello Node host path")
 }
 
-/// The host receives parsed semantic data, never the source path or CEL text.
-/// Its stdout/stderr are inherited so no second copy of the output is buffered.
-fn host_ast(command:&str,options:&[String],workbook:&cello_core_experiment::semantic::Workbook<'_>)->Result<u8,Box<dyn std::error::Error>>{
-    let mut child=Command::new("node").arg(host_cli()?).arg("--internal-rust-ast").arg(command).args(options).stdin(Stdio::piped()).spawn()?;
-    let result=child.stdin.take().ok_or("host stdin unavailable")?.write_all(workbook.json().as_bytes());
+/// Return only computed cells and evaluation diagnostics. Rust owns the
+/// output AST and validity decision, including parser diagnostics.
+fn host_calculation(workbook:&cello_core_experiment::semantic::Workbook<'_>,value:&mut serde_json::Value)->Result<(),Box<dyn std::error::Error>>{
+    let mut child=Command::new("node").arg(host_cli()?).arg("--internal-rust-calculation").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+    let result=(||->Result<(),Box<dyn std::error::Error>>{
+        child.stdin.take().ok_or("host stdin unavailable")?.write_all(workbook.calculation_json().as_bytes())?;
+        let mut bytes=Vec::new();
+        child.stdout.take().ok_or("host stdout unavailable")?.take(64*1024*1024+1).read_to_end(&mut bytes)?;
+        if bytes.len()>64*1024*1024{return Err("host calculation response too large".into());}
+        let response:serde_json::Value=serde_json::from_slice(&bytes)?;
+        let computed=cello_core_experiment::computed::decode(&serde_json::to_vec(response.get("computed").ok_or("missing computed values")?)?)?;
+        for ((sheet,row,col),result) in computed{
+            let cell=value.get_mut("sheets").and_then(|v|v.get_mut(sheet)).and_then(|v|v.get_mut("rows")).and_then(|v|v.get_mut(row)).and_then(|v|v.get_mut("cells")).and_then(|v|v.get_mut(col)).ok_or("invalid computed address")?;
+            if cell["kind"]!="formula"{return Err("computed value for non-formula cell".into());}
+            cell["computed"]=result;
+        }
+        let diagnostics=response.get("diagnostics").and_then(|v|v.as_array()).ok_or("invalid host diagnostics")?;
+        value.get_mut("diagnostics").and_then(|v|v.as_array_mut()).ok_or("missing parser diagnostics")?.extend(diagnostics.iter().cloned());
+        Ok(())
+    })();
     let status=child.wait()?;
-    if status.success(){result?;}
-    Ok(status.code().and_then(|code|u8::try_from(code).ok()).unwrap_or(1))
+    result?;
+    if !status.success(){return Err("calculation host failed".into());}
+    Ok(())
 }
 
 /// Keep one host process for evaluation and shell assembly. Only formula
@@ -26,7 +42,7 @@ fn host_render(options:&[String],workbook:&cello_core_experiment::semantic::Work
     let result=(||->Result<(),Box<dyn std::error::Error>>{
         let mut input=child.stdin.take().ok_or("host stdin unavailable")?;
         let mut output=BufReader::new(child.stdout.take().ok_or("host stdout unavailable")?);
-        writeln!(input,"{}",workbook.json())?;
+        writeln!(input,"{}",workbook.calculation_json())?;
         input.flush()?;
         let mut message=Vec::new();
         (&mut output).take(64*1024*1024+1).read_until(b'\n',&mut message)?;
@@ -91,12 +107,11 @@ fn run(args:&[String],out:&mut impl Write)->Result<u8,Box<dyn std::error::Error>
         "evaluate"|"validate"|"render"=>{
             let workbook=parse(&source)?;
             if command=="render"{return host_render(rest,&workbook,out);}
+            let mut value:serde_json::Value=serde_json::from_str(&workbook.json())?;
             if workbook.requires_evaluation_host(){
-                out.flush()?;
-                return host_ast(command,rest,&workbook);
+                host_calculation(&workbook,&mut value)?;
             }
             // No formulas or ambiguous identity: avoid starting Node entirely.
-            let value:serde_json::Value=serde_json::from_str(&workbook.json())?;
             if command=="validate"{
                 let diagnostics=value.get("diagnostics").ok_or("missing diagnostics")?;
                 let valid=!diagnostics.as_array().ok_or("invalid diagnostics")?.iter().any(|d|d["severity"]=="error");

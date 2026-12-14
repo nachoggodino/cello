@@ -3,13 +3,13 @@ import { realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { evaluate, evaluateOwned } from "../../core/src/evaluator/evaluate.js";
-import type { WorkbookAst } from "../../core/src/shared/types.js";
+import { evaluate, evaluateCalculation } from "../../core/src/evaluator/evaluate.js";
+import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import { formatSource } from "../../core/src/formatter/source-layout.js";
 import { parse } from "../../core/src/parser/parse.js";
 import { render, wrapWorkbookHtml } from "../../core/src/renderer/render.js";
 import { createInterface } from "node:readline";
-import { validate, validateDiagnostics } from "../../core/src/validator/validate.js";
+import { validate } from "../../core/src/validator/validate.js";
 import { VERSION } from "../../core/src/version.js";
 import { createNodeExternalSourceOptions } from "../../core/src/node.js";
 import { startServe } from "./serve.js";
@@ -42,9 +42,7 @@ export function createCliDeps(overrides: Partial<CliDeps> = {}): CliDeps {
 
 export async function runCli(argv: string[], deps: CliDeps = createCliDeps()): Promise<number> {
   if (argv[2] === "--internal-rust-render") return runRustRenderHost(argv.slice(3), deps);
-  if (argv[2] === "--internal-rust-ast") {
-    return runRustAstHost(argv.slice(3), deps);
-  }
+  if (argv[2] === "--internal-rust-calculation") return runRustCalculationHost(deps);
   const request = parseCliRequest(argv, deps.cwd);
   if (request && "error" in request) {
     deps.stderrWrite(`${request.error}\n`);
@@ -148,40 +146,37 @@ async function runCliRequest(request: CliRequest | HelpRequest | VersionRequest,
   return handlers[request.command]();
 }
 
-// Private subprocess protocol. Do not resolve or read a CEL file here: the
-// native parser has already produced the workbook, including diagnostics.
-async function runRustAstHost(args: string[], deps: CliDeps): Promise<number> {
-  const [command, ...options] = args;
-  if (command !== "evaluate" && command !== "validate") {
-    throw new Error("Unsupported Rust AST host operation");
-  }
-  const request = parseCliRequest(["node", "cello", command, "__rust_ast__", ...options], deps.cwd);
-  if (!request || "error" in request || !("inputPath" in request)) {
-    throw new Error(request && "error" in request ? request.error : "Invalid Rust AST host options");
-  }
+// The native core sends only calculation data. No source path or CEL text.
+async function runRustCalculationHost(deps: CliDeps): Promise<number> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of process.stdin) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += bytes.length;
-    if (size > 128 * 1024 * 1024) throw new Error("Rust AST host input exceeds 128 MiB");
+    if (size > 128 * 1024 * 1024) throw new Error("Rust calculation input exceeds 128 MiB");
     chunks.push(bytes);
   }
-  const ast = decodeRustAst(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size)));
-  if (command === "evaluate") return writeStdoutJson(await evaluateOwned(ast), deps.stdoutWrite);
-  if (command === "validate") return writeValidationResult(validateDiagnostics(await evaluateOwned(ast)), deps.stdoutWrite);
-  throw new Error("Render requires the Rust render protocol");
+  const input = decodeRustCalculation(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size)));
+  const result = await evaluateCalculation(input);
+  return writeStdoutJson({ computed: computedRecords(result, false), diagnostics: result.diagnostics }, deps.stdoutWrite);
 }
 
-function decodeRustAst(json: string): WorkbookAst {
-  const ast = JSON.parse(json) as WorkbookAst;
-  if (!ast || ast.version !== "1.0" || !Array.isArray(ast.sheets) || !Array.isArray(ast.aliases) || !Array.isArray(ast.diagnostics)) {
-    throw new Error("Invalid Rust workbook AST");
+function decodeRustCalculation(json: string): CalculationInput {
+  const input = JSON.parse(json) as CalculationInput;
+  if (!input || typeof input.ambiguous !== "boolean" || !Array.isArray(input.sheets) || !Array.isArray(input.diagnostics) || input.delta ||
+      (input.sheets.length > 0 && (!input.translated || typeof input.translated !== "object"))) {
+    throw new Error("Invalid Rust calculation projection");
   }
-  return ast;
+  return input;
 }
 
-/** One child, two messages: typed AST -> formula values; trusted Rust body -> HTML shell. */
+function computedRecords(input: CalculationInput, includeMissing: boolean) {
+  return input.sheets.flatMap((sheet, si) => sheet.rows.flatMap(row => row.cells.flatMap(cell =>
+    cell.kind === "formula" && (includeMissing || cell.computed !== undefined)
+      ? [{ sheet: si, row: row.index - 1, col: cell.col - 1, value: cell.computed ?? null }] : [])));
+}
+
+/** One child, two messages: typed calculation projection -> formula values; trusted Rust body -> HTML shell. */
 async function runRustRenderHost(options: string[], deps: CliDeps): Promise<number> {
   const request = parseCliRequest(["node", "cello", "render", "__rust_ast__", ...options], deps.cwd);
   if (!request || "error" in request || !("inputPath" in request)) {
@@ -195,10 +190,8 @@ async function runRustRenderHost(options: string[], deps: CliDeps): Promise<numb
     return next.value;
   };
   try {
-    const ast = decodeRustAst(await read());
-    const computed = request.evaluate ? (await evaluateOwned(ast)).sheets.flatMap((sheet, si) =>
-      sheet.rows.flatMap((row, ri) => row.cells.flatMap((cell, ci) =>
-        cell.kind === "formula" ? [{ sheet: si, row: ri, col: ci, value: cell.computed ?? null }] : []))) : null;
+    const input = decodeRustCalculation(await read());
+    const computed = request.evaluate ? computedRecords(await evaluateCalculation(input), true) : null;
     deps.stdoutWrite(JSON.stringify(computed) + "\n");
     const body: unknown = JSON.parse(await read());
     if (typeof body !== "string") throw new Error("Invalid Rust render body");

@@ -698,7 +698,7 @@ impl Workbook<'_> {
         self.sheets.iter().flat_map(|s|&s.rows).flat_map(|r|&r.cells).any(|c|c.kind=="formula")
     }
     /// Only evaluator inputs, without source, rendering metadata, or aliases.
-    pub(crate) fn calculation_json(&self)->String{
+    pub fn calculation_json(&self)->String{
         calculation_envelope(self.ambiguous_identity(),self.has_formulas(),|out|{
             for i in 0..self.sheets.len(){
                 if i>0{out.push(',');}
