@@ -427,12 +427,16 @@ pub(crate) fn parse_with_resolutions<'a>(source:&'a str,external:&[ExternalInput
 /// Discover only declarations accepted by the canonical parser. This dry run
 /// never reads files; it rejects invalid declarations before host I/O.
 pub(crate) fn external_requests(source:&str)->Result<String,&'static str>{
+    serde_json::to_string(&external_request_paths(source)?).map_err(|_|"external request encoding")
+}
+
+pub(crate) fn external_request_paths(source:&str)->Result<Vec<&str>,&'static str>{
     let mut requests=Vec::new();
     parse_impl(source,&[],&[],Some(&mut requests))?;
     let mut seen=std::collections::BTreeSet::new();
     requests.retain(|path|seen.insert(*path));
     if requests.len()>1024{return Err("external source count limit");}
-    serde_json::to_string(&requests).map_err(|_|"external request encoding")
+    Ok(requests)
 }
 
 fn unclosed_quote(sheet:&str,line:usize)->Diagnostic<'_>{

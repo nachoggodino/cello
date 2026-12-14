@@ -81,3 +81,14 @@ assert.deepEqual(host.parseDocument(duplicate,[{path:"data.csv",resolvedPath:dup
 const absentDuplicate=parseDocument(duplicate,{readExternalSource(path){assert.equal(path,"data.csv");throw Error("missing");}});
 assert.deepEqual(host.parseDocument(duplicate,[{path:"data.csv",error:"missing"}]),absentDuplicate);
 console.log("Invalid external declarations recover with exact maps and no unauthorized host requests.");
+
+const externalFormat="@sheet Data [csv]\r\n-> ./data.csv\r\n// preserve\r\n@sheet Report\r\n@header | A | B |\r\n| 2 | =A*3 |";
+for(const layout of ["compact","pretty"]){
+  const expected=formatSource(externalFormat,{layout});
+  assert.equal(host.formatSource(externalFormat,layout),expected);
+  assert.equal(host.formatSource(expected,layout),expected);
+  const native=spawnSync("packages/core-rust/target/release/cello-edit",["format",layout],{input:externalFormat,encoding:"utf8"});
+  assert.equal(native.status,0,native.stderr);
+  assert.equal(native.stdout,expected);
+}
+console.log("Formatting preserves external declarations and needs no filesystem capability.");

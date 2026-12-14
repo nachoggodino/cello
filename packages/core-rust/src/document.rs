@@ -366,9 +366,25 @@ fn emit_block(block: &mut Vec<FormatRow<'_>>, output: &mut String, layout: Layou
     }
 }
 
+/// Formatting never requires filesystem authority. Native sheets are
+/// formatted around immutable foreign regions, including external arrows.
+fn parse_for_format(source:&str)->Result<Document<'_>,&'static str>{
+    match parse_document(source){
+        Ok(document)=>Ok(document),
+        Err(error)=>{
+            let paths=semantic::external_request_paths(source)?;
+            if paths.is_empty(){return Err(error);}
+            // A synthetic failed read supplies no data and grants no capability.
+            // It exists solely to obtain the canonical read-only source map.
+            let failures:Vec<_>=paths.into_iter().map(|path|ExternalFailure{path,message:"Formatting does not read external files."}).collect();
+            parse_document_with_resolutions(source,&[],&failures)
+        }
+    }
+}
+
 /// Format only rows recognized by the semantic parser and source map.
 pub fn format_native(source: &str, layout: Layout, range: Option<(usize, usize)>) -> Result<String, &'static str> {
-    format_document(&parse_document(source)?, layout, range)
+    format_document(&parse_for_format(source)?, layout, range)
 }
 
 /// Public formatting verifies semantics inside Rust instead of exporting two
@@ -379,9 +395,9 @@ pub fn format_verified(source: &str, layout: Layout) -> Result<String, &'static 
 
 pub fn format_verified_range(source:&str,layout:Layout,range:Option<(usize,usize)>)->Result<String,&'static str>{
     if range.is_some_and(|(start,end)|start>end){return Err("invalid format range");}
-    let before = parse_document(source)?;
+    let before = parse_for_format(source)?;
     let output = format_document(&before, layout, range)?;
-    if output != source && semantic::parse(&output)? != before.workbook {
+    if output != source && parse_for_format(&output)?.workbook != before.workbook {
         return Err("format semantic postcondition failed");
     }
     Ok(output)
