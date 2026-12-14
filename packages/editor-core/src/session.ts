@@ -70,8 +70,11 @@ class EditorSessionStore implements EditorSession {
     };
     const document = this.#createDocument(options.source);
     this.#tableViews = createInitialTableViews(document);
+    if (this.#experimentalBackend?.createHistory) {
+      this.#rustHistory = this.#experimentalBackend.createHistory(this.#historyLimit);
+      if (!this.#rustHistory) throw new Error("Native history unavailable.");
+    }
     this.#snapshot = this.#makeSnapshot(document, 0, resolveActiveSheetName(document, options.activeSheetName), this.#documentOptions.sourceLayout ?? "compact");
-    this.#activateHistory();
   }
 
   readonly getSnapshot = (): EditorSessionSnapshot => this.#snapshot;
@@ -84,7 +87,9 @@ class EditorSessionStore implements EditorSession {
   readonly getSemanticEvaluation = (revision: number, evaluate: (ast: WorkbookAst | CalculationInput) => Promise<SemanticEvaluation>): Promise<SemanticEvaluation> | undefined => {
     if (!this.isCurrentRevision(revision) || !this.#nativeOptions()) return undefined;
     if (this.#semanticEvaluation) return this.#semanticEvaluation;
-    const ast = this.#experimentalBackend?.tryCalculation?.(this.#snapshot.source) ?? this.getSemanticWorkbook(revision);
+    const ast = this.#experimentalBackend?.tryCalculation
+      ? this.#experimentalBackend.tryCalculation(this.#snapshot.source)
+      : this.getSemanticWorkbook(revision);
     if (!ast) return undefined;
     // Concurrent visual, preview and download consumers share the calculation,
     // not the workbook. The owned AST is released after extracting results.
@@ -93,8 +98,7 @@ class EditorSessionStore implements EditorSession {
   };
 
   readonly projectView: ProjectEditorView = (source, sheet, rules, computed) => {
-    if (source !== this.#snapshot.source || !this.#nativeOptions() ||
-        this.#snapshot.document.diagnostics.length > 0) return undefined;
+    if (source !== this.#snapshot.source || !this.#nativeOptions()) return undefined;
     return this.#experimentalBackend?.tryProject?.(source, sheet, rules, computed);
   };
 
@@ -107,44 +111,12 @@ class EditorSessionStore implements EditorSession {
     return !hasUnresolvedExternalSources(this.#snapshot.document);
   }
 
-  // Rebuild only the UI projection after asynchronous WASM initialization.
-  // Source, semantic revision and both histories remain unchanged.
+  // Refresh only the UI projection. A native session is created after
+  // WASM initialization and owns native history from its first revision.
   refreshBackend(): void {
-    this.#activateHistory();
     if (!this.#experimentalBackend?.tryParse) return;
     const document = this.#createDocument(this.#snapshot.source);
     this.#replaceSnapshot(this.#makeSnapshot(document, this.#snapshot.revision, this.#snapshot.activeSheetName, this.#snapshot.sourceLayout));
-  }
-
-  #activateHistory(): void {
-    if (this.#rustHistory) return;
-    const history=this.#experimentalBackend?.createHistory?.(this.#historyLimit);
-    if (!history) return;
-    try {
-      // Preserve source edits made while WASM was loading, including redo
-      // and the current typing group. Release all reference snapshots once
-      // the single canonical delta history has been seeded.
-      for (const mode of ["source","visual"] as const) {
-        const current=this.#histories[mode];
-        const states=[...current.past,this.#snapshot.source,...current.future];
-        for (let i=0;i+1<states.length;i++) {
-          const group=mode==="source" && i===current.past.length-1 ? this.#sourceHistoryGroup : undefined;
-          if (!history.record(states[i]!,states[i+1]!,mode,"push",group)) throw new Error("history transfer failed");
-        }
-        let source=states.at(-1)!;
-        for (let i=0;i<current.future.length;i++) {
-          const previous=history.travel(source,mode,false);
-          if(previous===undefined)throw new Error("history transfer failed");
-          source=previous;
-        }
-        if(source!==this.#snapshot.source)throw new Error("history transfer mismatch");
-      }
-      this.#rustHistory=history;
-      this.#clearHistory("source");
-      this.#clearHistory("visual");
-    } catch {
-      history.close();
-    }
   }
 
   #createDocument(source: string, retainInputs?: boolean): EditorDocument {
@@ -220,8 +192,8 @@ class EditorSessionStore implements EditorSession {
   format(layout: CelloSourceLayout, experimentalFormatter?: (source: string, layout: CelloSourceLayout) => string | undefined): EditorCommandResult {
     const document = this.#snapshot.document;
     const backend = this.#experimentalBackend;
-    const verified = !experimentalFormatter && document.summary && backend?.tryFormat;
-    const result = formatEditorDocument(document, layout, this.#documentOptions, experimentalFormatter ?? (verified || undefined), backend?.tryParse, verified ? backend?.tryDescribe : undefined);
+    const verified = document.summary && backend?.tryFormat;
+    const result = formatEditorDocument(document, layout, this.#documentOptions, verified || experimentalFormatter, backend?.tryParse, verified ? backend?.tryDescribe : undefined);
     if (!result.ok) {
       return result;
     }

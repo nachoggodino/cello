@@ -153,3 +153,10 @@ Formatting retains the currently authorized input snapshot when replacing the ed
 - Sheet addition materializes an initially empty visual document. Removal works on embedded and imported raw-data sheets, including CRLF and adjacent declarations; workbook-level aliases survive. Retained visual history may restore only paths already authorized in the immutable input set. New paths still require a fresh host resolution. The old range test now uses an actually invalid pipe-containing token rather than expecting every merge token to be rejected.
 
 - Native mutations can now preserve harmless skipped non-row syntax warnings without invoking the reference planner; structural edits rebase warning locations, while new warnings and other diagnostic changes still fail closed. External authority tests cover removal and restoration of a denied dependency without gaining access to new paths.
+
+### Native consumer cutover
+
+- Sessions initialized with the native backend no longer substitute the reference parser or reconstruct native history from provisional JavaScript snapshots. An unavailable native document or history is an explicit failure. Retained visual-history restoration must use its authorized input snapshot.
+- Native calculation consumers no longer retry via the reference formula translator. Native preview and playground download require a retained Rust body; strict mode checks canonical diagnostics. File authority is configured on the session, not overridden by a preview.
+- The visual grid waits for a canonical native projection when computed values are incomplete instead of running the TypeScript filter/sort engine. The identity row order is presentation-only while results are unavailable.
+- Remaining production dependencies to remove: the visual command reducer/patch fallback; standalone and hosted DOM projection/validation; public legacy core and editor entrypoints. Reference-only sessions and tests still exist for parity. This is not yet a completed cutover.

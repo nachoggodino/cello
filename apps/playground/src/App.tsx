@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
-import { renderWorkbookHtml, renderOwnedWorkbookHtml } from "../../../packages/core/src/renderer/render.js";
-import { computedCellValues } from "../../../packages/editor-core/src/evaluation.js";
 import { renderRetainedEditorHtml } from "../../../packages/editor-core/src/session-render.js";
 import type { Diagnostic } from "@cello/core";
 import { createEditorSession } from "@cello/editor-core";
@@ -53,8 +51,8 @@ export function createPlaygroundSession(backend: RustCommandBackend, initialStat
               if (source !== undefined) window.dispatchEvent(new Event("cello:rust-format"));
               return source;
             },
-            tryDescribe: (source: string) => {
-              const retained = backend.tryDescribe(source);
+            tryDescribe: (source: string, retainInputs?: boolean) => {
+              const retained = backend.tryDescribe(source, retainInputs);
               if (!retained) return undefined;
               window.dispatchEvent(new Event("cello:rust-summary"));
               return {
@@ -493,11 +491,8 @@ function useDownloadWorkbook(session: EditorSession, sourceRevision: number, pre
         ...(readExternalSource === undefined ? {} : { readExternalSource })
       };
       const retained = await renderRetainedEditorHtml(session, source, revision, options, true);
-      const ast = retained ? undefined : session.getSemanticWorkbook?.(revision);
-      const { html } = retained ?? (ast
-        ? await renderOwnedWorkbookHtml(ast, options, true, (workbook, interactive, hosted) => session.isCurrentRevision(revision)
-          ? session.renderBody?.(source, computedCellValues(workbook), interactive, hosted) : undefined)
-        : await renderWorkbookHtml(source, options, true));
+      if (!retained) throw new Error("Native render unavailable.");
+      const { html } = retained;
       if (!session.isCurrentRevision(revision)) {
         return;
       }

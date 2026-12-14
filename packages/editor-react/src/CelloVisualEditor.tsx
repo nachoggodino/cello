@@ -237,7 +237,7 @@ function ControlledCelloVisualEditor({
     },
     onSourceChange
   });
-  const computedValues = useComputedValues(editorDocument.source, parseOptions, getSemanticEvaluation);
+  const computedValues = useComputedValues(editorDocument.source, parseOptions, getSemanticEvaluation, !!editorDocument.summary);
   const gridRef = useRef<HTMLDivElement>(null);
   const draggingSelectionRef = useRef(false);
   const completedEditRef = useRef<string | null>(null);
@@ -305,6 +305,7 @@ function ControlledCelloVisualEditor({
     selectSavedView
   } = useTableView({
     source: editorDocument.source,
+    native: !!editorDocument.summary,
     projectView,
     activeSheet,
     activeSheetIndex,

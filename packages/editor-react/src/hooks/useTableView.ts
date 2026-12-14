@@ -10,6 +10,7 @@ import { reconcileSelectionWithDisplayedRows, withoutViewRuleKey } from "../tabl
 interface TableViewOptions {
   activeSheet: EditorSheet;
   source: string;
+  native: boolean;
   projectView: ProjectEditorView | undefined;
   activeSheetIndex: number;
   computedValues: Parameters<typeof projectEditorSheetView>[3];
@@ -32,9 +33,10 @@ export function useTableView(options: TableViewOptions) {
     () =>
       tableViewEnabled
         ? projectView?.(source, activeSheetIndex, tableViewState.columns, computedValues)
-          ?? projectEditorSheetView(activeSheet, activeSheetIndex, tableViewState.columns, computedValues)
-        : { visibleRowIndices: Array.from({ length: visibleRowCount }, (_, index) => index), hiddenRowCount: 0 },
-    [activeSheet, activeSheetIndex, computedValues, tableViewEnabled, tableViewState.columns, visibleRowCount, source, projectView]
+          ?? (options.native ? undefined : projectEditorSheetView(activeSheet, activeSheetIndex, tableViewState.columns, computedValues))
+          ?? identityProjection(visibleRowCount)
+        : identityProjection(visibleRowCount),
+    [activeSheet, activeSheetIndex, computedValues, tableViewEnabled, tableViewState.columns, visibleRowCount, source, projectView, options.native]
   );
   const displayedRowIndices = tableProjection.visibleRowIndices;
   const resolvedSelection = reconcileSelectionWithDisplayedRows(selection, displayedRowIndices, activeSheet);
@@ -62,12 +64,16 @@ export function useTableView(options: TableViewOptions) {
   };
 }
 
+function identityProjection(count:number) {
+  return { visibleRowIndices: Array.from({ length: count }, (_, index) => index), hiddenRowCount: 0 };
+}
+
 function updateSelectionForView(options: TableViewOptions, state: SheetTableViewState, disabled: boolean, selection: GridSelection): void {
   if (!state.enabled || disabled) return;
   const { activeSheet, activeSheetIndex, computedValues, setSelection, clearEditingDraft } = options;
   const nextProjection = options.projectView?.(options.source, activeSheetIndex, state.columns, computedValues)
-    ?? projectEditorSheetView(activeSheet, activeSheetIndex, state.columns, computedValues);
-  if (!nextProjection.visibleRowIndices.includes(selection.active.rowIndex) && nextProjection.visibleRowIndices.length > 0) {
+    ?? (options.native ? undefined : projectEditorSheetView(activeSheet, activeSheetIndex, state.columns, computedValues));
+  if (nextProjection && !nextProjection.visibleRowIndices.includes(selection.active.rowIndex) && nextProjection.visibleRowIndices.length > 0) {
     const rowIndex = nextProjection.visibleRowIndices.find((index) => activeSheet.rows[index]?.kind === "data") ?? nextProjection.visibleRowIndices[0] ?? 0;
     setSelection(createCellSelection({ ...selection.active, rowIndex }));
     clearEditingDraft();

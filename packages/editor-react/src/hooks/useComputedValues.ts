@@ -7,13 +7,14 @@ type WorkbookParseOptions = NonNullable<EvaluateEditorWorkbookOptions["parse"]>;
 
 const emptyValues: ComputedCellValues = {};
 
-export function useComputedValues(source: string, workbookOptions: WorkbookParseOptions, getEvaluation?: (source: string) => Promise<ComputedCellValues> | undefined): ComputedCellValues {
+export function useComputedValues(source: string, workbookOptions: WorkbookParseOptions, getEvaluation?: (source: string) => Promise<ComputedCellValues> | undefined, native = false): ComputedCellValues {
   const [result, setResult] = useState<{ source: string; values: ComputedCellValues }>();
 
   useEffect(() => {
     if (!source.includes("=")) return;
     let cancelled = false;
-    const evaluation = getEvaluation?.(source) ?? evaluateEditorWorkbookSource(source, { parse: workbookOptions });
+    const evaluation = getEvaluation?.(source) ?? (native ? undefined : evaluateEditorWorkbookSource(source, { parse: workbookOptions }));
+    if (!evaluation) return;
     void evaluation.then(
       (values) => {
         if (!cancelled) setResult({ source, values });
@@ -25,7 +26,7 @@ export function useComputedValues(source: string, workbookOptions: WorkbookParse
     return () => {
       cancelled = true;
     };
-  }, [source, workbookOptions, getEvaluation]);
+  }, [source, workbookOptions, getEvaluation, native]);
 
   return result?.source === source ? result.values : emptyValues;
 }

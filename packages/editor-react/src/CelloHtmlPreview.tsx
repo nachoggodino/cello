@@ -173,7 +173,12 @@ function initializeCustomControls(frame: HTMLIFrameElement): void {
 async function renderDefaultPreview(session: EditorSession, source: string, revision: number, renderOptions: RenderOptions | undefined, embedScript: boolean) {
   const { renderWorkbookHtml, renderOwnedWorkbookHtml } = await import("../../core/src/renderer/render.js");
   const sessionOptions = session.getDocumentOptions();
-  const retained = renderOptions?.strict !== true && renderOptions?.baseDir === undefined && renderOptions?.readExternalSource === undefined;
+  const native = session.getSnapshot().document.summary !== undefined;
+  if (native && ((renderOptions?.baseDir !== undefined && renderOptions.baseDir !== sessionOptions.baseDir) ||
+      (renderOptions?.readExternalSource !== undefined && renderOptions.readExternalSource !== sessionOptions.readExternalSource))) {
+    throw new Error("Configure external sources on the native editor session.");
+  }
+  const retained = native || (renderOptions?.strict !== true && renderOptions?.baseDir === undefined && renderOptions?.readExternalSource === undefined);
   let project: ProjectPreviewSheet | undefined;
   const options = {
     ...(sessionOptions.baseDir === undefined ? {} : { baseDir: sessionOptions.baseDir }),
@@ -191,6 +196,7 @@ async function renderDefaultPreview(session: EditorSession, source: string, revi
     });
     if (result) return { ...result, ...(project ? { project } : {}) };
   }
+  if (native) throw new Error("Native render unavailable.");
   const ast = retained ? session.getSemanticWorkbook?.(revision) : undefined;
   return ast
     ? renderOwnedWorkbookHtml(ast, options, embedScript)

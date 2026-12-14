@@ -29,7 +29,7 @@ export function createEditorDocument(source: string, options: CreateEditorWorkbo
     // External snapshots already have authoritative provenance; project
     // the editor-specific read-only metadata and host diagnostics once.
     if (summary.hasExternalSources) return { ...createEditorDocument(source, options, materialize), summary };
-    if (!summary.sheets.length) summary.sheets.push({ name: DEFAULT_SHEET_NAME, views: [] });
+    if (!summary.sheets.length) summary.sheets.push({ name: options.anonymousSheetName ?? DEFAULT_SHEET_NAME, views: [] });
     let full: EditorDocument | undefined;
     const load = () => full ??= createEditorDocument(source, options, materialize);
     const document: EditorDocument = {
@@ -42,8 +42,10 @@ export function createEditorDocument(source: string, options: CreateEditorWorkbo
     // instrumentation must not evaluate them while diffing component props.
     return Object.defineProperties(document, { workbook: { enumerable: false }, sourceMap: { enumerable: false } });
   }
+  if (retainInputs && describe) throw new Error("Cannot restore native document revision.");
   const candidate = backend?.(source);
-  const parsed = candidate?.source === source ? candidate : parseDocument(source, createParseOptions(options));
+  if (backend && candidate?.source !== source) throw new Error("Native document unavailable.");
+  const parsed = candidate ?? parseDocument(source, createParseOptions(options));
   const sourceMap = parsed.sourceMap.sheets.length > 0 ? parsed.sourceMap : { sheets: [createImplicitSheetLocation()] };
   const diagnostics = collectEditorDiagnostics(parsed.workbook.diagnostics, sourceMap.sheets, options.readExternalSource !== undefined);
   const workbook = createEditorWorkbookFromAst(parsed.workbook);
