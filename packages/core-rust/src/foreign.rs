@@ -198,7 +198,7 @@ fn finish_field<'a>(owned: Option<String>, raw: &'a str) -> Cow<'a, str> {
     }
 }
 
-pub fn fields(format: &Format, raw: &str) -> Result<Option<(Vec<Cow<'_, str>>,bool)>, &'static str> {
+pub fn fields<'a>(format: &Format, raw: &'a str) -> Result<Option<(Vec<Cow<'a, str>>,bool)>, &'static str> {
     match format {
         Format::Native | Format::Json{..} => Err("not a row-oriented foreign format"),
         Format::Delimited { delimiter, .. } => Ok(Some(delimited(raw, *delimiter))),
