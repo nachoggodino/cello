@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
-import { render } from "../../dist/core/src/index.js";
+import { createCelloRuntime } from "../../dist/core/src/runtime.js";
+const { render } = await createCelloRuntime(readFileSync(new URL("../../dist/core/src/cello-core.wasm", import.meta.url)));
 import { PERFORMANCE_SCENARIOS, createNativeWorkbook } from "./fixtures.mjs";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -48,8 +49,8 @@ function measureVsix() {
 
 async function measureBrowserEntries() {
   const entries = {
-    core: resolve(repositoryRoot, "packages/core/src/index.ts"),
-    editorCore: resolve(repositoryRoot, "packages/editor-core/src/index.ts"),
+    core: resolve(repositoryRoot, "packages/core/src/runtime.ts"),
+    editorCore: resolve(repositoryRoot, "packages/editor-core/src/public.ts"),
     editorReact: resolve(repositoryRoot, "packages/editor-react/src/index.ts")
   };
   const measurements = {};

@@ -15,7 +15,7 @@ if (args[0] === "--worker") {
     ? await (await import("../../dist/core/src/runtime.js")).createCelloRuntime(readFileSync("dist/core/src/cello-core.wasm"))
     : reference;
   const {session, dispose} = mode === "rust"
-    ? runtime.createEditorSession({source})
+    ? (await (await import("../../dist/editor-core/src/public.js")).createEditorRuntime(readFileSync("dist/core/src/cello-core.wasm"))).createEditorSession({source})
     : {session: createEditorSession({source}), dispose(){}};
   const metrics = {};
   const checksum = createHash("sha256");

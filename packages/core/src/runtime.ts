@@ -7,9 +7,6 @@ import { wrapWorkbookHtml } from "./renderer/render.js";
 import { createWasmHost } from "./wasm/host.js";
 import type { WasmDocument, WasmExternalInput } from "./wasm/host.js";
 import { cachedOptions, externalInputs } from "./wasm/external-inputs.js";
-import { createRustCommandBackend } from "../../editor-core/src/rust-backend.js";
-import { createEditorSession } from "../../editor-core/src/session.js";
-import type { CreateEditorSessionOptions } from "../../editor-core/src/session-model.js";
 
 
 /**
@@ -121,22 +118,11 @@ export async function createCelloRuntime(bytes: BufferSource) {
         return wrapWorkbookHtml(body, options, true);
       } finally { document.close(); }
     },
-    createEditorSession(options: Omit<CreateEditorSessionOptions, "experimentalBackend">) {
-      const backend = createRustCommandBackend(host, {
-        ...(options.strict === undefined ? {} : { strict: options.strict }),
-        ...(options.anonymousSheetName === undefined ? {} : { anonymousSheetName: options.anonymousSheetName }),
-        ...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
-        ...(options.readExternalSource === undefined ? {} : { readExternalSource: options.readExternalSource })
-      });
-      try {
-        const session = createEditorSession({ ...options, experimentalBackend: backend });
-        return { session, dispose: () => backend.dispose() };
-      } catch (error) {
-        backend.dispose();
-        throw error;
-      }
-    }
+
   };
 }
 
 export type CelloRuntime = Awaited<ReturnType<typeof createCelloRuntime>>;
+
+export { DIAGNOSTIC_CODES } from "./shared/types.js";
+export type * from "./index.js";

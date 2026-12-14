@@ -35,8 +35,9 @@ jobs:
       - run: npm run build
       - name: Existing TypeScript baseline
         run: |
+          npm run build:reference
           mkdir -p rust-experiment-results
-          node tests/performance/runtime.mjs > rust-experiment-results/typescript-runtime.json
+          node tests/performance/runtime.mjs --reference > rust-experiment-results/typescript-runtime.json
       - run: cargo test --locked --manifest-path packages/core-rust/Cargo.toml
       - run: cargo build --release --locked --manifest-path packages/core-rust/Cargo.toml
       - name: Semantic AST differential tests and parsing benchmarks

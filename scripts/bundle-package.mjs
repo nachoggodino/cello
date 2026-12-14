@@ -8,15 +8,16 @@ const outdir = resolve(root, "dist");
 const manifest = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
 const generated = "core/src/renderer/table-view-engine.generated.js";
 await copyFile(resolve(root, "packages", generated), resolve(outdir, generated));
-const paths = [
+const reference = process.argv.includes("--reference");
+const paths = reference ? ["dist/core/src/index.js", "dist/editor-core/src/index.js"] : [
   ...Object.values(manifest.exports)
     .map((conditions) => conditions.import)
     .filter(Boolean),
   ...Object.values(manifest.bin)
 ];
 const entryPoints = paths.map((path) => {
-  const input = resolve(root, path);
-  return { in: input, out: relative(outdir, input).slice(0, -".js".length) };
+  const input = resolve(root, reference ? path.replace(/^dist\//, "packages/").replace(/\.js$/, ".ts") : path);
+  return { in: input, out: relative(outdir, resolve(root,path)).slice(0, -".js".length) };
 });
 
 // Bundle the emitted JavaScript, not the declarations. esbuild traces the tsc
@@ -27,7 +28,7 @@ const { outputFiles } = await build({
   allowOverwrite: true,
   bundle: true,
   splitting: true,
-  chunkNames: "runtime/[name]-[hash]",
+  chunkNames: reference ? "reference/[name]-[hash]" : "runtime/[name]-[hash]",
   format: "esm",
   platform: "node",
   packages: "external",
@@ -39,7 +40,7 @@ const { outputFiles } = await build({
   write: false
 });
 
-const emittedFiles = await readdir(outdir, { recursive: true });
+const emittedFiles = reference ? [] : await readdir(outdir, { recursive: true });
 const previousRuntimeFiles = emittedFiles.filter((path) => /\.js(?:\.map)?$/u.test(path));
 await Promise.all(previousRuntimeFiles.map((path) => rm(resolve(outdir, path))));
 

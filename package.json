@@ -3,20 +3,20 @@
   "version": "0.2.0",
   "description": "Markdown, but for spreadsheets. Plain-text tabular data with formulas.",
   "type": "module",
-  "main": "dist/core/src/index.js",
-  "types": "dist/core/src/index.d.ts",
+  "main": "dist/core/src/runtime.js",
+  "types": "dist/core/src/runtime.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/core/src/index.d.ts",
-      "import": "./dist/core/src/index.js"
+      "types": "./dist/core/src/runtime.d.ts",
+      "import": "./dist/core/src/runtime.js"
     },
     "./node": {
       "types": "./dist/core/src/node.d.ts",
       "import": "./dist/core/src/node.js"
     },
     "./editor-core": {
-      "types": "./dist/editor-core/src/index.d.ts",
-      "import": "./dist/editor-core/src/index.js"
+      "types": "./dist/editor-core/src/public.d.ts",
+      "import": "./dist/editor-core/src/public.js"
     },
     "./editor-react": {
       "types": "./dist/editor-react/src/index.d.ts",
@@ -24,10 +24,6 @@
     },
     "./editor-react/styles.css": {
       "default": "./dist/editor-react/src/styles.css"
-    },
-    "./runtime": {
-      "types": "./dist/core/src/runtime.d.ts",
-      "import": "./dist/core/src/runtime.js"
     },
     "./cello-core.wasm": {
       "default": "./dist/core/src/cello-core.wasm"
@@ -94,7 +90,8 @@
     "perf:check": "npm run build && npm run playground:build && npm run package --workspace=cello-vscode && npm run perf:runtime && npm run perf:sizes",
     "rust:wasm": "node scripts/build-rust-wasm.mjs",
     "pretest": "npm run rust:wasm -- --output apps/vscode/dist/cello-core.wasm && npm run rust:wasm -- --output dist/core/src/cello-core.wasm",
-    "precoverage:root": "npm run rust:wasm -- --output apps/vscode/dist/cello-core.wasm && npm run rust:wasm -- --output dist/core/src/cello-core.wasm"
+    "precoverage:root": "npm run rust:wasm -- --output apps/vscode/dist/cello-core.wasm && npm run rust:wasm -- --output dist/core/src/cello-core.wasm",
+    "build:reference": "node scripts/bundle-package.mjs --reference"
   },
   "keywords": [
     "spreadsheet",
