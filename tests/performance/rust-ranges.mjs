@@ -26,7 +26,7 @@ for(const layout of ["compact","pretty"]){
       assert.equal(rs.setComputed(rs.revision,values),true);
     }
     const before=rs.source(),revision=rs.revision;
-    assert.equal(rs.batch(revision,[{sheet:0,row:1,col:0,replacement:"x"},{sheet:0,row:1,col:1,replacement:"^"}],layout,true),false);
+    assert.equal(rs.batch(revision,[{sheet:0,row:1,col:0,replacement:"x"},{sheet:0,row:1,col:1,replacement:"x|y"}],layout,true),false);
     assert.equal(rs.batch(revision-1,matrixEdits([["x"]]),layout,true),false);
     assert.equal(rs.revision,revision);
     assert.equal(rs.source(),before);

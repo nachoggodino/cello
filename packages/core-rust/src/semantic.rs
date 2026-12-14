@@ -1989,6 +1989,9 @@ impl Workbook<'_>{
 }
 
 impl<'a> Workbook<'a>{
+    pub(crate) fn materialize_empty_sheet(&mut self,name:&'a str){
+        if self.sheets.is_empty(){self.sheets.push(new_sheet(name));}
+    }
     pub(crate) fn expect_append_sheet(&mut self,name:&'a str)->Result<(),&'static str>{
         if self.sheets.is_empty()||!self.diagnostics.is_empty()||self.sheets.iter().any(|s|s.name==name){return Err("unsupported sheet addition");}
         self.sheets.push(new_sheet(name));
@@ -2002,17 +2005,9 @@ impl<'a> Workbook<'a>{
             i+=1;
         }
     }
-    pub(crate) fn expect_remove_sheet(&mut self,sheet:usize,first_line:usize,removed_lines:usize)->Result<(),&'static str>{
-        if self.sheets.len()<=1||sheet>=self.sheets.len()||!self.diagnostics.is_empty()||!self.aliases.is_empty()||
-           self.sheets[sheet].format!=Format::Native||self.sheets[sheet].external||
-           self.sheets.iter().any(|s|s.format!=Format::Native&&!s.external){return Err("unsupported sheet removal");}
+    pub(crate) fn expect_remove_sheet(&mut self,sheet:usize)->Result<(),&'static str>{
+        if self.sheets.len()<=1||sheet>=self.sheets.len()||!self.diagnostics.is_empty(){return Err("unsupported sheet removal");}
         self.sheets.remove(sheet);
-        for s in &mut self.sheets{
-            if s.external{continue;}
-            for r in &mut s.rows{
-                if r.line>first_line{r.line=r.line.checked_sub(removed_lines).ok_or("line rebase")?;}
-            }
-        }
         Ok(())
     }
 }

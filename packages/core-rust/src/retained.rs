@@ -11,18 +11,17 @@ enum Storage {
 }
 impl Storage {
     fn parse(source:String,prefer_incremental:bool,previous:Option<&Self>)->Result<Self,&'static str>{
-        // A retained capability can only be reused for the same requested
-        // paths. Changes to the dependency set require a new host resolution.
+        // A retained revision may remove or restore an already authorized
+        // dependency during visual history; it cannot grant a new path.
         if let Some(Self::Full(previous))=previous{
             let inputs=&previous.borrow_owner().inputs;
             let external=&inputs.external;
             if !external.is_empty(){
                 let paths=crate::semantic::external_request_paths(&source)?;
-                if paths.len()!=external.len()||external.iter().any(|input|{
+                if paths.iter().any(|path|!external.iter().any(|input|{
                     use crate::foreign::OwnedExternalInput::*;
-                    let path=match input{Loaded{path,..}|Failed{path,..}=>path.as_str()};
-                    !paths.contains(&path)
-                }){return Err("external capability set changed");}
+                    match input{Loaded{path:authorized,..}|Failed{path:authorized,..}=>authorized.as_str()==*path}
+                })){return Err("external capability set changed");}
                 return Ok(Self::Full(OwnedDocument::parse_shared_inputs(source,inputs.clone())?));
             }
             if inputs.policy!=crate::semantic::DEFAULT_POLICY{
@@ -378,9 +377,13 @@ mod tests {
         let next=session.source().replace("@sheet Local","@sheet Report");
         session.replace(4,next).unwrap();
         assert_eq!(session.window(0,0,2).unwrap(),imported);
-        assert!(session.replace(5,"@sheet Local".into()).is_err());
         assert!(session.replace(5,session.source().replace("data.csv","other.csv")).is_err());
         assert_eq!(session.revision(),5);
+        let before=session.source().into_owned();
+        session.replace(5,"@sheet Local".into()).unwrap();
+        assert_eq!(session.revision(),6);
+        session.replace(6,before).unwrap();
+        assert_eq!(session.window(0,0,2).unwrap(),imported);
     }
 
     #[test]
@@ -671,7 +674,7 @@ impl Session{
         self.apply_structure(expected,|source,inputs|crate::document::with_append_sheet(source,inputs,layout,|next,expected|verified_document(next,expected,inputs)))
     }
     pub fn remove_sheet(&mut self,expected:u32,sheet:usize,layout:Layout)->Result<(),&'static str>{
-        self.apply_structure(expected,|source,inputs|crate::document::with_remove_sheet(source,inputs,sheet,layout,|next,expected|verified_document(next,expected,inputs)))
+        self.apply_structure(expected,|source,inputs|crate::document::with_remove_sheet(source,inputs,sheet,layout,|next,expected|verified_persisted(next,expected,inputs)))
     }
 }
 

@@ -296,6 +296,36 @@ for(const layout of ["compact","pretty"]){
 }
 console.log("Native structural inserts preserve ragged rows, saved rules, merges and inherited-default protections.");
 
+for(const ending of ["\n","\r\n"]){
+  const source=["@sheet First","| 1 |","@sheet Data [csv]","name,amount","Ana,2","@width wide [width:36ch]","@sheet Last","| 3 |"].join(ending);
+  const rs=host.open(source);
+  try{
+    assert.equal(rs.removeSheet(0,1,"compact"),true);
+    assert.deepEqual(rs.workbook().sheets.map(s=>s.name),["First","Last"]);
+    assert.ok(rs.source().includes("@width wide [width:36ch]"));
+    assert.ok(rs.source().includes(ending+"@sheet Last"));
+    assert.equal(rs.undo(rs.revision),true);
+    assert.equal(rs.source(),source);
+  }finally{rs.close();}
+}
+{
+  const source="@sheet Data [csv]\n-> data.csv\n@sheet Local\n| 7 |";
+  const inputs=[{path:"data.csv",resolvedPath:"/workspace/data.csv",text:"a\n8\n"}];
+  const rs=host.open(source,false,inputs);
+  try{
+    assert.equal(rs.removeSheet(0,0),true);
+    assert.equal(rs.snapshot().dependencies.length,0);
+    assert.equal(rs.replace(rs.revision,source),true);
+    assert.equal(rs.snapshot().dependencies.length,1);
+    assert.equal(rs.workbook().sheets[0].rows[1].cells[0].value,8);
+    assert.equal(rs.replace(rs.revision,source.replace("data.csv","other.csv")),false);
+  }finally{rs.close();}
+  const blank=host.open("");
+  try{assert.equal(blank.appendSheet(0),true);assert.equal(blank.source(),"@sheet Sheet1\n\n@sheet Sheet2");}
+  finally{blank.close();}
+}
+console.log("Sheet insertion/removal handles empty documents, foreign sheets, CRLF and retained external authority.");
+
  // Exercise the real session seam rather than only testing the WASM ABI.
  const { build } = await import("esbuild");
  const { mkdtempSync, rmSync } = await import("node:fs");

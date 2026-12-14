@@ -1111,12 +1111,15 @@ impl Document<'_>{
 
 pub(crate) fn with_append_sheet<T>(source:&str,external:&crate::foreign::DocumentInputs,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_owned_inputs(source,external)?;
-    if doc.sheets.is_empty(){return Err("unsupported sheet addition");}
+    if doc.sheets.is_empty(){doc.workbook.materialize_empty_sheet(external.policy.anonymous_name());}
     let name=doc.workbook.next_sheet_name();
     doc.workbook.expect_append_sheet(&name)?;
     let ending=if source.contains("\r\n"){"\r\n"}else{"\n"};
     let mut next=source.to_owned();
-    if let Some(sheet)=doc.sheets.first().filter(|s|s.declaration.is_none()){
+    if doc.sheets.is_empty(){
+        next.insert_str(0,&format!("@sheet {}{ending}",external.policy.anonymous_name()));
+        if source.is_empty(){next.push_str(ending);next.push_str("@sheet ");next.push_str(&name);return finish(next,&doc.workbook);}
+    }else if let Some(sheet)=doc.sheets.first().filter(|s|s.declaration.is_none()){
         let point=byte_at_utf16(source,sheet.span.start)?;
         next.insert_str(point,&format!("@sheet {}{ending}",sheet.name));
         doc.workbook.expect_declaration_line();
@@ -1129,19 +1132,22 @@ pub(crate) fn with_append_sheet<T>(source:&str,external:&crate::foreign::Documen
 pub(crate) fn with_remove_sheet<T>(source:&str,external:&crate::foreign::DocumentInputs,index:usize,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_owned_inputs(source,external)?;
     let sheet=doc.sheets.get(index).ok_or("sheet address")?;
-    if doc.sheets.iter().any(|s|s.declaration.is_none())||source.contains('\r'){return Err("unsupported removal provenance");}
-    let first=sheet.declaration.as_ref().unwrap().line;
-    let mut start=byte_at_utf16(source,sheet.span.start)?;
+    let start=byte_at_utf16(source,sheet.span.start)?;
     let mut end=byte_at_utf16(source,sheet.span.end)?;
-    while start>0&&source.as_bytes()[start-1]==b'\n'{start-=1;}
-    while end<source.len()&&source.as_bytes()[end]==b'\n'{
-        end+=1;
-        if source.as_bytes().get(end)==Some(&b'\n'){end+=1;break;}
-    }
-    let removed_lines=source[start..end].bytes().filter(|b|*b==b'\n').count();
-    doc.workbook.expect_remove_sheet(index,first,removed_lines)?;
+    // Remove whole lines, not both sides of their separator. This works
+    // equally for CRLF and LF, even with no blank line between sheets.
+    let ending_at=|at:usize|if source[at..].starts_with("\r\n"){2}else if source[at..].starts_with('\n'){1}else{0};
+    end+=ending_at(end);
+    end+=ending_at(end);
+    doc.workbook.expect_remove_sheet(index)?;
     let mut next=String::with_capacity(source.len()-(end-start));
-    next.push_str(&source[..start]);next.push_str(&source[end..]);
+    next.push_str(&source[..start]);
+    // Aliases are workbook-level declarations even inside a sheet span.
+    // Preserve them rather than deleting unrelated workbook semantics.
+    for line in source[start..end].split_inclusive('\n'){
+        if semantic::alias_declaration(line.trim_matches(ws)).is_some(){next.push_str(line);}
+    }
+    next.push_str(&source[end..]);
     finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
