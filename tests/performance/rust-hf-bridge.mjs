@@ -3,7 +3,20 @@ import { readFileSync } from "node:fs";
 import { build } from "esbuild";
 import { parse,evaluate } from "../../dist/core/src/index.js";
 import { createFormulaWorkbook,createNativeWorkbook } from "./fixtures.mjs";
-import { evaluateSemanticWorkbook } from "../../dist/editor-core/src/evaluation.js";
+// The published package deliberately omits private entrypoints. Build the
+// internal adapter exactly as the other bridge tests do, with a resolvable
+// external HyperFormula import even from the resulting data URL.
+const evaluatorBundle = await build({
+  entryPoints: ["packages/editor-core/src/evaluation.ts"],
+  bundle: true, format: "esm", platform: "node", write: false,
+  plugins: [{
+    name: "resolve-hyperformula",
+    setup(builder) {
+      builder.onResolve({filter: /^hyperformula$/}, () => ({path: import.meta.resolve("hyperformula"), external: true}));
+    }
+  }]
+});
+const { evaluateSemanticWorkbook } = await import("data:text/javascript;base64," + Buffer.from(evaluatorBundle.outputFiles[0].text).toString("base64"));
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 const bundle=await build({entryPoints:["packages/core/src/shared/table-view-engine.ts"],bundle:true,format:"esm",platform:"node",write:false});
