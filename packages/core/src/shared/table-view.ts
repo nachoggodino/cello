@@ -1,6 +1,6 @@
 import type { SheetNode, SheetView, ViewColumnRule } from "./types.js";
 
-export { matchesViewFilter, parseViewFilter, projectTableView } from "./table-view-engine.js";
+export { parseViewFilter } from "./table-view-engine.js";
 export type { ParsedViewFilter, TableViewCellValue, TableViewProjection, TableViewRow } from "./table-view-engine.js";
 
 export function hasVerticalMerges(sheet: Pick<SheetNode, "rows">): boolean {

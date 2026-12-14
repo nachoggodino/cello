@@ -20,8 +20,10 @@ const evaluatorBundle = await build({
 const { evaluateSemanticWorkbook, bindCalculation, createCalculationOwner, closeCalculationOwner, computedCellValues } = await import("data:text/javascript;base64," + Buffer.from(evaluatorBundle.outputFiles[0].text).toString("base64"));
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
-const bundle=await build({entryPoints:["packages/core/src/shared/table-view-engine.ts"],bundle:true,format:"esm",platform:"node",write:false});
-const {projectTableView,viewCell}=await import("data:text/javascript;base64,"+Buffer.from(bundle.outputFiles[0].text).toString("base64"));
+const bundle=await build({stdin:{contents:"export { createNativeViewEngine } from \"./packages/core/src/renderer/native-view.ts\"; export { viewCell } from \"./packages/core/src/shared/table-view-engine.ts\"; export { TABLE_VIEW_ENGINE_WASM } from \"./packages/core/src/renderer/table-view-engine.generated.js\";",resolveDir:process.cwd()},bundle:true,format:"esm",platform:"node",write:false});
+const {createNativeViewEngine,viewCell,TABLE_VIEW_ENGINE_WASM}=await import("data:text/javascript;base64,"+Buffer.from(bundle.outputFiles[0].text).toString("base64"));
+const standalone=await createNativeViewEngine(TABLE_VIEW_ENGINE_WASM);
+const projectTableView=standalone.project;
 const flatten=b=>b.sheets.flatMap((s,sheet)=>s.rows.flatMap((r,row)=>r.cells.flatMap((c,col)=>c.kind==="formula"?[{sheet,row,col,value:c.computed}]:[])));
 const rows=b=>b.sheets[0].rows.map((r,rowIndex)=>({rowIndex,header:r.kind==="header",cells:r.cells.map(c=>{const v=c.kind==="formula"?c.computed:c.value;return viewCell(v,typeof v==="string"?v:"");})}));
 for(const source of [createFormulaWorkbook(250),"@sheet S\n| 2 | =1/3 | =TRUE() | =1/0 |\n| 3 | =AVERAGE(A1:A2) | =FALSE() | =1+1 |"]){
