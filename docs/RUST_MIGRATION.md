@@ -129,3 +129,5 @@ DOM virtualization is deliberately out of scope for this migration. Keep the exi
 
 - Formatting source containing external declarations uses canonical Rust read-only provenance without a filesystem capability. The synthetic unavailable-read resolution is local to the formatter and is checked before and after the edit; external regions are never rewritten. The retained editor no longer selects the reference formatter solely because a document has external sources.
 Formatting retains the currently authorized input snapshot when replacing the editor handle, so layout-only changes cannot silently import newer data.
+
+- Verified scalar and token edits to native sheets now retain the immutable authorized external-input snapshot in Rust (shared ownership, without copying file contents). Imported cells remain read-only, including in mixed atomic batches. The editor uses the native path for supported local cell and range edits even when other sheets are external. Structural commands and external-document history restoration remain cutover cases.

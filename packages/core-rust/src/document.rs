@@ -491,7 +491,9 @@ pub(crate) fn edit_source(&self, edits: &[ScalarEdit<'_>], layout: Layout, token
     let mut omitted=std::collections::BTreeMap::<(usize,usize),Vec<(usize,&str)>>::new();
     for edit in edits {
         if !seen.insert((edit.sheet, edit.row, edit.col)) { return Err("duplicate batch address"); }
-        let loc = self.sheets.get(edit.sheet).and_then(|s| s.rows.get(edit.row)).and_then(|r| r.cells.get(edit.col)).ok_or("cell address")?;
+        let sheet = self.sheets.get(edit.sheet).ok_or("sheet address")?;
+        if !sheet.external.is_empty(){return Err("external sheet is read only");}
+        let loc = sheet.rows.get(edit.row).and_then(|r| r.cells.get(edit.col)).ok_or("cell address")?;
         if !token&&!matches!((loc.kind,loc.origin),("explicit-value","explicit")|("explicit-empty","empty")) { return Err("not an explicit scalar"); }
         self.workbook.validate_edit(edit.sheet, edit.row, edit.col, edit.replacement,token)?;
         if token&&self.workbook.token_unchanged(edit.sheet,edit.row,edit.col,edit.replacement)?{continue;}
@@ -1041,7 +1043,7 @@ mod changed_range_tests{
 
 pub(crate) struct DocumentOwner {
     pub source:String,
-    pub external:Vec<crate::foreign::OwnedExternalInput>,
+    pub external:std::sync::Arc<[crate::foreign::OwnedExternalInput]>,
 }
 
 self_cell::self_cell!(
@@ -1057,6 +1059,9 @@ impl OwnedDocument {
         Self::parse_external(source,Vec::new())
     }
     pub(crate) fn parse_external(source:String,external:Vec<crate::foreign::OwnedExternalInput>)->Result<Self,&'static str>{
+        Self::parse_shared_external(source,external.into())
+    }
+    pub(crate) fn parse_shared_external(source:String,external:std::sync::Arc<[crate::foreign::OwnedExternalInput]>)->Result<Self,&'static str>{
         Self::try_new(DocumentOwner{source,external},|owner|{
             let inputs:Vec<_>=owner.external.iter().filter_map(|input|input.borrowed()).collect();
             let failures:Vec<_>=owner.external.iter().filter_map(|input|input.failure()).collect();

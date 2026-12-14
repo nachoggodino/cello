@@ -255,7 +255,6 @@ impl Session {
     }
 
     fn edit_batch_kind(&mut self, expected: u32, edits: &[ScalarEdit<'_>], layout: Layout, token:bool) -> Result<(), &'static str> {
-        if self.document.read_only_inputs(){return Err("external snapshot is read only");}
         if expected != self.revision { return Err("stale revision"); }
         if edits.len()>10_000{return Err("batch limit");}
         if edits.is_empty(){self.last_parsed_blocks=0;return Ok(());}
@@ -271,7 +270,10 @@ impl Session {
         let before=self.document.full()?;
         let next=before.edit_source(edits,layout,token)?;
         if let Some(next)=next{
-            let document=OwnedDocument::parse(next)?;
+            // Reuse the exact immutable, host-authorized inputs for a local
+            // visual mutation. The postcondition checks all imported cells too.
+            let Storage::Full(previous)=&self.document else{return Err("full document required");};
+            let document=OwnedDocument::parse_shared_external(next,previous.borrow_owner().external.clone())?;
             if !document.borrow_dependent().matches_edit_update(before,edits,token)?{return Err("semantic postcondition failed");}
             self.commit_visual(document)?;
         }
@@ -310,6 +312,28 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn local_edits_preserve_external_inputs_and_reject_imported_cells() {
+        let source="@sheet Data [csv]\n-> data.csv\n@sheet Local\n| 1 | 2 |";
+        let mut session=Session::open_external(source.into(),vec![crate::foreign::OwnedExternalInput::Loaded{
+            path:"data.csv".into(),resolved_path:"/workspace/data.csv".into(),text:"amount\n8\n".into(),
+        }]).unwrap();
+        let imported=session.window(0,0,2).unwrap();
+        assert!(session.edit(0,0,1,0,"9",Layout::Compact).is_err());
+        let invalid=[ScalarEdit{sheet:1,row:0,col:0,replacement:"3"},ScalarEdit{sheet:0,row:1,col:0,replacement:"9"}];
+        assert!(session.edit_tokens(0,&invalid,Layout::Compact).is_err());
+        assert_eq!(session.revision(),0);
+        assert_eq!(session.source(),source);
+        session.edit(0,1,0,0,"3",Layout::Compact).unwrap();
+        assert_eq!(session.revision(),1);
+        assert_eq!(session.window(0,0,2).unwrap(),imported);
+        session.edit_tokens(1,&[ScalarEdit{sheet:1,row:0,col:1,replacement:"=SUM(Data!amount[*])"}],Layout::Compact).unwrap();
+        assert_eq!(session.revision(),2);
+        assert_eq!(session.window(0,0,2).unwrap(),imported);
+        assert!(session.source().contains("-> data.csv"));
+        assert!(session.source().contains("=SUM(Data!amount[*])"));
+    }
+
     #[test]
     fn revisions_and_failed_edits_are_atomic() {
         let mut session = Session::open("@sheet S\n@header | A |\n| 1 |".into()).unwrap();

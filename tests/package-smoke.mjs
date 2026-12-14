@@ -168,3 +168,23 @@ try{
   assert.equal(result.document.workbook.sheets[0].rows[1].cells[0].raw,"8");
   assert.equal(formatReads,1);
 }finally{externalFormatting.dispose();}
+
+let mutationReads=0;
+const externalMutation=runtime.createEditorSession({source:"@sheet Data [csv]\n-> data.csv\n@sheet Local\n| 1 | 2 |",baseDir:"/workspace",readExternalSource(){return "amount\n"+(++mutationReads===1?8:99)+"\n";}});
+try{
+  const {session:editor}=externalMutation;
+  const initial=editor.getSnapshot();
+  const scalar=editor.execute({type:"update-cell",address:{sheetIndex:1,rowIndex:0,colIndex:0},source:"3",mode:"content"});
+  assert.equal(scalar.ok,true,scalar.message);
+  assert.equal(scalar.document.workbook.sheets[1].rows[0].cells[0].raw,"3");
+  const formula=editor.execute({type:"update-cell",address:{sheetIndex:1,rowIndex:0,colIndex:1},source:"=SUM(Data!amount[*])",mode:"raw"});
+  assert.equal(formula.ok,true,formula.message);
+  assert.equal(formula.document.workbook.sheets[1].rows[0].cells[1].raw,"=SUM(Data!amount[*])");
+  const rejected=editor.execute({type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:0},source:"9",mode:"content"});
+  assert.equal(rejected.ok,false);
+  assert.equal(editor.getSnapshot().source,formula.source);
+  assert.equal(formula.document.workbook.sheets[0].rows[1].cells[0].raw,"8");
+  assert.equal(initial.document.workbook.sheets[1].rows[0].cells[0].raw,"1");
+  assert.equal(editor.getSnapshot().histories.visual.undoDepth,2);
+  assert.equal(mutationReads,1);
+}finally{externalMutation.dispose();}

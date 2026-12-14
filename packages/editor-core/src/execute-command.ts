@@ -56,7 +56,7 @@ export function executeWithViewLocks(
 ): EditorCommandResult {
   // Rust proves that only the addressed unstyled scalar changes. The host can
   // publish metadata plus a local UI delta without loading either full AST.
-  if (document.summary && !document.summary.hasExternalSources && !document.diagnostics.length &&
+  if (document.summary && !document.diagnostics.length &&
       options.sourceLayout && command.type === "update-cell" && experimentalBackend?.tryVerifiedScalar) {
     const source = experimentalBackend.tryVerifiedScalar(document.source, command, options.sourceLayout);
     if (source !== undefined) {
@@ -74,7 +74,7 @@ export function executeWithViewLocks(
   // A verified native result needs no reference reducer. Compound commands
   // validate their leaves against successive native revisions instead.
   if (experimentalBackend && options.sourceLayout && document.summary &&
-      !document.summary.hasExternalSources && !document.diagnostics.length &&
+      (!document.summary.hasExternalSources || ["update-cell", "fill-range", "clear-range", "paste-matrix", "update-modifiers", "toggle-modifier", "set-color", "set-tone"].includes(command.type)) && !document.diagnostics.length &&
       (command.type === "batch" || !validate())) {
     try {
       const source = experimentalBackend.tryCommand(document.source, command, options.sourceLayout);
