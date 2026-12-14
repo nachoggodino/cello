@@ -165,8 +165,11 @@ export function CelloHtmlPreview({
 function initializeCustomControls(frame: HTMLIFrameElement): void {
   const root = frame.contentDocument?.querySelector<HTMLElement>(".cello-workbook");
   if (root)
-    void import("../../core/src/renderer/table-view-dom.js").then(({ initializeWorkbookTableViews }) => {
-      initializeWorkbookTableViews(root);
+    void Promise.all([
+      import("../../core/src/renderer/table-view-dom.js"),
+      import("../../core/src/renderer/table-view-engine.generated.js")
+    ]).then(([{ initializeWorkbookTableViews }, { TABLE_VIEW_ENGINE_WASM }]) => {
+      initializeWorkbookTableViews(root, TABLE_VIEW_ENGINE_WASM);
     });
 }
 

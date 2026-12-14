@@ -1,15 +1,18 @@
-import { parseViewFilter } from "../shared/table-view-engine.js";
+import { createNativeViewEngine } from "./native-view.js";
+import type { NativeViewEngine } from "./native-view.js";
 import { readTableViewRows } from "./table-view-rows.js";
 import type { ViewColumnRule } from "../shared/types.js";
 
 /** Bind the same controls in standalone HTML and in the script-disabled preview. */
-export function initializeWorkbookTableViews(root: HTMLElement): void {
+export function initializeWorkbookTableViews(root: HTMLElement, encoded: string): void {
   if (root.dataset.celloViewsInitialized === "true") return;
+  const engine = createNativeViewEngine(encoded);
+  root.querySelectorAll<HTMLElement>(".cello-sheet").forEach(sheet => initializeSheetTableView(sheet, engine));
   root.dataset.celloViewsInitialized = "true";
-  root.querySelectorAll<HTMLElement>(".cello-sheet").forEach(initializeSheetTableView);
+  root.dataset.celloProjectionEngine = "rust";
 }
 
-function initializeSheetTableView(sheet: HTMLElement): void {
+function initializeSheetTableView(sheet: HTMLElement, engine: NativeViewEngine): void {
   const table = sheet.querySelector("table");
   const tbody = table?.tBodies.item(0);
   const toggle = sheet.querySelector<HTMLButtonElement>(".cello-view-button");
@@ -20,7 +23,7 @@ function initializeSheetTableView(sheet: HTMLElement): void {
     if (count) count.textContent = `${Array.from(tbody.rows).filter((row) => row.cells[1]?.tagName !== "TH").length} rows`;
     return;
   }
-  new SheetViewController(sheet, table, tbody, toggle, win).initialize();
+  new SheetViewController(sheet, table, tbody, toggle, win, engine).initialize();
 }
 
 class SheetViewController {
@@ -43,7 +46,8 @@ class SheetViewController {
     private readonly table: HTMLTableElement,
     tbody: HTMLTableSectionElement,
     private readonly toggle: HTMLButtonElement,
-    private readonly win: Window & typeof globalThis
+    private readonly win: Window & typeof globalThis,
+    private readonly engine: NativeViewEngine
   ) {
     this.view = readTableViewRows(tbody);
     this.doc = tbody.ownerDocument;
@@ -80,7 +84,7 @@ class SheetViewController {
 
   private apply(): void {
     this.table.classList.toggle("cello-view-enabled", this.enabled);
-    const projection = this.view.project(this.enabled ? this.rules : []);
+    const projection = this.engine.project(this.view.rows, this.enabled ? this.rules : []);
     this.view.apply(projection);
     const total = this.view.total;
     if (this.count) this.count.textContent = this.enabled ? `${total - projection.hiddenRowCount} of ${total} rows` : `${total} rows`;
@@ -146,7 +150,7 @@ class SheetViewController {
   }
 
   private setFilterError(source: string): void {
-    const invalid = Boolean(source && !parseViewFilter(source));
+    const invalid = Boolean(source && !this.engine.filterValid(source));
     if (this.filterError) this.filterError.hidden = !invalid;
     this.input?.setAttribute("aria-invalid", String(invalid));
   }

@@ -23,6 +23,7 @@ export async function renderRetainedEditorHtml(
   if (options.evaluate === false) {
     const body = session.renderBody?.(source, {}, interactive, hosted);
     if (body === undefined) return unavailable();
+    onComputed?.({}, hosted);
     return { html: await wrapWorkbookHtml(body, options, embedScript), diagnostics: document.diagnostics };
   }
   const evaluation = session.getSemanticEvaluation?.(revision, evaluateSemanticWorkbook);

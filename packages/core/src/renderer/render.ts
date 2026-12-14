@@ -94,7 +94,7 @@ function renderDocument(title: string, workbookHtml: string, styles: string, scr
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: vscode-webview-resource:; style-src 'unsafe-inline'; script-src 'nonce-${escapeHtml(nonce)}'; connect-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: vscode-webview-resource:; style-src 'unsafe-inline'; script-src 'nonce-${escapeHtml(nonce)}'${script ? " 'wasm-unsafe-eval'" : ""}; connect-src 'none'; font-src 'none'; base-uri 'none'; form-action 'none'" />
   <title>${escapeHtml(title)}</title>
   ${styles}
 </head>

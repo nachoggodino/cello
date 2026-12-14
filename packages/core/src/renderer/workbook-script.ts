@@ -1,4 +1,4 @@
-import { TABLE_VIEW_ENGINE_SCRIPT } from "./table-view-engine.generated.js";
+import { TABLE_VIEW_ENGINE_SCRIPT, TABLE_VIEW_ENGINE_WASM } from "./table-view-engine.generated.js";
 
 export const WORKBOOK_SCRIPT = `    (() => {
     const currentScript = document.currentScript;
@@ -24,5 +24,5 @@ export const WORKBOOK_SCRIPT = `    (() => {
     });
     activateSheet(tabs.find((tab) => tab.classList.contains("active"))?.getAttribute("data-sheet"));
     ${TABLE_VIEW_ENGINE_SCRIPT}
-    CelloTableViews.initializeWorkbookTableViews(root);
+    CelloTableViews.initializeWorkbookTableViews(root, "${TABLE_VIEW_ENGINE_WASM}");
     })();`;
