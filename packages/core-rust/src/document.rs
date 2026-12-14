@@ -606,7 +606,7 @@ pub(crate) fn matches_edit_update(&self,before:&Document<'_>,edits:&[ScalarEdit<
 
 impl Document<'_> {
     pub(crate) fn matches_workbook(&self, expected: &Workbook<'_>) -> bool {
-        &self.workbook == expected
+        self.workbook.matches_semantic_edit(expected)
     }
     pub(crate) fn matches_persisted(&self,expected:&Workbook<'_>)->bool{
         self.workbook.matches_persisted(expected)

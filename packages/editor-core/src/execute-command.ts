@@ -74,14 +74,14 @@ export function executeWithViewLocks(
   // A verified native result needs no reference reducer. Compound commands
   // validate their leaves against successive native revisions instead.
   if (experimentalBackend && options.sourceLayout && document.summary &&
-      !document.diagnostics.length &&
+      document.diagnostics.every(diagnostic => diagnostic.code === "skipped-non-row-line") &&
       (command.type === "batch" || !validate())) {
     try {
       const source = experimentalBackend.tryCommand(document.source, command, options.sourceLayout);
       if (source !== undefined) {
         const next = source === document.source ? document : createEditorDocument(
           source, options, experimentalBackend.tryParse, experimentalBackend.tryDescribe);
-        if (next.summary && !next.diagnostics.length) candidate = next;
+        if (next.summary && next.diagnostics.every(diagnostic => diagnostic.code === "skipped-non-row-line")) candidate = next;
       }
     } catch { /* Temporary unsupported-command path. */ }
   }

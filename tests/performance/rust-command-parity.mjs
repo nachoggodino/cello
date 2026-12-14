@@ -362,6 +362,31 @@ console.log("Sheet insertion/removal handles empty documents, foreign sheets, CR
        for(let i=0;i<4;i++){assert.equal(rs.undo("visual"),ts.undo("visual"));assert.equal(rs.getSnapshot().source,ts.getSnapshot().source);}
      }finally{backend.dispose();}
    }
+   // Source-only warnings must not silently route normal editing to the old planner.
+   for(const layout of ["compact","pretty"]){
+     const source="@sheet S\r\n@header | A | B |\r\n| 2 | 3 |\r\n@unknown preserve-this\r\n@sheet T\r\n| keep |";
+     const backend=createRustCommandBackend(host);
+     let accepted=0;
+     const retained=createEditorSession({source,sourceLayout:layout,experimentalBackend:{...backend,onAccepted(){accepted++;}}});
+     const reference=createEditorSession({source,sourceLayout:layout});
+     try{
+       const cases=[
+         {type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:1},source:"=A*4[bold]",mode:"content"},
+         {type:"add-row",sheetIndex:0,afterRowIndex:1},
+         {type:"set-sheet-columns",sheetIndex:0,mode:"fit"},
+         {type:"rename-sheet",sheetIndex:0,name:"Renamed"}
+       ];
+       for(const command of cases){
+         const expected=reference.execute(command),actual=retained.execute(command);
+         assert.equal(expected.ok,true,expected.message);
+         assert.equal(actual.ok,true,actual.message);
+         assert.equal(actual.source,expected.source);
+         assert.deepEqual(actual.document.workbook,expected.document.workbook);
+         assert.ok(actual.source.includes("@unknown preserve-this"));
+       }
+       assert.equal(accepted,cases.length);
+     }finally{backend.dispose();}
+   }
    // Visual reads of one sheet must not serialize the inactive sheet or source map.
    const reads=[],snapshots=[];
    const instrumented={...host,open(...args){

@@ -57,7 +57,11 @@ const deniedDoc=host.open(refusedSource,false,denied);
 try{
   assert.deepEqual(deniedDoc.snapshot(),refusedExpected);
   assert.equal(deniedDoc.summary().hasExternalSources,true);
-  assert.equal(deniedDoc.replace(0,"@sheet X"),false);
+  assert.equal(deniedDoc.replace(0,"@sheet X"),true);
+  assert.equal(deniedDoc.summary().hasExternalSources,false);
+  assert.equal(deniedDoc.replace(1,refusedSource),true);
+  assert.deepEqual(deniedDoc.snapshot(),refusedExpected);
+  assert.equal(deniedDoc.replace(2,refusedSource.replace("missing.csv","unknown.csv")),false);
 }finally{deniedDoc.close();}
 assert.throws(()=>host.parseDocument(refusedSource,[{...denied[0],text:"unauthorized",resolvedPath:"/x"}]));
 

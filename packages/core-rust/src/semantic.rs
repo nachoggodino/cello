@@ -1112,7 +1112,7 @@ impl<'a> Workbook<'a> {
     /// in JavaScript. The canonical token parser verifies the result.
     pub(crate) fn modifier_token(&self,sheet:usize,row:usize,col:usize,op:&str,key:&str,value:&str)->Result<String,&'static str>{
         let sheet=self.sheets.get(sheet).ok_or("sheet address")?;
-        if sheet.format!=Format::Native||sheet.external||!self.diagnostics.is_empty(){return Err("native edit required");}
+        if sheet.format!=Format::Native||sheet.external||self.blocks_edit(){return Err("native edit required");}
         let row=sheet.rows.get(row).ok_or("row address")?;
         let cell=row.cells.get(col).ok_or("cell address")?;
         if row.header||cell.kind.starts_with("merge-"){return Err("unsupported modifier geometry");}
@@ -1126,7 +1126,7 @@ impl<'a> Workbook<'a> {
     }
 
     pub(crate) fn expect_default_edit(&mut self,si:usize,col:usize,replacement:&'a str,insertion_line:Option<usize>)->Result<bool,&'static str>{
-        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        if self.blocks_edit(){return Err("parse diagnostics");}
         if replacement.contains(['|','\n','\r'])||trim(replacement)!=replacement{return Err("invalid default token");}
         let sheet=self.sheets.get(si).ok_or("sheet address")?;
         if sheet.format!=Format::Native||sheet.external{return Err("native default required");}
@@ -1153,7 +1153,7 @@ impl<'a> Workbook<'a> {
     }
 
     pub(crate) fn expect_geometry_edit(&mut self,si:usize,ri:usize,ci:usize,replacement:&'a str)->Result<(),&'static str>{
-        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        if self.blocks_edit(){return Err("parse diagnostics");}
         if replacement.contains(['|','\n','\r'])||trim(replacement)!=replacement{return Err("invalid geometry token");}
         let sheet=self.sheets.get_mut(si).ok_or("sheet address")?;
         if sheet.format!=Format::Native||sheet.external{return Err("native sheet required");}
@@ -1173,7 +1173,7 @@ impl<'a> Workbook<'a> {
     }
 
     pub(crate) fn expect_insert_header(&mut self,si:usize,line:usize)->Result<(),&'static str>{
-        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        if self.blocks_edit(){return Err("parse diagnostics");}
         let sheet=self.sheets.get(si).ok_or("sheet address")?;
         if sheet.format!=Format::Native||sheet.external||sheet.rows.iter().any(|r|r.header)||sheet.columns.iter().any(|c|c.default.is_some()){return Err("unsupported header insertion");}
         let width=sheet.columns.len().max(sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(0)).max(1);
@@ -1195,7 +1195,7 @@ impl<'a> Workbook<'a> {
     }
 
     pub(crate) fn expect_header_command(&mut self,si:usize,col:usize,op:&str,key:&str,value:&str)->Result<(usize,Option<String>),&'static str>{
-        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        if self.blocks_edit(){return Err("parse diagnostics");}
         let sheet=self.sheets.get(si).ok_or("sheet address")?;
         if sheet.format!=Format::Native||sheet.external{return Err("native header required");}
         let first=sheet.rows.iter().position(|r|r.header).ok_or("header required")?;
@@ -1269,7 +1269,7 @@ impl<'a> Workbook<'a> {
     }
 
     pub(crate) fn expect_row_modifiers(&mut self,sheet:usize,row:usize,op:&str,key:&str,value:&str)->Result<Option<String>,&'static str>{
-        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        if self.blocks_edit(){return Err("parse diagnostics");}
         let sheet=self.sheets.get_mut(sheet).ok_or("sheet address")?;
         if sheet.format!=Format::Native||sheet.external{return Err("native sheet required");}
         let row=sheet.rows.get_mut(row).ok_or("row address")?;
@@ -1292,8 +1292,30 @@ impl<'a> Workbook<'a> {
     /// The persisted tokens and declarations determine all derived geometry,
     /// formula header mappings and values. Compare those tokens, not stale
     /// derived metadata on a transient structural plan.
+    fn blocks_edit(&self)->bool{
+        self.diagnostics.iter().any(|d|d.code!="skipped-non-row-line")
+    }
+
+    /// Skipped lines remain source-only. Their locations may move when a
+    /// command inserts rows or changes a declaration, but new warnings are
+    /// never introduced by a verified command.
+    fn compatible_edit_diagnostics(&self,expected:&Self)->bool{
+        if self.diagnostics==expected.diagnostics{return true;}
+        if self.blocks_edit()||expected.blocks_edit(){return false;}
+        let mut remaining=expected.diagnostics.iter().collect::<Vec<_>>();
+        self.diagnostics.iter().all(|d|{
+            if let Some(i)=remaining.iter().position(|old|old.code==d.code&&old.message==d.message){
+                remaining.remove(i);true
+            }else{false}
+        })
+    }
+
+    pub(crate) fn matches_semantic_edit(&self,expected:&Self)->bool{
+        self.sheets==expected.sheets&&self.aliases==expected.aliases&&self.compatible_edit_diagnostics(expected)
+    }
+
     pub(crate) fn matches_persisted(&self,other:&Self)->bool{
-        self.aliases==other.aliases&&self.diagnostics==other.diagnostics&&self.sheets.len()==other.sheets.len()&&
+        self.aliases==other.aliases&&self.compatible_edit_diagnostics(other)&&self.sheets.len()==other.sheets.len()&&
         self.sheets.iter().zip(&other.sheets).all(|(a,b)|{
             a.name==b.name&&a.format==b.format&&a.external==b.external&&a.layout_columns==b.layout_columns&&a.layout_rows==b.layout_rows&&
             a.views.len()==b.views.len()&&a.views.iter().zip(&b.views).all(|(v,w)|v.same_rules(w))&&
@@ -1335,7 +1357,7 @@ impl<'a> Workbook<'a> {
     /// AST: widen all rows when an addressed cell does not exist, append
     /// missing rows, and set only requested tokens.
     pub(crate) fn expect_native_row_edits(&mut self,edits:&[crate::document::ScalarEdit<'a>],anonymous:&'a str)->Result<Vec<(usize,usize,String)>,&'static str>{
-        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        if self.blocks_edit(){return Err("parse diagnostics");}
         if self.sheets.is_empty(){self.sheets.push(new_sheet(anonymous));}
         let mut changed=std::collections::BTreeSet::new();
         let mut seen=std::collections::BTreeSet::new();
@@ -1491,7 +1513,7 @@ impl<'a> Workbook<'a> {
 
     pub(crate) fn compose_edit(&self,sheet:usize,row:usize,col:usize,source:&str,mode:u32)->Result<String,&'static str>{
         let sheet=self.sheets.get(sheet).ok_or("sheet address")?;
-        if sheet.format!=Format::Native||sheet.external||!self.diagnostics.is_empty(){return Err("native edit required");}
+        if sheet.format!=Format::Native||sheet.external||self.blocks_edit(){return Err("native edit required");}
         let row=sheet.rows.get(row).ok_or("row address")?;
         let target=row.cells.get(col).ok_or("cell address")?;
         if row.header||target.kind.starts_with("merge-"){return Err("header or merge token requires structural edit");}
@@ -1537,7 +1559,7 @@ impl<'a> Workbook<'a> {
     fn expected_edit<'b>(&self,sheet:usize,row:usize,col:usize,replacement:&'b str,token:bool)->Result<Cell<'b>,&'static str>{
         if !token{return self.expected_scalar(sheet,row,col,replacement);}
         let sheet=self.sheets.get(sheet).ok_or("sheet address")?;
-        if sheet.format!=Format::Native || !self.diagnostics.is_empty(){return Err("unsupported token edit");}
+        if sheet.format!=Format::Native || self.blocks_edit(){return Err("unsupported token edit");}
         let target_row=sheet.rows.get(row).ok_or("row address")?;
         let target=target_row.cells.get(col).ok_or("cell address")?;
         if target_row.header || target.kind.starts_with("merge-"){return Err("unsupported cell geometry");}
@@ -1667,7 +1689,7 @@ impl<'a> Workbook<'a> {
     /// Structural mutations deliberately reject semantics not yet modeled by the
     /// visual editor: merged cells, formula dependencies, defaults and views.
     pub(crate) fn expect_insert_row(&mut self,sheet_index:usize,index:usize,line:usize)->Result<usize,&'static str>{
-        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        if self.blocks_edit(){return Err("parse diagnostics");}
         let sheet=self.sheets.get_mut(sheet_index).ok_or("sheet address")?;
         if sheet.format!=Format::Native || sheet.external{return Err("editable native sheet required");}
         if index>sheet.rows.len(){return Err("row address");}
@@ -1711,7 +1733,7 @@ impl Workbook<'_> {
 
 impl<'a> Workbook<'a>{
     pub(crate) fn expect_save_view(&mut self,sheet:usize,view:crate::views::View<'a>,line:usize)->Result<(),&'static str>{
-        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        if self.blocks_edit(){return Err("parse diagnostics");}
         let target=self.sheets.get_mut(sheet).ok_or("sheet address")?;
         if target.format!=Format::Native||target.external||target.views.iter().any(|v|v.name.to_lowercase()==view.name.to_lowercase()){return Err("unsupported or duplicate saved view");}
         target.views.push(view);
@@ -1720,7 +1742,7 @@ impl<'a> Workbook<'a>{
     }
 
     pub(crate) fn expect_sheet_layout(&mut self,sheet:usize,columns:Option<Option<&'static str>>,rows:Option<Option<&'static str>>)->Result<Option<String>,&'static str>{
-        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        if self.blocks_edit(){return Err("parse diagnostics");}
         let s=self.sheets.get_mut(sheet).ok_or("sheet address")?;
         if s.format!=Format::Native||s.external{return Err("native sheet required");}
         let changed=columns.is_some_and(|v|v!=s.layout_columns)||rows.is_some_and(|v|v!=s.layout_rows);
@@ -1745,14 +1767,14 @@ impl<'a> Workbook<'a>{
     }
 
     pub(crate) fn expect_rename(&mut self,sheet:usize,name:&'a str)->Result<(),&'static str>{
-        if !self.diagnostics.is_empty() || name.is_empty() || trim(name)!=name || name.contains(['|','[',']','\r','\n']){return Err("unsupported name");}
+        if self.blocks_edit() || name.is_empty() || trim(name)!=name || name.contains(['|','[',']','\r','\n']){return Err("unsupported name");}
         if self.sheets.iter().enumerate().any(|(i,s)|i!=sheet&&identity(s.name)==identity(name)){return Err("duplicate sheet identity");}
         self.sheets.get_mut(sheet).ok_or("sheet address")?.name=name;
         Ok(())
     }
 
     pub(crate) fn expect_insert_column(&mut self,sheet:usize,after:Option<usize>)->Result<Vec<(usize,String)>,&'static str>{
-        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        if self.blocks_edit(){return Err("parse diagnostics");}
         let sheet=self.sheets.get_mut(sheet).ok_or("sheet address")?;
         if sheet.format!=Format::Native||sheet.external{return Err("editable native sheet required");}
         let width=sheet.columns.len().max(sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(0));
@@ -1993,7 +2015,7 @@ impl<'a> Workbook<'a>{
         if self.sheets.is_empty(){self.sheets.push(new_sheet(name));}
     }
     pub(crate) fn expect_append_sheet(&mut self,name:&'a str)->Result<(),&'static str>{
-        if self.sheets.is_empty()||!self.diagnostics.is_empty()||self.sheets.iter().any(|s|s.name==name){return Err("unsupported sheet addition");}
+        if self.sheets.is_empty()||self.blocks_edit()||self.sheets.iter().any(|s|s.name==name){return Err("unsupported sheet addition");}
         self.sheets.push(new_sheet(name));
         Ok(())
     }
@@ -2006,7 +2028,7 @@ impl<'a> Workbook<'a>{
         }
     }
     pub(crate) fn expect_remove_sheet(&mut self,sheet:usize)->Result<(),&'static str>{
-        if self.sheets.len()<=1||sheet>=self.sheets.len()||!self.diagnostics.is_empty(){return Err("unsupported sheet removal");}
+        if self.sheets.len()<=1||sheet>=self.sheets.len()||self.blocks_edit(){return Err("unsupported sheet removal");}
         self.sheets.remove(sheet);
         Ok(())
     }
