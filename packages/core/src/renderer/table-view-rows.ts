@@ -1,20 +1,17 @@
 import { projectTableView, viewCell } from "../shared/table-view-engine.js";
-import type { TableViewCellValue, TableViewProjection, TableViewRow } from "../shared/table-view-engine.js";
+import type { TableViewCellValue, TableViewProjection } from "../shared/table-view-engine.js";
 import type { ViewColumnRule } from "../shared/types.js";
 
 /** Keeps original row coordinates for both standalone and host-controlled HTML views. */
 export function readTableViewRows(tbody: HTMLTableSectionElement) {
   const elements = Array.from(tbody.rows).sort((a, b) => sourceRowNumber(a) - sourceRowNumber(b));
-  // Native hosted previews already own the semantic rows in Rust. Read DOM
-  // cell values only when the standalone or unsupported fallback needs them.
-  let rows: TableViewRow[] | undefined;
-  const readRows = () => rows ??= elements.map((row, rowIndex) => {
+  const rows = elements.map((row, rowIndex) => {
     const header = row.cells[1]?.tagName === "TH";
     return { rowIndex, header, cells: header ? [] : readViewCells(row) };
   });
   return {
-    total: elements.filter((row) => row.cells[1]?.tagName !== "TH").length,
-    project: (rules: readonly ViewColumnRule[]) => projectTableView(readRows(), rules),
+    total: rows.filter((row) => !row.header).length,
+    project: (rules: readonly ViewColumnRule[]) => projectTableView(rows, rules),
     apply: (projection: TableViewProjection) => {
       applyTableProjection(tbody, elements, projection);
     }

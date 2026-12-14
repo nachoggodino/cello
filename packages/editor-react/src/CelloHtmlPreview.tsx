@@ -32,12 +32,14 @@ export interface CelloHtmlPreviewProps {
 
 type ProjectPreviewSheet = (sheet: number, rules: readonly ViewColumnRule[]) => TableViewProjection | undefined;
 interface PreviewRenderState extends CelloPreviewState {
+  frameHtml: string;
   project?: ProjectPreviewSheet;
 }
 
 const initialState: PreviewRenderState = {
   revision: -1,
   html: "",
+  frameHtml: "",
   status: "idle"
 };
 
@@ -67,13 +69,17 @@ export function CelloHtmlPreview({
       setState((current) => ({
         revision,
         html: current.html,
+        frameHtml: current.frameHtml,
         status: "rendering"
       }));
       const renderPromise = renderSource ? renderSource(snapshot.source).then((html) => ({ html })) : renderDefaultPreview(session, snapshot.source, revision, renderOptions, embedScript);
       void renderPromise.then(
         (result) => {
           if (!cancelled && session.isCurrentRevision(revision)) {
-            setState({ revision, ...result, status: "ready" });
+            const frameHtml = "project" in result && result.project
+              ? result.html.replace('data-cello-host-views>', 'data-cello-host-views data-cello-preview-revision="' + revision + '">')
+              : result.html;
+            setState({ revision, ...result, frameHtml, status: "ready" });
           }
         },
         (error: unknown) => {
@@ -96,7 +102,8 @@ export function CelloHtmlPreview({
   }, [debounceMs, embedScript, renderOptions, renderSource, session, snapshot.revision, snapshot.source, snapshot.document]);
 
   useEffect(() => {
-    onStateChange?.(state);
+    const { frameHtml: _frameHtml, project: _project, ...publicState } = state;
+    onStateChange?.(publicState);
   }, [onStateChange, state]);
 
   const synchronizeSheet = useCallback(() => {
@@ -127,9 +134,6 @@ export function CelloHtmlPreview({
   // Bind the projection to the exact rendered frame, not just the current
   // editor snapshot. A late iframe load must never project a newer workbook
   // over older DOM rows. The revision marker is local to the hosted iframe.
-  const frameHtml = state.project && state.status === "ready"
-    ? state.html.replace('data-cello-host-views>', 'data-cello-host-views data-cello-preview-revision="' + state.revision + '">')
-    : state.html;
   const frameRevision = frameDocument?.querySelector("[data-cello-host-views]")?.getAttribute("data-cello-preview-revision");
   const projectSheet = state.status === "ready" && frameRevision === String(state.revision) && session.isCurrentRevision(state.revision)
     ? state.project
@@ -154,7 +158,7 @@ export function CelloHtmlPreview({
           />
         </Suspense>
       ) : null}
-      <iframe className="celloPreviewFrame" onLoad={handleFrameLoad} ref={frameRef} sandbox={sandbox} srcDoc={frameHtml} title={iframeTitle} />
+      <iframe className="celloPreviewFrame" onLoad={handleFrameLoad} ref={frameRef} sandbox={sandbox} srcDoc={state.frameHtml} title={iframeTitle} />
     </section>
   );
 }

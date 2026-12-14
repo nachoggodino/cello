@@ -260,7 +260,7 @@ test("hosted HTML filters reuse the retained evaluated Rust projection", async (
   await controls.getByRole("textbox", { name: "Filter column B" }).fill(">1");
   const visible = iframe.locator(".cello-sheet.active tbody tr:not([hidden])");
   await expect(visible).toHaveCount(3);
-  await expect(visible).not.toContainText("Apple");
+  await expect(visible.filter({ hasText: "Apple" })).toHaveCount(0);
   await expect(visible).toContainText(["Item", "Pear", "Plum"]);
   await expect.poll(() => page.locator("html").getAttribute("data-rust-projection-count").then(Number)).toBeGreaterThan(before);
   await editor.fill("@sheet S\n@header | Item | Amount |\n| New | =4+5 |");
