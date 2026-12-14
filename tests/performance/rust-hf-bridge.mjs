@@ -7,7 +7,7 @@ import { createFormulaWorkbook,createNativeWorkbook } from "./fixtures.mjs";
 // internal adapter exactly as the other bridge tests do, with a resolvable
 // external HyperFormula import even from the resulting data URL.
 const evaluatorBundle = await build({
-  entryPoints: ["packages/editor-core/src/evaluation.ts"],
+  stdin: { contents: 'export { evaluateSemanticWorkbook } from "./packages/editor-core/src/evaluation.ts"; export { bindCalculation, createCalculationOwner, closeCalculationOwner } from "./packages/core/src/evaluator/calculation-owner.ts";', resolveDir: process.cwd() },
   bundle: true, format: "esm", platform: "node", write: false,
   plugins: [{
     name: "resolve-hyperformula",
@@ -16,7 +16,7 @@ const evaluatorBundle = await build({
     }
   }]
 });
-const { evaluateSemanticWorkbook } = await import("data:text/javascript;base64," + Buffer.from(evaluatorBundle.outputFiles[0].text).toString("base64"));
+const { evaluateSemanticWorkbook, bindCalculation, createCalculationOwner, closeCalculationOwner } = await import("data:text/javascript;base64," + Buffer.from(evaluatorBundle.outputFiles[0].text).toString("base64"));
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 const bundle=await build({entryPoints:["packages/core/src/shared/table-view-engine.ts"],bundle:true,format:"esm",platform:"node",write:false});
@@ -99,3 +99,40 @@ for(const [name,source] of [
 }
 console.log("Compact calculation projection: formula, literal, foreign, identity, revision and partition parity passed.");
 console.log("Calculation transfer bytes: "+JSON.stringify(transfer));
+
+{
+  const owner=createCalculationOwner(),rs=host.open(createFormulaWorkbook(250),true);
+  const freshTimes=[],retainedTimes=[];
+  const measure=async(input,retained)=>{
+    const start=performance.now();
+    const result=await evaluateSemanticWorkbook(retained?bindCalculation(input,owner,rs.revision):input);
+    (retained?retainedTimes:freshTimes).push(performance.now()-start);
+    return result;
+  };
+  try{
+    assert.deepEqual(await measure(rs.calculation(),true),await measure(rs.calculation(),false));
+    for(let i=0;i<20;i++){
+      assert.equal(rs.edit(rs.revision,0,1,0,String(1000+i)),true);
+      assert.deepEqual(await measure(rs.calculation(),true),await measure(rs.calculation(),false));
+    }
+    assert.equal(owner.builds,1);
+    assert.equal(owner.updates,20);
+    assert.equal(owner.updatedCells,20);
+    // Stale inputs cannot overwrite the current graph.
+    const stale=bindCalculation(rs.calculation(),owner,rs.revision);
+    assert.equal(rs.edit(rs.revision,0,1,0,"777"),true);
+    const current=bindCalculation(rs.calculation(),owner,rs.revision);
+    assert.deepEqual(await evaluateSemanticWorkbook(current),await evaluateSemanticWorkbook(rs.calculation()));
+    await evaluateSemanticWorkbook(stale);
+    assert.equal(owner.updates,21);
+    // Structural and literal transitions rebuild/release, not silently reuse.
+    assert.equal(rs.replace(rs.revision,"@sheet Other\n|=1/0|"),true);
+    assert.deepEqual(await measure(rs.calculation(),true),await measure(rs.calculation(),false));
+    assert.equal(owner.builds,2);
+    assert.equal(rs.replace(rs.revision,"@sheet Other\n|1|"),true);
+    assert.deepEqual(await measure(rs.calculation(),true),await measure(rs.calculation(),false));
+    assert.equal(owner.release,undefined);
+    const median=times=>[...times.slice(1,21)].sort((a,b)=>a-b)[10];
+    console.log("Retained HyperFormula graph: "+JSON.stringify({builds:owner.builds,updates:owner.updates,updatedCells:owner.updatedCells,freshMedianMs:median(freshTimes),incrementalMedianMs:median(retainedTimes)}));
+  }finally{closeCalculationOwner(owner);rs.close();}
+}

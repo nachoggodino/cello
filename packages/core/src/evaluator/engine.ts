@@ -1,16 +1,23 @@
 import { diagnosticSeverity } from "../shared/types.js";
 import type { DiagnosticCategory, DiagnosticCode, DiagnosticLevel, EvaluateOptions } from "../shared/types.js";
-import type { CalculationCell, CalculationSheet, CalculationWorkbook } from "./calculation.js";
+import type { CalculationCell, CalculationInput, CalculationSheet, CalculationWorkbook } from "./calculation.js";
+import { currentCalculationOwner } from "./calculation-owner.js";
+import type { CalculationOwner } from "./calculation-owner.js";
 import { buildWorkbookRefIndex, translateFormulaForEngine } from "./formula.js";
 
 interface HyperFormulaEngine {
   destroy(): void;
   getSheetId(sheetName: string): number | null | undefined;
   getCellValue(address: { sheet: number; row: number; col: number }): unknown;
+  batch?(callback: () => void): unknown;
+  setCellContents?(address: { sheet: number; row: number; col: number }, values: Matrix): unknown;
 }
 
+type Scalar = string | number | boolean | null;
+type Matrix = Scalar[][];
+type Matrices = Record<string, Matrix>;
 interface HyperFormulaCtor {
-  buildFromSheets(sheetsData: Record<string, Array<Array<string | number | boolean | null>>>, config: { licenseKey: string }): HyperFormulaEngine;
+  buildFromSheets(sheetsData: Matrices, config: { licenseKey: string }): HyperFormulaEngine;
 }
 
 function pushEvaluationDiagnostic(workbook: CalculationWorkbook, severity: DiagnosticLevel, code: DiagnosticCode, category: DiagnosticCategory, message: string): void {
@@ -29,16 +36,18 @@ export async function evaluateFormulaCells<T extends CalculationWorkbook>(output
     return output;
   }
 
+  const owner = "ambiguous" in output ? currentCalculationOwner(output as unknown as CalculationInput) : undefined;
   try {
     const refIndex = buildWorkbookRefIndex(output);
     const sheetsData = buildSheetsData(output, refIndex);
-    const hf = ctor.buildFromSheets(sheetsData, { licenseKey: "gpl-v3" });
+    const hf = owner ? retainedEngine(owner, ctor, sheetsData) : ctor.buildFromSheets(sheetsData, { licenseKey: "gpl-v3" });
     try {
       applyComputedValues(output, hf);
     } finally {
-      hf.destroy();
+      if (!owner) hf.destroy();
     }
   } catch (err) {
+    owner?.release?.();
     const message = err instanceof Error ? err.message : String(err);
     pushEvaluationDiagnostic(output, "error", "formula-evaluation-error", "runtime", `Formula evaluation failed: ${message}`);
     if (options.strict) {
@@ -47,6 +56,67 @@ export async function evaluateFormulaCells<T extends CalculationWorkbook>(output
   }
 
   return output;
+}
+
+interface RetainedEngine { hf: HyperFormulaEngine; matrices: Matrices }
+interface MatrixChange { sheet: number; row: number; col: number; value: Scalar }
+const engines = new WeakMap<CalculationOwner, RetainedEngine>();
+
+/** Shape and translated inputs, not Cello syntax, decide whether HF can reuse
+ * its dependency graph. Structural changes and failed updates rebuild the
+ * same evaluator. No-change revisions rebuild to preserve volatile formulas. */
+function retainedEngine(owner: CalculationOwner, ctor: HyperFormulaCtor, matrices: Matrices): HyperFormulaEngine {
+  const previous = engines.get(owner);
+  if (previous?.hf.batch && previous.hf.setCellContents) {
+    const changes = matrixChanges(previous, matrices);
+    if (changes?.length) {
+      try {
+        previous.hf.batch(() => {
+          for (const { sheet, row, col, value } of changes) previous.hf.setCellContents!({ sheet, row, col }, [[value]]);
+        });
+        previous.matrices = matrices;
+        owner.updates++;
+        owner.updatedCells += changes.length;
+        return previous.hf;
+      } catch {
+        // Never keep a partially modified dependency graph.
+        owner.release?.();
+      }
+    }
+  }
+  owner.release?.();
+  const hf = ctor.buildFromSheets(matrices, { licenseKey: "gpl-v3" });
+  engines.set(owner, { hf, matrices });
+  owner.builds++;
+  owner.release = () => {
+    engines.delete(owner);
+    delete owner.release;
+    hf.destroy();
+  };
+  return hf;
+}
+
+function matrixChanges(previous: RetainedEngine, next: Matrices): MatrixChange[] | undefined {
+  const names = Object.keys(next), oldNames = Object.keys(previous.matrices);
+  if (names.length !== oldNames.length || names.some((name, i) => name !== oldNames[i])) return undefined;
+  const changes: MatrixChange[] = [];
+  for (const name of names) {
+    const old = previous.matrices[name]!, matrix = next[name]!;
+    const sheet = previous.hf.getSheetId(name);
+    if (sheet == null || old.length !== matrix.length) return undefined;
+    for (let row = 0; row < matrix.length; row++) {
+      const before = old[row]!, after = matrix[row]!;
+      if (before.length !== after.length) return undefined;
+      for (let col = 0; col < after.length; col++) {
+        if (before[col] !== after[col]) {
+          changes.push({ sheet, row, col, value: after[col]! });
+          // Large edits are cheaper to reconstruct than thousands of API calls.
+          if (changes.length > 1024) return undefined;
+        }
+      }
+    }
+  }
+  return changes;
 }
 
 async function loadHyperFormula(output: CalculationWorkbook): Promise<boolean> {
@@ -75,7 +145,7 @@ function isHyperFormulaCtor(value: unknown): value is HyperFormulaCtor {
   );
 }
 
-function buildSheetsData(workbook: CalculationWorkbook, refIndex: ReturnType<typeof buildWorkbookRefIndex>): Record<string, Array<Array<string | number | boolean | null>>> {
+function buildSheetsData(workbook: CalculationWorkbook, refIndex: ReturnType<typeof buildWorkbookRefIndex>): Matrices {
   return Object.fromEntries(workbook.sheets.map((sheet) => [sheet.name, buildSheetMatrix(sheet, workbook, refIndex)]));
 }
 

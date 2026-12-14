@@ -9,8 +9,15 @@ export async function renderRetainedEditorHtml(
   session: EditorSession, source: string, revision: number, options: RenderOptions, embedScript: boolean,
   onComputed?: (values: ComputedCellValues, hosted: boolean) => void
 ) {
-  if (options.evaluate === false || options.strict === true) return undefined;
+  if (options.strict === true) return undefined;
   const document = session.getSnapshot().document;
+  const interactive = options.interactive !== false;
+  const hosted = interactive && !embedScript;
+  if (options.evaluate === false) {
+    const body = session.renderBody?.(source, {}, interactive, hosted);
+    if (body === undefined) return undefined;
+    return { html: await wrapWorkbookHtml(body, options, embedScript), diagnostics: document.diagnostics };
+  }
   const evaluation = session.getSemanticEvaluation?.(revision, evaluateSemanticWorkbook);
   if (!evaluation) return undefined;
   const { values, diagnostics, ambiguous } = await evaluation;
@@ -18,8 +25,6 @@ export async function renderRetainedEditorHtml(
     throw new Error("Stale workbook revision.");
   }
   if (ambiguous) throw new Error("Cannot render a workbook with ambiguous sheet or alias identities.");
-  const interactive = options.interactive !== false;
-  const hosted = interactive && !embedScript;
   const body = session.renderBody?.(source, values, interactive, hosted);
   if (body === undefined) return undefined;
   onComputed?.(values, hosted);

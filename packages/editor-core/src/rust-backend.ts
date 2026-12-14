@@ -3,6 +3,7 @@
 import type { EditorDocumentCommand } from "./document-command-model.js";
 import type { ParsedCelloDocument, WorkbookAst } from "../../core/src/shared/types.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
+import { bindCalculation, closeCalculationOwner, createCalculationOwner } from "../../core/src/evaluator/calculation-owner.js";
 import type { WasmHost, WasmDocument, WasmCellEdit, WasmComputedCell, WasmHistory } from "../../core/src/wasm/host.js";
 
 import type { ProjectEditorView, RenderEditorBody } from "./execute-command.js";
@@ -142,12 +143,15 @@ function executeCommand(session: WasmDocument, command: EditorDocumentCommand, l
 
 export function createRustCommandBackend(host: WasmHost): RustCommandBackend {
   let session: WasmDocument | undefined;
+  let calculationOwner = createCalculationOwner();
   let currentSource: string | undefined;
   let computedRevision = -1;
   let computedDocument: WasmDocument | undefined;
   let computedInput: Parameters<ProjectEditorView>[3] | undefined;
   let history: WasmHistory | undefined;
   const disposeDocument = () => {
+    closeCalculationOwner(calculationOwner);
+    calculationOwner = createCalculationOwner();
     session?.close();
     session = undefined;
     currentSource = undefined;
@@ -212,8 +216,10 @@ export function createRustCommandBackend(host: WasmHost): RustCommandBackend {
       catch { disposeDocument(); return undefined; }
     },
     tryCalculation(source) {
-      try { return synchronize(source)?.calculation(); }
-      catch { disposeDocument(); return undefined; }
+      try {
+        const document = synchronize(source);
+        return document && bindCalculation(document.calculation(), calculationOwner, document.revision);
+      } catch { disposeDocument(); return undefined; }
     },
     tryWorkbook(source) {
       try { return synchronize(source)?.workbook(); }
