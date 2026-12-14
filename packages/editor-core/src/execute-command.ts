@@ -69,49 +69,39 @@ export function executeWithViewLocks(
     }
   }
   const before = document.workbook;
-  const validationMessage = command.type === "batch" ? undefined : validateEditorDocumentCommand(before, command);
-  if (validationMessage) return { ok: false, reason: "invalid-command", message: validationMessage, document };
-  const lockFailure = (nextWorkbook: typeof before): EditorCommandResult | undefined => {
-    for (const [index, sheet] of before.sheets.entries()) {
-      const next = nextWorkbook.sheets[index];
-      if (next && next !== sheet && locked(sheet, index) && structureChanged(sheet, next)) {
-        return { ok: false, reason: "invalid-command", message: "Turn off the active table view before inserting rows or columns or changing merges.", document };
-      }
-    }
-  };
-
-  // No reference reducer or whole-document equality oracle is needed once a
-  // native command has verified its own intended semantic change.
+  const validate = () => validateEditorDocumentCommand(before, command);
+  let candidate: EditorDocument | undefined;
+  // A verified native result needs no reference reducer. Compound commands
+  // validate their leaves against successive native revisions instead.
   if (experimentalBackend && options.sourceLayout && document.summary &&
       !document.summary.hasExternalSources && !document.diagnostics.length &&
-      before.sheets.every(sheet => sheet.format.kind === "cello")) {
+      (command.type === "batch" || !validate())) {
     try {
       const source = experimentalBackend.tryCommand(document.source, command, options.sourceLayout);
       if (source !== undefined) {
-        const candidate = source === document.source ? document : createEditorDocument(
+        const next = source === document.source ? document : createEditorDocument(
           source, options, experimentalBackend.tryParse, experimentalBackend.tryDescribe);
-        if (candidate.summary && !candidate.diagnostics.length) {
-          const rejected = lockFailure(candidate.workbook);
-          if (rejected) {
-            // Restore the retained handle before returning a failed command.
-            experimentalBackend.tryDescribe?.(document.source);
-            return rejected;
-          }
-          experimentalBackend.onAccepted?.();
-          return { ok: true, source, document: candidate };
-        }
+        if (next.summary && !next.diagnostics.length) candidate = next;
       }
-    } catch {
-      // Only commands not yet represented by the native planner use the
-      // temporary cutover path; accepted native mutations never use it.
-    }
+    } catch { /* Temporary unsupported-command path. */ }
   }
-  if (command.type === "batch") {
-    const message = validateEditorDocumentCommand(before, command);
+  if (!candidate) {
+    const message = validate();
     if (message) return { ok: false, reason: "invalid-command", message, document };
   }
-  const nextWorkbook = reduceEditorDocumentCommand(before, command);
-  return lockFailure(nextWorkbook) ?? applyWorkbookPatch(document, nextWorkbook, options, experimentalBackend?.tryParse);
+  const nextWorkbook = candidate?.workbook ?? reduceEditorDocumentCommand(before, command);
+  for (const [index, sheet] of before.sheets.entries()) {
+    const next = nextWorkbook.sheets[index];
+    if (next && next !== sheet && locked(sheet, index) && structureChanged(sheet, next)) {
+      if (candidate) experimentalBackend?.tryDescribe?.(document.source);
+      return { ok: false, reason: "invalid-command", message: "Turn off the active table view before inserting rows or columns or changing merges.", document };
+    }
+  }
+  if (candidate) {
+    experimentalBackend?.onAccepted?.();
+    return { ok: true, source: candidate.source, document: candidate };
+  }
+  return applyWorkbookPatch(document, nextWorkbook, options, experimentalBackend?.tryParse);
 }
 
 function structureChanged(before: EditorSheet, after: EditorSheet): boolean {
