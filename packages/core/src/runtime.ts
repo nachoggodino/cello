@@ -1,15 +1,11 @@
-import { parseDocument as referenceParseDocument } from "./parser/parse.js";
-import { formatSource as referenceFormatSource } from "./formatter/source-layout.js";
 import type { FormatSourceOptions } from "./formatter/source-layout.js";
 import type { EvaluateOptions, ParsedCelloDocument, ParseOptions, RenderOptions, WorkbookAst } from "./shared/types.js";
 import { checkStrict } from "./shared/types.js";
-import { evaluateCalculation, evaluateOwned } from "./evaluator/evaluate.js";
-import { validateDiagnostics } from "./validator/validate.js";
-import { workbookHasFormulas } from "./shared/utils.js";
+import { evaluateCalculation } from "./evaluator/evaluate.js";
 import type { ValidateOptions, ValidateResult } from "./validator/validate.js";
-import { renderWorkbookHtml, wrapWorkbookHtml } from "./renderer/render.js";
+import { wrapWorkbookHtml } from "./renderer/render.js";
 import { createWasmHost } from "./wasm/host.js";
-import type { WasmDocument } from "./wasm/host.js";
+import type { WasmDocument, WasmExternalInput } from "./wasm/host.js";
 import { cachedOptions, externalInputs } from "./wasm/external-inputs.js";
 import { createRustCommandBackend } from "../../editor-core/src/rust-backend.js";
 import { createEditorSession } from "../../editor-core/src/session.js";
@@ -19,21 +15,22 @@ import type { CreateEditorSessionOptions } from "../../editor-core/src/session-m
 /**
  * Initialize one Rust runtime from the packaged WASM bytes. No network or file
  * access is implicit. Hosts decide how to load the asset and authorize files.
- * The reference implementation is still used for unsupported cutover cases.
+ * Source-based operations always use Rust; only formula evaluation and host I/O remain in JavaScript.
  */
 export async function createCelloRuntime(bytes: BufferSource) {
   const host = await createWasmHost(bytes);
-  function parseDocument(source: string, options: ParseOptions = {}) {
-    options = cachedOptions(options);
-    let parsed: ParsedCelloDocument | undefined;
-    try { parsed = host.parseDocument(source, [], options); }
-    catch {
-      try {
-        const inputs = externalInputs(host, source, options);
-        if (inputs.length) parsed = host.parseDocument(source, inputs, options);
-      } catch { /* Preserve tolerant external-error diagnostics during cutover. */ }
+  function withExternalInputs<T>(source: string, options: ParseOptions, execute: (inputs: readonly WasmExternalInput[]) => T): T {
+    try { return execute([]); }
+    catch (error) {
+      // Only Rust discovers eligible paths. Retry with explicit authorized
+      // results, never a different parser or an implicit filesystem read.
+      const inputs = externalInputs(host, source, cachedOptions(options));
+      if (!inputs.length) throw error;
+      return execute(inputs);
     }
-    if (!parsed) return referenceParseDocument(source, options);
+  }
+  function parseDocument(source: string, options: ParseOptions = {}): ParsedCelloDocument {
+    const parsed = withExternalInputs(source, options, inputs => host.parseDocument(source, inputs, options));
     checkStrict(parsed.workbook.diagnostics,options);
     return parsed;
   }
@@ -41,35 +38,17 @@ export async function createCelloRuntime(bytes: BufferSource) {
     return parseDocument(source, options).workbook;
   }
   function formatSource(source: string, options: FormatSourceOptions = {}): string {
-    try { return host.formatSource(source, options.layout ?? "compact", options.range); }
-    catch { /* Preserve reference behavior for unsupported regions. */ }
-    const candidate = referenceFormatSource(source, options);
-    if (candidate === source) return source;
-    // The formatting contract never permits loss of a source cell, even when
-    // the reference formatter has to handle incomplete or unsupported syntax.
-    const optionsForCheck = { readExternalSource: () => "" };
-    if (JSON.stringify(referenceParseDocument(source, optionsForCheck).workbook) !== JSON.stringify(referenceParseDocument(candidate, optionsForCheck).workbook)) {
-      throw new Error("Formatting changed workbook semantics, so the source change was discarded.");
-    }
-    return candidate;
+    return host.formatSource(source, options.layout ?? "compact", options.range);
   }
-  function open(source: string, options: ParseOptions): WasmDocument | undefined {
-    try { return host.open(source, true, [], options); }
-    catch {
-      try {
-        const inputs = externalInputs(host, source, options);
-        return inputs.length ? host.open(source, false, inputs, options) : undefined;
-      } catch { return undefined; }
-    }
+  function open(source: string, options: ParseOptions): WasmDocument {
+    return withExternalInputs(source, options, inputs => host.open(source, !inputs.length, inputs, options));
   }
 
   // The evaluator receives the native compact projection, not the public AST.
   // Merge only addressed computed values and evaluation diagnostics into the
   // requested output; validation does not need a full workbook at all.
   async function evaluate(source: string, options: ParseOptions & EvaluateOptions = {}): Promise<WorkbookAst> {
-    options = cachedOptions(options);
     const document = open(source, options);
-    if (!document) return evaluateOwned(referenceParseDocument(source, options).workbook, options);
     try {
       const ast = document.workbook();
       checkStrict(ast.diagnostics,options);
@@ -88,17 +67,8 @@ export async function createCelloRuntime(bytes: BufferSource) {
   // Parse once, retain only the native compact calculation input during a
   // host's debounce, and never reread external inputs to finish validation.
   function prepareValidation(source: string, options: ValidateOptions = {}) {
-    options = cachedOptions(options);
     const document = open(source, options);
     let completion: Promise<ValidateResult> | undefined;
-    if (!document) {
-      const ast = referenceParseDocument(source, options).workbook;
-      return {
-        diagnostics: ast.diagnostics,
-        requiresEvaluation: !options.structuralOnly && workbookHasFormulas(ast),
-        finish: () => completion ??= (async () => validateDiagnostics(options.structuralOnly ? ast : await evaluateOwned(ast, options), options))()
-      };
-    }
     try {
       const { diagnostics } = document.summary();
       checkStrict(diagnostics,options);
@@ -123,13 +93,12 @@ export async function createCelloRuntime(bytes: BufferSource) {
       return prepareValidation(source,options).finish();
     },
     async render(source: string, options: RenderOptions = {}) {
-      const parseOptions = cachedOptions({
+      const parseOptions = {
         ...(options.strict === undefined ? {} : { strict: options.strict }),
         ...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
         ...(options.readExternalSource === undefined ? {} : { readExternalSource: options.readExternalSource })
-      });
+      };
       const document = open(source, parseOptions);
-      if (!document) return (await renderWorkbookHtml(source, { ...options, ...parseOptions }, true)).html;
       try {
         // Each render owns its revision and any authorized external contents.
         const { diagnostics } = document.summary();

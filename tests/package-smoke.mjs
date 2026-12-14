@@ -143,6 +143,18 @@ for(const [source,options] of [
   assert.deepEqual(await runtime.validate(source,options),await cello.validate(source,options));
 }
 
+// Runtime boundaries reject invalid UTF-16 rather than substituting a
+// different semantic implementation or silently replacing code units.
+assert.throws(()=>runtime.parseDocument("\ud800"),/ill-formed UTF-16/);
+await assert.rejects(runtime.evaluate("\ud800"),/ill-formed UTF-16/);
+await assert.rejects(runtime.validate("\ud800"),/ill-formed UTF-16/);
+await assert.rejects(runtime.render("\ud800"),/ill-formed UTF-16/);
+const oversized="@sheet Data [csv]\n-> data.csv\n@sheet Local\n| 4 |";
+const bounded=runtime.parseDocument(oversized,{externalLimits:{maxBytes:20*1024*1024},readExternalSource:()=>"a".repeat(10*1024*1024+1)});
+assert.equal(bounded.workbook.diagnostics[0].code,"external-source-error");
+assert.equal(bounded.workbook.sheets[1].rows[0].cells[0].value,4);
+assert.equal(bounded.dependencies.length,0);
+
 const customEditor=runtime.createEditorSession({source:"| 1 |",anonymousSheetName:"Custom",strict:true});
 try{
   const {session:editor}=customEditor;
