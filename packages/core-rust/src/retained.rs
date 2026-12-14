@@ -235,7 +235,13 @@ impl Session {
         if let Ok(replacement)=self.document.full()?.compose_edit(sheet,row,col,source,mode){
             self.edit_tokens(expected,&[ScalarEdit{sheet,row,col,replacement:&replacement}],layout)
         }else{
-            self.apply_structure(expected,|text,inputs|crate::document::with_geometry_edit(text,inputs,sheet,row,col,source,layout,|next,expected|verified_document(next,expected,inputs)))
+            let edit=ScalarEdit{sheet,row,col,replacement:source};
+            if self.document.full()?.needs_row_edit(&edit){
+                let token=self.document.full()?.compose_row_edit(sheet,row,col,source,mode)?;
+                self.edit_tokens(expected,&[ScalarEdit{replacement:&token,..edit}],layout)
+            }else{
+                self.apply_structure(expected,|text,inputs|crate::document::with_geometry_edit(text,inputs,sheet,row,col,source,layout,|next,expected|verified_document(next,expected,inputs)))
+            }
         }
     }
 
@@ -295,6 +301,13 @@ impl Session {
         let before=self.document.full()?;
         if token&&edits.iter().all(|e|before.foreign_literal(e.sheet)){
             return self.apply_structure(expected,|source,inputs|crate::document::with_foreign_rows(source,inputs,edits,|next,expected|verified_document(next,expected,inputs)));
+        }
+        if token&&edits.iter().any(|e|before.needs_row_edit(e)){
+            return self.apply_structure(expected,|source,inputs|crate::document::with_native_row_edits(source,inputs,edits,layout,|next,expected|{
+                let doc=OwnedDocument::parse_shared_inputs(next,inputs.clone())?;
+                if !doc.borrow_dependent().matches_persisted(expected){return Err("structural postcondition failed");}
+                Ok(doc)
+            }));
         }
         let next=before.edit_source(edits,layout,token)?;
         if let Some(next)=next{

@@ -240,6 +240,37 @@ console.log("Native literal delimited and Markdown edits preserve comments, geom
 }
 console.log("Native JSON scalar edits preserve exact unedited tokens, comments, missing fields and atomicity.");
 
+for(const layout of ["compact","pretty"]){
+  for(const source of ["","// keep","@sheet S","@sheet S\r\n@header | A | B |\r\n| 1 |\r\n// preserve\r\n| 2 | 3 |\r\n@sheet T\r\n| 7 |"]){
+    const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+    try{
+      const matrix=[["8","=1+2[bold]"],["X","Y"]];
+      const start={sheetIndex:0,rowIndex:2,colIndex:2};
+      const expected=ts.execute({type:"paste-matrix",start,matrix});
+      assert.equal(expected.ok,true,expected.message);
+      const edits=matrix.flatMap((row,r)=>row.map((replacement,c)=>({sheet:0,row:start.rowIndex+r,col:start.colIndex+c,replacement})));
+      assert.equal(rs.batch(0,edits,layout,true),true,source);
+      assert.equal(rs.source(),expected.source,source);
+      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(parse(expected.source))));
+      assert.equal(rs.undo(rs.revision),true);
+      assert.equal(rs.source(),source);
+      assert.equal(rs.redo(rs.revision),true);
+      assert.equal(rs.source(),expected.source);
+    }finally{rs.close();}
+  }
+  const header="@sheet S\n@header | A[bold] | B |\n| 2 | =A*3 |";
+  const ts=createEditorSession({source:header,sourceLayout:layout}),rs=host.open(header);
+  try{
+    const command={type:"update-cell",address:{sheetIndex:0,rowIndex:0,colIndex:0},source:"Amount",mode:"content"};
+    const expected=ts.execute(command);
+    assert.equal(expected.ok,true,expected.message);
+    assert.equal(rs.editCell(0,0,0,0,"Amount","content",layout),true);
+    assert.deepEqual(rs.workbook(),parse(expected.source));
+    assert.equal(rs.source(),expected.source);
+  }finally{rs.close();}
+}
+console.log("Native row growth, empty-document materialization and header token commands preserve source and history.");
+
  // Exercise the real session seam rather than only testing the WASM ABI.
  const { build } = await import("esbuild");
  const { mkdtempSync, rmSync } = await import("node:fs");

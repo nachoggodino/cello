@@ -1282,6 +1282,127 @@ impl<'a> Workbook<'a> {
         Ok(Some(prefix))
     }
 
+    pub(crate) fn needs_row_edit(&self,edit:&crate::document::ScalarEdit<'_>)->bool{
+        if self.sheets.is_empty(){return edit.sheet==0;}
+        let Some(sheet)=self.sheets.get(edit.sheet)else{return false;};
+        if sheet.format!=Format::Native{return false;}
+        sheet.rows.get(edit.row).is_none_or(|row|row.header||row.cells.get(edit.col).is_none_or(|cell|cell.kind.starts_with("merge-")))||matches!(edit.replacement,"<"|"^")
+    }
+
+    /// The persisted tokens and declarations determine all derived geometry,
+    /// formula header mappings and values. Compare those tokens, not stale
+    /// derived metadata on a transient structural plan.
+    pub(crate) fn matches_persisted(&self,other:&Self)->bool{
+        self.aliases==other.aliases&&self.diagnostics==other.diagnostics&&self.sheets.len()==other.sheets.len()&&
+        self.sheets.iter().zip(&other.sheets).all(|(a,b)|{
+            a.name==b.name&&a.format==b.format&&a.external==b.external&&a.layout_columns==b.layout_columns&&a.layout_rows==b.layout_rows&&a.views==b.views&&
+            a.columns.iter().filter_map(|c|c.default).eq(b.columns.iter().filter_map(|c|c.default))&&
+            (0..a.columns.len().max(b.columns.len())).all(|i|a.columns.get(i).and_then(|c|c.default)==b.columns.get(i).and_then(|c|c.default))&&
+            a.rows.len()==b.rows.len()&&a.rows.iter().zip(&b.rows).all(|(r,s)|{
+                r.header==s.header&&r.modifiers==s.modifiers&&r.cells.len()==s.cells.len()&&
+                r.cells.iter().zip(&s.cells).all(|(c,d)|if a.format==Format::Native{
+                    c.raw==d.raw&&c.modifiers==d.modifiers
+                }else{c==d})
+            })
+        })
+    }
+
+    /// Compose an edit of a header or an as-yet nonexistent cell. Ordinary
+    /// existing cells keep the faster scalar/token path.
+    pub(crate) fn compose_row_edit(&self,si:usize,ri:usize,ci:usize,source:&str,mode:u32)->Result<String,&'static str>{
+        if source.contains(['|','\n','\r'])||mode>2{return Err("invalid cell source");}
+        let row=self.sheets.get(si).and_then(|s|s.rows.get(ri));
+        let target=row.and_then(|r|r.cells.get(ci));
+        let old=target.map_or(&[][..],|c|c.modifiers.as_slice());
+        let (base,incoming)=trailing(source,source.starts_with('='));
+        let (raw,mods)=match mode{
+            0=>(base,incoming),
+            1 if !incoming.is_empty()=>{
+                let mut mods:Vec<_>=old.iter().filter(|m|!incoming.iter().any(|i|i.key==m.key)).cloned().collect();
+                mods.extend(incoming);(base,mods)
+            }
+            _=>(trim(source),old.to_vec()),
+        };
+        if matches!(raw,"<"|"^"){return Ok(raw.to_owned());}
+        let mut token=raw.to_owned();
+        for m in &mods{write!(token,"[{}]",m.raw).unwrap();}
+        let (parsed,parsed_mods)=trailing(&token,!row.is_some_and(|r|r.header)&&token.starts_with('='));
+        if parsed!=raw||parsed_mods!=mods{return Err("ambiguous content/modifier boundary");}
+        Ok(token)
+    }
+
+    /// Match the editor's ragged-row growth rule without building a second
+    /// AST: widen all rows when an addressed cell does not exist, append
+    /// missing rows, and set only requested tokens.
+    pub(crate) fn expect_native_row_edits(&mut self,edits:&[crate::document::ScalarEdit<'a>],anonymous:&'a str)->Result<Vec<(usize,usize,String)>,&'static str>{
+        if !self.diagnostics.is_empty(){return Err("parse diagnostics");}
+        if self.sheets.is_empty(){self.sheets.push(new_sheet(anonymous));}
+        let mut changed=std::collections::BTreeSet::new();
+        let mut seen=std::collections::BTreeSet::new();
+        let mut growth=0usize;
+        for edit in edits{
+            if !seen.insert((edit.sheet,edit.row,edit.col)){return Err("duplicate batch address");}
+            let sheet=self.sheets.get_mut(edit.sheet).ok_or("sheet address")?;
+            if sheet.format!=Format::Native||sheet.external{return Err("editable native sheet required");}
+            let raw=trim(edit.replacement);
+            if raw.contains(['|','\r','\n']){return Err("invalid cell source");}
+            if sheet.rows.get(edit.row).and_then(|r|r.cells.get(edit.col)).is_none(){
+                if sheet.columns.iter().any(|h|h.default.is_some()){return Err("structural default provenance");}
+                let width=sheet.columns.len().max(sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(0)).max(edit.col.checked_add(1).ok_or("column address")?);
+                let height=sheet.rows.len().max(edit.row.checked_add(1).ok_or("row address")?);
+                let additional=height.checked_mul(width).and_then(|size|size.checked_sub(sheet.rows.iter().map(|r|r.cells.len()).sum())).ok_or("edit size")?;
+                growth=growth.checked_add(additional).ok_or("edit size")?;
+                if growth>1_000_000{return Err("edit expansion limit");}
+                while sheet.rows.len()<height{
+                    let cells=(0..width).map(|_|literal("","",vec![],false)).collect::<Result<Vec<_>,_>>()?;
+                    changed.insert((edit.sheet,sheet.rows.len()));
+                    sheet.rows.push(Row{line:0,header:false,modifiers:Vec::new(),cells});
+                }
+                for (i,row) in sheet.rows.iter_mut().enumerate(){
+                    if row.cells.len()<width{
+                        changed.insert((edit.sheet,i));
+                        while row.cells.len()<width{
+                            row.cells.push(if row.header{header_cell(&Header::default())?}else{literal("","",vec![],false)?});
+                        }
+                    }
+                }
+                sheet.columns.resize(width,Header::default());
+            }
+            let row=&mut sheet.rows[edit.row];
+            let next=if row.header{
+                let (name,mods)=trailing(raw,false);
+                if mods.iter().any(|m|m.key=="default"){return Err("header default modifier");}
+                header_cell(&Header{name:Cow::Borrowed(name),modifiers:mods,default:None})?
+            }else if matches!(raw,"<"|"^"){
+                if raw=="<"&&edit.col==0||raw=="^"&&edit.row==0{return Err("invalid merge address");}
+                merge(raw)
+            }else{cell(raw,&[])?};
+            let target=&mut row.cells[edit.col];
+            if target.raw!=next.raw||target.modifiers!=next.modifiers{
+                *target=next;
+                changed.insert((edit.sheet,edit.row));
+            }
+        }
+        let mut plans=Vec::with_capacity(changed.len());
+        for (si,ri) in changed{
+            let row=&self.sheets[si].rows[ri];
+            let mut text=String::new();
+            if row.header{text.push_str("@header ");}
+            else if !row.modifiers.is_empty(){
+                for modifier in &row.modifiers{write!(text,"[{}]",modifier.raw).unwrap();}
+                text.push(' ');
+            }
+            text.push('|');
+            for cell in &row.cells{
+                write!(text," {}",cell.raw).unwrap();
+                if row.header{for modifier in &cell.modifiers{write!(text,"[{}]",modifier.raw).unwrap();}}
+                text.push_str(" |");
+            }
+            plans.push((si,ri,text));
+        }
+        Ok(plans)
+    }
+
     pub(crate) fn foreign_literal(&self,sheet:usize)->bool{
         self.sheets.get(sheet).is_some_and(|s|s.format!=Format::Native)
     }

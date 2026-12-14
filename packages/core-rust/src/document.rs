@@ -582,6 +582,12 @@ pub(crate) fn edit_source(&self, edits: &[ScalarEdit<'_>], layout: Layout, token
 pub(crate) fn foreign_literal(&self,sheet:usize)->bool{
     self.workbook.foreign_literal(sheet)
 }
+pub(crate) fn needs_row_edit(&self,edit:&ScalarEdit<'_>)->bool{
+    self.workbook.needs_row_edit(edit)
+}
+pub(crate) fn compose_row_edit(&self,si:usize,ri:usize,ci:usize,source:&str,mode:u32)->Result<String,&'static str>{
+    self.workbook.compose_row_edit(si,ri,ci,source,mode)
+}
 
 pub(crate) fn modifier_token(&self,sheet:usize,row:usize,col:usize,op:&str,key:&str,value:&str)->Result<String,&'static str>{
     self.workbook.modifier_token(sheet,row,col,op,key,value)
@@ -601,6 +607,9 @@ pub(crate) fn matches_edit_update(&self,before:&Document<'_>,edits:&[ScalarEdit<
 impl Document<'_> {
     pub(crate) fn matches_workbook(&self, expected: &Workbook<'_>) -> bool {
         &self.workbook == expected
+    }
+    pub(crate) fn matches_persisted(&self,expected:&Workbook<'_>)->bool{
+        self.workbook.matches_persisted(expected)
     }
 }
 
@@ -742,6 +751,47 @@ pub(crate) fn with_foreign_rows<T>(source:&str,inputs:&crate::foreign::DocumentI
     }
     next.push_str(&source[position..]);
     finish(next,&doc.workbook)
+}
+
+/// Structural token edits rewrite only changed rows, with an independent
+/// persisted-token postcondition. Never materialize inherited cells by accident.
+pub(crate) fn with_native_row_edits<T>(source:&str,inputs:&crate::foreign::DocumentInputs,edits:&[ScalarEdit<'_>],layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+    let mut doc=parse_owned_inputs(source,inputs)?;
+    let name=inputs.policy.anonymous_name();
+    let plans=doc.workbook.expect_native_row_edits(edits,name)?;
+    if plans.is_empty(){return finish(source.to_owned(),&doc.workbook);}
+    let ending=if source.contains("\r\n"){"\r\n"}else{"\n"};
+    if doc.sheets.is_empty(){
+        let mut next=format!("@sheet {name}{ending}");
+        next.push_str(source);
+        if !next.ends_with(ending){next.push_str(ending);}
+        next.push_str(&plans.into_iter().map(|(_,_,text)|text).collect::<Vec<_>>().join(ending));
+        return finish(format_changed(source,&next,layout)?,&doc.workbook);
+    }
+    let mut patches=Vec::new();
+    let mut appended=std::collections::BTreeMap::<usize,Vec<String>>::new();
+    for (si,ri,text) in plans{
+        let sheet=doc.sheets.get(si).ok_or("sheet address")?;
+        if let Some(row)=sheet.rows.get(ri){
+            if row.cells.iter().any(|c|c.origin=="default-derived"){return Err("structural default provenance");}
+            patches.push((byte_at_utf16(source,row.span.start)?,byte_at_utf16(source,row.span.end)?,text));
+        }else{appended.entry(si).or_default().push(text);}
+    }
+    for (si,rows) in appended{
+        let sheet=&doc.sheets[si];
+        let anchor=sheet.rows.last().or(sheet.defaults.as_ref()).map(|r|r.span.end).or_else(||sheet.declaration.as_ref().map(|d|d.span.end)).ok_or("missing row anchor")?;
+        let point=byte_at_utf16(source,anchor)?;
+        patches.push((point,point,format!("{ending}{}",rows.join(ending))));
+    }
+    patches.sort_unstable_by_key(|p|(p.0,p.1));
+    let mut next=String::with_capacity(source.len());
+    let mut position=0;
+    for (start,end,text) in patches{
+        if start<position{return Err("overlapping edits");}
+        next.push_str(&source[position..start]);next.push_str(&text);position=end;
+    }
+    next.push_str(&source[position..]);
+    finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
 /// Insert one blank row with an independently constructed expected workbook.
