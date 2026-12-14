@@ -1,3 +1,47 @@
-export type * from "./index.js";
+export type {
+  CellAddress,
+  ColorModifierKey,
+  ComputedCellValue,
+  ComputedCellValues,
+  EditorCell,
+  EditorCellStyle,
+  EditorCommandFailure,
+  EditorCommandResult,
+  EditorCommandSuccess,
+  EditorDiagnostic,
+  EditorDocument,
+  EditorRow,
+  EditorSheet,
+  EditorSheetSourceLocation,
+  EditorSourceMap,
+  EditorSourceSpan,
+  EditorExternalSource,
+  EditorWorkbook,
+  HeaderRowResolution,
+  MergeDirection,
+  ModifierScope,
+  SheetColumnsMode,
+  SheetRowsMode,
+  SheetTableViewState,
+  TextTone,
+  ToggleModifierKey
+} from "./model.js";
+export type { CreateEditorWorkbookOptions } from "./options.js";
+export type { CellRange } from "./ranges.js";
+export type { EditorCommandTarget, EditorDocumentCommand } from "./document-command-model.js";
+export type {
+  CreateEditorSessionOptions,
+  EditorHistoryRecording,
+  EditorSession,
+  EditorSessionCommandOptions,
+  EditorSessionHistoryState,
+  EditorSessionMode,
+  EditorSessionSnapshot,
+  EditorSessionSourceOptions,
+  EditorSessionSourceResult
+} from "./session-model.js";
+export type { PersistedEditorCommand, PersistedEditorCommandErrorCode, PersistedEditorCommandParseResult } from "./persisted-command.js";
+
+export type { SheetView, ViewColumnRule, ViewSortDirection } from "../../core/src/shared/types.js";
 export { createEditorRuntime } from "./native-runtime.js";
 export { EDITOR_COMMAND_SCHEMA_VERSION, createPersistedEditorCommand, parsePersistedEditorCommand } from "./persisted-command.js";

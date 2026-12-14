@@ -125,4 +125,44 @@ export async function createCelloRuntime(bytes: BufferSource) {
 export type CelloRuntime = Awaited<ReturnType<typeof createCelloRuntime>>;
 
 export { DIAGNOSTIC_CODES } from "./shared/types.js";
-export type * from "./index.js";
+export type { CelloSourceLayout, FormatSourceOptions } from "./formatter/source-layout.js";
+export type {
+  CellKind,
+  CellNode,
+  CelloCellSourceLocation,
+  CelloRowSourceLocation,
+  CelloSheetSourceLocation,
+  CelloSourceMap,
+  CelloSourceSpan,
+  ColumnNode,
+  Diagnostic,
+  DiagnosticCategory,
+  DiagnosticCode,
+  DiagnosticContextValue,
+  DiagnosticLevel,
+  DiagnosticLocation,
+  DiagnosticStage,
+  EvaluateOptions,
+  ExternalDependency,
+  ExternalSourceLimits,
+  InferredType,
+  AliasDeclaration,
+  AliasNamespace,
+  Modifier,
+  ParseOptions,
+  ParsedCelloDocument,
+  RenderOptions,
+  RowKind,
+  RowNode,
+  SheetColumnsDefault,
+  SheetFormat,
+  SheetLayout,
+  SheetNode,
+  SheetRowsDefault,
+  SheetView,
+  ViewColumnRule,
+  ViewSortDirection,
+  WorkbookAst
+} from "./shared/types.js";
+export type { ValidateOptions, ValidateResult } from "./validator/validate.js";
+

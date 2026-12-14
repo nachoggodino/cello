@@ -7,7 +7,7 @@ async function interactiveDom(html: string): Promise<JSDOM> {
   const dom = new JSDOM(html, {
     runScripts: "dangerously",
     beforeParse(window) {
-      Object.assign(window, { TextEncoder, Blob, Response, DecompressionStream });
+      Object.assign(window, { TextEncoder, TextDecoder, Blob, Response, DecompressionStream });
     }
   });
   await vi.waitFor(() => expect(dom.window.document.querySelector(".cello-workbook")?.getAttribute("data-cello-projection-engine")).toBe("rust"));
