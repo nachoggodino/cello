@@ -121,7 +121,9 @@ for(const [source,options] of [
   const parsed = runtime.parseDocument(source,options);
   assert.ok(parsed.workbook.sheets.length);
   assert.equal((await runtime.evaluate(source,options)).sheets.length,parsed.workbook.sheets.length);
-  assert.equal((await runtime.validate(source,options)).valid,true);
+  const validation = await runtime.validate(source,options);
+  assert.deepEqual(validation.diagnostics,parsed.workbook.diagnostics);
+  assert.equal(validation.valid,!parsed.workbook.diagnostics.some(d=>d.severity==="error"));
 }
 
 // Runtime boundaries reject invalid UTF-16 rather than substituting a
