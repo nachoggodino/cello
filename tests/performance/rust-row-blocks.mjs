@@ -29,10 +29,9 @@ for(const rows of [250,1500,6250]){
     assert.throws(()=>incremental.workbook(0));
     assert.deepEqual(incremental.snapshot(),JSON.parse(JSON.stringify(parseDocument(next))));
     assert.equal(incremental.parsedBlocks,1);
-    assert.equal(incremental.parsedBlocks,1);
     assert.equal(incremental.revision,1);
     assert.equal(incremental.replace(0,source),false);
-    assert.equal(incremental.replace(1,"@sheet X [csv]\n@sheet X [csv]"),false);
+    assert.equal(incremental.replace(1,"@sheet X [csv]\n-> missing.csv"),false);
     assert.equal(incremental.revision,1);
     const expected=host.open(next);
     try{assert.deepEqual(incremental.window(0,0,40),expected.window(0,0,40));}finally{expected.close();}
