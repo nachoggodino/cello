@@ -5,6 +5,7 @@ import type { TableViewProjection } from "../shared/table-view-engine.js";
 type Layout = "compact" | "pretty";
 type HistoryMode = "source" | "visual";
 const historyMode = (mode: HistoryMode): number => mode === "source" ? 1 : 0;
+export interface WasmExternalInput { path: string; resolvedPath: string; text: string }
 export interface WasmCellEdit { sheet: number; row: number; col: number; replacement: string }
 export interface WasmComputedCell { sheet: number; row: number; col: number; value: string | number | boolean | null }
 export interface WasmViewportRow {
@@ -22,7 +23,7 @@ const numericExports = [
   "history_open", "history_close", "history_clear", "history_record"
 ] as const;
 const packedExports = [
-  "format_semantic", "parse_native_document", "document_revision", "document_source", "document_snapshot", "document_workbook",
+  "format_semantic", "parse_native_document", "parse_document_external", "document_revision", "document_source", "document_snapshot", "document_workbook",
   "document_window", "document_project", "document_project_saved", "document_project_collated",
   "document_sort_keys", "document_saved_rules", "document_project_evaluated", "document_render_body",
   "document_parsed_blocks", "document_history_bytes", "document_history_depth", "history_depth", "history_travel"
@@ -298,8 +299,10 @@ export async function createWasmHost(bytes: BufferSource) {
     formatSource(source: string, layout: Layout) {
       return output(input(source, (ptr, len) => e.format_semantic(ptr, len, layoutFlag(layout))));
     },
-    parseDocument(source: string) {
-      return json<ParsedCelloDocument>(input(source, e.parse_native_document));
+    parseDocument(source: string, external: readonly WasmExternalInput[] = []) {
+      if (external.length === 0) return json<ParsedCelloDocument>(input(source, e.parse_native_document));
+      if (external.length > 1024 || external.some(v => !wellFormed(v.path) || !wellFormed(v.resolvedPath) || !wellFormed(v.text))) throw new Error("invalid external input");
+      return json<ParsedCelloDocument>(input(source, (ptr, len) => input(JSON.stringify(external), (ep, el) => e.parse_document_external(ptr, len, ep, el))));
     }
   };
 }

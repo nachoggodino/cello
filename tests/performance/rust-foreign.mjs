@@ -30,6 +30,10 @@ for (const name of external) {
   const result = spawnSync("packages/core-rust/target/release/cello-external", [path, dependency.resolvedPath, path], { input: source, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), JSON.parse(JSON.stringify(expected)), name);
+  const inputs = [{ path, resolvedPath: dependency.resolvedPath, text: readFileSync(path, "utf8").replace(/\r\n?/g, "\n") }];
+  assert.deepEqual(host.parseDocument(source, inputs), JSON.parse(JSON.stringify(expected)), name + " WASM explicit input");
+  assert.throws(() => host.parseDocument(source, [...inputs, ...inputs]), "duplicate host inputs must fail closed");
+  assert.throws(() => host.parseDocument(source, [{ ...inputs[0], path: "other.csv" }]), "unrelated input cannot grant file access");
   const absent = spawnSync("packages/core-rust/target/release/cello-document", ["parse"], { input: source, encoding: "utf8" });
   assert.equal(absent.status, 2, "must require host input");
 }

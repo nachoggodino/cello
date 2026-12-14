@@ -19,6 +19,25 @@ pub unsafe extern "C" fn parse_native_document(ptr: *const u8, len: usize) -> u6
     packed_string(document.json())
 }
 
+/// The host explicitly supplies the already authorized file contents.
+/// No filesystem or network capability is imported into WASM.
+#[no_mangle]
+pub unsafe extern "C" fn parse_document_external(ptr:*const u8,len:usize,external_ptr:*const u8,external_len:usize)->u64{
+    if external_len>64*1024*1024{return 0;}
+    let Ok(source)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
+    let Ok(values)=serde_json::from_slice::<Vec<serde_json::Value>>(std::slice::from_raw_parts(external_ptr,external_len))else{return 0;};
+    if values.len()>1024{return 0;}
+    let mut inputs=Vec::with_capacity(values.len());
+    let mut paths=std::collections::BTreeSet::new();
+    for value in &values{
+        let (Some(path),Some(resolved_path),Some(text))=(value.get("path").and_then(|v|v.as_str()),value.get("resolvedPath").and_then(|v|v.as_str()),value.get("text").and_then(|v|v.as_str()))else{return 0;};
+        if path.is_empty()||resolved_path.is_empty()||!paths.insert(path)||text.len()>10*1024*1024{return 0;}
+        inputs.push(crate::foreign::ExternalInput{path,resolved_path,text});
+    }
+    let Ok(document)=crate::document::parse_document_with_external(source,&inputs)else{return 0;};
+    packed_string(document.json())
+}
+
 use crate::retained::{Session,HistoryMode};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;

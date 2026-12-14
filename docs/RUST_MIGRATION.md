@@ -67,3 +67,5 @@ node tests/performance/rust-editor.mjs
 - Default declaration creation and updates in an explicit header section use native source planning; changes that would alter inherited data still fail the complete semantic postcondition, matching the existing public editor contract.
 
 - The editor WASM adapter is shared by editor-core hosts; the playground owns only fetching and initialization. Native source mapping no longer allocates a second token vector per ordinary row. Duplicate normalized names are recovered with identity diagnostics across native and foreign sheet formats.
+
+- The shared WASM host accepts explicit, bounded external input contents and resolved paths for document parsing. It has no filesystem or network imports, rejects duplicate supplied paths, and shares the native external parser. Retained external sessions and host-level tolerant error diagnostics remain open.
