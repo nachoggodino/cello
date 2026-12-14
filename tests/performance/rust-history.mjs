@@ -76,7 +76,7 @@ for(const incremental of [false,true]){
     source("abc","push","same");source("9","merge","same");
     travel("source");travel("source",true);
     assert.equal(session.setSource(0,original),false);
-    assert.equal(session.setSource(session.revision,"@sheet X [csv]\n@sheet X [csv]"),false);
+    assert.equal(session.setSource(session.revision,"@sheet X [csv]\n-> missing.csv"),false);
     parity();
     ts.replaceExternalSource(original);
     assert.equal(session.replace(session.revision,original),true);parity();
