@@ -1293,12 +1293,16 @@ impl<'a> Workbook<'a> {
     /// formula header mappings and values. Compare those tokens, not stale
     /// derived metadata on a transient structural plan.
     fn blocks_edit(&self)->bool{
-        self.diagnostics.iter().any(|d|d.code!="skipped-non-row-line")
+        // A malformed foreign sheet is isolated by its literal-source
+        // provenance checks. It must not lock every other sheet in the
+        // document while the user is typing its JSON or delimited source.
+        self.diagnostics.iter().any(|d|!matches!(d.code,"skipped-non-row-line"|"foreign-format-error"|"external-source-error"))
     }
 
-    /// Skipped lines remain source-only. Their locations may move when a
-    /// command inserts rows or changes a declaration, but new warnings are
-    /// never introduced by a verified command.
+    /// Existing recoverable diagnostics may move when a command inserts
+    /// rows or changes a declaration, but verified edits cannot introduce
+    /// new diagnostics. Foreign rows are independently protected by the
+    /// semantic or persisted-token postcondition.
     fn compatible_edit_diagnostics(&self,expected:&Self)->bool{
         if self.diagnostics==expected.diagnostics{return true;}
         if self.blocks_edit()||expected.blocks_edit(){return false;}

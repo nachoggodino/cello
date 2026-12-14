@@ -74,7 +74,6 @@ export function executeWithViewLocks(
   // A verified native result needs no reference reducer. Compound commands
   // validate their leaves against successive native revisions instead.
   if (experimentalBackend && options.sourceLayout && document.summary &&
-      document.diagnostics.every(diagnostic => diagnostic.code === "skipped-non-row-line") &&
       (command.type === "batch" || !validate())) {
     try {
       const source = experimentalBackend.tryCommand(document.source, command, options.sourceLayout);

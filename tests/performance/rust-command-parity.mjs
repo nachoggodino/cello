@@ -475,3 +475,22 @@ console.log("Sheet insertion/removal handles empty documents, foreign sheets, CR
    }
  }finally{rmSync(dir,{recursive:true,force:true});}
  console.log("Verified native scalar and structural dispatch bypasses the TypeScript reducer for accepted commands.");
+
+for(const layout of ["compact","pretty"]){
+  const source='@sheet Sales\n@header | Week[0d] | Amount |\n@defaults | | 5 |\n| 1 | |\n@sheet Broken [json]\n[{"name":"A"}]XY';
+  const rs=host.open(source),ts=createEditorSession({source,sourceLayout:layout});
+  try{
+    const before=rs.workbook().sheets[1];
+    const command={type:"update-cell",address:{sheetIndex:0,rowIndex:0,colIndex:0},source:"Visual edit",mode:"source"};
+    const expected=ts.execute(command);
+    assert.equal(expected.ok,true,expected.message);
+    assert.equal(rs.editCell(0,0,0,0,"Visual edit","source",layout),true);
+    assert.equal(rs.source(),expected.source);
+    assert.deepEqual(rs.workbook().sheets[1],before);
+    assert.equal(rs.summary().diagnostics[0].code,"foreign-format-error");
+    const revision=rs.revision;
+    assert.equal(rs.editCell(revision,1,0,0,"changed","content",layout),false);
+    assert.equal(rs.revision,revision);
+  }finally{rs.close();}
+}
+console.log("An incomplete foreign sheet does not prevent verified edits in unrelated native sheets.");

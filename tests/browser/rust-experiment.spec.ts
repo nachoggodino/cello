@@ -293,8 +293,10 @@ test("hosted HTML filters reuse the retained evaluated Rust projection", async (
   const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
   await editor.fill("@sheet S\n@header | Item | Amount[€][2d] |\n| Apple | =1/3 |\n| Pear | 2 |\n| Plum | 3 |");
   const iframe = page.frameLocator('iframe[title="Rendered Cello workbook"]');
+  // The previous frame can remain visible during asynchronous rendering.
+  // Wait for this exact sheet, not merely an old revision marker.
+  await expect(iframe.locator('.cello-sheet[data-sheet="S"] tbody')).toContainText("€0.33");
   await expect(iframe.locator(".cello-workbook")).toHaveAttribute("data-cello-preview-revision", /\d+/);
-  await expect(iframe.locator("tbody")).toContainText("€0.33");
   const controls = page.getByRole("group", { name: "Preview controls" });
   await controls.getByRole("button", { name: "Filter & sort" }).click();
   await controls.getByLabel("Column", { exact: true }).selectOption("1");
