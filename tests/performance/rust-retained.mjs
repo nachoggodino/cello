@@ -45,13 +45,13 @@ for (const fixture of fixtures) {
   assert.throws(() => session.source());
 }
 
-const bundled = await build({ entryPoints: ["packages/core/src/parser/parse.editor"], bundle: true, format: "iife", globalName: "CelloCore", platform: "browser", write: false, minify: true });
+const bundled = await build({ entryPoints: ["packages/core/src/parser/parse.ts"], bundle: true, format: "iife", globalName: "CelloCore", platform: "browser", write: false, minify: true });
 const browser = await chromium.launch({ headless: true });
 let result;
 try {
   const page = await browser.newPage();
   await page.addScriptTag({ content: bundled.outputFiles[0].text });
-  const hostBundle = await build({ entryPoints: ["packages/core/src/wasm/host.editor"], bundle: true, format: "iife", globalName: "CelloWasmHost", platform: "browser", write: false, minify: true });
+  const hostBundle = await build({ entryPoints: ["packages/core/src/wasm/host.ts"], bundle: true, format: "iife", globalName: "CelloWasmHost", platform: "browser", write: false, minify: true });
   await page.addScriptTag({ content: hostBundle.outputFiles[0].text });
   result = await page.evaluate(async ({ wasm, fixtures, projectionCode }) => {
     const projection = new Function("return (" + projectionCode + ");")();

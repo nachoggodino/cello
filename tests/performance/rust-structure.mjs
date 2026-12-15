@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync,writeFileSync,appendFileSync } from "node:fs";
-import { createEditorSession } from "../../dist/editor-core/src/index.js";
+import { createNativeTestSession } from "./native-editor.mjs";
 import { createNativeWorkbook,PERFORMANCE_SCENARIOS } from "./fixtures.mjs";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
@@ -15,11 +15,11 @@ const cases=[
   {name:"foreign-neighbor",source:"@sheet S\n| 1 |\n@sheet Data [csv]\nName,Value\nfoo,1"},
 ];
 for(const {name,source,after} of cases)for(const layout of ["compact","pretty"]){
-  const ts=createEditorSession({source,sourceLayout:layout});
+  const editor=createNativeTestSession({source,sourceLayout:layout});
   const rs=host.open(source);
   try{
     const command={type:"add-row",sheetIndex:0,...(after===undefined?{}:{afterRowIndex:after})};
-    const expected=ts.execute(command);
+    const expected=editor.execute(command);
     assert.equal(expected.ok,true,name+expected.message);
     assert.equal(rs.insertRow(0,0,after,layout),true,name);
     assert.equal(rs.source(),expected.source,name+" "+layout);
@@ -29,7 +29,7 @@ for(const {name,source,after} of cases)for(const layout of ["compact","pretty"])
     assert.equal(rs.source(),source);
     assert.equal(rs.redo(2),true);
     assert.equal(rs.source(),expected.source);
-  }finally{rs.close();}
+  }finally{editor.dispose();rs.close();}
 }
 for(const source of ["@sheet S\n@header | A |\n@defaults | 1 |\n| |","@sheet S [csv]\na,b\n1,2"]){
   const rs=host.open(source);
@@ -38,41 +38,41 @@ for(const source of ["@sheet S\n@header | A |\n@defaults | 1 |\n| |","@sheet S [
 {
   const source="@sheet S\n| 1 |\n| ^ |";
   const rs=host.open(source);
-  const ts=createEditorSession({source,sourceLayout:"compact"});
+  const editor=createNativeTestSession({source,sourceLayout:"compact"});
   try{
-    const expected=ts.execute({type:"add-row",sheetIndex:0,afterRowIndex:0});
+    const expected=editor.execute({type:"add-row",sheetIndex:0,afterRowIndex:0});
     assert.equal(expected.ok,true,expected.message);
     assert.equal(rs.insertRow(0,0,0),true);
     assert.equal(rs.revision,1);
     assert.equal(rs.source(),expected.source);
     assert.equal(rs.undo(1),true);
     assert.equal(rs.source(),source);
-  }finally{rs.close();}
+  }finally{editor.dispose();rs.close();}
 }
 const results=[];
 for(const [name,shape] of Object.entries(PERFORMANCE_SCENARIOS)){
   const source=createNativeWorkbook(shape);
-  const ts=createEditorSession({source,sourceLayout:"compact"});
+  const editor=createNativeTestSession({source,sourceLayout:"compact"});
   const rs=host.open(source);
   try{
-    const timings={ts:[],rust:[]};
+    const timings={editor:[],rust:[]};
     for(let i=0;i<15;i++){
       let t=performance.now();
-      const expected=ts.execute({type:"add-row",sheetIndex:0,afterRowIndex:1});
-      timings.ts.push(performance.now()-t);
+      const expected=editor.execute({type:"add-row",sheetIndex:0,afterRowIndex:1});
+      timings.editor.push(performance.now()-t);
       assert.equal(expected.ok,true,expected.message);
       t=performance.now();
       assert.equal(rs.insertRow(rs.revision,0,1),true);
       timings.rust.push(performance.now()-t);
       assert.equal(rs.source(),expected.source);
-      assert.equal(ts.undo("visual"),true);
+      assert.equal(editor.undo("visual"),true);
       assert.equal(rs.undo(rs.revision),true);
     }
     const p50=a=>a.slice(3).sort((a,b)=>a-b)[5];
-    results.push({name,cells:shape.rows*shape.columns,ts:p50(timings.ts),rust:p50(timings.rust)});
-  }finally{rs.close();}
+    results.push({name,cells:shape.rows*shape.columns,editor:p50(timings.editor),rust:p50(timings.rust)});
+  }finally{editor.dispose();rs.close();}
 }
 writeFileSync("rust-experiment-results/structure.json",JSON.stringify(results,null,2));
-const lines=["","## Phase 19: source-preserving row insertion","","| Cells | TS p50 ms | WASM p50 ms |","| ---: | ---: | ---: |"];
-for(const r of results)lines.push(`| ${r.cells} | ${r.ts.toFixed(3)} | ${r.rust.toFixed(3)} |`);
+const lines=["","## Phase 19: source-preserving row insertion","","| Cells | Public session p50 ms | Direct ABI p50 ms |","| ---: | ---: | ---: |"];
+for(const r of results)lines.push(`| ${r.cells} | ${r.editor.toFixed(3)} | ${r.rust.toFixed(3)} |`);
 const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("rust-experiment-results/summary.md",summary);

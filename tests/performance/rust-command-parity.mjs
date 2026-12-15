@@ -399,11 +399,11 @@ console.log("Sheet insertion/removal handles empty documents, foreign sheets, CR
    const source="@sheet First\n@header | A | B |\n|1|2|\n@sheet Second\n@header | X | Y |\n|3|4|";
    const backend=createRustCommandBackend(instrumented);
    const retained=createNativeSession({source},backend);
+   const oracle=createNativeTestSession({source});
    try{
      const old=retained.getSnapshot().document;
      assert.deepEqual(old.workbook.sheets.map(s=>s.name),["First","Second"]);
      assert.deepEqual(reads,[]);
-     const oracle=createNativeTestSession({source});
      const reference=oracle.getSnapshot().document.workbook;
      assert.deepEqual(old.workbook.sheets[0],reference.sheets[0]);
      assert.deepEqual(reads.map(a=>a[0]),[0]);
@@ -412,8 +412,7 @@ console.log("Sheet insertion/removal handles empty documents, foreign sheets, CR
      assert.deepEqual(reads.map(a=>a[0]),[0,1]);
      assert.equal(retained.getSnapshot().document.workbook.sheets[1].rows[1].cells[0].raw,"5");
      assert.deepEqual(snapshots,[]);
-     oracle.dispose();
-   }finally{backend.dispose();}
+   }finally{oracle.dispose();backend.dispose();}
    // The actual session uses the verified native structural planner. Reading
    // a source map to compare an oracle would be an unnecessary full snapshot.
    for(const layout of ["compact","pretty"]){

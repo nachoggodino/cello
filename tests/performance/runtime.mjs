@@ -4,10 +4,9 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
-const reference = process.argv.includes("--reference");
 const bytes = readFileSync(new URL("../../dist/core/src/cello-core.wasm", import.meta.url));
-const core = reference ? await import("../../dist/core/src/index.js") : await (await import("../../dist/core/src/runtime.js")).createCelloRuntime(bytes);
-const editor = reference ? await import("../../dist/editor-core/src/index.js") : await (await import("../../dist/editor-core/src/public.js")).createEditorRuntime(bytes);
+const core = await (await import("../../dist/core/src/runtime.js")).createCelloRuntime(bytes);
+const editor = await (await import("../../dist/editor-core/src/public.js")).createEditorRuntime(bytes);
 const { evaluate, formatSource, parse, parseDocument, render } = core;
 import { PERFORMANCE_SCENARIOS, createForeignWorkbook, createFormulaWorkbook, createNativeWorkbook, describePerformanceFixtures } from "./fixtures.mjs";
 
@@ -26,8 +25,8 @@ measureFormatting();
 measureSessions();
 measureExternalRefresh();
 measureDiagnostics();
-if (!reference) await measureEvaluation();
-if (!reference) await measureRendering();
+await measureEvaluation();
+await measureRendering();
 
 const report = {
   schemaVersion: 1,
@@ -51,7 +50,7 @@ console.log(JSON.stringify(report, null, 2));
 function measureStartup() {
   const scenarios = {
     "startup.cli.version": ["dist/cli/src/cli.js", "version"],
-    "startup.core.import": ["--input-type=module", "-e", reference ? "await import('./dist/core/src/index.js')" : "await import('./dist/core/src/runtime.js')"],
+    "startup.core.import": ["--input-type=module", "-e", "await import('./dist/core/src/runtime.js')"],
     "startup.editorReact.import": ["--input-type=module", "-e", "await import('./dist/editor-react/src/index.js')"]
   };
   for (const [name, args] of Object.entries(scenarios)) {
@@ -94,8 +93,7 @@ function measureSessions() {
   for (const name of ["medium", "large"]) {
     const source = sources[name];
     assert.ok(source);
-    const result = editor.createEditorSession({ source });
-    const { session, dispose } = reference ? { session: result, dispose() {} } : result;
+    const { session, dispose } = editor.createEditorSession({ source });
     let suffix = false;
     record(
       `session.typing.${name}`,
