@@ -75,7 +75,7 @@ function applyVerifiedScalarProjection(workbook: EditorWorkbook, address: CellAd
   const sheet = workbook.sheets[sheetIndex];
   const row = sheet?.rows[rowIndex];
   const cell = row?.cells[colIndex];
-  if (!cell) return undefined;
+  if (!sheet || !row || !cell) return undefined;
   const cells = [...row.cells];
   cells[colIndex] = { ...cell, raw };
   const rows = [...sheet.rows];
