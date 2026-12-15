@@ -946,7 +946,13 @@ impl Workbook<'_> {
     /// Canonical host JSON contract; not part of the timed parser.
     pub fn json(&self) -> String {
         let mut out = String::with_capacity(self.json_capacity());
-        self.write_json(&mut out);
+        self.write_json(&mut out,false);
+        out
+    }
+
+    pub(crate) fn host_json(&self)->String{
+        let mut out=String::with_capacity(self.json_capacity()/2);
+        self.write_json(&mut out,true);
         out
     }
 
@@ -956,14 +962,14 @@ impl Workbook<'_> {
 
     /// Write directly into the enclosing document buffer. Do not construct
     /// and then copy a second full workbook-sized String.
-    pub(crate) fn write_json(&self,out:&mut String){
+    pub(crate) fn write_json(&self,out:&mut String,compact:bool){
         out.push_str(r#"{"version":"1.0","aliases":"#);
         self.write_aliases(out);
         out.push_str(r#","diagnostics":"#);
         self.write_diagnostics(out);
         out.push_str(r#","sheets":"#);
         array(out, &self.sheets, |out, i, _| {
-            self.write_sheet_json(out,i,false,|out|self.append_sheet_rows(out,i,0,0,0,false));
+            self.write_sheet_json(out,i,false,|out|self.append_rows_range(out,i,0,usize::MAX,0,0,false,false,compact));
         });
         out.push('}');
     }
@@ -1131,10 +1137,10 @@ impl Workbook<'_> {
     }
 
     pub(crate) fn append_sheet_rows(&self,out:&mut String,index:usize,start:usize,row_offset:usize,line_offset:usize,calculation:bool){
-        self.append_rows_range(out,index,start,usize::MAX,row_offset,line_offset,calculation,false);
+        self.append_rows_range(out,index,start,usize::MAX,row_offset,line_offset,calculation,false,false);
     }
 
-    fn append_rows_range(&self,out:&mut String,index:usize,start:usize,count:usize,row_offset:usize,line_offset:usize,calculation:bool,visual:bool){
+    fn append_rows_range(&self,out:&mut String,index:usize,start:usize,count:usize,row_offset:usize,line_offset:usize,calculation:bool,visual:bool,compact:bool){
         for (r,row) in self.sheets[index].rows.iter().enumerate().skip(start).take(count){
             if !out.ends_with('['){out.push(',');}
                 write!(out, r#"{{"index":{},"sourceLine":{},"kind":"#, r + 1 + row_offset, row.line + line_offset).unwrap();
@@ -1142,7 +1148,8 @@ impl Workbook<'_> {
                 if !calculation { out.push_str(r#","modifiers":"#); modifiers(out, &row.modifiers); }
                 out.push_str(r#","cells":"#);
                 array(out, &row.cells, |out, c, cell| {
-                    write_cell_json(out,cell,r+1+row_offset,c+1,calculation,visual&&!row.header&&matches!(&self.sheets[index].format,Format::Native));
+                    if compact {write_wire_cell(out,cell,r+1+row_offset,c+1);}
+                    else{write_cell_json(out,cell,r+1+row_offset,c+1,calculation,visual&&!row.header&&matches!(&self.sheets[index].format,Format::Native));}
                 });
                 out.push('}');
         }
@@ -1157,16 +1164,7 @@ fn write_cell_json(out:&mut String,cell:&Cell<'_>,row:usize,col:usize,calculatio
         out.push_str(r#","kind":""#);out.push_str(cell.kind);
         out.push_str(r#"","inferredType":""#);out.push_str(cell.inferred);out.push('"');
         out.push_str(r#","value":"#);
-        match &cell.value {
-            Value::Text(s) => string(out, s),
-            Value::Number(n) => {
-                if *n==0.0 && n.is_sign_negative(){out.push_str("-0");}
-                else if *n>=0.0 && *n<=u32::MAX as f64 && n.fract()==0.0{decimal(out,*n as usize);}
-                else{out.push_str(ryu_js::Buffer::new().format(*n));}
-            },
-            Value::Boolean(b) => write!(out, "{b}").unwrap(),
-            Value::Null => out.push_str("null"),
-        }
+        write_cell_value(out,&cell.value);
         if !calculation { out.push_str(r#","modifiers":"#); modifiers(out, &cell.modifiers); }
         if let Some(f) = cell.formula {
             out.push_str(r#","formula":"#); string(out, f);
@@ -1185,6 +1183,34 @@ fn write_cell_json(out:&mut String,cell:&Cell<'_>,row:usize,col:usize,calculatio
             out.push_str(r#","content":"#);string(out,trailing(&cell.raw,false).0);
         }
         out.push('}');
+}
+
+fn write_cell_value(out:&mut String,value:&Value<'_>){
+        match value {
+            Value::Text(s) => string(out, s),
+            Value::Number(n) => {
+                if *n==0.0 && n.is_sign_negative(){out.push_str("-0");}
+                else if *n>=0.0 && *n<=u32::MAX as f64 && n.fract()==0.0{decimal(out,*n as usize);}
+                else{out.push_str(ryu_js::Buffer::new().format(*n));}
+            },
+            Value::Boolean(b) => write!(out, "{b}").unwrap(),
+            Value::Null => out.push_str("null"),
+        }
+}
+
+/// Internal wire representation. All fields are native values; the host merely
+/// attaches the public AST property names. CLI and retained JSON stay canonical.
+fn write_wire_cell(out:&mut String,cell:&Cell<'_>,row:usize,col:usize){
+    out.push('[');decimal(out,row);out.push(',');decimal(out,col);out.push(',');
+    string(out,&cell.raw);out.push(',');string(out,cell.kind);out.push(',');string(out,cell.inferred);out.push(',');
+    write_cell_value(out,&cell.value);out.push(',');
+    modifiers(out,&cell.modifiers);out.push(',');
+    decimal(out,cell.colspan);out.push(',');decimal(out,cell.rowspan);
+    if let Some(formula)=cell.formula{
+        out.push(',');string(out,formula);out.push(',');
+        array(out,&cell.formula_headers,|out,_,header|string(out,header));
+    }
+    out.push(']');
 }
 
 #[cfg(test)]
@@ -1719,7 +1745,7 @@ impl Workbook<'_> {
 
     pub(crate) fn append_window_rows(&self,out:&mut String,sheet:usize,start:usize,count:usize,row_offset:usize,line_offset:usize)->Option<()>{
         if start>self.sheets.get(sheet)?.rows.len()||count>1000{return None;}
-        self.append_rows_range(out,sheet,start,count,row_offset,line_offset,false,true);
+        self.append_rows_range(out,sheet,start,count,row_offset,line_offset,false,true,false);
         Some(())
     }
 }

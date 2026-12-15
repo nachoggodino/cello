@@ -153,10 +153,11 @@ function evaluateDelta(input: CalculationInput, owner: CalculationOwner, delta: 
 }
 
 function applyMatrixChanges(hf: HyperFormulaEngine, changes: readonly MatrixChange[]): void {
-  const { batch, setCellContents } = hf;
+  const batch = hf.batch?.bind(hf);
+  const setCellContents = hf.setCellContents?.bind(hf);
   if (!batch || !setCellContents) throw new Error("Incremental calculation unavailable");
-  batch.call(hf, () => {
-    for (const { sheet, row, col, value } of changes) setCellContents.call(hf, { sheet, row, col }, [[value]]);
+  batch(() => {
+    for (const { sheet, row, col, value } of changes) setCellContents({ sheet, row, col }, [[value]]);
   });
 }
 

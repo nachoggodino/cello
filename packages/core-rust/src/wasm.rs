@@ -1,4 +1,4 @@
-//! Small experimental ABI. The trusted JS host owns each allocation until release.
+//! Canonical ABI. The trusted JS host owns each allocation until release.
 use crate::Layout;
 
 use crate::wasm_memory::{packed_bytes,packed_string};
@@ -13,7 +13,7 @@ pub unsafe extern "C" fn view_filter_valid(ptr:*const u8,len:usize)->u32{
 pub unsafe extern "C" fn parse_native_document(ptr: *const u8, len: usize) -> u64 {
     let Ok(source) = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) else { return 0; };
     let Ok(document) = crate::document::parse_document(source) else { return 0; };
-    packed_string(document.json())
+    packed_string(document.host_json())
 }
 
 /// Workbook-only projection: do not construct source locations for callers
@@ -22,7 +22,7 @@ pub unsafe extern "C" fn parse_native_document(ptr: *const u8, len: usize) -> u6
 pub unsafe extern "C" fn parse_workbook(ptr: *const u8, len: usize) -> u64 {
     let Ok(source) = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) else { return 0; };
     let Ok(workbook) = crate::semantic::parse(source) else { return 0; };
-    packed_string(workbook.json())
+    packed_string(workbook.host_json())
 }
 
 #[no_mangle]
@@ -32,7 +32,7 @@ pub unsafe extern "C" fn parse_workbook_external(ptr:*const u8,len:usize,externa
     let external:Vec<_>=values.external.iter().filter_map(|input|input.borrowed()).collect();
     let failures:Vec<_>=values.external.iter().filter_map(|input|input.failure()).collect();
     let Ok(workbook)=crate::semantic::parse_with_policy(source,&external,&failures,&values.policy)else{return 0;};
-    packed_string(workbook.json())
+    packed_string(workbook.host_json())
 }
 
 /// The host explicitly supplies the already authorized file contents.
@@ -42,7 +42,7 @@ pub unsafe extern "C" fn parse_document_external(ptr:*const u8,len:usize,externa
     let Ok(source)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
     let Ok(values)=crate::foreign::decode_external_inputs(std::slice::from_raw_parts(external_ptr,external_len))else{return 0;};
     let Ok(document)=crate::document::parse_owned_inputs(source,&values)else{return 0;};
-    packed_string(document.json())
+    packed_string(document.host_json())
 }
 
 #[no_mangle]

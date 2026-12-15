@@ -1,4 +1,4 @@
-import type { ParsedCelloDocument, WorkbookAst } from "../shared/types.js";
+import { decodeWorkbook, decodeDocument } from "./wire.js";
 import { WasmTransport, numericExports, packedExports, requireIndexes, layoutFlag } from "./abi.js";
 import type { Wasm, Layout, ParsePolicy, WasmExternalInput } from "./abi.js";
 import { WasmDocument } from "./document.js";
@@ -51,14 +51,14 @@ function hostApi(transport: WasmTransport, initializationMs: number) {
       return transport.json(transport.input(source, e.external_requests)) as string[];
     },
     parseWorkbook(source: string, external: readonly WasmExternalInput[] = [], policy: ParsePolicy = {}) {
-      return transport.json(
+      return decodeWorkbook(transport.json(
         external.length || hasPolicy(policy) ? transport.externalInput(source, external, policy, e.parse_workbook_external) : transport.input(source, e.parse_workbook)
-      ) as WorkbookAst;
+      ));
     },
     parseDocument(source: string, external: readonly WasmExternalInput[] = [], policy: ParsePolicy = {}) {
-      return transport.json(
+      return decodeDocument(transport.json(
         external.length || hasPolicy(policy) ? transport.externalInput(source, external, policy, e.parse_document_external) : transport.input(source, e.parse_native_document)
-      ) as ParsedCelloDocument;
+      ));
     }
   };
 }

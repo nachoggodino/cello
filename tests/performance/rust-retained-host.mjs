@@ -1,1 +1,1 @@
-export { createWasmHost as makeRetainedHost } from "../../packages/core/src/wasm/host.ts";
+export { makeFormatter as makeRetainedHost } from "./rust-wasm-host.mjs";
