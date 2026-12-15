@@ -1,5 +1,6 @@
 import {
   startTransition,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -10,7 +11,6 @@ import {
 } from "react";
 import {
   composeCellSource,
-  createEditorDocument,
   DEFAULT_SHEET_NAME,
   getCellAddressKey,
   getCellAt,
@@ -36,7 +36,7 @@ import {
 import type {
   CellAddress,
   ColorModifierKey,
-  CreateEditorWorkbookOptions,
+  ComputedCellValues,
   EditorCommandResult,
   EditorCommandTarget,
   EditorDocument,
@@ -89,9 +89,9 @@ import {
   getViewCommandTarget,
   getViewSelectionAvailability
 } from "./table-view-selection.js";
-import type { CelloVisualEditorProps, ControlledCelloVisualEditorProps, SessionCelloVisualEditorProps } from "./types.js";
+import type { CelloVisualEditorProps, SessionCelloVisualEditorProps } from "./types.js";
 
-export type { CelloVisualEditorLabels, CelloVisualEditorProps, ControlledCelloVisualEditorProps, SessionCelloVisualEditorProps } from "./types.js";
+export type { CelloVisualEditorLabels, CelloVisualEditorProps, SessionCelloVisualEditorProps } from "./types.js";
 
 const defaultTextColor = "#1f1e1b";
 const defaultFillColor = "#fffaf4";
@@ -100,47 +100,49 @@ const fallbackSheet: EditorSheet = { name: DEFAULT_SHEET_NAME, format: { kind: "
 const inlineStrikeMarker = "~~";
 
 type GridMode = "navigate" | "edit";
-interface InternalCelloVisualEditorProps extends ControlledCelloVisualEditorProps {
-  document?: EditorDocument;
-  executeCommand?: (command: EditorDocumentCommand) => EditorCommandResult;
-  historyController?: VisualHistoryController;
-  tableViewState?: SheetTableViewState;
-  onTableViewStateChange?: (state: SheetTableViewState) => void;
+import type { ProjectEditorView } from "../../editor-core/src/session-model.js";
+import { evaluateNativeSemanticWorkbook } from "../../editor-core/src/semantic-evaluation.js";
+
+interface InternalCelloVisualEditorProps extends Omit<SessionCelloVisualEditorProps, "session"> {
+  activeSheetName: string;
+  document: EditorDocument;
+  getSemanticEvaluation: (source: string) => Promise<ComputedCellValues> | undefined;
+  projectView: ProjectEditorView;
+  filterValid: (source: string) => boolean;
+  executeCommand: (command: EditorDocumentCommand) => EditorCommandResult;
+  historyController: VisualHistoryController;
+  tableViewState: SheetTableViewState;
+  onTableViewStateChange: (state: SheetTableViewState) => void;
 }
 
-const ignoreSourceChange = () => undefined;
-
-export function CelloVisualEditor(props: CelloVisualEditorProps) {
-  /** Source-preserving spreadsheet grid that can be controlled directly or by a shared editor session. */
-  return props.session ? <SessionCelloVisualEditor {...props} /> : <ControlledCelloVisualEditor {...props} />;
-}
-
-function SessionCelloVisualEditor({
-  session,
-  baseDir,
-  className,
-  labels,
-  onActiveSheetChange,
-  onRequestSourceView,
-  onCommandFailure,
-  onDiagnosticsChange,
-  readExternalSource,
-  strict
-}: SessionCelloVisualEditorProps) {
+export function CelloVisualEditor({ session, className, labels, onActiveSheetChange, onRequestSourceView, onCommandFailure, onDiagnosticsChange }: CelloVisualEditorProps) {
   const snapshot = useEditorSession(session);
-  const sessionOptions = session.getDocumentOptions();
+  const getSemanticEvaluation = useCallback(
+    (source: string) => {
+      if (source !== snapshot.source) return undefined;
+      return session.getSemanticEvaluation?.(snapshot.revision, evaluateNativeSemanticWorkbook)?.then((result) => result.values);
+    },
+    [session, snapshot.source, snapshot.revision]
+  );
+  const projectView: ProjectEditorView = useCallback(
+    (source, sheet, rules, computed) => {
+      if (source !== snapshot.source) return undefined;
+      return session.projectView?.(source, sheet, rules, computed);
+    },
+    [session, snapshot.source]
+  );
   return (
-    <ControlledCelloVisualEditor
-      source={snapshot.source}
-      onSourceChange={ignoreSourceChange}
+    <VisualGrid
       document={snapshot.document}
+      getSemanticEvaluation={getSemanticEvaluation}
+      projectView={projectView}
+      filterValid={(source) => session.filterValid?.(source) ?? false}
       executeCommand={(command) => session.execute(command)}
       activeSheetName={snapshot.activeSheetName}
       onActiveSheetChange={(sheetName) => {
         session.setActiveSheetName(sheetName);
         onActiveSheetChange?.(sheetName);
       }}
-      sourceLayout={snapshot.sourceLayout}
       historyController={{
         undo: () => {
           session.undo("visual");
@@ -153,79 +155,53 @@ function SessionCelloVisualEditor({
       onTableViewStateChange={(state) => {
         session.setSheetTableViewState(snapshot.activeSheetName, state);
       }}
-      {...((baseDir ?? sessionOptions.baseDir) === undefined ? {} : { baseDir: baseDir ?? sessionOptions.baseDir })}
       {...(className === undefined ? {} : { className })}
       {...(labels === undefined ? {} : { labels })}
       {...(onRequestSourceView === undefined ? {} : { onRequestSourceView })}
       {...(onCommandFailure === undefined ? {} : { onCommandFailure })}
       {...(onDiagnosticsChange === undefined ? {} : { onDiagnosticsChange })}
-      {...((readExternalSource ?? sessionOptions.readExternalSource) === undefined ? {} : { readExternalSource: readExternalSource ?? sessionOptions.readExternalSource })}
-      {...((strict ?? sessionOptions.strict) === undefined ? {} : { strict: strict ?? sessionOptions.strict })}
     />
   );
 }
 
-function ControlledCelloVisualEditor({
-  source,
-  onSourceChange,
+function VisualGrid({
   activeSheetName,
-  baseDir,
   className,
   labels: labelOverrides,
   onActiveSheetChange,
   onRequestSourceView,
   onCommandFailure,
   onDiagnosticsChange,
-  readExternalSource,
-  sourceLayout,
-  strict,
   document: providedDocument,
+  getSemanticEvaluation,
+  projectView,
+  filterValid,
   executeCommand,
   historyController,
   tableViewState: providedTableViewState,
   onTableViewStateChange
 }: InternalCelloVisualEditorProps) {
   const labels = useMemo(() => ({ ...defaultLabels, ...labelOverrides }), [labelOverrides]);
-  const workbookOptions = useMemo<CreateEditorWorkbookOptions>(
-    () => ({
-      ...(baseDir === undefined ? {} : { baseDir }),
-      ...(readExternalSource ? { readExternalSource } : {}),
-      ...(sourceLayout ? { sourceLayout } : {}),
-      ...(strict === undefined ? {} : { strict })
-    }),
-    [baseDir, readExternalSource, sourceLayout, strict]
-  );
-  const parseOptions = useMemo(
-    () => ({
-      ...(baseDir === undefined ? {} : { baseDir }),
-      ...(readExternalSource ? { readExternalSource } : {}),
-      ...(strict === undefined ? {} : { strict })
-    }),
-    [baseDir, readExternalSource, strict]
-  );
-  const [initialDocument] = useState(() => providedDocument ?? createEditorDocument(source, workbookOptions));
   const [activeSheetIndex, setActiveSheetIndex] = useState(0);
   const [selection, setSelection] = useState<GridSelection>(() => createCellSelection({ sheetIndex: 0, rowIndex: 0, colIndex: 0 }));
   const [editingDraft, setEditingDraft] = useState<EditingDraft | null>(null);
   const { commandError, commandsForView, editorDocument, liveMessage, redo, replaceDocument, setCommandError, setLiveMessage, undo } = useVisualCommandController({
-    initialDocument,
-    workbookOptions,
-    ...(executeCommand === undefined ? {} : { executeCommand }),
-    ...(historyController === undefined ? {} : { historyController }),
+    initialDocument: providedDocument,
+    executeCommand,
+    historyController,
     ...(onCommandFailure === undefined ? {} : { onCommandFailure }),
     onDocumentApplied: () => {
       setEditingDraft(null);
-    },
-    onSourceChange
+    }
   });
-  const computedValues = useComputedValues(editorDocument.source, parseOptions);
+  const computedValues = useComputedValues(editorDocument.source, getSemanticEvaluation);
   const gridRef = useRef<HTMLDivElement>(null);
   const draggingSelectionRef = useRef(false);
   const completedEditRef = useRef<string | null>(null);
   const pendingGridFocusRef = useRef(false);
 
   useEffect(() => {
-    const nextDocument = providedDocument ?? createEditorDocument(source, workbookOptions);
+    const nextDocument = providedDocument;
     startTransition(() => {
       replaceDocument(nextDocument);
       setActiveSheetIndex((index) => {
@@ -239,7 +215,7 @@ function ControlledCelloVisualEditor({
       });
       setEditingDraft(null);
     });
-  }, [activeSheetName, providedDocument, replaceDocument, source, workbookOptions]);
+  }, [activeSheetName, providedDocument, replaceDocument]);
 
   useEffect(() => {
     if (!commandError) {
@@ -285,6 +261,8 @@ function ControlledCelloVisualEditor({
     updateColumnViewRule,
     selectSavedView
   } = useTableView({
+    source: editorDocument.source,
+    projectView,
     activeSheet,
     activeSheetIndex,
     computedValues,
@@ -297,7 +275,7 @@ function ControlledCelloVisualEditor({
       setEditingDraft(null);
     }
   });
-  const { commit, runCommand } = commandsForView(activeSheetIndex, tableViewEnabled);
+  const { commit, runCommand } = commandsForView();
   const selected = resolvedSelection.active;
   const selectedDefaultCol = resolvedSelection.kind === "default" ? selected.colIndex : null;
   const gridMode: GridMode = editingDraft ? "edit" : "navigate";
@@ -913,6 +891,7 @@ function ControlledCelloVisualEditor({
                 labels={labels}
                 onSelectColumn={selectColumn}
                 onUpdateRule={updateColumnViewRule}
+                filterValid={filterValid}
                 onSelectAll={(next) => {
                   setSelection(next);
                   setEditingDraft(null);

@@ -24,7 +24,7 @@ import type { CellAddress, ComputedCellValue, EditorCell, EditorCellStyle, Edito
 import type { CellKind } from "../../core/src/internal.js";
 import { createBlankCell, createBlankRow } from "./workbook.js";
 import { columnLetter } from "../../core/src/shared/utils.js";
-import { getCellSourceText, isMergeToken } from "./source.js";
+import { getCellSourceText } from "./source.js";
 
 export function getSelectedCell(workbook: { sheets: EditorSheet[] }, address: CellAddress): EditorCell {
   return getCellAt(workbook.sheets[address.sheetIndex], address.rowIndex, address.colIndex);
@@ -176,11 +176,7 @@ export interface VisualCellSpan {
 }
 
 export function getVisualCellSpan(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): VisualCellSpan {
-  if (sheet?.format.kind !== "cello") return { hidden: false, colspan: 1, rowspan: 1 };
-  if (isMergeToken(getCellAt(sheet, rowIndex, colIndex).raw)) return { hidden: true, colspan: 1, rowspan: 1 };
-  const colspan = getHorizontalSpan(sheet, rowIndex, colIndex);
-  const rowspan = getVerticalSpan(sheet, rowIndex, colIndex, colspan);
-  return { hidden: false, colspan, rowspan };
+  return sheet?.rows[rowIndex]?.cells[colIndex]?.span ?? { hidden: false, colspan: 1, rowspan: 1 };
 }
 
 export function getCellFormattedDisplayText(
@@ -192,7 +188,7 @@ export function getCellFormattedDisplayText(
 ): string {
   const cell = getCellAt(sheet, rowIndex, colIndex);
   if (cell.literalValue !== undefined && sheet?.format.kind !== "markdown") return String(cell.literalValue ?? "");
-  if (isMergeToken(cell.raw)) {
+  if (cell.span?.hidden) {
     return "";
   }
   const displayValue = getRawDisplayValue(cell, computed);
@@ -292,9 +288,6 @@ function mergeModifiers(...groups: Modifier[][]): Modifier[] {
 }
 
 function getRawDisplayValue(cell: EditorCell, computed?: ComputedCellValue): string | number | boolean | null {
-  if (isMergeToken(cell.raw)) {
-    return "";
-  }
   if (cell.raw.startsWith("=")) {
     return computed === null || computed === undefined ? cell.raw : computed;
   }
@@ -309,30 +302,4 @@ function getRawDisplayValue(cell: EditorCell, computed?: ComputedCellValue): str
 
 function getResolvedVisualRowLayout(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, rowIndex: number): ResolvedRowLayout {
   return resolveRowLayout(workbook ?? {}, { layout: sheet?.layout ?? {} }, sheet?.rows[rowIndex]?.modifiers ?? []);
-}
-
-function getHorizontalSpan(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number): number {
-  let span = 1;
-  for (let nextCol = colIndex + 1; getCellAt(sheet, rowIndex, nextCol).raw === "<"; nextCol += 1) {
-    span += 1;
-  }
-  return span;
-}
-
-function getVerticalSpan(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number, colspan: number): number {
-  let span = 1;
-  for (let nextRow = rowIndex + 1; rowHasVerticalMerge(sheet, nextRow, colIndex, colspan); nextRow += 1) {
-    span += 1;
-  }
-  return span;
-}
-
-function rowHasVerticalMerge(sheet: EditorSheet | undefined, rowIndex: number, colIndex: number, colspan: number): boolean {
-  for (let offset = 0; offset < colspan; offset += 1) {
-    const raw = getCellAt(sheet, rowIndex, colIndex + offset).raw;
-    if (raw !== "^" && !(offset > 0 && raw === "<")) {
-      return false;
-    }
-  }
-  return true;
 }

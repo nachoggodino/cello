@@ -3,20 +3,20 @@
   "version": "0.2.0",
   "description": "Markdown, but for spreadsheets. Plain-text tabular data with formulas.",
   "type": "module",
-  "main": "dist/core/src/index.js",
-  "types": "dist/core/src/index.d.ts",
+  "main": "dist/core/src/runtime.js",
+  "types": "dist/core/src/runtime.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/core/src/index.d.ts",
-      "import": "./dist/core/src/index.js"
+      "types": "./dist/core/src/runtime.d.ts",
+      "import": "./dist/core/src/runtime.js"
     },
     "./node": {
       "types": "./dist/core/src/node.d.ts",
       "import": "./dist/core/src/node.js"
     },
     "./editor-core": {
-      "types": "./dist/editor-core/src/index.d.ts",
-      "import": "./dist/editor-core/src/index.js"
+      "types": "./dist/editor-core/src/public.d.ts",
+      "import": "./dist/editor-core/src/public.js"
     },
     "./editor-react": {
       "types": "./dist/editor-react/src/index.d.ts",
@@ -24,6 +24,9 @@
     },
     "./editor-react/styles.css": {
       "default": "./dist/editor-react/src/styles.css"
+    },
+    "./cello-core.wasm": {
+      "default": "./dist/core/src/cello-core.wasm"
     }
   },
   "bin": {
@@ -53,13 +56,13 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "npm run clean && tsc -p tsconfig.json && node scripts/bundle-package.mjs && npm run copy:assets && npm run smoke:package",
+    "build": "npm run clean && npm run rust:wasm -- --output dist/core/src/cello-core.wasm && tsc -p tsconfig.json && node scripts/bundle-package.mjs && npm run copy:assets && npm run smoke:package",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
     "copy:assets": "node -e \"const fs=require('node:fs');fs.mkdirSync('dist/editor-react/src',{recursive:true});fs.copyFileSync('packages/editor-react/src/styles.css','dist/editor-react/src/styles.css')\"",
     "dev": "tsc -w -p tsconfig.json",
     "prepack": "npm run build",
-    "playground:dev": "vite --config apps/playground/vite.config.ts",
-    "playground:build": "vite build --config apps/playground/vite.config.ts",
+    "playground:dev": "npm run rust:wasm && vite --config apps/playground/vite.config.ts",
+    "playground:build": "npm run rust:wasm && vite build --config apps/playground/vite.config.ts",
     "playground:preview": "vite preview --config apps/playground/vite.config.ts",
     "playground:typecheck": "tsc -p apps/playground/tsconfig.json --noEmit",
     "lint": "eslint \"packages/**/*.{ts,tsx}\" \"apps/playground/**/*.{ts,tsx}\" \"apps/vscode/{src,tests}/**/*.ts\" \"tests/**/*.{ts,tsx}\" --max-warnings 0",
@@ -75,8 +78,6 @@
     "format:check": "prettier --check .",
     "docs:check": "node scripts/verify-docs.mjs",
     "docs:sync": "node scripts/verify-docs.mjs --write",
-    "table-view:sync": "node scripts/generate-table-view-engine.mjs",
-    "table-view:check": "node scripts/generate-table-view-engine.mjs --check",
     "test:browser": "playwright test --project=chromium",
     "test:browser:release": "playwright test",
     "test:vscode": "npm run test --workspace=cello-vscode && npm run compile --workspace=cello-vscode",
@@ -84,9 +85,17 @@
     "coverage:root": "vitest run --coverage",
     "test:vscode:host": "npm run test:host --workspace=cello-vscode",
     "test:distribution": "node tests/distribution/artifacts.mjs",
+    "test:native": "node tests/performance/native-suite.mjs",
     "perf:runtime": "node tests/performance/runtime.mjs --check",
     "perf:sizes": "node tests/performance/sizes.mjs --check",
-    "perf:check": "npm run build && npm run playground:build && npm run package --workspace=cello-vscode && npm run perf:runtime && npm run perf:sizes"
+    "perf:check": "npm run build && npm run playground:build && npm run package --workspace=cello-vscode && npm run perf:runtime && npm run perf:sizes",
+    "rust:wasm": "node scripts/build-rust-wasm.mjs",
+    "pretest": "npm run rust:wasm -- --output apps/vscode/dist/cello-core.wasm && npm run rust:wasm -- --output dist/core/src/cello-core.wasm",
+    "precoverage:root": "npm run rust:wasm -- --output apps/vscode/dist/cello-core.wasm && npm run rust:wasm -- --output dist/core/src/cello-core.wasm",
+    "pretest:unit": "npm run pretest",
+    "pretest:it": "npm run pretest",
+    "pretest:e2e": "npm run pretest",
+    "pretest:watch": "npm run pretest"
   },
   "keywords": [
     "spreadsheet",

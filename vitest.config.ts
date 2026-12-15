@@ -6,11 +6,11 @@ const criticalThreshold = { statements: 85, branches: 75, functions: 85, lines: 
 export default defineConfig({
   resolve: {
     alias: {
-      "@cello/core": fileURLToPath(new URL("./packages/core/src/index.ts", import.meta.url)),
+      "@cello/core": fileURLToPath(new URL("./packages/core/src/runtime.ts", import.meta.url)),
       "@cello/editor-core": fileURLToPath(new URL("./packages/editor-core/src/internal.ts", import.meta.url)),
       "@cello/editor-react": fileURLToPath(new URL("./packages/editor-react/src/index.ts", import.meta.url)),
       "@nachoggodino/cello/editor-core": fileURLToPath(new URL("./packages/editor-core/src/index.ts", import.meta.url)),
-      "@nachoggodino/cello": fileURLToPath(new URL("./packages/core/src/index.ts", import.meta.url))
+      "@nachoggodino/cello": fileURLToPath(new URL("./packages/core/src/runtime.ts", import.meta.url))
     }
   },
   test: {
@@ -41,8 +41,6 @@ export default defineConfig({
         branches: 70,
         functions: 80,
         lines: 80,
-        "packages/editor-core/src/{document,session}.ts": criticalThreshold,
-        "packages/core/src/{parser/source-map,formatter/source-layout,shared/identity,validator/validate,evaluator/evaluate,renderer/render}.ts": criticalThreshold,
         "apps/vscode/src/{externalSources,previewHtml}.ts": criticalThreshold
       }
     }

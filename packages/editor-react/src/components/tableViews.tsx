@@ -1,7 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { createPortal } from "react-dom";
-import { parseViewFilter } from "../../../editor-core/src/internal.js";
 import type { SheetView, ViewColumnRule } from "../../../editor-core/src/internal.js";
 import { SaveViewControl } from "./saveViewControl.js";
 import { EditorIcon } from "../icons.js";
@@ -60,10 +59,11 @@ interface ColumnViewButtonProps {
   enabled: boolean;
   labels: CelloVisualEditorLabels;
   rule: ViewColumnRule | undefined;
+  filterValid: (source: string) => boolean;
   onChange: (rule: ViewColumnRule) => void;
 }
 
-export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, rule, onChange }: ColumnViewButtonProps) {
+export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, rule, filterValid, onChange }: ColumnViewButtonProps) {
   const { open, popoverId, triggerRef, popoverRef, position, toggle, close } = useColumnFilterPopover();
   const active = Boolean(rule?.filter || rule?.sort);
   if (!enabled) return null;
@@ -88,6 +88,7 @@ export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, rule,
               popoverRef={popoverRef}
               position={position}
               rule={rule}
+              filterValid={filterValid}
               triggerRef={triggerRef}
               onChange={onChange}
               onClose={close}
@@ -122,13 +123,14 @@ interface ColumnFilterPopoverProps {
   popoverRef: RefObject<HTMLDivElement | null>;
   position: { left: number; top: number };
   rule: ViewColumnRule | undefined;
+  filterValid: (source: string) => boolean;
   triggerRef: RefObject<HTMLButtonElement | null>;
   onChange: (rule: ViewColumnRule) => void;
   onClose: () => void;
 }
 
-function ColumnFilterPopover({ columnLabel, labels, popoverId, popoverRef, position, rule, triggerRef, onChange, onClose }: ColumnFilterPopoverProps) {
-  const invalid = Boolean(rule?.filter && !parseViewFilter(rule.filter));
+function ColumnFilterPopover({ columnLabel, labels, popoverId, popoverRef, position, rule, filterValid, triggerRef, onChange, onClose }: ColumnFilterPopoverProps) {
+  const invalid = Boolean(rule?.filter && !filterValid(rule.filter));
   const closeAndFocus = () => {
     onClose();
     triggerRef.current?.focus();

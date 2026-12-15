@@ -1,4 +1,4 @@
-import { render } from "@nachoggodino/cello";
+import { getRustRuntime } from "./rustRuntime.js";
 import type { TextDocument } from "vscode";
 import type { ExternalSourceContext } from "./externalSources.js";
 import { createExternalSourceResolver } from "./externalSources.js";
@@ -12,7 +12,7 @@ export async function renderDocumentPreview(
     workspaceFolders
   });
 
-  const html = await render(document.getText(), {
+  const html = await getRustRuntime().render(document.getText(), {
     baseDir: externalSources.baseDir,
     readExternalSource: (path, context) => externalSources.readExternalSource(path, context),
     interactive: true,

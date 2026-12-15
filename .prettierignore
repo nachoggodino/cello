@@ -14,3 +14,6 @@ AGENTS.md
 test-results
 playwright-report
 .vscode-test
+
+packages/core-rust/target
+native-results

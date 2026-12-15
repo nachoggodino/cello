@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      "@cello/core": resolve(import.meta.dirname, "../../packages/core/src/index.ts"),
+      "@cello/core": resolve(import.meta.dirname, "../../packages/core/src/runtime.ts"),
       "@cello/editor-core": resolve(import.meta.dirname, "../../packages/editor-core/src/index.ts"),
       "@cello/editor-react/styles.css": resolve(import.meta.dirname, "../../packages/editor-react/src/styles.css"),
       "@cello/editor-react": resolve(import.meta.dirname, "../../packages/editor-react/src/index.ts"),

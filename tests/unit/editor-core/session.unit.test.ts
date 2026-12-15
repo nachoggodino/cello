@@ -1,7 +1,181 @@
 import { describe, expect, it, vi } from "vitest";
-import { createEditorSession } from "../../../packages/editor-core/src/session.js";
+import { createTestSession as createEditorSession } from "../../native-editor.js";
+import { evaluateNativeSemanticWorkbook } from "../../../packages/editor-core/src/semantic-evaluation.js";
+import { createRustCommandBackend } from "../../../packages/editor-core/src/rust-backend.js";
+import { host } from "../../native-core.js";
+import { readFileSync } from "node:fs";
+import { createEditorRuntime } from "../../../packages/editor-core/src/public.js";
 
 describe("editor session", () => {
+  it("isolates public runtime sessions and disposes failed construction", async () => {
+    const bytes = readFileSync("dist/core/src/cello-core.wasm");
+    const runtime = await createEditorRuntime(bytes);
+    const first = runtime.createEditorSession({ source: "@sheet S\n|1|" });
+    const second = runtime.createEditorSession({ source: "@sheet S\n|2|" });
+    try {
+      expect(first.session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, mode: "source", source: "3" }).ok).toBe(true);
+      expect(second.session.getSnapshot().source).toBe("@sheet S\n|2|");
+      first.dispose();
+      expect(second.session.execute({ type: "add-row", sheetIndex: 0 }).ok).toBe(true);
+      expect(() => runtime.createEditorSession({ source: "@sheet S\n|1|\n@sheet S\n|2|", strict: true })).toThrow();
+      expect(second.session.undo("visual")).toBe(true);
+      expect(second.session.getSnapshot().source).toBe("@sheet S\n|2|");
+    } finally {
+      first.dispose();
+      second.dispose();
+    }
+  });
+
+  it("does not revive disposed native document or history handles", () => {
+    const source = "@sheet S\n|1|";
+    const backend = createRustCommandBackend(host);
+    const old = backend.tryDescribe(source)!;
+    const history = backend.createHistory(10)!;
+    backend.dispose();
+    backend.dispose();
+    expect(() => old.materialize()).toThrow("disposed");
+    expect(() => old.materializeWorkbook()).toThrow("disposed");
+    expect(() => history.depth("visual")).toThrow("closed history");
+    expect(backend.tryDescribe(source)).toBeUndefined();
+    expect(backend.tryParse(source)).toBeUndefined();
+    expect(backend.tryCalculation(source)).toBeUndefined();
+    expect(backend.tryCommand(source, { type: "add-row", sheetIndex: 0 }, "compact")).toBeUndefined();
+    expect(backend.tryFormat(source, "pretty")).toBeUndefined();
+    expect(backend.createHistory(10)).toBeUndefined();
+  });
+
+  it("does not materialize workbooks for structural edits without active views", () => {
+    const materialize = vi.fn();
+    const session = createEditorSession({ source: "@sheet S\n|1|" }, (backend) => ({
+      ...backend,
+      tryDescribe(source, retainInputs) {
+        const result = backend.tryDescribe(source, retainInputs);
+        return (
+          result && {
+            ...result,
+            materializeWorkbook() {
+              materialize();
+              return result.materializeWorkbook();
+            }
+          }
+        );
+      }
+    }));
+    expect(session.execute({ type: "add-row", sheetIndex: 0 }).ok).toBe(true);
+    expect(materialize).not.toHaveBeenCalled();
+    expect(session.getSnapshot().document.workbook.sheets[0]?.rows).toHaveLength(2);
+    expect(materialize).toHaveBeenCalledTimes(1);
+  });
+
+  it("publishes verified scalar changes without materializing either revision", () => {
+    const materialize = vi.fn();
+    const materializeWorkbook = vi.fn();
+    const session = createEditorSession({ source: "@sheet S\n|1|2|\n|3|4|" }, (backend) => ({
+      ...backend,
+      tryDescribe(source, retainInputs) {
+        const result = backend.tryDescribe(source, retainInputs);
+        return (
+          result && {
+            ...result,
+            materialize() {
+              materialize();
+              return result.materialize();
+            },
+            materializeWorkbook() {
+              materializeWorkbook();
+              return result.materializeWorkbook!();
+            }
+          }
+        );
+      }
+    }));
+    const initial = session.getSnapshot().document;
+    expect(Object.keys(initial)).not.toContain("sourceMap");
+    expect(Object.keys(initial)).not.toContain("workbook");
+    expect(materialize).not.toHaveBeenCalled();
+    expect(materializeWorkbook).not.toHaveBeenCalled();
+    const first = initial.workbook;
+    expect(materializeWorkbook).toHaveBeenCalledTimes(1);
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, source: "8", mode: "content" }).ok).toBe(true);
+    const second = session.getSnapshot().document.workbook;
+    expect(materializeWorkbook).toHaveBeenCalledTimes(1);
+    expect(materialize).not.toHaveBeenCalled();
+    expect(second.sheets[0]?.rows[0]?.cells[0]?.raw).toBe("8");
+    expect(second.sheets[0]?.rows[1]).toBe(first.sheets[0]?.rows[1]);
+    expect(first.sheets[0]?.rows[0]?.cells[0]?.raw).toBe("1");
+  });
+
+  it("does not execute an alternative command when the native engine rejects it", () => {
+    const tryCommand = vi.fn(() => undefined);
+    const session = createEditorSession({ source: "@sheet S\n|1|" }, (backend) => ({ ...backend, tryCommand }));
+    const before = session.getSnapshot();
+    expect(session.execute({ type: "add-row", sheetIndex: 0 }).ok).toBe(false);
+    expect(session.execute({ type: "batch", commands: [{ type: "add-sheet" }] }).ok).toBe(false);
+    expect(tryCommand).toHaveBeenCalledTimes(2);
+    expect(session.getSnapshot()).toBe(before);
+  });
+
+  it("uses retained metadata without loading row data and materializes old snapshots independently", () => {
+    const materialize = vi.fn();
+    const materializeWorkbook = vi.fn();
+    const session = createEditorSession({ source: "@sheet S\n@view All [default] | @sort desc |\n| A |" }, (backend) => ({
+      ...backend,
+      tryDescribe(source, retainInputs) {
+        const result = backend.tryDescribe(source, retainInputs);
+        return (
+          result && {
+            ...result,
+            materialize() {
+              materialize();
+              return result.materialize();
+            },
+            materializeWorkbook() {
+              materializeWorkbook();
+              return result.materializeWorkbook!();
+            }
+          }
+        );
+      }
+    }));
+    const first = session.getSnapshot();
+    session.setSource("@sheet S\n@view All [default] | @sort asc |\n| B |\n@sheet T\n| C |");
+    expect(session.setActiveSheetName("T")).toBe(true);
+    expect(session.getSnapshot().tableViews.S).toMatchObject({ enabled: true, columns: [{ sort: "asc" }] });
+    expect(session.getSnapshot().document.diagnostics).toEqual([]);
+    expect(materialize).not.toHaveBeenCalled();
+    expect(materializeWorkbook).not.toHaveBeenCalled();
+    expect(first.document.workbook.sheets[0]?.rows[0]?.cells[0]?.raw).toBe("A");
+    expect(first.document.sourceMap.sheets).toHaveLength(1);
+    expect(materialize).toHaveBeenCalledTimes(1);
+    expect(materializeWorkbook).toHaveBeenCalledTimes(1);
+    expect(session.getSnapshot().document.workbook.sheets[0]?.rows[0]?.cells[0]?.raw).toBe("B");
+    expect(materializeWorkbook).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares only calculation results per semantic revision", async () => {
+    const calculate = vi.fn();
+    const session = createEditorSession({ source: "@sheet S\n| =1+1 |" }, (backend) => ({
+      ...backend,
+      tryCalculation(source) {
+        calculate();
+        return backend.tryCalculation(source);
+      }
+    }));
+    const first = session.getSemanticEvaluation?.(0, evaluateNativeSemanticWorkbook);
+    expect(first).toBeDefined();
+    expect(session.getSemanticEvaluation?.(0, evaluateNativeSemanticWorkbook)).toBe(first);
+    expect(await first).toEqual({ values: { "0:0:0": 2 }, diagnostics: [], ambiguous: false });
+    session.setSourceLayout("pretty");
+    expect(session.getSemanticEvaluation?.(0, evaluateNativeSemanticWorkbook)).toBe(first);
+    expect(calculate).toHaveBeenCalledTimes(1);
+    session.setSource("@sheet S\n| =2+2 |");
+    expect(session.getSemanticEvaluation?.(0, evaluateNativeSemanticWorkbook)).toBeUndefined();
+    const second = session.getSemanticEvaluation?.(1, evaluateNativeSemanticWorkbook);
+    expect(second).not.toBe(first);
+    expect(await second).toEqual({ values: { "0:0:0": 4 }, diagnostics: [], ambiguous: false });
+    expect(calculate).toHaveBeenCalledTimes(2);
+  });
+
   it("protects the structure of every active view, including batches and range edits", () => {
     const source = "@sheet One\n| ok |\n@sheet Two\n@view Small [default] | @where <5 |\n| 8 | B |\n| 2 | C |";
     const session = createEditorSession({ source });
@@ -285,5 +459,11 @@ describe("editor session", () => {
       enabled: true,
       columns: [{ filter: "mad" }]
     });
+  });
+});
+
+describe("native history initialization", () => {
+  it("fails closed when the native history cannot be created", () => {
+    expect(() => createEditorSession({ source: "@sheet S\n|1|" }, (backend) => ({ ...backend, createHistory: () => undefined }))).toThrow("Native history unavailable.");
   });
 });

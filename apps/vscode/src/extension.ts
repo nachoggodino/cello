@@ -1,12 +1,14 @@
 import type { ExtensionContext, TextEditor } from "vscode";
 import * as vscode from "vscode";
 import { registerDiagnostics } from "./diagnostics.js";
+import { initializeRustRuntime, clearRustRuntime } from "./rustRuntime.js";
 import { registerFormatting } from "./formatting.js";
 import { CelloPreviewPanel, createPreviewPanel } from "./previewPanel.js";
 
 const previews = new Map<string, CelloPreviewPanel>();
 
-export function activate(context: ExtensionContext): void {
+export async function activate(context: ExtensionContext): Promise<void> {
+  await initializeRustRuntime(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(context.extensionUri, "dist", "cello-core.wasm")));
   registerDiagnostics(context);
   registerFormatting(context);
   context.subscriptions.push(
@@ -27,6 +29,7 @@ export function activate(context: ExtensionContext): void {
 }
 
 export function deactivate(): void {
+  clearRustRuntime();
   for (const preview of previews.values()) {
     preview.dispose();
   }

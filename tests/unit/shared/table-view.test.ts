@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import {
-  canonicalizeViewColumns,
-  matchesViewFilter,
-  parseViewFilter,
-  projectTableView,
-  type TableViewCellValue,
-  type TableViewRow
-} from "../../../packages/core/src/shared/table-view.js";
+import { createTestSession } from "../../native-editor.js";
+import { type TableViewCellValue, type TableViewRow } from "../../../packages/core/src/shared/table-view.js";
+import { createNativeViewEngine } from "../../../packages/core/src/renderer/native-view.js";
+import { TABLE_VIEW_ENGINE_WASM } from "../../../packages/core/src/renderer/table-view-engine.generated.js";
+const engine = await createNativeViewEngine(TABLE_VIEW_ENGINE_WASM);
+const projectTableView = engine.project;
+const matchesViewFilter = (cell: TableViewCellValue, filter: string) =>
+  engine.project([{ rowIndex: 0, header: false, cells: [cell] }], [{ filter }]).visibleRowIndices.length === 1;
 
 const text = (value: string): TableViewCellValue => ({ display: value, type: "text", value });
 const number = (value: number): TableViewCellValue => ({ display: String(value), type: "number", value });
@@ -27,8 +27,8 @@ describe("table views", () => {
     expect(matchesViewFilter(blank, ">=-1")).toBe(false);
     expect(matchesViewFilter(number(-1.5), "<-1.25")).toBe(true);
     expect(matchesViewFilter(number(1000), ">=1e3")).toBe(true);
-    expect(parseViewFilter(">large")).toBeUndefined();
-    expect(parseViewFilter(">")).toBeUndefined();
+    expect(engine.filterValid(">large")).toBe(false);
+    expect(engine.filterValid(">")).toBe(false);
   });
 
   it("matches text deterministically without depending on the process locale", () => {
@@ -45,9 +45,11 @@ describe("table views", () => {
     expect(matchesViewFilter(text("a".repeat(512)), "a*".repeat(100) + "z")).toBe(false);
   });
 
-  it("canonicalizes semantically empty trailing view columns", () => {
-    expect(canonicalizeViewColumns([{ filter: "mad" }, {}, {}])).toEqual([{ filter: "mad" }]);
-    expect(canonicalizeViewColumns([{}, { sort: "asc" }, {}])).toEqual([{}, { sort: "asc" }]);
+  it("canonicalizes empty trailing rules when emitting a saved view", () => {
+    const session = createTestSession({ source: "@sheet S\n|Madrid|1|" });
+    expect(session.execute({ type: "save-view", sheetIndex: 0, name: "One", columns: [{ filter: "mad" }, {}, {}] }).ok).toBe(true);
+    expect(session.execute({ type: "save-view", sheetIndex: 0, name: "Two", columns: [{}, { sort: "asc" }, {}] }).ok).toBe(true);
+    expect(session.getSnapshot().document.workbook.sheets[0].views.map((view) => view.columns)).toEqual([[{ filter: "mad" }], [{}, { sort: "asc" }]]);
   });
 
   it("keeps headers fixed and stably sorts each repeated-header section with blanks last", () => {

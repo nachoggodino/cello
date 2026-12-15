@@ -65,25 +65,6 @@ export default tseslint.config(
     }
   },
   {
-    files: ["packages/core/src/evaluator/formula.ts"],
-    rules: { complexity: ["error", 17] }
-  },
-  {
-    files: ["packages/core/src/parser/parse.ts"],
-    rules: {
-      complexity: ["error", 22],
-      "max-lines": ["error", { max: 850, skipBlankLines: true, skipComments: true }],
-      "max-lines-per-function": ["error", { max: 120, skipBlankLines: true, skipComments: true }]
-    }
-  },
-  {
-    files: ["packages/core/src/shared/identity.ts"],
-    rules: {
-      complexity: ["error", 16],
-      "max-lines-per-function": ["error", { max: 50, skipBlankLines: true, skipComments: true }]
-    }
-  },
-  {
     files: ["packages/editor-react/src/CelloVisualEditor.tsx"],
     rules: {
       complexity: ["error", 39],
@@ -123,31 +104,12 @@ export default tseslint.config(
     rules: { "max-lines-per-function": ["error", { max: 60, skipBlankLines: true, skipComments: true }] }
   },
   {
-    files: ["packages/core/src/evaluator/evaluate.ts"],
-    rules: {
-      complexity: ["error", 11],
-      "max-lines-per-function": ["error", { max: 50, skipBlankLines: true, skipComments: true }]
-    }
-  },
-  {
-    files: ["packages/core/src/parser/source-map.ts"],
-    rules: { complexity: ["error", 11] }
-  },
-  {
-    files: ["packages/core/src/renderer/render.ts"],
-    rules: { complexity: ["error", 12] }
-  },
-  {
     files: ["packages/core/src/shared/presentation.ts"],
     rules: { complexity: ["error", 14] }
   },
   {
     files: ["packages/core/src/shared/utils.ts"],
     rules: { complexity: ["error", 15] }
-  },
-  {
-    files: ["packages/editor-core/src/document-command-reducer.ts", "packages/editor-core/src/validate-command.ts"],
-    rules: { "max-lines-per-function": ["error", { max: 80, skipBlankLines: true, skipComments: true }] }
   },
   {
     files: ["packages/editor-core/src/selectors.ts"],

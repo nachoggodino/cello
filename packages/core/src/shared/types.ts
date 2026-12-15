@@ -149,6 +149,27 @@ export interface Diagnostic {
   related?: DiagnosticLocation[];
 }
 
+/** Small revision-bound semantic projection for session navigation and diagnostics. */
+/** Canonical lexical cell content for the visual editor. */
+export interface VisualCellContent {
+  raw: string;
+  modifiers: Modifier[];
+}
+export interface VisualRowNode extends RowNode {
+  cells: Array<CellNode & { content?: string }>;
+}
+/** Revision-bound visual sheet descriptors; row cells are fetched separately. */
+export interface VisualMetadata {
+  aliases: AliasDeclaration[];
+  sheets: Array<{ sheet: SheetNode; defaults: VisualCellContent[]; rowCount: number; headerIndices: number[]; hasMerges: boolean; hasVerticalMerges: boolean }>;
+}
+
+export interface DocumentSummary {
+  sheets: Array<Pick<SheetNode, "name" | "views">>;
+  diagnostics: Diagnostic[];
+  hasExternalSources: boolean;
+}
+
 export interface WorkbookAst {
   version: CelloVersion;
   aliases: AliasDeclaration[];
@@ -247,4 +268,17 @@ export interface RenderOptions {
   format?: "document" | "fragment";
   interactive?: boolean;
   nonce?: string;
+}
+
+/** Strict-mode policy is shared by all native source and editor consumers. */
+export function checkStrict(diagnostics: readonly Diagnostic[], options: Pick<ParseOptions, "strict">): void {
+  const error = options.strict ? diagnostics.find((d) => d.severity === "error") : undefined;
+  if (error) throw new Error(`Parse error: ${error.message}${error.line ? ` (line ${error.line})` : ""}`);
+}
+
+export type CelloSourceLayout = "compact" | "pretty";
+
+export interface FormatSourceOptions {
+  layout?: CelloSourceLayout;
+  range?: CelloSourceSpan;
 }

@@ -1,9 +1,14 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { initializeRustRuntime, clearRustRuntime } from "../src/rustRuntime.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { injectPreviewFavicon, injectPreviewHostStyles, renderDocumentPreview, renderErrorDocument } from "../src/previewHtml.js";
 
 const tempRoot = join(tmpdir(), `cello-vscode-preview-${process.pid}`);
+
+beforeAll(async () => {
+  await initializeRustRuntime(readFileSync(new URL("../dist/cello-core.wasm", import.meta.url)));
+});
 
 beforeEach(() => {
   rmSync(tempRoot, { recursive: true, force: true });
@@ -11,6 +16,7 @@ beforeEach(() => {
 });
 
 afterAll(() => {
+  clearRustRuntime();
   rmSync(tempRoot, { recursive: true, force: true });
 });
 

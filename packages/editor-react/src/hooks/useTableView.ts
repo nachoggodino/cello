@@ -1,43 +1,43 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import { hasEditorVerticalMerges, projectEditorSheetView, reconcileSheetTableViewState } from "../../../editor-core/src/internal.js";
-import type { EditorSheet, SheetTableViewState, ViewColumnRule } from "../../../editor-core/src/internal.js";
+import { hasEditorVerticalMerges, reconcileSheetTableViewState } from "../../../editor-core/src/internal.js";
+import type { ComputedCellValues, EditorSheet, SheetTableViewState, ViewColumnRule } from "../../../editor-core/src/internal.js";
 import { createCellSelection } from "../selection.js";
 import type { GridSelection } from "../selection.js";
+import type { ProjectEditorView } from "../../../editor-core/src/session-model.js";
 import { reconcileSelectionWithDisplayedRows, withoutViewRuleKey } from "../table-view-selection.js";
 
 interface TableViewOptions {
   activeSheet: EditorSheet;
+  source: string;
+  projectView: ProjectEditorView;
   activeSheetIndex: number;
-  computedValues: Parameters<typeof projectEditorSheetView>[3];
+  computedValues: ComputedCellValues;
   visibleRowCount: number;
   selection: GridSelection;
-  providedTableViewState: SheetTableViewState | undefined;
-  onTableViewStateChange: ((state: SheetTableViewState) => void) | undefined;
+  providedTableViewState: SheetTableViewState;
+  onTableViewStateChange: (state: SheetTableViewState) => void;
   setSelection: Dispatch<SetStateAction<GridSelection>>;
   clearEditingDraft: () => void;
 }
 
 export function useTableView(options: TableViewOptions) {
-  const { activeSheet, activeSheetIndex, computedValues, visibleRowCount, selection, providedTableViewState } = options;
-  const [localTableViews, setLocalTableViews] = useState<Record<string, SheetTableViewState>>({});
-  const storedTableViewState = providedTableViewState ?? (Object.hasOwn(localTableViews, activeSheet.name) ? localTableViews[activeSheet.name] : undefined);
-  const tableViewState = useMemo(() => reconcileSheetTableViewState(activeSheet.views, storedTableViewState), [activeSheet.views, storedTableViewState]);
+  const { activeSheet, activeSheetIndex, computedValues, visibleRowCount, selection, providedTableViewState, source, projectView } = options;
+  const tableViewState = useMemo(() => reconcileSheetTableViewState(activeSheet.views, providedTableViewState), [activeSheet.views, providedTableViewState]);
   const tableViewDisabled = hasEditorVerticalMerges(activeSheet);
   const tableViewEnabled = tableViewState.enabled && !tableViewDisabled;
   const tableProjection = useMemo(
     () =>
       tableViewEnabled
-        ? projectEditorSheetView(activeSheet, activeSheetIndex, tableViewState.columns, computedValues)
-        : { visibleRowIndices: Array.from({ length: visibleRowCount }, (_, index) => index), hiddenRowCount: 0 },
-    [activeSheet, activeSheetIndex, computedValues, tableViewEnabled, tableViewState.columns, visibleRowCount]
+        ? (projectView(source, activeSheetIndex, tableViewState.columns, computedValues) ?? identityProjection(visibleRowCount))
+        : identityProjection(visibleRowCount),
+    [activeSheetIndex, computedValues, tableViewEnabled, tableViewState.columns, visibleRowCount, source, projectView]
   );
   const displayedRowIndices = tableProjection.visibleRowIndices;
   const resolvedSelection = reconcileSelectionWithDisplayedRows(selection, displayedRowIndices, activeSheet);
   const updateTableViewState = (state: SheetTableViewState) => {
     updateSelectionForView(options, state, tableViewDisabled, resolvedSelection);
-    if (options.onTableViewStateChange) options.onTableViewStateChange(state);
-    else setLocalTableViews((current) => ({ ...current, [activeSheet.name]: state }));
+    options.onTableViewStateChange(state);
   };
   const updateColumnViewRule = (colIndex: number, rule: ViewColumnRule) => {
     updateTableViewState({ enabled: true, columns: updateColumns(tableViewState.columns, colIndex, rule) });
@@ -58,11 +58,15 @@ export function useTableView(options: TableViewOptions) {
   };
 }
 
+function identityProjection(count: number) {
+  return { visibleRowIndices: Array.from({ length: count }, (_, index) => index), hiddenRowCount: 0 };
+}
+
 function updateSelectionForView(options: TableViewOptions, state: SheetTableViewState, disabled: boolean, selection: GridSelection): void {
   if (!state.enabled || disabled) return;
   const { activeSheet, activeSheetIndex, computedValues, setSelection, clearEditingDraft } = options;
-  const nextProjection = projectEditorSheetView(activeSheet, activeSheetIndex, state.columns, computedValues);
-  if (!nextProjection.visibleRowIndices.includes(selection.active.rowIndex) && nextProjection.visibleRowIndices.length > 0) {
+  const nextProjection = options.projectView(options.source, activeSheetIndex, state.columns, computedValues);
+  if (nextProjection && !nextProjection.visibleRowIndices.includes(selection.active.rowIndex) && nextProjection.visibleRowIndices.length > 0) {
     const rowIndex = nextProjection.visibleRowIndices.find((index) => activeSheet.rows[index]?.kind === "data") ?? nextProjection.visibleRowIndices[0] ?? 0;
     setSelection(createCellSelection({ ...selection.active, rowIndex }));
     clearEditingDraft();

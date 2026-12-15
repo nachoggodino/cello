@@ -4,8 +4,10 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
-import { evaluate, formatSource, parse, parseDocument, render } from "../../dist/core/src/index.js";
-import { createEditorSession } from "../../dist/editor-core/src/index.js";
+const bytes = readFileSync(new URL("../../dist/core/src/cello-core.wasm", import.meta.url));
+const core = await (await import("../../dist/core/src/runtime.js")).createCelloRuntime(bytes);
+const editor = await (await import("../../dist/editor-core/src/public.js")).createEditorRuntime(bytes);
+const { evaluate, formatSource, parse, parseDocument, render } = core;
 import { PERFORMANCE_SCENARIOS, createForeignWorkbook, createFormulaWorkbook, createNativeWorkbook, describePerformanceFixtures } from "./fixtures.mjs";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -39,16 +41,16 @@ const report = {
   metrics: measurements
 };
 
+console.log(JSON.stringify(report, null, 2));
+
 if (checkBudgets) {
   checkRuntimeBudgets(report, JSON.parse(readFileSync(budgetPath, "utf8")));
 }
 
-console.log(JSON.stringify(report, null, 2));
-
 function measureStartup() {
   const scenarios = {
     "startup.cli.version": ["dist/cli/src/cli.js", "version"],
-    "startup.core.import": ["--input-type=module", "-e", "await import('./dist/core/src/index.js')"],
+    "startup.core.import": ["--input-type=module", "-e", "await import('./dist/core/src/runtime.js')"],
     "startup.editorReact.import": ["--input-type=module", "-e", "await import('./dist/editor-react/src/index.js')"]
   };
   for (const [name, args] of Object.entries(scenarios)) {
@@ -91,7 +93,7 @@ function measureSessions() {
   for (const name of ["medium", "large"]) {
     const source = sources[name];
     assert.ok(source);
-    const session = createEditorSession({ source });
+    const { session, dispose } = editor.createEditorSession({ source });
     let suffix = false;
     record(
       `session.typing.${name}`,
@@ -118,6 +120,7 @@ function measureSessions() {
         return result.document.source.length;
       }, iterationsFor(name))
     );
+    dispose();
   }
 }
 
@@ -151,8 +154,8 @@ async function measureEvaluation() {
     ["medium", PERFORMANCE_SCENARIOS.medium.rows],
     ["large", 750]
   ]) {
-    const workbook = parse(createFormulaWorkbook(rows));
-    record(`evaluate.formulas.${name}`, await measureAsync(async () => (await evaluate(workbook)).sheets[0]?.rows.length ?? 0, 1, 3));
+    const source = createFormulaWorkbook(rows);
+    record(`evaluate.formulas.${name}`, await measureAsync(async () => (await evaluate(source)).sheets[0]?.rows.length ?? 0, 1, 3));
   }
 }
 

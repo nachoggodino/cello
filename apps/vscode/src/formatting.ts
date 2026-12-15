@@ -1,5 +1,5 @@
-import { formatSource } from "@nachoggodino/cello";
 import * as vscode from "vscode";
+import { getRustRuntime } from "./rustRuntime.js";
 
 const CEL_SELECTOR: vscode.DocumentSelector = { language: "cel", scheme: "*" };
 
@@ -18,7 +18,13 @@ export function registerFormatting(context: vscode.ExtensionContext): void {
 
 export function buildFormattingEdits(document: Pick<vscode.TextDocument, "getText" | "positionAt">): vscode.TextEdit[] {
   const source = document.getText();
-  const formatted = formatSource(source, { layout: "pretty" });
+  let formatted: string;
+  try {
+    formatted = getRustRuntime().formatSource(source, { layout: "pretty" });
+  } catch {
+    // Incomplete input cannot be safely formatted; keep the original text.
+    return [];
+  }
   if (formatted === source) {
     return [];
   }

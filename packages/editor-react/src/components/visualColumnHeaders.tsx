@@ -23,6 +23,7 @@ interface ColumnHeadersProps {
   measuredFitColumnWidths: FitColumnWidths;
   viewEnabled: boolean;
   rules: readonly ViewColumnRule[];
+  filterValid: (source: string) => boolean;
   labels: CelloVisualEditorLabels;
   onSelectColumn: (colIndex: number, extend: boolean) => void;
   onUpdateRule: (colIndex: number, rule: ViewColumnRule) => void;
@@ -75,6 +76,7 @@ function VisualColumnHeader(props: ColumnHeadersProps & { colIndex: number }) {
           enabled={viewEnabled}
           labels={labels}
           rule={rules[colIndex]}
+          filterValid={props.filterValid}
           onChange={(rule) => {
             onUpdateRule(colIndex, rule);
           }}

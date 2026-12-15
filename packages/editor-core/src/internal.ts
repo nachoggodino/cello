@@ -4,12 +4,9 @@ export * from "./index.js";
 export * from "./model.js";
 export * from "./options.js";
 export * from "./workbook.js";
-export * from "./document.js";
-export * from "./layout.js";
 export * from "./source.js";
 export * from "./selectors.js";
-export * from "./commands.js";
-export * from "./evaluation.js";
+export * from "./semantic-evaluation.js";
 export * from "./ranges.js";
 export {
   ROW_HEIGHT_PRESETS,
@@ -24,6 +21,6 @@ export {
   SHEET_ROWS_MODES,
   WIDTH_PRESET_NAMES
 } from "../../core/src/internal.js";
-export { hasEditorVerticalMerges, projectEditorSheetView } from "./table-view.js";
+export { hasEditorVerticalMerges } from "./table-view.js";
 export { cloneTableViewState, getInitialSheetTableViewState, reconcileSheetTableViewState } from "./table-view-state.js";
-export { findDefaultView, parseViewFilter } from "../../core/src/internal.js";
+export { findDefaultView } from "../../core/src/internal.js";

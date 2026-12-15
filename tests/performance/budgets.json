@@ -117,26 +117,80 @@
     }
   },
   "sizes": {
-    "response": "fail when a deterministic artifact or attributed entry surface grows by roughly 10%",
+    "response": "fail when a deterministic artifact or attributed JavaScript entry exceeds its ceiling; npm and VSIX include the canonical WASM asset",
     "metrics": {
-      "npm.tarball.bytes": { "baseline": 217790, "maxBytes": 240000 },
-      "npm.unpacked.bytes": { "baseline": 1030081, "maxBytes": 1140000 },
-      "vscode.vsix.bytes": { "baseline": 372847, "maxBytes": 410000 },
-      "browser.core.entry.bytes": { "baseline": 57191, "maxBytes": 63000 },
-      "browser.core.static.bytes": { "baseline": 57191, "maxBytes": 63000 },
-      "browser.core.lazy.bytes": { "baseline": 696609, "maxBytes": 770000 },
-      "browser.editorCore.entry.bytes": { "baseline": 80639, "maxBytes": 89000 },
-      "browser.editorCore.static.bytes": { "baseline": 80639, "maxBytes": 89000 },
-      "browser.editorCore.lazy.bytes": { "baseline": 0, "maxBytes": 0 },
-      "browser.editorReact.entry.bytes": { "baseline": 161751, "maxBytes": 178000 },
-      "browser.editorReact.static.bytes": { "baseline": 161751, "maxBytes": 178000 },
-      "browser.editorReact.lazy.bytes": { "baseline": 1209845, "maxBytes": 1331000 },
-      "playground.initial.bytes": { "baseline": 396207, "maxBytes": 436000 },
-      "playground.entry.bytes": { "baseline": 349968, "maxBytes": 385000 },
-      "playground.codemirror.lazy.bytes": { "baseline": 403120, "maxBytes": 444000 },
-      "playground.spreadsheet.lazy.bytes": { "baseline": 556740, "maxBytes": 613000 },
-      "renderer.large.output.bytes": { "baseline": 1868073, "maxBytes": 2055000 },
-      "renderer.large.expansion.ratio": { "baseline": 8.1878, "maxRatio": 9.01 }
+      "npm.tarball.bytes": {
+        "baseline": 217790,
+        "maxBytes": 690000
+      },
+      "npm.unpacked.bytes": {
+        "baseline": 1030081,
+        "maxBytes": 2250000
+      },
+      "vscode.vsix.bytes": {
+        "baseline": 372847,
+        "maxBytes": 860000
+      },
+      "browser.core.entry.bytes": {
+        "baseline": 57191,
+        "maxBytes": 63000
+      },
+      "browser.core.static.bytes": {
+        "baseline": 57191,
+        "maxBytes": 63000
+      },
+      "browser.core.lazy.bytes": {
+        "baseline": 696609,
+        "maxBytes": 770000
+      },
+      "browser.editorCore.entry.bytes": {
+        "baseline": 80639,
+        "maxBytes": 89000
+      },
+      "browser.editorCore.static.bytes": {
+        "baseline": 80639,
+        "maxBytes": 89000
+      },
+      "browser.editorCore.lazy.bytes": {
+        "baseline": 0,
+        "maxBytes": 0
+      },
+      "browser.editorReact.entry.bytes": {
+        "baseline": 161751,
+        "maxBytes": 178000
+      },
+      "browser.editorReact.static.bytes": {
+        "baseline": 161751,
+        "maxBytes": 178000
+      },
+      "browser.editorReact.lazy.bytes": {
+        "baseline": 1209845,
+        "maxBytes": 1331000
+      },
+      "playground.initial.bytes": {
+        "baseline": 396207,
+        "maxBytes": 436000
+      },
+      "playground.entry.bytes": {
+        "baseline": 349968,
+        "maxBytes": 385000
+      },
+      "playground.codemirror.lazy.bytes": {
+        "baseline": 403120,
+        "maxBytes": 444000
+      },
+      "playground.spreadsheet.lazy.bytes": {
+        "baseline": 556740,
+        "maxBytes": 613000
+      },
+      "renderer.large.output.bytes": {
+        "baseline": 1868073,
+        "maxBytes": 2055000
+      },
+      "renderer.large.expansion.ratio": {
+        "baseline": 8.1878,
+        "maxRatio": 9.01
+      }
     }
   }
 }

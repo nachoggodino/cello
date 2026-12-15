@@ -1,6 +1,5 @@
-import { projectTableView, viewCell } from "../shared/table-view-engine.js";
+import { viewCell } from "../shared/table-view-engine.js";
 import type { TableViewCellValue, TableViewProjection } from "../shared/table-view-engine.js";
-import type { ViewColumnRule } from "../shared/types.js";
 
 /** Keeps original row coordinates for both standalone and host-controlled HTML views. */
 export function readTableViewRows(tbody: HTMLTableSectionElement) {
@@ -11,7 +10,7 @@ export function readTableViewRows(tbody: HTMLTableSectionElement) {
   });
   return {
     total: rows.filter((row) => !row.header).length,
-    project: (rules: readonly ViewColumnRule[]) => projectTableView(rows, rules),
+    rows,
     apply: (projection: TableViewProjection) => {
       applyTableProjection(tbody, elements, projection);
     }

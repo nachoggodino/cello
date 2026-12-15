@@ -5,13 +5,14 @@ import { describe, expect, it } from "vitest";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const browserEntrySources = [
-  "packages/core/src/parser/parse.ts",
-  "packages/core/src/evaluator/evaluate.ts",
-  "packages/core/src/evaluator/formula.ts",
-  "packages/core/src/formatter/source-layout.ts",
-  "packages/core/src/renderer/render.ts",
-  "packages/core/src/validator/validate.ts",
-  "packages/editor-core/src/index.ts"
+  "packages/core/src/runtime.ts",
+  "packages/core/src/evaluator/native.ts",
+  "packages/core/src/renderer/shell.ts",
+  "packages/core/src/wasm/host.ts",
+  "packages/editor-core/src/native-runtime.ts",
+  "packages/editor-core/src/native-session.ts",
+  "packages/editor-core/src/public.ts",
+  "packages/editor-react/src/index.ts"
 ];
 
 describe("browser package boundary", () => {

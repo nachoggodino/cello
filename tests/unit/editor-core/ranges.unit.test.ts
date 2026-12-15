@@ -1,17 +1,7 @@
 import { describe, expect, it } from "vitest";
-import {
-  applyWorkbookPatch,
-  clearRange,
-  clearRangeAll,
-  copyRangeAsTsv,
-  createEditorDocument,
-  getCellRangeSize,
-  isAddressInRange,
-  normalizeCellRange,
-  parseClipboardMatrix,
-  pasteMatrixAt
-} from "@cello/editor-core";
-import { createEditorWorkbook, emitWorkbookForTest } from "./workbook.js";
+import { createTestSession } from "../../native-editor.js";
+import { copyRangeAsTsv, getCellRangeSize, isAddressInRange, normalizeCellRange, parseClipboardMatrix } from "@cello/editor-core";
+import { createEditorWorkbook } from "./workbook.js";
 
 describe("editor core ranges", () => {
   it("normalizes reversed range anchors and reports membership", () => {
@@ -42,47 +32,54 @@ describe("editor core ranges", () => {
   });
 
   it("pastes matrices while expanding rows and columns", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n| Ada |");
-    const updated = pasteMatrixAt(workbook, { sheetIndex: 0, rowIndex: 1, colIndex: 1 }, [
-      ["5", "=SUM(B2)"],
-      ["7", "9"]
-    ]);
-
-    expect(emitWorkbookForTest(updated)).toBe("@sheet Report\n| Ada |  |  |\n|  | 5 | =SUM(B2) |\n|  | 7 | 9 |");
+    const session = createTestSession({ source: "@sheet Report\n|Ada|" });
+    expect(
+      session.execute({
+        type: "paste-matrix",
+        start: { sheetIndex: 0, rowIndex: 1, colIndex: 1 },
+        matrix: [
+          ["5", "=SUM(B2)"],
+          ["7", "9"]
+        ]
+      })
+    ).toMatchObject({ ok: true, source: "@sheet Report\n|Ada|||\n||5|=SUM(B2)|\n||7|9|" });
   });
 
   it("pastes matrices over existing cells from the first row", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n| A | B |");
-    const updated = pasteMatrixAt(workbook, { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, [
-      ["X", "Y"],
-      ["Z", "9"]
-    ]);
-
-    expect(emitWorkbookForTest(updated)).toBe("@sheet Report\n| X | Y |\n| Z | 9 |");
+    const session = createTestSession({ source: "@sheet Report\n|A|B|" });
+    expect(
+      session.execute({
+        type: "paste-matrix",
+        start: { sheetIndex: 0, rowIndex: 0, colIndex: 0 },
+        matrix: [
+          ["X", "Y"],
+          ["Z", "9"]
+        ]
+      })
+    ).toMatchObject({ ok: true, source: "@sheet Report\n|X|Y|\n|Z|9|" });
   });
 
   it("clears a rectangular range without changing cells outside it", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n| A | B | C |\n| D | E | F |");
-    const updated = clearRange(workbook, { sheetIndex: 0, startRow: 0, endRow: 1, startCol: 1, endCol: 2 });
-
-    expect(emitWorkbookForTest(updated)).toBe("@sheet Report\n| A |  |  |\n| D |  |  |");
+    const session = createTestSession({ source: "@sheet Report\n|A|B|C|\n|D|E|F|" });
+    expect(session.execute({ type: "clear-range", range: { sheetIndex: 0, startRow: 0, endRow: 1, startCol: 1, endCol: 2 }, includeModifiers: false })).toMatchObject({
+      ok: true,
+      source: "@sheet Report\n|A|||\n|D|||"
+    });
   });
 
   it("distinguishes content clearing from full source clearing", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n| A[bold] | B |");
+    const session = createTestSession({ source: "@sheet Report\n|A[bold]|B|" });
     const range = { sheetIndex: 0, startRow: 0, endRow: 0, startCol: 0, endCol: 0 };
-
-    expect(emitWorkbookForTest(clearRange(workbook, range))).toBe("@sheet Report\n| [bold] | B |");
-    expect(emitWorkbookForTest(clearRangeAll(workbook, range))).toBe("@sheet Report\n|  | B |");
+    expect(session.execute({ type: "clear-range", range, includeModifiers: false })).toMatchObject({ ok: true, source: "@sheet Report\n|[bold]|B|" });
+    expect(session.execute({ type: "clear-range", range, includeModifiers: true })).toMatchObject({ ok: true, source: "@sheet Report\n||B|" });
   });
 
   it("pastes cell source modifiers and preserves unrelated source text", () => {
-    const source = "// lead\n@sheet Report\n| A | B |\n\n// keep\n| C | D |";
-    const document = createEditorDocument(source);
-    const workbook = pasteMatrixAt(document.workbook, { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, [["X[bold]", "Y"]]);
-    const result = applyWorkbookPatch(document, workbook);
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("// lead\n@sheet Report\n| X[bold] | Y |\n\n// keep\n| C | D |");
+    const source = "// lead\n@sheet Report\n|A|B|\n\n// keep\n| C | D |";
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "paste-matrix", start: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, matrix: [["X[bold]", "Y"]] })).toMatchObject({
+      ok: true,
+      source: "// lead\n@sheet Report\n|X[bold]|Y|\n\n// keep\n| C | D |"
+    });
   });
 });

@@ -17,7 +17,6 @@ export type {
   EditorSourceSpan,
   EditorExternalSource,
   EditorWorkbook,
-  HeaderRowResolution,
   MergeDirection,
   ModifierScope,
   SheetColumnsMode,
@@ -27,7 +26,6 @@ export type {
   ToggleModifierKey
 } from "./model.js";
 export type { CreateEditorWorkbookOptions } from "./options.js";
-export type { EvaluateEditorWorkbookOptions } from "./evaluation.js";
 export type { CellRange } from "./ranges.js";
 export type { EditorCommandTarget, EditorDocumentCommand } from "./document-command-model.js";
 export type {
@@ -43,8 +41,5 @@ export type {
 } from "./session-model.js";
 export type { PersistedEditorCommand, PersistedEditorCommandErrorCode, PersistedEditorCommandParseResult } from "./persisted-command.js";
 
-export { createEditorDocument } from "./document.js";
-export { executeEditorCommand } from "./execute-command.js";
-export { createEditorSession } from "./session.js";
 export { EDITOR_COMMAND_SCHEMA_VERSION, createPersistedEditorCommand, parsePersistedEditorCommand } from "./persisted-command.js";
-export type { SheetView, ViewColumnRule, ViewSortDirection } from "../../core/src/index.js";
+export type { SheetView, ViewColumnRule, ViewSortDirection } from "../../core/src/shared/types.js";

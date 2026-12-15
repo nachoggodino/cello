@@ -3,8 +3,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect } from "vitest";
-import { parse } from "../../packages/core/src/parser/parse.js";
-import { render } from "../../packages/core/src/renderer/render.js";
+import { parse, render } from "../native-core.js";
 import type { CellNode, WorkbookAst } from "../../packages/core/src/shared/types.js";
 
 const here = dirname(fileURLToPath(import.meta.url));

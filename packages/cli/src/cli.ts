@@ -3,11 +3,12 @@ import { realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { evaluate } from "../../core/src/evaluator/evaluate.js";
-import { formatSource } from "../../core/src/formatter/source-layout.js";
-import { parse } from "../../core/src/parser/parse.js";
-import { render } from "../../core/src/renderer/render.js";
-import { validate } from "../../core/src/validator/validate.js";
+import { evaluateCalculation } from "../../core/src/evaluator/native.js";
+import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
+import { wrapWorkbookHtml } from "../../core/src/renderer/shell.js";
+import { loadRuntime } from "./runtime.js";
+import { createInterface } from "node:readline";
+import type { ValidateResult } from "../../core/src/validator/validate.js";
 import { VERSION } from "../../core/src/version.js";
 import { createNodeExternalSourceOptions } from "../../core/src/node.js";
 import { startServe } from "./serve.js";
@@ -39,6 +40,8 @@ export function createCliDeps(overrides: Partial<CliDeps> = {}): CliDeps {
 }
 
 export async function runCli(argv: string[], deps: CliDeps = createCliDeps()): Promise<number> {
+  if (argv[2] === "--internal-rust-render") return runRustRenderHost(argv.slice(3), deps);
+  if (argv[2] === "--internal-rust-calculation") return runRustCalculationHost(deps);
   const request = parseCliRequest(argv, deps.cwd);
   if (request && "error" in request) {
     deps.stderrWrite(`${request.error}\n`);
@@ -55,7 +58,9 @@ export async function runCli(argv: string[], deps: CliDeps = createCliDeps()): P
 export async function runMain(
   argv: string[],
   deps: CliDeps = createCliDeps(),
-  exitFn: (code: number) => void = (code) => process.exit(code),
+  exitFn: (code: number) => void = (code) => {
+    process.exitCode = code;
+  },
   runCliFn: (argv: string[], deps: CliDeps) => Promise<number> = runCli,
   stderrWrite: (text: string) => void = (text) => process.stderr.write(text)
 ): Promise<void> {
@@ -116,20 +121,16 @@ async function runCliRequest(request: CliRequest | HelpRequest | VersionRequest,
 
   const text = await deps.readFileFn(request.inputPath, "utf8");
   const externalSourceOptions = createNodeExternalSourceOptions(resolve(request.inputPath, ".."));
-  let ast: ReturnType<typeof parse> | undefined;
-  const getAst = (): ReturnType<typeof parse> => {
-    ast ??= parse(text, externalSourceOptions);
-    return ast;
-  };
+  const runtime = await loadRuntime();
 
   const handlers: Record<NonServeCliCommand, () => Promise<number>> = {
-    parse: () => Promise.resolve(writeStdoutJson(getAst(), deps.stdoutWrite)),
-    evaluate: async () => writeStdoutJson(await evaluate(getAst()), deps.stdoutWrite),
-    format: async () => writeFormattedOutput(formatSource(text, { layout: "pretty" }), text, request, deps),
-    validate: async () => writeValidationResult(await validate(text, externalSourceOptions), deps.stdoutWrite),
+    parse: () => Promise.resolve(writeStdoutJson(runtime.parse(text, externalSourceOptions), deps.stdoutWrite)),
+    evaluate: async () => writeStdoutJson(await runtime.evaluate(text, externalSourceOptions), deps.stdoutWrite),
+    format: async () => writeFormattedOutput(runtime.formatSource(text, { layout: "pretty" }), text, request, deps),
+    validate: async () => writeValidationResult(await runtime.validate(text, externalSourceOptions), deps.stdoutWrite),
     render: async () =>
       writeCliOutput(
-        await render(text, {
+        await runtime.render(text, {
           ...externalSourceOptions,
           evaluate: request.evaluate,
           ...(request.renderFormat ? { format: request.renderFormat } : {})
@@ -140,6 +141,83 @@ async function runCliRequest(request: CliRequest | HelpRequest | VersionRequest,
   };
 
   return handlers[request.command]();
+}
+
+// The native core sends only calculation data. No source path or CEL text.
+async function runRustCalculationHost(deps: CliDeps): Promise<number> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of process.stdin) {
+    const value: unknown = chunk;
+    if (typeof value !== "string" && !Buffer.isBuffer(value)) throw new Error("Invalid calculation input chunk");
+    const bytes = typeof value === "string" ? Buffer.from(value) : Buffer.from(value);
+    size += bytes.length;
+    if (size > 128 * 1024 * 1024) throw new Error("Rust calculation input exceeds 128 MiB");
+    chunks.push(bytes);
+  }
+  const input = decodeRustCalculation(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size)));
+  const result = await evaluateCalculation(input);
+  return writeStdoutJson({ computed: computedRecords(result, false), diagnostics: result.diagnostics }, deps.stdoutWrite);
+}
+
+function decodeRustCalculation(json: string): CalculationInput {
+  const input = JSON.parse(json) as CalculationInput | null;
+  if (
+    !input ||
+    typeof input.ambiguous !== "boolean" ||
+    !Array.isArray(input.sheets) ||
+    !Array.isArray(input.diagnostics) ||
+    input.delta ||
+    (input.sheets.length > 0 && (!input.translated || typeof input.translated !== "object"))
+  ) {
+    throw new Error("Invalid Rust calculation projection");
+  }
+  return input;
+}
+
+function computedRecords(input: CalculationInput, includeMissing: boolean) {
+  return input.sheets.flatMap((sheet, si) =>
+    sheet.rows.flatMap((row) =>
+      row.cells.flatMap((cell) =>
+        cell.kind === "formula" && (includeMissing || cell.computed !== undefined) ? [{ sheet: si, row: row.index - 1, col: cell.col - 1, value: cell.computed ?? null }] : []
+      )
+    )
+  );
+}
+
+/** One child, two messages: typed calculation projection -> formula values; trusted Rust body -> HTML shell. */
+async function runRustRenderHost(options: string[], deps: CliDeps): Promise<number> {
+  const request = parseCliRequest(["node", "cello", "render", "__rust_ast__", ...options], deps.cwd);
+  if (!request || "error" in request || !("inputPath" in request)) {
+    throw new Error(request && "error" in request ? request.error : "Invalid Rust render host options");
+  }
+  const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  const reader = lines[Symbol.asyncIterator]();
+  const read = async (): Promise<string> => {
+    const next = await reader.next();
+    if (next.done || Buffer.byteLength(next.value) > 128 * 1024 * 1024) throw new Error("Invalid Rust render host message");
+    return next.value;
+  };
+  try {
+    const input = decodeRustCalculation(await read());
+    const computed = request.evaluate ? computedRecords(await evaluateCalculation(input), true) : null;
+    deps.stdoutWrite(JSON.stringify(computed) + "\n");
+    const body: unknown = JSON.parse(await read());
+    if (typeof body !== "string") throw new Error("Invalid Rust render body");
+    return await writeCliOutput(
+      await wrapWorkbookHtml(
+        body,
+        {
+          ...(request.renderFormat ? { format: request.renderFormat } : {})
+        },
+        true
+      ),
+      request.outPath,
+      deps
+    );
+  } finally {
+    lines.close();
+  }
 }
 
 async function runServeRequest(request: CliRequest, deps: CliDeps): Promise<number> {
@@ -195,7 +273,7 @@ function formatTerminalLink(url: string): string {
   return `\u001B]8;;${url}\u0007${url}\u001B]8;;\u0007`;
 }
 
-function writeValidationResult(value: Awaited<ReturnType<typeof validate>>, stdoutWrite: (text: string) => void): number {
+function writeValidationResult(value: ValidateResult, stdoutWrite: (text: string) => void): number {
   writeStdoutJson(value, stdoutWrite);
   return value.valid ? CLI_EXIT_CODES.success : CLI_EXIT_CODES.failure;
 }

@@ -1,7 +1,6 @@
 # Performance and size budgets
 
-Phase 7 establishes repeatable regression detection before attempting speculative
-optimization. The authoritative machine-readable baselines and ceilings are in
+Performance gates establish repeatable regression detection for the published native runtime and its hosts. The authoritative machine-readable baselines and ceilings are in
 `tests/performance/budgets.json`.
 
 ## Representative fixtures
@@ -24,11 +23,11 @@ the host-provided read capability.
 latency. Each median is divided by a median 20-million-iteration integer calibration
 sample. CI gates the normalized value, reducing sensitivity to runner CPU speed.
 
-The initial ceilings are approximately 2.5 times the recorded normalized baseline.
+The existing ceilings are approximately 2.5 times the recorded normalized baseline.
 They intentionally detect substantial regressions rather than normal shared-runner
 noise. Raw per-run samples are not committed.
 
-Reference environment: Linux x64, Node 24.15.0, measured 2026-07-31.
+Historical TypeScript baseline: Linux x64, Node 24.15.0, measured 2026-07-31. These values remain the existing budget reference, not measurements of the current Rust runtime.
 
 | Surface          | Representative operation                    |           Median |
 | ---------------- | ------------------------------------------- | ---------------: |
@@ -64,7 +63,7 @@ Code host suite rather than a noisy synthetic Electron timer.
   Vite manifest.
 - Large renderer output bytes and expansion relative to source.
 
-Deterministic size ceilings are approximately 10% above baseline.
+The JavaScript surface ceilings are restored to the pre-Rust values. The package ceilings include the shared WASM module: 690,000 bytes for the npm tarball, 2,250,000 bytes unpacked and 860,000 bytes for VSIX. These are explicit increases from the historical TypeScript-only ceilings (240,000, 1,140,000 and 410,000 bytes respectively), not relaxed runtime budgets. No latency ceiling is increased.
 
 | Artifact or surface                             |                  Baseline |
 | ----------------------------------------------- | ------------------------: |
@@ -91,9 +90,7 @@ npm run perf:check
 
 `perf:runtime` and `perf:sizes` expect their production artifacts to exist.
 `perf:check` performs all required builds before both checks. CI runs the combined
-gate on the default branch and the weekly schedule. Pull requests continue to use the
-faster quality, browser, and distribution gates; maintainers can run
-`npm run perf:check` before merging performance-sensitive changes.
+gate on pull requests, the default branch, the weekly schedule and manual runs. All release gates can therefore validate the actual candidate before merging.
 
 When an intentional change exceeds a ceiling:
 
@@ -104,12 +101,15 @@ When an intentional change exceeds a ceiling:
 
 ## Worker decision
 
-Worker-backed parsing is deferred. The measured large typing and diagnostics paths
-remain synchronous and below one reference frame, so a worker would currently add
-message versioning, serialization, external-provenance, and stale-result complexity
-without demonstrated benefit.
+Worker-backed parsing and virtualized grids are intentionally deferred. The retained native engine avoids repeated full AST exports; any additional worker or viewport architecture must be justified by current end-to-end measurements.
 
 If typing or diagnostics exceeds its budget, first evaluate deferred derivation,
 debouncing where source/revision updates remain immediate, and cancellation. A worker
 is justified only after those measurements, and must keep source authoritative,
 version messages, and discard stale results.
+
+## Native runtime measurements
+
+The native CI job publishes `native-results` (JSON and a Markdown summary). The suite exercises the actual packaged Node/WASM runtime, retained editing, 100,000-cell documents, native/standalone projection, formula evaluation through HyperFormula and source-preserving commands. Historical parser results are frozen in `tests/fixtures/semantic-goldens.json` and the historical performance evidence is in [run 49512754254](https://github.com/nachoggodino/cello/actions/runs/49512754254). The old parser is not rebuilt to collect new measurements. Distinguish native parse-only timings from full JSON/JS materialization and real end-to-end operations.
+
+The [native CI run 49533301515](https://github.com/nachoggodino/cello/actions/runs/49533301515) passed every original runtime and attributed-size budget. External refresh measured 0.9643 ms (3,000 data cells) and 5.8725 ms (24,000 data cells), normalized to 0.0542 and 0.3299 respectively, below the unchanged ceilings of 0.1 and 0.6. A diagnostic profile of the same large CSV measured a 671,763-byte native response, down from 3,205,865 bytes before compact transport. These are CI measurements, not fixed latency guarantees.

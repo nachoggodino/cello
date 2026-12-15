@@ -1,8 +1,15 @@
-import type { CelloSourceLayout } from "../../core/src/internal.js";
+import type { CelloSourceLayout } from "../../core/src/shared/types.js";
+import type { Diagnostic } from "../../core/src/shared/types.js";
+import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import type { EditorDocumentCommand } from "./document-command-model.js";
-import type { EditorCommandResult, EditorDocument } from "./model.js";
+import type { ViewColumnRule } from "../../core/src/shared/types.js";
+import type { TableViewProjection } from "../../core/src/shared/table-view-engine.js";
+import type { ComputedCellValues, EditorCommandResult, EditorDocument } from "./model.js";
 import type { SheetTableViewState } from "./model.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
+
+export type ProjectEditorView = (source: string, sheet: number, rules: readonly ViewColumnRule[], computed: ComputedCellValues) => TableViewProjection | undefined;
+export type RenderEditorBody = (source: string, computed: ComputedCellValues, interactive: boolean, hosted: boolean) => string | undefined;
 
 export type EditorSessionMode = "source" | "visual";
 export type EditorHistoryRecording = "push" | "merge";
@@ -49,9 +56,21 @@ export type EditorSessionSourceResult =
       snapshot: EditorSessionSnapshot;
     };
 
+/** Revision-scoped calculation output; never retains the transferred AST. */
+export interface SemanticEvaluation {
+  values: ComputedCellValues;
+  diagnostics: readonly Diagnostic[];
+  ambiguous: boolean;
+}
+
 export interface EditorSession {
   getSnapshot: () => EditorSessionSnapshot;
   getDocumentOptions: () => Readonly<CreateEditorWorkbookOptions>;
+  /** Revision-scoped calculation projection from the native engine. */
+  getSemanticEvaluation?: (revision: number, evaluate: (input: CalculationInput) => Promise<SemanticEvaluation>) => Promise<SemanticEvaluation> | undefined;
+  projectView?: ProjectEditorView;
+  filterValid?: (source: string) => boolean;
+  renderBody?: RenderEditorBody;
   subscribe: (listener: () => void) => () => void;
   setSource: (source: string, options?: EditorSessionSourceOptions) => EditorSessionSourceResult;
   replaceExternalSource: (source: string) => EditorSessionSnapshot;

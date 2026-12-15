@@ -1,112 +1,74 @@
 # Public API
 
-Cello publishes four ESM JavaScript entry points and one stylesheet. Paths not
-listed in the package `exports` map are implementation details and are not
-supported deep imports.
+Cello publishes explicit ESM entry points and one stylesheet. Other paths are internal.
 
 ## Core
 
-`@nachoggodino/cello` exposes:
+`@nachoggodino/cello` exports `createCelloRuntime(bytes: BufferSource)` and
+`DIAGNOSTIC_CODES`, plus the AST, diagnostics and option types. Initialize the
+runtime once using the packaged `@nachoggodino/cello/cello-core.wasm` asset:
 
-- `parse(source, options?)` — parse source into a workbook AST.
-- `parseDocument(source, options?)` — parse the AST together with source
-  locations and external dependency provenance.
-- `evaluate(workbook, options?)` — return an evaluated workbook.
-- `validate(source, options?)` — return `{ valid, diagnostics }`.
-- `render(source, options?)` — return a document or fragment of HTML.
-- `formatSource(source, { layout })` — explicitly select `compact` or
-  `pretty` source layout.
-- `DIAGNOSTIC_CODES` — the stable registry of machine-readable diagnostic
-  identifiers.
+```ts
+import { readFile } from "node:fs/promises";
+import { createCelloRuntime } from "@nachoggodino/cello";
 
-The entry point also exports the AST, option, source-map, validation, and
-diagnostic TypeScript types used by these functions. It does not export the
-legacy `format(text)`, a whole-workbook serializer, renderer layout helpers,
-CSS presentation helpers, or parser internals.
+const bytes = await readFile(new URL(import.meta.resolve("@nachoggodino/cello/cello-core.wasm")));
+const runtime = await createCelloRuntime(bytes);
+const workbook = runtime.parse("@sheet S\n| 1 |");
+```
+
+The runtime exposes `parse`, `parseDocument`, `formatSource`, `evaluate`,
+`validate`, `prepareValidation` and `render`. All accept source text;
+evaluation is performed by HyperFormula using native-translated references.
+Browser hosts can fetch the same asset using their bundler's asset URL
+mechanism. Cello never loads files or performs a network request implicitly.
 
 ## Node adapter
 
 `@nachoggodino/cello/node` exposes
 `createNodeExternalSourceOptions(rootDirectory, options?)`. Pass its result to
-`parse`, `validate`, or `render` when a Node process intentionally grants
-filesystem access:
-
-```ts
-import { parse } from "@nachoggodino/cello";
-import { createNodeExternalSourceOptions } from "@nachoggodino/cello/node";
-
-const external = createNodeExternalSourceOptions("/srv/workbooks", {
-  maxBytes: 1_000_000
-});
-const workbook = parse(source, external);
-```
-
-The adapter resolves real paths and rejects traversal and symlink escapes from
-the configured root. Core and editor browser entry points do not import Node
-built-ins or read files implicitly.
+runtime methods when granting filesystem access. The adapter verifies real
+paths and rejects traversal and symlink escapes. External sheets are read-only.
 
 ## Editor core
 
-`@nachoggodino/cello/editor-core` exposes only the supported document/session
-boundary:
-
-- `createEditorDocument`
-- `executeEditorCommand`
-- `createEditorSession`
-- `EDITOR_COMMAND_SCHEMA_VERSION`
-- `createPersistedEditorCommand`
-- `parsePersistedEditorCommand`
-
-Its exported TypeScript types describe documents, sessions, commands, results,
-history, ranges, and editor model values. Low-level reducers, source emitters,
-selectors used by the bundled React implementation, blank-model builders, and
-layout constants and table view projection helpers are internal. The public view
-state and declaration types remain available, and sessions expose
-`setSheetTableViewState` for transient filtering and sorting.
-
-An `EditorDocumentCommand` is an in-memory discriminated union.
-`executeEditorCommand` validates it against the current document and either
-returns a verified, reparsed success or a typed failure without changing source.
-A `batch` is atomic: children validate against the evolving workbook, but one
-failure prevents the entire batch from being committed.
-
-Commands cross persistence or automation boundaries only inside:
+`@nachoggodino/cello/editor-core` exports `createEditorRuntime(bytes)`,
+`EDITOR_COMMAND_SCHEMA_VERSION`, `createPersistedEditorCommand`, and
+`parsePersistedEditorCommand`, with editor session and command types.
 
 ```ts
-interface PersistedEditorCommand {
-  schemaVersion: 1;
-  command: EditorDocumentCommand;
+import { createEditorRuntime } from "@nachoggodino/cello/editor-core";
+
+const editor = await createEditorRuntime(bytes);
+const { session, dispose } = editor.createEditorSession({ source });
+try {
+  const result = session.execute(
+    {
+      type: "update-cell",
+      address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 },
+      source: "42",
+      mode: "content"
+    },
+    { expectedRevision: session.getSnapshot().revision }
+  );
+  if (result.ok) console.log(result.source);
+} finally {
+  dispose();
 }
 ```
 
-`parsePersistedEditorCommand(unknown)` rejects malformed objects, unknown
-discriminators, cycles, extra fields, and unsupported schema versions. No
-pre-1.0 migrations exist. Persisted commands are replayable only against a
-document state for which their addresses and semantic preconditions remain
-valid. Session callers should also pass `expectedRevision`; a stale revision
-fails without mutating source or history.
-
-Schema v1 keeps the same command shape. The two layout toggles now invert
-the effective setting, including inherited values. On a row wrapped by default,
-`toggle-row-wrap` now writes `[ellipsis]` where earlier versions wrote `[wrap]`.
-On a column inheriting Fit, `toggle-column-fit` now writes `[width:normal]`
-where earlier versions wrote `[fit]`. For exact replay of historical command
-logs, use the editor version that recorded them.
+Commands and compound batches are atomic. A rejected command cannot be
+applied by an alternative semantic engine. Sessions own native revisions and
+history. The persisted envelope is `{ schemaVersion: 1, command }`; its
+parser rejects malformed objects, cycles, unknown commands and unsupported
+versions.
 
 ## React editor
 
-`@nachoggodino/cello/editor-react` exposes the intentionally supported views
-and hook:
-
-- `CelloSourceEditor`
-- `CelloVisualEditor`
-- `CelloHtmlPreview`
-- `CelloWorkbench`
-- `useEditorSession`
-
-Component prop and status types are exported alongside those runtime values.
-Styles are opt-in through
-`@nachoggodino/cello/editor-react/styles.css`.
+`@nachoggodino/cello/editor-react` exports `CelloSourceEditor`,
+`CelloVisualEditor`, `CelloHtmlPreview`, `CelloWorkbench` and
+`useEditorSession`. Pass the same native editor session to each view.
+Styles are opt-in through `@nachoggodino/cello/editor-react/styles.css`.
 
 ## Diagnostics
 

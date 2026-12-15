@@ -62,7 +62,7 @@ export function resolveModifierScope(
 }
 
 export function expandRangeForMergedCells(sheet: EditorSheet, initial: CellRange): CellRange {
-  if (sheet.format.kind !== "cello") return initial;
+  if (!sheet.hasMerges) return initial;
   const range = { ...initial };
   let changed = true;
   while (changed) {
@@ -100,8 +100,7 @@ export function addressesContainMergedCells(sheet: EditorSheet, addresses: reado
   return (
     sheet.format.kind === "cello" &&
     addresses.some(({ rowIndex, colIndex }) => {
-      const cell = sheet.rows[rowIndex]?.cells[colIndex];
-      return cell?.raw === "<" || cell?.raw === "^";
+      return getVisualCellSpan(sheet, rowIndex, colIndex).hidden;
     })
   );
 }
@@ -148,7 +147,7 @@ export function isPasteCompatibleWithMergedCells(sheet: EditorSheet, start: Cell
   for (let rowOffset = 0; rowOffset < rowCount; rowOffset += 1) {
     for (let colOffset = 0; colOffset < columnCount; colOffset += 1) {
       const cell = sheet.rows[start.rowIndex + rowOffset]?.cells[start.colIndex + colOffset];
-      const expectedMarker = cell?.raw === "<" ? "<" : cell?.raw === "^" ? "^" : undefined;
+      const expectedMarker = cell?.span?.hidden ? cell.raw : undefined;
       const pastedMarker = matrix[rowOffset]?.[colOffset]?.trim();
       const targetIsMergeContinuation = expectedMarker !== undefined;
       const pasteIsMergeContinuation = pastedMarker === "<" || pastedMarker === "^";

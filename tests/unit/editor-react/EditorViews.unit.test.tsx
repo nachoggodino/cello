@@ -6,7 +6,16 @@ import { EditorView } from "@codemirror/view";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createEditorSession } from "../../../packages/editor-core/src/session.js";
+import { createEditorRuntime } from "../../../packages/editor-core/src/native-runtime.js";
+import type { CreateEditorSessionOptions } from "../../../packages/editor-core/src/session-model.js";
+import { readFileSync } from "node:fs";
+const runtime = await createEditorRuntime(readFileSync("dist/core/src/cello-core.wasm"));
+const disposers: Array<() => void> = [];
+function createEditorSession(options: CreateEditorSessionOptions) {
+  const { session, dispose } = runtime.createEditorSession(options);
+  disposers.push(dispose);
+  return session;
+}
 import { CelloHtmlPreview, CelloSourceEditor, CelloVisualEditor, CelloWorkbench } from "../../../packages/editor-react/src/index.js";
 import { synchronizePreviewSheet } from "../../../packages/editor-react/src/previewDom.js";
 
@@ -30,6 +39,7 @@ afterEach(async () => {
     });
     root = undefined;
   }
+  for (const dispose of disposers.splice(0)) dispose();
   document.body.replaceChildren();
   vi.restoreAllMocks();
 });

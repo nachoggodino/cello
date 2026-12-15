@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useState } from "react";
 import { readTableViewRows } from "../../../core/src/renderer/table-view-rows.js";
-import { parseViewFilter } from "../../../core/src/shared/table-view-engine.js";
+import type { TableViewProjection } from "../../../core/src/shared/table-view-engine.js";
 import type { SheetView, ViewColumnRule, ViewSortDirection } from "../../../core/src/shared/types.js";
 import { columnLetter } from "../../../core/src/shared/utils.js";
 import { getInitialSheetTableViewState } from "../../../editor-core/src/table-view-state.js";
@@ -10,10 +10,13 @@ interface PreviewToolbarProps {
   document: Document;
   activeSheet: string;
   onSheetChange: (name: string) => void;
+  projectSheet?: (sheet: number, rules: readonly ViewColumnRule[]) => TableViewProjection | undefined;
+  filterValid: (source: string) => boolean;
 }
 
 interface PreviewSheet {
   name: string;
+  index: number;
   element: HTMLElement;
   table: ReturnType<typeof readTableViewRows>;
   columns: number;
@@ -21,7 +24,7 @@ interface PreviewSheet {
   views: SheetView[];
 }
 
-export function PreviewToolbar({ document, activeSheet, onSheetChange }: PreviewToolbarProps) {
+export function PreviewToolbar({ document, activeSheet, onSheetChange, projectSheet, filterValid }: PreviewToolbarProps) {
   const sheets = useMemo(() => readPreviewSheets(document), [document]);
   const active = sheets.find((sheet) => sheet.name === activeSheet) ?? sheets[0];
   const [stored, setStored] = useState<{ document: Document; views: Map<string, SheetTableViewState> }>();
@@ -35,26 +38,13 @@ export function PreviewToolbar({ document, activeSheet, onSheetChange }: Preview
   const state = views?.get(active.name) ?? getInitialSheetTableViewState(active.views);
   return (
     <div className="celloPreviewToolbar" role="group" aria-label="Preview controls">
-      {sheets.length > 1 ? (
-        <label>
-          Sheet
-          <select
-            aria-label="Preview sheet"
-            value={active.name}
-            onChange={(event) => {
-              onSheetChange(event.target.value);
-            }}
-          >
-            {sheets.map((sheet) => (
-              <option key={sheet.name}>{sheet.name}</option>
-            ))}
-          </select>
-        </label>
-      ) : null}
+      {sheets.length > 1 ? <PreviewSheetPicker sheets={sheets} active={active.name} onChange={onSheetChange} /> : null}
       <PreviewFilters
         key={active.name}
         sheet={active}
         state={state}
+        {...(projectSheet ? { projectSheet } : {})}
+        filterValid={filterValid}
         onChange={(next) => {
           setStored({ document, views: new Map(views).set(active.name, next) });
         }}
@@ -65,7 +55,7 @@ export function PreviewToolbar({ document, activeSheet, onSheetChange }: Preview
 
 function readPreviewSheets(document: Document): PreviewSheet[] {
   const elements = document.querySelectorAll<HTMLElement>(".cello-workbook[data-cello-host-views] > .cello-sheet");
-  return Array.from(elements).flatMap((element) => {
+  return Array.from(elements).flatMap((element, index) => {
     const name = element.dataset.sheet;
     const table = element.querySelector("table");
     const body = table?.tBodies.item(0);
@@ -73,6 +63,7 @@ function readPreviewSheets(document: Document): PreviewSheet[] {
     return [
       {
         name,
+        index,
         element,
         table: readTableViewRows(body),
         columns: (table?.tHead?.rows[0]?.cells.length ?? 1) - 1,
@@ -83,37 +74,46 @@ function readPreviewSheets(document: Document): PreviewSheet[] {
   });
 }
 
-function PreviewFilters({ sheet, state, onChange }: { sheet: PreviewSheet; state: SheetTableViewState; onChange: (state: SheetTableViewState) => void }) {
+interface PreviewFiltersProps {
+  sheet: PreviewSheet;
+  state: SheetTableViewState;
+  onChange: (state: SheetTableViewState) => void;
+  projectSheet?: PreviewToolbarProps["projectSheet"];
+  filterValid: PreviewToolbarProps["filterValid"];
+}
+
+function PreviewFilters({ sheet, state, onChange, projectSheet, filterValid }: PreviewFiltersProps) {
   const enabled = state.enabled && !sheet.disabled;
-  const projection = useMemo(() => sheet.table.project(enabled ? state.columns : []), [enabled, sheet.table, state.columns]);
+  const projection = useMemo(() => {
+    const rules = enabled ? state.columns : [];
+    return projectSheet?.(sheet.index, rules);
+  }, [enabled, sheet, state.columns, projectSheet]);
   useLayoutEffect(() => {
-    if (!sheet.disabled) sheet.table.apply(projection);
+    if (!sheet.disabled && projection) sheet.table.apply(projection);
   }, [projection, sheet]);
 
   return (
     <>
-      <button
-        type="button"
-        aria-pressed={enabled}
+      <PreviewFilterToggle
+        enabled={enabled}
         disabled={sheet.disabled || !sheet.columns}
-        onClick={() => {
+        onToggle={() => {
           onChange({ ...state, enabled: !state.enabled });
         }}
-      >
-        Filter &amp; sort
-      </button>
+      />
       {sheet.views.length ? <PreviewSavedViews sheet={sheet} selected={state.selectedSavedView ?? ""} onChange={onChange} /> : null}
       {enabled ? (
         <PreviewColumnRules
           columns={sheet.columns}
           rules={state.columns}
+          filterValid={filterValid}
           onChange={(columns) => {
             onChange({ enabled: true, columns });
           }}
         />
       ) : null}
       <span className="cello-view-count" aria-live="polite">
-        {enabled ? `${sheet.table.total - projection.hiddenRowCount} of ${sheet.table.total} rows` : `${sheet.table.total} rows`}
+        {enabled ? `${sheet.table.total - (projection?.hiddenRowCount ?? 0)} of ${sheet.table.total} rows` : `${sheet.table.total} rows`}
       </span>
       {sheet.disabled ? <span>Filters unavailable: vertical merges</span> : null}
     </>
@@ -142,11 +142,18 @@ function PreviewSavedViews({ sheet, selected, onChange }: { sheet: PreviewSheet;
   );
 }
 
-function PreviewColumnRules({ columns, rules, onChange }: { columns: number; rules: readonly ViewColumnRule[]; onChange: (rules: ViewColumnRule[]) => void }) {
+interface PreviewColumnRulesProps {
+  columns: number;
+  rules: readonly ViewColumnRule[];
+  onChange: (rules: ViewColumnRule[]) => void;
+  filterValid: (source: string) => boolean;
+}
+
+function PreviewColumnRules({ columns, rules, onChange, filterValid }: PreviewColumnRulesProps) {
   const [index, setIndex] = useState(0);
   const rule = rules[index];
   const label = columnLetter(index + 1);
-  const invalid = Boolean(rule?.filter?.trim() && !parseViewFilter(rule.filter));
+  const invalid = Boolean(rule?.filter?.trim() && !filterValid(rule.filter));
 
   return (
     <>
@@ -167,14 +174,11 @@ function PreviewColumnRules({ columns, rules, onChange }: { columns: number; rul
           onChange(replacePreviewRule(rules, index, sort ? { ...next, sort } : next));
         }}
       />
-      <button
-        type="button"
-        onClick={() => {
+      <ClearPreviewFilters
+        onClear={() => {
           onChange([]);
         }}
-      >
-        Clear filters
-      </button>
+      />
     </>
   );
 }
@@ -184,6 +188,7 @@ function PreviewColumnPicker({ columns, index, onChange }: { columns: number; in
     <label>
       Column
       <select
+        aria-label="Column"
         value={index}
         onChange={(event) => {
           onChange(Number(event.target.value));
@@ -242,4 +247,39 @@ function replacePreviewRule(rules: readonly ViewColumnRule[], index: number, rul
   );
   next[index] = rule;
   return next;
+}
+
+function PreviewSheetPicker({ sheets, active, onChange }: { sheets: PreviewSheet[]; active: string; onChange: (name: string) => void }) {
+  return (
+    <label>
+      Sheet
+      <select
+        aria-label="Preview sheet"
+        value={active}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+      >
+        {sheets.map((sheet) => (
+          <option key={sheet.name}>{sheet.name}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function PreviewFilterToggle({ enabled, disabled, onToggle }: { enabled: boolean; disabled: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" aria-pressed={enabled} disabled={disabled} onClick={onToggle}>
+      Filter &amp; sort
+    </button>
+  );
+}
+
+function ClearPreviewFilters({ onClear }: { onClear: () => void }) {
+  return (
+    <button type="button" onClick={onClear}>
+      Clear filters
+    </button>
+  );
 }

@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
-import { render } from "@cello/core";
+import { renderRetainedEditorHtml } from "../../../packages/editor-core/src/session-render.js";
 import type { Diagnostic } from "@cello/core";
-import { createEditorSession } from "@cello/editor-core";
 import type { EditorSession } from "@cello/editor-core";
 import { CelloHtmlPreview, CelloSourceEditor, CelloVisualEditor, useEditorSession } from "@cello/editor-react";
 import type { CelloPreviewState } from "@cello/editor-react";
@@ -11,7 +10,8 @@ import logoUrl from "./assets/cello-logo.svg?url";
 import { examples, getExample } from "./examples";
 import { ToolbarIcon } from "./icons";
 import { bylawsUrl, githubUrl, previewDownloadFileName, renderDebounceMs } from "./playgroundConfig";
-import { loadStoredState, saveStoredState } from "./playgroundState";
+import { saveStoredState } from "./playgroundState";
+import type { StoredState } from "./playgroundState";
 import { syntaxExamples } from "./syntaxReference";
 import { useClipboardStatus } from "./useClipboardStatus";
 import { usePreviewFrame } from "./usePreviewFrame";
@@ -32,16 +32,7 @@ const initialPreviewState: CelloPreviewState = {
   status: "idle"
 };
 
-export function App() {
-  const initialState = useMemo(() => loadStoredState(window.localStorage), []);
-  const [session] = useState(() =>
-    createEditorSession({
-      source: initialState.source,
-      readExternalSource(path) {
-        throw new Error(`External file sources are not available in the browser playground: ${path}`);
-      }
-    })
-  );
+export function App({ session, initialState }: { session: EditorSession; initialState: StoredState }) {
   const snapshot = useEditorSession(session);
   const [page, setPage] = useState<PlaygroundPage>(() => getPageFromHash(window.location.hash));
   const [selectedExampleId, setSelectedExampleId] = useState(initialState.exampleId);
@@ -96,11 +87,7 @@ export function App() {
 
   const formatSource = () => {
     const result = session.format("pretty");
-    if (result.ok) {
-      setActionMessage("Source formatted.");
-    } else {
-      setActionMessage(`Format failed: ${result.message}`);
-    }
+    setActionMessage(result.ok ? "Source formatted." : `Format failed: ${result.message}`);
   };
 
   const navigateToPage = (nextPage: PlaygroundPage) => {
@@ -109,7 +96,7 @@ export function App() {
   };
 
   return (
-    <div className="appShell">
+    <div className="appShell" data-rust-engine="ready">
       <Topbar
         currentPage={page}
         syntaxOpen={syntaxOpen}
@@ -423,11 +410,13 @@ function useDownloadWorkbook(session: EditorSession, sourceRevision: number, pre
     try {
       // The script-free iframe is hosted by React; a downloaded workbook needs its own controls.
       const { strict, baseDir, readExternalSource } = session.getDocumentOptions();
-      const html = await render(source, {
+      const options = {
         ...(strict === undefined ? {} : { strict }),
         ...(baseDir === undefined ? {} : { baseDir }),
         ...(readExternalSource === undefined ? {} : { readExternalSource })
-      });
+      };
+      const retained = await renderRetainedEditorHtml(session, source, revision, options, true);
+      const { html } = retained;
       if (!session.isCurrentRevision(revision)) {
         return;
       }

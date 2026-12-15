@@ -5,6 +5,12 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CelloVisualEditor } from "@cello/editor-react";
+import { readFileSync } from "node:fs";
+import { createEditorRuntime } from "../../../packages/editor-core/src/native-runtime.js";
+import type { CreateEditorSessionOptions } from "../../../packages/editor-core/src/session-model.js";
+
+const runtime = await createEditorRuntime(readFileSync("dist/core/src/cello-core.wasm"));
+let disposeSession: (() => void) | undefined;
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -15,6 +21,8 @@ afterEach(() => {
     act(() => root?.unmount());
     root = undefined;
   }
+  disposeSession?.();
+  disposeSession = undefined;
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
@@ -37,7 +45,7 @@ describe("CelloVisualEditor", () => {
     changeInput(editor, "7");
     pressKey(editor, "Enter");
 
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| Ada | 7 |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada|7|");
   });
 
   it("edits full selected cell source from the formula bar", async () => {
@@ -46,11 +54,11 @@ describe("CelloVisualEditor", () => {
 
     clickElement(screenCell("A1"));
     changeInput(screenTextArea("Selected cell source"), "Ada Lovelace");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| Ada Lovelace | 5 |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada Lovelace|5|");
 
     changeInput(screenInput("Modifiers"), "[bold][color:#123456]");
 
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| Ada Lovelace[bold][color:#123456] | 5 |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada Lovelace[bold][color:#123456]|5|");
   });
 
   it("routes trailing modifiers from the top editor into the modifier editor", async () => {
@@ -59,7 +67,7 @@ describe("CelloVisualEditor", () => {
 
     changeInput(screenTextArea("Selected cell source"), "Ada Lovelace[bold]");
 
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| Ada Lovelace[italic][bold] |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada Lovelace[italic][bold]|");
     expect(screenTextArea("Selected cell source").value).toBe("Ada Lovelace");
     expect(screenInput("Modifiers").value).toBe("[italic][bold]");
   });
@@ -73,9 +81,9 @@ describe("CelloVisualEditor", () => {
     changeInput(screenColorInput(1), "#abcdef");
     clickButton("Merge with left");
 
-    expect(onSourceChange).toHaveBeenCalledWith("@sheet Report\n| Ada | 5[bold] |\n| Ops | 2 |");
-    expect(onSourceChange).toHaveBeenCalledWith("@sheet Report\n| Ada | 5[bold][bg:#abcdef] |\n| Ops | 2 |");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| Ada | < |\n| Ops | 2 |");
+    expect(onSourceChange).toHaveBeenCalledWith("@sheet Report\n|Ada|5[bold]|\n|Ops|2|");
+    expect(onSourceChange).toHaveBeenCalledWith("@sheet Report\n|Ada|5[bold][bg:#abcdef]|\n|Ops|2|");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada|<|\n|Ops|2|");
   });
 
   it("adds sheets, switches active sheet, and removes sheets only when safe", async () => {
@@ -103,7 +111,7 @@ describe("CelloVisualEditor", () => {
     changeInput(editor, "Tail");
     pressKey(editor, "Enter");
 
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| Ada |  |  |  |\n|  |  |  |  Tail |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada||||\n||||Tail|");
   });
 
   it("persists sheet, column, and row layout controls", async () => {
@@ -122,21 +130,21 @@ describe("CelloVisualEditor", () => {
     clickElement(screenCell("B1"));
     expect(screenButton("Fit").getAttribute("aria-pressed")).toBe("true");
     clickButton("Fit");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report [columns:fit]\n@header |  | [width:normal] |\n| Ada | Long note |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report [columns:fit]\n@header ||[width:normal]|\n|Ada|Long note|");
     expect(screenButton("Fit").getAttribute("aria-pressed")).toBe("false");
     clickButton("Fit");
     expect(screenButton("Width").textContent).toBe("fit: 18px");
 
     setMenuCustomValue("Width", "24");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report [columns:fit]\n@header |  | [width:24] |\n| Ada | Long note |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report [columns:fit]\n@header ||[width:24]|\n|Ada|Long note|");
 
     clickButton("Wrap");
     chooseMenuOption("Height", "auto");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report [columns:fit]\n@header |  | [width:24] |\n[ellipsis][height:auto] | Ada | Long note |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report [columns:fit]\n@header ||[width:24]|\n[ellipsis][height:auto]|Ada|Long note|");
 
     chooseMenuOption("Columns", "Normal");
     chooseMenuOption("Rows", "Ellipsis");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report [rows:ellipsis]\n@header |  | [width:24] |\n[ellipsis][height:auto] | Ada | Long note |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report [rows:ellipsis]\n@header ||[width:24]|\n[ellipsis][height:auto]|Ada|Long note|");
   });
 
   it("toggles effective row modes without writing unsupported header prefixes", async () => {
@@ -152,7 +160,7 @@ describe("CelloVisualEditor", () => {
     expect(screenButton("Wrap").getAttribute("aria-pressed")).toBe("false");
     expect(screenButton("Height").textContent).toBe("2");
     chooseMenuOption("Width", "Default");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet D\n@header | Name |\n[height:2][ellipsis] | Test |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet D\n@header |Name|\n[height:2][ellipsis]|Test|");
   });
 
   it("measures formatted fit content once across row selections", async () => {
@@ -177,9 +185,9 @@ describe("CelloVisualEditor", () => {
     changeInput(screenColorInput(0), "#111111");
     clickButton("Merge with top");
 
-    expect(onSourceChange).toHaveBeenCalledWith("@sheet Report\n| Ada | 5 |\n[italic] | Ops | 2 |");
-    expect(onSourceChange).toHaveBeenCalledWith("@sheet Report\n| Ada | 5 |\n[italic][color:#111111] | Ops | 2 |");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| Ada | 5 |\n[italic][color:#111111] | ^ | 2 |");
+    expect(onSourceChange).toHaveBeenCalledWith("@sheet Report\n|Ada|5|\n[italic]|Ops|2|");
+    expect(onSourceChange).toHaveBeenCalledWith("@sheet Report\n|Ada|5|\n[italic][color:#111111]|Ops|2|");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada|5|\n[italic][color:#111111]|^|2|");
   });
 
   it("renders defaults, inherited styles, formula highlighting, and tone commands", async () => {
@@ -199,7 +207,7 @@ describe("CelloVisualEditor", () => {
 
     clickButton("Tone");
     clickElement(document.querySelector<HTMLButtonElement>(".celloVisualValueOptions .celloVisualTone-ok"));
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header | Name[italic] | Total |\n@defaults | Pending | =Qty*Price |\n| Ada | =Total[1:1][tone:ok] |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |Name[italic]|Total|\n@defaults |Pending|=Qty*Price|\n|Ada|=Total[1:1][tone:ok]|");
     expect(screenButton("Tone").textContent).toBe("Tone: ok");
     expect(screenButton("Tone").className).toContain("celloVisualTone-ok");
     expect(screenCell("B2").className).toContain("celloVisualTone");
@@ -211,10 +219,10 @@ describe("CelloVisualEditor", () => {
 
     clickButton("Tone");
     clickElement(document.querySelector<HTMLButtonElement>(".celloVisualValueOptions .celloVisualTone-ok"));
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header | Name[italic] | Total |\n@defaults | Pending | =Qty*Price |\n| Ada | =Total[1:1] |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |Name[italic]|Total|\n@defaults |Pending|=Qty*Price|\n|Ada|=Total[1:1]|");
 
     changeInput(screenInput("Defaults A"), "Queued");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header | Name[italic] | Total |\n@defaults | Queued | =Qty*Price |\n| Ada | =Total[1:1] |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |Name[italic]|Total|\n@defaults |Queued|=Qty*Price|\n|Ada|=Total[1:1]|");
   });
 
   it("toggles inline heading and strike text styles from the toolbar", async () => {
@@ -223,17 +231,17 @@ describe("CelloVisualEditor", () => {
 
     clickElement(screenCell("A1"));
     clickButton("Large heading");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| ## Ada |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|## Ada|");
     expect(screenButton("Large heading").className).toContain("active");
 
     clickButton("Large heading");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| Ada |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada|");
 
     doubleClickButton("Strikethrough");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| ~~Ada~~ |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|~~Ada~~|");
 
     doubleClickButton("Strikethrough");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| Ada |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada|");
   });
 
   it("renders partial inline formatting in display mode and preserves source while editing", async () => {
@@ -253,7 +261,7 @@ describe("CelloVisualEditor", () => {
 
     clickElement(screenCell("A2"));
     clickButton("Strikethrough");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header | Name |\n@defaults | Pending |\n| Ada[strike] |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |Name|\n@defaults |Pending|\n|Ada[strike]|");
 
     focusInput(screenInput("Defaults A"));
     expect(screenButton("Bold").disabled).toBe(true);
@@ -408,14 +416,15 @@ describe("CelloVisualEditor", () => {
     expect(cell.value).toBe("Hello ");
     expect(onSourceChange).not.toHaveBeenCalled();
     pressKey(cell, "Enter");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| Hello  |");
+    // The draft retains the trailing space, but committing a semantic no-op in compact layout does not publish a revision.
+    expect(onSourceChange).not.toHaveBeenCalled();
 
     const nextEditor = editCell("A1");
     changeInput(nextEditor, "Hello world");
     pressKey(nextEditor, "Enter");
 
     expect(screenCellText("A1")).toBe("Hello world");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| Hello world |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Hello world|");
   });
 
   it("selects cells on click without entering edit mode", async () => {
@@ -444,7 +453,7 @@ describe("CelloVisualEditor", () => {
     expect(screenInput("A1").value).toBe("Z");
     pressKey(screenInput("A1"), "Enter");
 
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| Z | 5 |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Z|5|");
   });
 
   it("keeps horizontal arrows inside pointer editing and commits typed replacement with arrows", async () => {
@@ -460,7 +469,7 @@ describe("CelloVisualEditor", () => {
     pressKey(screenCell("A1"), "Z");
     const replacement = screenTextArea("A1");
     pressKey(replacement, "ArrowRight");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| Z | 5 |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Z|5|");
   });
 
   it("extends selected ranges with shift arrows and copies TSV", async () => {
@@ -509,7 +518,7 @@ describe("CelloVisualEditor", () => {
     clickElement(screenColumnHeader("B"));
     clickButton("Bold");
 
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |  | [bold] |\n| A | B |\n| C | D |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header ||[bold]|\n|A|B|\n|C|D|");
   });
 
   it("treats semantic header cells and column identifiers as the same modifier target", async () => {
@@ -518,11 +527,11 @@ describe("CelloVisualEditor", () => {
 
     clickElement(screenCell("B1"));
     clickButton("Bold");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header | Name | Amount[bold] |\n| Ada | 5 |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |Name|Amount[bold]|\n|Ada|5|");
 
     clickElement(screenColumnHeader("B"));
     clickButton("Bold");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header | Name | Amount |\n| Ada | 5 |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |Name|Amount|\n|Ada|5|");
   });
 
   it("expands selections to cover complete merged cells", async () => {
@@ -563,7 +572,7 @@ describe("CelloVisualEditor", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| X | < | C |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|X|<|C|");
   });
 
   it("applies cell formatting to every cell in a selected range", async () => {
@@ -574,7 +583,7 @@ describe("CelloVisualEditor", () => {
     clickElement(screenCell("B2"), { shiftKey: true });
     clickButton("Bold");
 
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| A[bold] | B[bold] |\n| C[bold] | D[bold] |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|A[bold]|B[bold]|\n|C[bold]|D[bold]|");
   });
 
   it("keeps the caret stable across sequential in-cell draft updates", async () => {
@@ -593,7 +602,7 @@ describe("CelloVisualEditor", () => {
     expect(editor.selectionEnd).toBe(5);
     pressKey(editor, "Enter");
 
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| AdaXY |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|AdaXY|");
   });
 
   it("leaves pointer-edit caret keys and pointer events under textarea control", async () => {
@@ -646,7 +655,7 @@ describe("CelloVisualEditor", () => {
     clickElement(screenCell("A1"));
     pressKey(screenCell("A1"), "Delete");
 
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| [bold] | 5 |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|[bold]|5|");
   });
 
   it("shows non-persisted header and defaults scaffolding for empty sheets", async () => {
@@ -660,7 +669,7 @@ describe("CelloVisualEditor", () => {
 
     clickButton("New row");
 
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|  |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n||");
     expect(screenInput("Header A")).toBeTruthy();
     expect(screenInput("Defaults A")).toBeTruthy();
     expect(screenCell("A1")).toBeTruthy();
@@ -674,10 +683,10 @@ describe("CelloVisualEditor", () => {
     focusInput(header);
     changeInput(header, "Name");
     act(() => header.blur());
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header | Name |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |Name|");
 
     changeInput(screenInput("Defaults A"), "Pending");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header | Name |\n@defaults | Pending |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |Name|\n@defaults |Pending|");
   });
 
   it("pastes TSV ranges and supports undo and redo", async () => {
@@ -692,13 +701,13 @@ describe("CelloVisualEditor", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(readText).toHaveBeenCalledTimes(1);
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| X | Y |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|X|Y|");
 
     pressKey(screenCell("A1"), "z", { ctrlKey: true });
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| A | B |");
 
     pressKey(screenCell("A1"), "y", { ctrlKey: true });
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| X | Y |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|X|Y|");
   });
 
   it("pastes multi-row TSV ranges through the visual editor", async () => {
@@ -714,7 +723,7 @@ describe("CelloVisualEditor", () => {
       await Promise.resolve();
     });
 
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| X | Y |\n| Z | 9 |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|X|Y|\n|Z|9|");
   });
 
   it("uses a simplified editable grid for embedded CSV sheets", async () => {
@@ -814,7 +823,7 @@ describe("CelloVisualEditor", () => {
     expect(screenCellText("B1")).toBe("2");
 
     commitFilteredContent("9");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Sales\n@view Madrid [default] | @where Madrid | |\n| Madrid | 9 |\n| Bilbao | 3 |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Sales\n@view Madrid [default] | @where Madrid | |\n|Madrid|9|\n|Bilbao|3|");
   });
 
   it("clears a visible merged cell without removing its merge while a view is active", async () => {
@@ -824,7 +833,7 @@ describe("CelloVisualEditor", () => {
     clickElement(screenCell("A1"));
     pressKey(document.querySelector('[role="grid"]')!, "Delete");
 
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Sales\n@view Sorted [default] | @sort asc | |\n|  | < |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Sales\n@view Sorted [default] | @sort asc | |\n||<|");
     expect(screenCell("A1").getAttribute("colspan")).toBe("2");
     expect(document.querySelector(".celloVisualCommandError")).toBeNull();
   });
@@ -844,7 +853,7 @@ describe("CelloVisualEditor", () => {
     expect(document.querySelector('[role="gridcell"][aria-label="A1"]')).toBeNull();
     expect(screenCellText("A2")).toBe("Malaga");
     expect(document.querySelector('[role="grid"]')?.getAttribute("aria-activedescendant")).toContain("0-1-0");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Sales\n| Bilbao |\n| Malaga |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Sales\n|Bilbao|\n|Malaga|");
   });
 
   it("removes the active descendant when recalculation filters out the last visible formula row", async () => {
@@ -869,7 +878,7 @@ describe("CelloVisualEditor", () => {
 
     expect(document.querySelectorAll('td[role="gridcell"]')).toHaveLength(0);
     expect(document.querySelector('[role="grid"]')?.hasAttribute("aria-activedescendant")).toBe(false);
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Sales\n| 1 | =A1 |\n| 0 | =A2 |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Sales\n|1|=A1|\n|0|=A2|");
   });
 
   it("has no active descendant or destructive target when a filter hides every row", async () => {
@@ -909,7 +918,7 @@ describe("CelloVisualEditor", () => {
       await Promise.resolve();
     });
 
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Sales\n| X | X |\n| Hide | < |\n| X | X |");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Sales\n|X|X|\n|Hide|<|\n|X|X|");
     expect(document.querySelector(".celloVisualCommandError")).toBeNull();
   });
 
@@ -941,13 +950,24 @@ describe("CelloVisualEditor", () => {
 async function renderEditor(
   source: string,
   onSourceChange: (source: string) => void,
-  props: Partial<Extract<Parameters<typeof CelloVisualEditor>[0], { source: string }>> = {}
+  props: Omit<Parameters<typeof CelloVisualEditor>[0], "session"> & Pick<CreateEditorSessionOptions, "readExternalSource"> = {}
 ): Promise<void> {
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
+  const { readExternalSource, ...visualProps } = props;
+  const { session, dispose } = runtime.createEditorSession({ source, ...(readExternalSource ? { readExternalSource } : {}) });
+  disposeSession = dispose;
+  let previous = source;
+  session.subscribe(() => {
+    const current = session.getSnapshot().source;
+    if (current !== previous) {
+      previous = current;
+      onSourceChange(current);
+    }
+  });
   await act(async () => {
-    root?.render(<CelloVisualEditor source={source} onSourceChange={onSourceChange} {...props} />);
+    root?.render(<CelloVisualEditor session={session} {...visualProps} />);
   });
 }
 

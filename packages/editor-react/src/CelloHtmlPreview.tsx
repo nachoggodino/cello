@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import type { EditorSession } from "../../editor-core/src/internal.js";
-import type { Diagnostic, RenderOptions } from "../../core/src/shared/types.js";
+import type { EditorSession } from "../../editor-core/src/session-model.js";
+import type { TableViewProjection } from "../../core/src/shared/table-view-engine.js";
+import type { Diagnostic, RenderOptions, ViewColumnRule } from "../../core/src/shared/types.js";
 import { synchronizePreviewSheet } from "./previewDom.js";
 import { useEditorSession } from "./useEditorSession.js";
 
@@ -28,9 +29,16 @@ export interface CelloHtmlPreviewProps {
   onStateChange?: (state: CelloPreviewState) => void;
 }
 
-const initialState: CelloPreviewState = {
+type ProjectPreviewSheet = (sheet: number, rules: readonly ViewColumnRule[]) => TableViewProjection | undefined;
+interface PreviewRenderState extends CelloPreviewState {
+  frameHtml: string;
+  project?: ProjectPreviewSheet;
+}
+
+const initialState: PreviewRenderState = {
   revision: -1,
   html: "",
+  frameHtml: "",
   status: "idle"
 };
 
@@ -48,48 +56,15 @@ export function CelloHtmlPreview({
 }: CelloHtmlPreviewProps) {
   const snapshot = useEditorSession(session);
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const [state, setState] = useState<CelloPreviewState>(initialState);
+  const [state, setState] = useState<PreviewRenderState>(initialState);
   const [frameDocument, setFrameDocument] = useState<Document | null>(null);
   const embedScript = sandbox.split(/\s+/).includes("allow-scripts");
   const hostControls = !embedScript && !renderSource;
 
-  useEffect(() => {
-    let cancelled = false;
-    const revision = snapshot.revision;
-    const timeout = window.setTimeout(() => {
-      setState((current) => ({
-        revision,
-        html: current.html,
-        status: "rendering"
-      }));
-      const renderPromise = renderSource ? renderSource(snapshot.source).then((html) => ({ html })) : renderDefaultPreview(session, snapshot.source, renderOptions, embedScript);
-      void renderPromise.then(
-        (result) => {
-          if (!cancelled && session.isCurrentRevision(revision)) {
-            setState({ revision, ...result, status: "ready" });
-          }
-        },
-        (error: unknown) => {
-          if (!cancelled && session.isCurrentRevision(revision)) {
-            setState((current) => ({
-              ...current,
-              revision,
-              status: "error",
-              error: error instanceof Error ? error.message : String(error)
-            }));
-          }
-        }
-      );
-    }, debounceMs);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timeout);
-    };
-  }, [debounceMs, embedScript, renderOptions, renderSource, session, snapshot.revision, snapshot.source]);
+  usePreviewRendering(session, snapshot, debounceMs, embedScript, renderOptions, renderSource, setState);
 
   useEffect(() => {
-    onStateChange?.(state);
+    onStateChange?.(publicPreviewState(state));
   }, [onStateChange, state]);
 
   const synchronizeSheet = useCallback(() => {
@@ -117,6 +92,10 @@ export function CelloHtmlPreview({
     if (!hostControls) synchronizeSheet();
   }, [hostControls, state.html, synchronizeSheet]);
 
+  // Bind the projection to the exact rendered frame, not just the current
+  // editor snapshot. A late iframe load must never project a newer workbook
+  // over older DOM rows. The revision marker is local to the hosted iframe.
+  const projectSheet = currentPreviewProjection(frameDocument, state, session);
   const shellClassName = ["celloHtmlPreview", className].filter(Boolean).join(" ");
   return (
     <section className={shellClassName} data-preview-status={state.status} data-revision={state.revision}>
@@ -130,13 +109,15 @@ export function CelloHtmlPreview({
           <PreviewToolbar
             document={frameDocument}
             activeSheet={snapshot.activeSheetName}
+            filterValid={(source) => session.filterValid?.(source) ?? false}
+            {...(projectSheet ? { projectSheet } : {})}
             onSheetChange={(name) => {
               session.setActiveSheetName(name);
             }}
           />
         </Suspense>
       ) : null}
-      <iframe className="celloPreviewFrame" onLoad={handleFrameLoad} ref={frameRef} sandbox={sandbox} srcDoc={state.html} title={iframeTitle} />
+      <iframe className="celloPreviewFrame" onLoad={handleFrameLoad} ref={frameRef} sandbox={sandbox} srcDoc={state.frameHtml} title={iframeTitle} />
     </section>
   );
 }
@@ -144,23 +125,70 @@ export function CelloHtmlPreview({
 function initializeCustomControls(frame: HTMLIFrameElement): void {
   const root = frame.contentDocument?.querySelector<HTMLElement>(".cello-workbook");
   if (root)
-    void import("../../core/src/renderer/table-view-dom.js").then(({ initializeWorkbookTableViews }) => {
-      initializeWorkbookTableViews(root);
-    });
+    void Promise.all([import("../../core/src/renderer/table-view-dom.js"), import("../../core/src/renderer/table-view-engine.generated.js")]).then(
+      ([{ initializeWorkbookTableViews }, { TABLE_VIEW_ENGINE_WASM }]) => {
+        return initializeWorkbookTableViews(root, TABLE_VIEW_ENGINE_WASM);
+      }
+    );
 }
 
-async function renderDefaultPreview(session: EditorSession, source: string, renderOptions: RenderOptions | undefined, embedScript: boolean) {
-  const { renderWorkbookHtml } = await import("../../core/src/renderer/render.js");
-  const sessionOptions = session.getDocumentOptions();
-  return renderWorkbookHtml(
-    source,
-    {
-      ...(sessionOptions.baseDir === undefined ? {} : { baseDir: sessionOptions.baseDir }),
-      ...(sessionOptions.readExternalSource === undefined ? {} : { readExternalSource: sessionOptions.readExternalSource }),
-      ...(sessionOptions.strict === undefined ? {} : { strict: sessionOptions.strict }),
-      ...renderOptions,
-      interactive: true
-    },
-    embedScript
-  );
+function publicPreviewState(state: PreviewRenderState): CelloPreviewState {
+  const { revision, html, status, error, diagnostics } = state;
+  return { revision, html, status, ...(error === undefined ? {} : { error }), ...(diagnostics === undefined ? {} : { diagnostics }) };
+}
+function usePreviewRendering(
+  session: EditorSession,
+  snapshot: ReturnType<typeof useEditorSession>,
+  debounceMs: number,
+  embedScript: boolean,
+  renderOptions: RenderOptions | undefined,
+  renderSource: CelloHtmlPreviewProps["renderSource"],
+  setState: React.Dispatch<React.SetStateAction<PreviewRenderState>>
+): void {
+  useEffect(() => {
+    let cancelled = false;
+    const revision = snapshot.revision;
+    const timeout = window.setTimeout(() => {
+      setState((current) => ({
+        revision,
+        html: current.html,
+        frameHtml: current.frameHtml,
+        status: "rendering"
+      }));
+      const renderPromise = renderSource
+        ? renderSource(snapshot.source).then((html) => ({ html }))
+        : import("./preview-render.js").then(({ renderDefaultPreview }) => renderDefaultPreview(session, snapshot.source, revision, renderOptions, embedScript));
+      void renderPromise.then(
+        (result) => {
+          if (!cancelled && session.isCurrentRevision(revision)) {
+            const frameHtml =
+              "project" in result && result.project
+                ? result.html.replace("data-cello-host-views>", `data-cello-host-views data-cello-preview-revision="${revision}">`)
+                : result.html;
+            setState({ revision, ...result, frameHtml, status: "ready" });
+          }
+        },
+        (error: unknown) => {
+          if (!cancelled && session.isCurrentRevision(revision)) {
+            setState((current) => ({
+              ...current,
+              revision,
+              status: "error",
+              error: error instanceof Error ? error.message : String(error)
+            }));
+          }
+        }
+      );
+    }, debounceMs);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [debounceMs, embedScript, renderOptions, renderSource, session, snapshot.revision, snapshot.source, snapshot.document, setState]);
+}
+
+function currentPreviewProjection(frameDocument: Document | null, state: PreviewRenderState, session: EditorSession): ProjectPreviewSheet | undefined {
+  const frameRevision = frameDocument?.querySelector("[data-cello-host-views]")?.getAttribute("data-cello-preview-revision");
+  return state.status === "ready" && frameRevision === String(state.revision) && session.isCurrentRevision(state.revision) ? state.project : undefined;
 }

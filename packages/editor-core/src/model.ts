@@ -1,4 +1,5 @@
-import { CELLO_TONE_NAMES } from "../../core/src/internal.js";
+import { CELLO_TONE_NAMES } from "../../core/src/shared/display.js";
+import type { DocumentSummary } from "../../core/src/shared/types.js";
 import type {
   AliasDeclaration,
   CelloCellSourceLocation,
@@ -12,13 +13,15 @@ import type {
   SheetLayout,
   SheetView,
   ViewColumnRule
-} from "../../core/src/internal.js";
+} from "../../core/src/shared/types.js";
 
 export interface EditorCell {
   /** Typed value from a foreign table. Its raw text never carries Cello syntax. */
   literalValue?: string | number | boolean | null;
   raw: string;
   modifiers: Modifier[];
+  /** Canonical native merge geometry, omitted for ordinary cells. */
+  span?: { hidden: boolean; colspan: number; rowspan: number };
 }
 
 export interface EditorRow {
@@ -35,6 +38,9 @@ export interface EditorSheet {
   rows: EditorRow[];
   defaults: EditorCell[];
   views: SheetView[];
+  /** Native sheet metadata; absent only on empty presentation placeholders. */
+  hasMerges?: boolean;
+  hasVerticalMerges?: boolean;
 }
 
 export interface SheetTableViewState {
@@ -66,6 +72,9 @@ export type EditorDiagnostic = Diagnostic & {
 
 export interface EditorDocument {
   source: string;
+  /** Retained metadata; full projection is materialized only for legacy consumers. */
+  summary?: DocumentSummary;
+  cachedProjection?: () => EditorWorkbook | undefined;
   workbook: EditorWorkbook;
   sourceMap: EditorSourceMap;
   diagnostics: EditorDiagnostic[];
@@ -98,12 +107,6 @@ export interface CellAddress {
   sheetIndex: number;
   rowIndex: number;
   colIndex: number;
-}
-
-export interface HeaderRowResolution {
-  headerRowIndex: number;
-  rowOffset: number;
-  workbook: EditorWorkbook;
 }
 
 export type ModifierScope = "cell" | "row" | "column";

@@ -1,4 +1,5 @@
-import type { CreateEditorWorkbookOptions, EditorCommandFailure, EditorDocument, EditorSession } from "../../editor-core/src/internal.js";
+import type { EditorCommandFailure, EditorDocument } from "../../editor-core/src/model.js";
+import type { EditorSession } from "../../editor-core/src/session-model.js";
 
 export interface CelloVisualEditorLabels {
   bold: string;
@@ -67,31 +68,16 @@ export interface CelloVisualEditorLabels {
 }
 
 interface CelloVisualEditorBaseProps {
-  baseDir?: CreateEditorWorkbookOptions["baseDir"];
   className?: string;
   labels?: Partial<CelloVisualEditorLabels>;
   onRequestSourceView?: () => void;
   onCommandFailure?: (failure: EditorCommandFailure) => void;
   onDiagnosticsChange?: (diagnostics: EditorDocument["diagnostics"]) => void;
-  readExternalSource?: CreateEditorWorkbookOptions["readExternalSource"];
-  sourceLayout?: CreateEditorWorkbookOptions["sourceLayout"];
-  strict?: CreateEditorWorkbookOptions["strict"];
-}
-
-export interface ControlledCelloVisualEditorProps extends CelloVisualEditorBaseProps {
-  source: string;
-  onSourceChange: (source: string) => void;
-  activeSheetName?: string;
-  onActiveSheetChange?: (sheetName: string) => void;
-  session?: never;
 }
 
 export interface SessionCelloVisualEditorProps extends CelloVisualEditorBaseProps {
   session: EditorSession;
   onActiveSheetChange?: (sheetName: string) => void;
-  source?: never;
-  onSourceChange?: never;
-  activeSheetName?: never;
 }
 
-export type CelloVisualEditorProps = ControlledCelloVisualEditorProps | SessionCelloVisualEditorProps;
+export type CelloVisualEditorProps = SessionCelloVisualEditorProps;

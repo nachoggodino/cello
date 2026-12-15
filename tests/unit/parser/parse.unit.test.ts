@@ -1,7 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { parse, parseDocument } from "../../../packages/core/src/parser/parse.js";
+import { parse, parseDocument } from "../../native-core.js";
 
 describe("parse (unit-focused edge cases)", () => {
+  it("preserves UTF-8 text, JSON control escapes and signed zero across the ABI", () => {
+    const source = '@sheet Data [json]\n[{"text":"😀\\t\\n\\u0000\\"\\\\é","zero":-0,"tiny":1e-300,"large":1e300}]';
+    const document = parseDocument(source);
+    expect(document.source).toBe(source);
+    const cells = document.workbook.sheets[0]?.rows[1]?.cells;
+    expect(cells?.map((cell) => cell.value)).toEqual(['😀\t\n\u0000"\\é', -0, 1e-300, 1e300]);
+    expect(Object.is(cells?.[1]?.value, -0)).toBe(true);
+  });
+
+  it("keeps the workbook-only projection identical with explicit external capabilities and policy", () => {
+    const source = "@sheet Data [csv]\n-> data.csv";
+    const options = { readExternalSource: () => 'name,count\nAda,42\n"Smith, Jane",7', externalLimits: { maxRows: 10 } };
+    expect(parse(source, options)).toEqual(parseDocument(source, options).workbook);
+    expect(parse(source, options).sheets[0]?.rows[2]?.cells.map((cell) => cell.value)).toEqual(["Smith, Jane", 7]);
+    expect(parse(source, { ...options, externalLimits: { maxRows: 1 } }).diagnostics).toEqual(
+      parseDocument(source, { ...options, externalLimits: { maxRows: 1 } }).workbook.diagnostics
+    );
+  });
+
   it("reports every duplicate sheet and same-namespace alias declaration", () => {
     const ast = parse(["@tone note [bold]", "@tone note [italic]", "@width note [width:large]", "@sheet Sales", "| 1 |", "@sheet Sales", "| 2 |"].join("\n"));
 
