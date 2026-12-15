@@ -158,7 +158,7 @@ export function PreviewPane({
           <CelloHtmlPreview
             {...previewProps}
             className={["playgroundHtmlPreview", previewProps?.className].filter(Boolean).join(" ")}
-            debounceMs={previewProps?.debounceMs ?? 400}
+            debounceMs={previewProps?.debounceMs ?? 0}
             iframeTitle={previewProps?.iframeTitle ?? "Rendered Cello workbook"}
             onFrameLoad={(frame) => {
               onFrameLoad(frame);

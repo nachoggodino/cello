@@ -126,7 +126,7 @@ export function App({ session, initialState }: { session: EditorSession; initial
 
       <main className="playgroundMain">
         {page === "home" ? <Landing onOpenFile={(file) => void openFile(file)} error={fileError} /> : (
-          <CelloWorkbench session={session} fileName={localFileName ?? getExample(selectedExampleId).fileName} activeView={view} onActiveViewChange={setView} />
+          <CelloWorkbench session={session} fileName={localFileName ?? getExample(selectedExampleId).fileName} activeView={view} onActiveViewChange={setView} htmlPreviewProps={{ debounceMs: 400 }} />
         )}
         {syntaxOpen && (
           <aside className="syntaxPanel open mobileVisible" aria-label="Syntax reference">

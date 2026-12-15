@@ -95,9 +95,11 @@ history. Parse options such as `baseDir`, `strict`, and `readExternalSource` are
 configured once on the session and reused by both visual evaluation and preview
 rendering.
 
-The repository playground intentionally composes the three public views directly over
-one session because it uses a side-by-side source/preview layout on desktop. It does not
-maintain a second editor model, renderer hook, or mode synchronization layer.
+The repository playground uses the shared `CelloWorkbench` with four modes: source,
+source plus preview, preview, and visual. The workbench owns the resizable split,
+format/collapse actions, copy and download actions, and diagnostics. Hosts supply a
+session and optional `fileName`; navigation and file-opening policy remain host concerns.
+The stylesheet includes the shared workbench theme, independent of playground CSS.
 
 All visual editor integrations use a session. Subscribe to its source revisions for
 host persistence; there is no separate controlled-source editing engine.

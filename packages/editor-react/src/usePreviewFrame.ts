@@ -49,7 +49,7 @@ function resizePreviewFrame(frame: HTMLIFrameElement, mobileVisible: boolean): v
   if (!documentElement || !body) {
     return;
   }
-  const mobile = mobileVisible && window.matchMedia(`(max-width: ${mobileBreakpointPx}px)`).matches;
+  const mobile = mobileVisible && typeof window.matchMedia === "function" && window.matchMedia(`(max-width: ${mobileBreakpointPx}px)`).matches;
   documentElement.style.overflowY = mobile ? "hidden" : "";
   body.style.overflowY = mobile ? "hidden" : "";
   frame.style.height = mobile ? `${getDocumentHeight(documentElement, body)}px` : "";
