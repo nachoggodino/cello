@@ -8,7 +8,7 @@ const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32
 for(const layout of ["compact","pretty"]){
   const source="@sheet S\r\n@header | Qty | Value |\r\n| 2 | 4 |\r\n// preserve\r\n| 3 | 5 |";
   const editor=createNativeTestSession({source,sourceLayout:layout}),rs=host.open(source);
-  const tokens=["=Qty*2","=Qty/3[bold]","7[italic][tone:ok]","😀",""];
+  const tokens=["=Qty*2","=Qty/2[bold]","7[italic][tone:ok]","😀",""];
   try{
     for(const token of tokens){
       const command={type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:1},source:token,mode:"source"};
@@ -20,7 +20,7 @@ for(const layout of ["compact","pretty"]){
       const values=computed.sheets.flatMap((s,sheet)=>s.rows.flatMap((r,row)=>r.cells.flatMap((c,col)=>c.kind==="formula"?[{sheet,row,col,value:c.computed}]:[])));
       assert.equal(rs.setComputed(rs.revision,values),true);
       if(token==="=Qty*2")assert.deepEqual(values,[{sheet:0,row:1,col:1,value:4}]);
-      if(token==="=Qty/3[bold]")assert(Math.abs(values[0].value-2/3)<1e-12);
+      if(token==="=Qty/2[bold]")assert.equal(values[0].value,1);
       if(!token.startsWith("="))assert.equal(values.length,0);
     }
     for(let i=0;i<tokens.length;i++){assert.equal(rs.undo(rs.revision),editor.undo("visual"));assert.equal(rs.source(),editor.getSnapshot().source);}

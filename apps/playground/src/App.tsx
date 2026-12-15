@@ -49,6 +49,7 @@ export function createPlaygroundSession(backend: RustCommandBackend, initialStat
               return source;
             },
             tryCommand: (...args: Parameters<RustCommandBackend["tryCommand"]>) => backend.tryCommand(...args),
+            commandFailure: () => backend.commandFailure(),
             tryFormat: (...args: Parameters<RustCommandBackend["tryFormat"]>) => {
               const source = backend.tryFormat(...args);
               if (source !== undefined) window.dispatchEvent(new Event("cello:rust-format"));
