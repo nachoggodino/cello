@@ -37,6 +37,15 @@ jobs:
         run: |
           npm run build:reference
           mkdir -p rust-experiment-results
+      - name: Freeze reference fixtures before deleting the TypeScript parser
+        run: |
+          mkdir -p reference-capture
+          git archive --format=zip --output=reference-capture/source.zip HEAD
+          node tests/performance/freeze-reference.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reference-capture
+          path: reference-capture/
       - run: cargo test --locked --manifest-path packages/core-rust/Cargo.toml
       - run: cargo build --release --locked --manifest-path packages/core-rust/Cargo.toml
       - name: Semantic AST differential tests and parsing benchmarks
