@@ -2,6 +2,15 @@ import { describe, expect, it } from "vitest";
 import { parse, parseDocument } from "../../native-core.js";
 
 describe("parse (unit-focused edge cases)", () => {
+  it("preserves UTF-8 text, JSON control escapes and signed zero across the ABI", () => {
+    const source = '@sheet Data [json]\n[{"text":"😀\\t\\n\\u0000\\\"\\\\é","zero":-0,"tiny":1e-300,"large":1e300}]';
+    const document = parseDocument(source);
+    expect(document.source).toBe(source);
+    const cells = document.workbook.sheets[0]?.rows[1]?.cells;
+    expect(cells?.map(cell => cell.value)).toEqual(['😀\t\n\u0000"\\é', -0, 1e-300, 1e300]);
+    expect(Object.is(cells?.[1]?.value, -0)).toBe(true);
+  });
+
   it("reports every duplicate sheet and same-namespace alias declaration", () => {
     const ast = parse(["@tone note [bold]", "@tone note [italic]", "@width note [width:large]", "@sheet Sales", "| 1 |", "@sheet Sales", "| 2 |"].join("\n"));
 

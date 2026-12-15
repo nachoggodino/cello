@@ -790,15 +790,37 @@ fn identity_groups(keys: impl Iterator<Item = String>) -> Vec<Vec<usize>> {
 
 pub(crate) fn string(out: &mut String, s: &str) {
     out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            c if c <= '\u{001f}' => write!(out, "\\u{:04x}", c as u32).unwrap(),
-            c => out.push(c),
+    // Most cells contain no JSON escapes. Append complete UTF-8 runs instead
+    // of decoding and re-encoding every scalar character.
+    let mut start=0;
+    for (i,b) in s.bytes().enumerate(){
+        if b!=b'"' && b!=b'\\' && b>=0x20{continue;}
+        out.push_str(&s[start..i]);
+        match b{
+            b'"'=>out.push_str("\\\""),
+            b'\\'=>out.push_str("\\\\"),
+            _=>{
+                const HEX:&[u8;16]=b"0123456789abcdef";
+                out.push_str("\\u00");
+                out.push(HEX[(b>>4) as usize] as char);
+                out.push(HEX[(b&15) as usize] as char);
+            }
         }
+        start=i+1;
     }
+    out.push_str(&s[start..]);
     out.push('"');
+}
+
+/// Allocation-free decimal encoding for the hot row/cell JSON path.
+fn decimal(out:&mut String,mut n:usize){
+    let mut buf=[0u8;20];
+    let mut i=buf.len();
+    loop{
+        i-=1;buf[i]=b'0'+(n%10) as u8;n/=10;
+        if n==0{break;}
+    }
+    out.push_str(std::str::from_utf8(&buf[i..]).expect("ASCII digits"));
 }
 
 fn array<T>(out: &mut String, values: &[T], mut emit: impl FnMut(&mut String, usize, &T)) {
@@ -910,16 +932,27 @@ impl Workbook<'_> {
 
     /// Canonical host JSON contract; not part of the timed parser.
     pub fn json(&self) -> String {
-        let mut out = String::from(r#"{"version":"1.0","aliases":"#);
-        self.write_aliases(&mut out);
+        let mut out = String::with_capacity(self.json_capacity());
+        self.write_json(&mut out);
+        out
+    }
+
+    pub(crate) fn json_capacity(&self)->usize{
+        self.cell_count().saturating_mul(112).min(8*1024*1024)
+    }
+
+    /// Write directly into the enclosing document buffer. Do not construct
+    /// and then copy a second full workbook-sized String.
+    pub(crate) fn write_json(&self,out:&mut String){
+        out.push_str(r#"{"version":"1.0","aliases":"#);
+        self.write_aliases(out);
         out.push_str(r#","diagnostics":"#);
-        self.write_diagnostics(&mut out);
+        self.write_diagnostics(out);
         out.push_str(r#","sheets":"#);
-        array(&mut out, &self.sheets, |out, i, _| {
+        array(out, &self.sheets, |out, i, _| {
             self.write_sheet_json(out,i,false,|out|self.append_sheet_rows(out,i,0,0,0,false));
         });
         out.push('}');
-        out
     }
 
     fn write_aliases(&self,out:&mut String){
@@ -1104,14 +1137,19 @@ impl Workbook<'_> {
 }
 
 fn write_cell_json(out:&mut String,cell:&Cell<'_>,row:usize,col:usize,calculation:bool,visual:bool){
-        write!(out, r#"{{"row":{},"col":{}"#, row, col).unwrap();
+        out.push_str(r#"{"row":"#);decimal(out,row);
+        out.push_str(r#","col":"#);decimal(out,col);
         if !calculation { out.push_str(r#","raw":"#); string(out, &cell.raw); }
-        out.push_str(r#","kind":"#); string(out, cell.kind);
-        out.push_str(r#","inferredType":"#); string(out, cell.inferred);
+        // Both fields are compile-time ASCII enum tokens.
+        out.push_str(r#","kind":""#);out.push_str(cell.kind);
+        out.push_str(r#"","inferredType":""#);out.push_str(cell.inferred);out.push('"');
         out.push_str(r#","value":"#);
         match &cell.value {
             Value::Text(s) => string(out, s),
-            Value::Number(n) => write!(out, "{n}").unwrap(),
+            Value::Number(n) => {
+                if *n==0.0 && n.is_sign_negative(){out.push_str("-0");}
+                else{out.push_str(ryu_js::Buffer::new().format(*n));}
+            },
             Value::Boolean(b) => write!(out, "{b}").unwrap(),
             Value::Null => out.push_str("null"),
         }
@@ -1123,7 +1161,10 @@ fn write_cell_json(out:&mut String,cell:&Cell<'_>,row:usize,col:usize,calculatio
                 array(out, &cell.formula_headers, |out, _, h| string(out, h));
             }
         }
-        if !calculation { write!(out, r#","colspan":{},"rowspan":{}"#, cell.colspan, cell.rowspan).unwrap(); }
+        if !calculation {
+            if cell.colspan==1 && cell.rowspan==1{out.push_str(r#","colspan":1,"rowspan":1"#);}
+            else{out.push_str(r#","colspan":"#);decimal(out,cell.colspan);out.push_str(r#","rowspan":"#);decimal(out,cell.rowspan);}
+        }
         // Visual consumers need the lexical content, not a second parse of raw.
         // Formulas already expose their canonical content in the formula field.
         if visual && cell.formula.is_none() && !cell.modifiers.is_empty(){

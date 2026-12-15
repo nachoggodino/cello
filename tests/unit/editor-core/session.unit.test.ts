@@ -3,8 +3,29 @@ import { createTestSession as createEditorSession } from "../../native-editor.js
 import { evaluateNativeSemanticWorkbook } from "../../../packages/editor-core/src/semantic-evaluation.js";
 import { createRustCommandBackend } from "../../../packages/editor-core/src/rust-backend.js";
 import { host } from "../../native-core.js";
+import { readFileSync } from "node:fs";
+import { createEditorRuntime } from "../../../packages/editor-core/src/public.js";
 
 describe("editor session", () => {
+  it("isolates public runtime sessions and disposes failed construction", async () => {
+    const bytes = readFileSync("dist/core/src/cello-core.wasm");
+    const runtime = await createEditorRuntime(bytes);
+    const first = runtime.createEditorSession({ source: "@sheet S\n|1|" });
+    const second = runtime.createEditorSession({ source: "@sheet S\n|2|" });
+    try {
+      expect(first.session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, mode: "source", source: "3" }).ok).toBe(true);
+      expect(second.session.getSnapshot().source).toBe("@sheet S\n|2|");
+      first.dispose();
+      expect(second.session.execute({ type: "add-row", sheetIndex: 0 }).ok).toBe(true);
+      expect(() => runtime.createEditorSession({ source: "@sheet S\n|1|\n@sheet S\n|2|", strict: true })).toThrow();
+      expect(second.session.undo("visual")).toBe(true);
+      expect(second.session.getSnapshot().source).toBe("@sheet S\n|2|");
+    } finally {
+      first.dispose();
+      second.dispose();
+    }
+  });
+
   it("does not revive disposed native document or history handles", () => {
     const source = "@sheet S\n|1|";
     const backend = createRustCommandBackend(host);

@@ -251,9 +251,10 @@ impl Document<'_> {
     pub(crate) fn write_sheet_summary(&self,out:&mut String,index:usize){self.workbook.write_sheet_summary(out,index);}
     pub(crate) fn requires_evaluation_host(&self)->bool{self.workbook.requires_evaluation_host()}
     pub fn json(&self) -> String {
-        let mut out = String::from(r#"{"source":"#);
+        let mut out = String::with_capacity(self.workbook.json_capacity());
+        out.push_str(r#"{"source":"#);
         string(&mut out, self.source);
-        out.push_str(r#","workbook":"#); out.push_str(&self.workbook.json());
+        out.push_str(r#","workbook":"#);self.workbook.write_json(&mut out);
         out.push_str(r#","sourceMap":{"sheets":["#);
         for i in 0..self.sheets.len(){
             if i>0{out.push(',');}
