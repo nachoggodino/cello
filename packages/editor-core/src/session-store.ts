@@ -156,7 +156,7 @@ export class EditorSessionStore implements EditorSession {
   format(layout: CelloSourceLayout): EditorCommandResult {
     const document = this.#snapshot.document;
     const source = this.backend.tryFormat(document.source, layout);
-    if (source === undefined) return { ok: false, reason: "unsupported-source-region", message: "The native engine could not format this source.", document };
+    if (source === undefined) return { ok: false, reason: "postcondition-failed", message: "Formatting changed workbook semantics, so the source change was discarded.", document };
     const result: EditorCommandResult = { ok: true, source, document: source === document.source ? document : this.#createDocument(source, true) };
     this.#documentOptions.sourceLayout = layout;
     if (result.source === this.#snapshot.source) {

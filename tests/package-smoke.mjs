@@ -144,7 +144,7 @@ const customEditor=editorRuntime.createEditorSession({source:"| 1 |",anonymousSh
 try{
   const {session:editor}=customEditor;
   assert.equal(editor.getSnapshot().document.summary.sheets[0].name,"Custom");
-  assert.equal(editor.getSemanticWorkbook(0).sheets[0].name,"Custom");
+  assert.equal(editor.getSnapshot().document.workbook.sheets[0].name,"Custom");
   assert.equal(editor.execute({type:"update-cell",address:{sheetIndex:0,rowIndex:0,colIndex:0},source:"2",mode:"content"}).ok,true);
   assert.equal(editor.getSnapshot().document.summary.sheets[0].name,"Custom");
   assert.equal(editor.undo("visual"),true);
@@ -164,7 +164,7 @@ try{
   assert.equal(first.document.summary.hasExternalSources,true);
   assert.equal(first.document.workbook.sheets[0].externalSource.status,"loaded");
   assert.equal(first.document.workbook.sheets[0].rows[1].cells[0].raw,"3");
-  assert.equal(editor.getSemanticWorkbook(first.revision).sheets[0].rows[1].cells[0].value,3);
+  assert.equal(first.document.workbook.sheets[0].rows[1].cells[0].literalValue,3);
   assert.ok(editor.renderBody(first.source,{},false,false).includes("3"));
   assert.equal(editorReads,1);
   externalAmount=8;
