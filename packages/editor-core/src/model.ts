@@ -104,12 +104,6 @@ export interface CellAddress {
   colIndex: number;
 }
 
-export interface HeaderRowResolution {
-  headerRowIndex: number;
-  rowOffset: number;
-  workbook: EditorWorkbook;
-}
-
 export type ModifierScope = "cell" | "row" | "column";
 export type ToggleModifierKey = "bold" | "italic" | "strike";
 export type ColorModifierKey = "bg" | "color";

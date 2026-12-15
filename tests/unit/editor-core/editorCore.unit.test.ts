@@ -171,6 +171,19 @@ describe("editor core", () => {
     expect(isMergeToken("^")).toBe(true);
   });
 
+  it("projects lexical content and defaults from Rust without reinterpreting tokens", () => {
+    const source = '@sheet S\n@header |Name|Amount|\n@defaults |"pending" [italic]|=1+2[bold]|\n|"001" [color:red] [bold]|=A1[red]|';
+    const sheet = createEditorWorkbook(source).sheets[0];
+    expect(sheet.defaults).toEqual([
+      { raw: '"pending"', modifiers: [{ raw: "italic", key: "italic" }] },
+      { raw: "=1+2", modifiers: [{ raw: "bold", key: "bold" }] }
+    ]);
+    expect(sheet.rows[1].cells).toEqual([
+      { raw: '"001"', modifiers: [{ raw: "color:red", key: "color", value: "red" }, { raw: "bold", key: "bold" }] },
+      { raw: "=A1", modifiers: [{ raw: "red", key: "red" }] }
+    ]);
+  });
+
   it("writes merge tokens without style modifiers", () => {
     const source = "@sheet Report\n|Ada|5[bold]|\n|Ops|2|";
     const left = createTestSession({ source });

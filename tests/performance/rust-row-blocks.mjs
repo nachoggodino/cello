@@ -171,7 +171,7 @@ for(const source of [
   try {
     const book=full.workbook();
     const meta={aliases:book.aliases,sheets:book.sheets.map(sheet=>({
-      sheet:{...sheet,rows:[]},rowCount:sheet.rows.length,
+      sheet:{...sheet,rows:[]},defaults:sheet.columns.map(()=>({raw:"",modifiers:[]})),rowCount:sheet.rows.length,
       headerIndices:sheet.rows.flatMap((row,i)=>row.kind==="header"?[i]:[]),
       hasMerges:sheet.rows.some(row=>row.cells.some(c=>c.kind.startsWith("merge-"))),
       hasVerticalMerges:sheet.rows.some(row=>row.cells.some(c=>c.kind==="merge-up"))

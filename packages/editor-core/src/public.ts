@@ -17,7 +17,6 @@ export type {
   EditorSourceSpan,
   EditorExternalSource,
   EditorWorkbook,
-  HeaderRowResolution,
   MergeDirection,
   ModifierScope,
   SheetColumnsMode,

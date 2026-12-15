@@ -8,10 +8,10 @@ import type { WasmHost, WasmDocument, WasmCellEdit, WasmComputedCell, WasmHistor
 
 import type { ProjectEditorView, RenderEditorBody } from "./session-model.js";
 import type { DescribeEditorDocument } from "./document-projection.js";
-import { createEditorWorkbookFromAst, createEditorWorkbookFromProjection } from "./workbook.js";
+import { createEditorWorkbookFromProjection } from "./workbook.js";
 import { validateEditorLeaf } from "./validate-leaf.js";
 import { parsePersistedEditorCommand, createPersistedEditorCommand } from "./persisted-command.js";
-import type { RowNode, ParseOptions } from "../../core/src/shared/types.js";
+import type { VisualRowNode, ParseOptions } from "../../core/src/shared/types.js";
 import { checkStrict } from "../../core/src/shared/types.js";
 import { cachedOptions, externalInputs } from "../../core/src/wasm/external-inputs.js";
 import { rejectExternalSource } from "./options.js";
@@ -125,6 +125,17 @@ function executeCommand(session: WasmDocument, command: EditorDocumentCommand, l
   }
 }
 
+function projectWorkbook(read: <T>(query: (handle: WasmDocument) => T) => T) {
+  return createEditorWorkbookFromProjection(
+    read(handle => handle.visualMetadata()),
+    (sheet, count) => read(handle => {
+      const rows: VisualRowNode[] = [];
+      for (let start = 0; start < count; start += 1000) rows.push(...handle.window(sheet, start, Math.min(1000, count - start)));
+      return rows;
+    })
+  );
+}
+
 export function createRustCommandBackend(host: WasmHost, options: ParseOptions = {}): RustCommandBackend {
   let session: WasmDocument | undefined;
   let inputs: readonly WasmExternalInput[] = [];
@@ -215,16 +226,7 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
         return {
           summary,
           materialize: () => isCurrent() ? document.snapshot(revision) : host.parseDocument(source, captured, options),
-          ...(!summary.hasExternalSources ? {
-            materializeWorkbook: () => createEditorWorkbookFromProjection(
-              read(handle => handle.visualMetadata()),
-              (sheet, count) => read(handle => {
-                const rows: RowNode[] = [];
-                for (let start = 0; start < count; start += 1000) rows.push(...handle.window(sheet, start, Math.min(1000, count - start)));
-                return rows;
-              })
-            )
-          } : {})
+          materializeWorkbook: () => projectWorkbook(read)
         };
       } catch { disposeDocument(); return undefined; }
       })();
@@ -313,7 +315,7 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
                 pending.push(...[...leaf.commands].reverse());
                 continue;
               }
-              const workbook = createEditorWorkbookFromAst(candidate.workbook());
+              const workbook = projectWorkbook(query => query(candidate));
               if (validateEditorLeaf(workbook, leaf,host.filterValid) || !supportsCommand(leaf)) return undefined;
               if (leaf.type === "update-default" && leaf.ensureHeader &&
                   !workbook.sheets[leaf.sheetIndex]?.rows.some(row => row.kind === "header")) {

@@ -1,5 +1,5 @@
 /** Shared WASM transport for Cello hosts. Rust owns parsing and document state. */
-import type { DocumentSummary, ParsedCelloDocument, ParseOptions, RowNode, VisualMetadata, ViewColumnRule, WorkbookAst } from "../shared/types.js";
+import type { DocumentSummary, ParsedCelloDocument, ParseOptions, VisualRowNode, VisualMetadata, ViewColumnRule, WorkbookAst } from "../shared/types.js";
 import type { TableViewProjection } from "../shared/table-view-engine.js";
 import type { CalculationDelta, CalculationInput } from "../evaluator/calculation.js";
 
@@ -226,7 +226,7 @@ export async function createWasmHost(bytes: BufferSource) {
       },
       window(sheet: number, start: number, count: number, expected = revision()) {
         live(); requireIndexes(sheet, start, count, expected);
-        return json<RowNode[]>(e.document_window(id, expected, sheet, start, count));
+        return json<VisualRowNode[]>(e.document_window(id, expected, sheet, start, count));
       },
       replace(expected: number, source: string) { return mutateText(e.document_replace, source, [expected]); },
       setSource(expected: number, source: string, recording: "push" | "merge" = "push", group?: string) {

@@ -150,10 +150,18 @@ export interface Diagnostic {
 }
 
 /** Small revision-bound semantic projection for session navigation and diagnostics. */
+/** Canonical lexical cell content for the visual editor. */
+export interface VisualCellContent {
+  raw: string;
+  modifiers: Modifier[];
+}
+export interface VisualRowNode extends RowNode {
+  cells: Array<CellNode & { content?: string }>;
+}
 /** Revision-bound visual sheet descriptors; row cells are fetched separately. */
 export interface VisualMetadata {
   aliases: AliasDeclaration[];
-  sheets: Array<{ sheet: SheetNode; rowCount: number; headerIndices: number[]; hasMerges: boolean; hasVerticalMerges: boolean }>;
+  sheets: Array<{ sheet: SheetNode; defaults: VisualCellContent[]; rowCount: number; headerIndices: number[]; hasMerges: boolean; hasVerticalMerges: boolean }>;
 }
 
 export interface DocumentSummary {

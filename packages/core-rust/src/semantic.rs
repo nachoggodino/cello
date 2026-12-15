@@ -953,6 +953,15 @@ impl Workbook<'_> {
         let vertical=sheet.rows.iter().flat_map(|r|&r.cells).any(|c|c.kind=="merge-up");
         write!(out,r#"],"hasMerges":{merged},"hasVerticalMerges":{vertical},"sheet":"#).unwrap();
         self.write_sheet_json(out,index,false,|_|{});
+        out.push_str(r#","defaults":"#);
+        array(out,&sheet.columns,|out,_,column|{
+            let raw=column.default.unwrap_or("");
+            let (base,mods)=trailing(raw,raw.starts_with('='));
+            out.push_str(r#"{"raw":"#);string(out,base);
+            out.push_str(r#","modifiers":"#);
+            modifiers(out,if matches!(base,"<"|"^"){&[]}else{&mods});
+            out.push('}');
+        });
         out.push('}');
     }
 
@@ -1072,15 +1081,15 @@ impl Workbook<'_> {
 
     pub(crate) fn write_calculation_cell(&self,out:&mut String,sheet:usize,row:usize,col:usize,global_row:usize)->Option<()>{
         let cell=self.sheets.get(sheet)?.rows.get(row)?.cells.get(col)?;
-        write_cell_json(out,cell,global_row+1,col+1,true);
+        write_cell_json(out,cell,global_row+1,col+1,true,false);
         Some(())
     }
 
     pub(crate) fn append_sheet_rows(&self,out:&mut String,index:usize,start:usize,row_offset:usize,line_offset:usize,calculation:bool){
-        self.append_rows_range(out,index,start,usize::MAX,row_offset,line_offset,calculation);
+        self.append_rows_range(out,index,start,usize::MAX,row_offset,line_offset,calculation,false);
     }
 
-    fn append_rows_range(&self,out:&mut String,index:usize,start:usize,count:usize,row_offset:usize,line_offset:usize,calculation:bool){
+    fn append_rows_range(&self,out:&mut String,index:usize,start:usize,count:usize,row_offset:usize,line_offset:usize,calculation:bool,visual:bool){
         for (r,row) in self.sheets[index].rows.iter().enumerate().skip(start).take(count){
             if !out.ends_with('['){out.push(',');}
                 write!(out, r#"{{"index":{},"sourceLine":{},"kind":"#, r + 1 + row_offset, row.line + line_offset).unwrap();
@@ -1088,14 +1097,14 @@ impl Workbook<'_> {
                 if !calculation { out.push_str(r#","modifiers":"#); modifiers(out, &row.modifiers); }
                 out.push_str(r#","cells":"#);
                 array(out, &row.cells, |out, c, cell| {
-                    write_cell_json(out,cell,r+1+row_offset,c+1,calculation);
+                    write_cell_json(out,cell,r+1+row_offset,c+1,calculation,visual&&!row.header&&matches!(&self.sheets[index].format,Format::Native));
                 });
                 out.push('}');
         }
     }
 }
 
-fn write_cell_json(out:&mut String,cell:&Cell<'_>,row:usize,col:usize,calculation:bool){
+fn write_cell_json(out:&mut String,cell:&Cell<'_>,row:usize,col:usize,calculation:bool,visual:bool){
         write!(out, r#"{{"row":{},"col":{}"#, row, col).unwrap();
         if !calculation { out.push_str(r#","raw":"#); string(out, &cell.raw); }
         out.push_str(r#","kind":"#); string(out, cell.kind);
@@ -1116,6 +1125,11 @@ fn write_cell_json(out:&mut String,cell:&Cell<'_>,row:usize,col:usize,calculatio
             }
         }
         if !calculation { write!(out, r#","colspan":{},"rowspan":{}"#, cell.colspan, cell.rowspan).unwrap(); }
+        // Visual consumers need the lexical content, not a second parse of raw.
+        // Formulas already expose their canonical content in the formula field.
+        if visual && cell.formula.is_none() && !cell.modifiers.is_empty(){
+            out.push_str(r#","content":"#);string(out,trailing(&cell.raw,false).0);
+        }
         out.push('}');
 }
 
@@ -1651,7 +1665,7 @@ impl Workbook<'_> {
 
     pub(crate) fn append_window_rows(&self,out:&mut String,sheet:usize,start:usize,count:usize,row_offset:usize,line_offset:usize)->Option<()>{
         if start>self.sheets.get(sheet)?.rows.len()||count>1000{return None;}
-        self.append_rows_range(out,sheet,start,count,row_offset,line_offset,false);
+        self.append_rows_range(out,sheet,start,count,row_offset,line_offset,false,true);
         Some(())
     }
 }

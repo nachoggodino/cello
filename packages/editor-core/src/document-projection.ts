@@ -3,45 +3,46 @@ import type { ParsedCelloDocument, DocumentSummary } from "../../core/src/shared
 import type { EditorDiagnostic, EditorDocument, EditorSheetSourceLocation, EditorWorkbook } from "./model.js";
 import { DEFAULT_SHEET_NAME } from "./options.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
-import { createEditorWorkbookFromAst } from "./workbook.js";
 
 function createImplicitSheetLocation(): EditorSheetSourceLocation {
   return {sheetSpan:{start:0,end:0},rows:[],views:[],externalSources:[],editable:true,format:{kind:"cello"}};
 }
 
-/** Temporary cutover seam: the Rust host can supply a canonical parsed document. */
-export type ParseEditorDocument = (source: string) => ParsedCelloDocument | undefined;
-
 export type DescribeEditorDocument = (source: string, retainInputs?: boolean) => {
   summary: DocumentSummary;
   materialize(): ParsedCelloDocument;
-  materializeWorkbook?(): EditorWorkbook;
+  materializeWorkbook(): EditorWorkbook;
 } | undefined;
 
 export function createNativeDocument(source: string, options: CreateEditorWorkbookOptions, describe: DescribeEditorDocument, projection?: EditorWorkbook, retainInputs?: boolean): EditorDocument {
   const retained=describe(source,retainInputs);
   if (!retained) throw new Error("Native document unavailable.");
   const {summary,materialize}=retained;
-  if (summary.hasExternalSources) return {...projectParsedDocument(source,materialize(),options),summary};
+  let parsed: ParsedCelloDocument | undefined;
+  const load=()=>{
+    parsed ??= materialize();
+    if(parsed.source!==source) throw new Error("Native document unavailable.");
+    return parsed;
+  };
+  const sourceMap=()=> {
+    const map=load().sourceMap;
+    return map.sheets.length ? map : { sheets: [createImplicitSheetLocation()] };
+  };
+  if (summary.hasExternalSources) {
+    const map=sourceMap();
+    const diagnostics=collectEditorDiagnostics(load().workbook.diagnostics,map.sheets,options.readExternalSource !== undefined);
+    const workbook=retained.materializeWorkbook();
+    applyExternalSourceMetadata(workbook,map.sheets,options.readExternalSource !== undefined);
+    return {source,summary,workbook,sourceMap:map,diagnostics};
+  }
   if (!summary.sheets.length) summary.sheets.push({name:options.anonymousSheetName ?? DEFAULT_SHEET_NAME,views:[]});
-  let full: EditorDocument | undefined;
-  const load=()=>full ??= projectParsedDocument(source,materialize(),options);
   const document:EditorDocument={
     source,summary,diagnostics:summary.diagnostics,
-    cachedProjection:()=>projection ?? full?.workbook,
-    get workbook(){return projection ??= retained.materializeWorkbook?.() ?? load().workbook;},
-    get sourceMap(){return load().sourceMap;}
+    cachedProjection:()=>projection,
+    get workbook(){return projection ??= retained.materializeWorkbook();},
+    get sourceMap(){return sourceMap();}
   };
   return Object.defineProperties(document,{workbook:{enumerable:false},sourceMap:{enumerable:false}});
-}
-
-export function projectParsedDocument(source:string,parsed:ParsedCelloDocument,options:CreateEditorWorkbookOptions):EditorDocument {
-  if(parsed.source!==source) throw new Error("Native document unavailable.");
-  const sourceMap = parsed.sourceMap.sheets.length > 0 ? parsed.sourceMap : { sheets: [createImplicitSheetLocation()] };
-  const diagnostics = collectEditorDiagnostics(parsed.workbook.diagnostics, sourceMap.sheets, options.readExternalSource !== undefined);
-  const workbook = createEditorWorkbookFromAst(parsed.workbook);
-  applyExternalSourceMetadata(workbook, sourceMap.sheets, options.readExternalSource !== undefined);
-  return { source, workbook, sourceMap, diagnostics };
 }
 
 function collectEditorDiagnostics(
