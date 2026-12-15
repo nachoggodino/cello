@@ -1,6 +1,5 @@
 import { evaluateCalculation } from "../../core/src/evaluator/native.js";
 import type { CalculationInput, CalculationWorkbook } from "../../core/src/evaluator/calculation.js";
-import type { WorkbookAst } from "../../core/src/shared/types.js";
 import type { CellAddress, ComputedCellValues } from "./model.js";
 import type { SemanticEvaluation } from "./session-model.js";
 
@@ -8,8 +7,7 @@ export function getCellAddressKey(address: CellAddress): string {
   return `${address.sheetIndex}:${address.rowIndex}:${address.colIndex}`;
 }
 
-export async function evaluateNativeSemanticWorkbook(input: WorkbookAst | CalculationInput): Promise<SemanticEvaluation> {
-  if (!("ambiguous" in input)) throw new Error("Native calculation input required.");
+export async function evaluateNativeSemanticWorkbook(input: CalculationInput): Promise<SemanticEvaluation> {
   const evaluated = await evaluateCalculation(input);
   return {
     values: computedCellValues(evaluated),

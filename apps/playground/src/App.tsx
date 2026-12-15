@@ -82,11 +82,6 @@ export function createPlaygroundSession(backend: RustCommandBackend, initialStat
               if (input) window.dispatchEvent(new Event("cello:rust-calculation"));
               return input;
             },
-            tryWorkbook: (source: string) => {
-              const workbook = backend.tryWorkbook(source);
-              if (workbook) window.dispatchEvent(new Event("cello:rust-workbook"));
-              return workbook;
-            },
             tryProject: (...args: Parameters<RustCommandBackend["tryProject"]>) => {
               const projection = backend.tryProject(...args);
               if (projection) window.dispatchEvent(new Event("cello:rust-projection"));

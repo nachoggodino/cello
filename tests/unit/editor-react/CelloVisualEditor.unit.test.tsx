@@ -93,10 +93,10 @@ describe("CelloVisualEditor", () => {
     expect(screenButton("Delete sheet").disabled).toBe(true);
 
     clickButton("New sheet");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada|\n\n@sheet Sheet2");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| Ada |\n\n@sheet Sheet2");
 
     clickButton("Delete sheet");
-    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada|");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n| Ada |");
   });
 
   it("adds rows and columns within explicit table bounds", async () => {

@@ -1,7 +1,7 @@
-// Host adapter for native document operations; UI state and the remaining
-// cutover fallbacks are owned by editor-core.
+// Host adapter for native document operations. The document semantics
+// remain in Rust; the host manages WASM ownership and external capabilities.
 import type { EditorDocumentCommand } from "./document-command-model.js";
-import type { ParsedCelloDocument, WorkbookAst } from "../../core/src/shared/types.js";
+import type { ParsedCelloDocument } from "../../core/src/shared/types.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import { bindCalculation, closeCalculationOwner, createCalculationOwner } from "../../core/src/evaluator/calculation-owner.js";
 import type { WasmHost, WasmDocument, WasmCellEdit, WasmComputedCell, WasmHistory, WasmExternalInput } from "../../core/src/wasm/host.js";
@@ -23,7 +23,6 @@ export interface RustCommandBackend {
   tryParse(source: string): ParsedCelloDocument | undefined;
   tryDescribe: DescribeEditorDocument;
   tryFormat(source: string, layout: Layout): string | undefined;
-  tryWorkbook(source: string): WorkbookAst | undefined;
   tryCalculation(source: string): CalculationInput | undefined;
   tryProject: ProjectEditorView;
   tryRender: RenderEditorBody;
@@ -254,10 +253,6 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
         });
         return bindCalculation(document.calculation(), calculationOwner, revision);
       } catch { disposeDocument(); return undefined; }
-    },
-    tryWorkbook(source) {
-      try { return synchronize(source)?.workbook(); }
-      catch { disposeDocument(); return undefined; }
     },
     tryProject(source, sheet, rules, computed) {
       try {

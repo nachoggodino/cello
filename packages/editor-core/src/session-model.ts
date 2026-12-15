@@ -1,5 +1,5 @@
 import type { CelloSourceLayout } from "../../core/src/formatter/source-layout.js";
-import type { WorkbookAst, Diagnostic } from "../../core/src/shared/types.js";
+import type { Diagnostic } from "../../core/src/shared/types.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import type { EditorDocumentCommand } from "./document-command-model.js";
 import type { ExperimentalCommandBackend, ProjectEditorView, RenderEditorBody } from "./execute-command.js";
@@ -64,13 +64,11 @@ export interface SemanticEvaluation {
 export interface EditorSession {
   getSnapshot: () => EditorSessionSnapshot;
   getDocumentOptions: () => Readonly<CreateEditorWorkbookOptions>;
-  /** Internal migration boundary for semantic consumers; returns a transient AST. */
-  getSemanticWorkbook?: (revision: number) => WorkbookAst | undefined;
-  getSemanticEvaluation?: (revision: number, evaluate: (ast: WorkbookAst | CalculationInput) => Promise<SemanticEvaluation>) => Promise<SemanticEvaluation> | undefined;
+  /** Revision-scoped calculation projection from the native engine. */
+  getSemanticEvaluation?: (revision: number, evaluate: (input: CalculationInput) => Promise<SemanticEvaluation>) => Promise<SemanticEvaluation> | undefined;
   projectView?: ProjectEditorView;
   filterValid?: (source:string) => boolean;
   renderBody?: RenderEditorBody;
-  refreshBackend?: () => void;
   subscribe: (listener: () => void) => () => void;
   setSource: (source: string, options?: EditorSessionSourceOptions) => EditorSessionSourceResult;
   replaceExternalSource: (source: string) => EditorSessionSnapshot;

@@ -346,7 +346,6 @@ console.log("Sheet insertion/removal handles empty documents, foreign sheets, CR
        tryVerifiedScalar(...args){const result=backend.tryVerifiedScalar(...args);if(result)verified++;return result;},
        tryCommand(...args){complex++;return backend.tryCommand(...args);}
      }});
-     rs.refreshBackend();
      try{
        for(const mode of ["source","raw","content"]){
          const command={type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:0},source:mode==="source"?"9":mode==="raw"?"😀":"",mode};

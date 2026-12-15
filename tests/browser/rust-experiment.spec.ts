@@ -110,10 +110,9 @@ test("the actual playground adapter connects structural and token commands and r
       const invalidPaste = backend.tryCommand(source, { type: "paste-matrix", start: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, matrix: [["5", "^"]] }, "compact") === undefined;
       const parsed = backend.tryParse(source);
       if (!parsed || parsed.source !== source) throw new Error("Missing retained snapshot");
-      const workbook = backend.tryWorkbook(source);
       const incomplete = backend.tryParse("@sheet S\n| 1 | 2");
       const recovered = backend.tryParse(source);
-      return { renamed, column, appended, removed, token, rejected, rawEdited, afterRejected, pasted, filled, cleared, invalidPaste, parsed, workbook, incomplete, recovered };
+      return { renamed, column, appended, removed, token, rejected, rawEdited, afterRejected, pasted, filled, cleared, invalidPaste, parsed, incomplete, recovered };
     } finally {
       backend.dispose();
     }
@@ -134,7 +133,6 @@ test("the actual playground adapter connects structural and token commands and r
   expect(results.filled).toContain("|9|9|");
   expect(results.cleared).toContain("|||");
   expect(results.invalidPaste).toBe(true);
-  expect(results.parsed.workbook).toEqual(results.workbook);
   expect(results.incomplete?.workbook.sheets[0]?.rows[0]?.cells.map((c: { raw: string })=>c.raw)).toEqual(["1","2"]);
   expect(results.recovered).toEqual(results.parsed);
 });
@@ -152,13 +150,9 @@ test("the source session transfers metadata and materializes visual snapshots on
       window.addEventListener("cello:rust-summary", () => {
         document.documentElement.dataset.rustSummaries = String(Number(document.documentElement.dataset.rustSummaries) + 1);
       });
-      document.documentElement.dataset.rustWorkbooks = "0";
       document.documentElement.dataset.rustCalculations = "0";
       window.addEventListener("cello:rust-calculation", () => {
         document.documentElement.dataset.rustCalculations = String(Number(document.documentElement.dataset.rustCalculations) + 1);
-      });
-      window.addEventListener("cello:rust-workbook", () => {
-        document.documentElement.dataset.rustWorkbooks = String(Number(document.documentElement.dataset.rustWorkbooks) + 1);
       });
       window.addEventListener("cello:rust-parse", () => {
         document.documentElement.dataset.rustParses = String(Number(document.documentElement.dataset.rustParses) + 1);
@@ -181,7 +175,6 @@ test("the source session transfers metadata and materializes visual snapshots on
   await expect(body).not.toContainText("1234");
   await expect(body).toContainText("2");
   expect(await count()).toBe(initial);
-  const workbookCount = () => page.locator("html").getAttribute("data-rust-workbooks").then(Number);
   const calculationCount = () => page.locator("html").getAttribute("data-rust-calculations").then(Number);
   await expect.poll(calculationCount).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
@@ -197,12 +190,10 @@ test("the source session transfers metadata and materializes visual snapshots on
   expect(await count(), (await page.locator("html").getAttribute("data-rust-parse-stack")) ?? "unexpected snapshot").toBe(before);
   await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
   await expect(editor).toContainText("|8|2|");
-  const priorWorkbooks = await workbookCount();
   const priorCalculations = await calculationCount();
   await editor.fill("@sheet Native\n@header |A|B|\n|8|=A*2|");
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
   await expect.poll(calculationCount).toBeGreaterThan(priorCalculations);
-  expect(await workbookCount()).toBe(priorWorkbooks);
   await expect(page.getByRole("gridcell", { name: "B2", exact: true })).toContainText("16");
 });
 

@@ -1,7 +1,7 @@
 import { applyWorkbookPatch, createEditorDocument } from "./document.js";
 import { updateCellRaw } from "./commands.js";
 import type { CelloSourceLayout } from "../../core/src/formatter/source-layout.js";
-import type { WorkbookAst, ViewColumnRule } from "../../core/src/shared/types.js";
+import type { ViewColumnRule } from "../../core/src/shared/types.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import type { DescribeEditorDocument, ParseEditorDocument } from "./document-projection.js";
 import type { TableViewProjection } from "../../core/src/shared/table-view-engine.js";
@@ -27,7 +27,6 @@ export interface ExperimentalCommandBackend {
   tryParse?: ParseEditorDocument;
   tryDescribe?: DescribeEditorDocument;
   tryFormat?(source: string, layout: CelloSourceLayout): string | undefined;
-  tryWorkbook?(source: string): WorkbookAst | undefined;
   tryCalculation?(source: string): CalculationInput | undefined;
   tryProject?: ProjectEditorView;
   tryRender?: RenderEditorBody;

@@ -1,4 +1,4 @@
-import type { CelloSourceLayout, WorkbookAst } from "../../core/src/internal.js";
+import type { CelloSourceLayout } from "../../core/src/formatter/source-layout.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import { hasEditorVerticalMerges } from "./table-view.js";
 import type { ExperimentalCommandBackend, ProjectEditorView, RenderEditorBody, EditorHistoryBackend } from "./execute-command.js";
@@ -78,17 +78,10 @@ export class EditorSessionStore implements EditorSession {
 
   readonly getSnapshot = (): EditorSessionSnapshot => this.#snapshot;
 
-  readonly getSemanticWorkbook = (revision: number): WorkbookAst | undefined => {
-    if (!this.isCurrentRevision(revision) || !this.#nativeOptions()) return undefined;
-    return this.#experimentalBackend?.tryWorkbook?.(this.#snapshot.source);
-  };
-
-  readonly getSemanticEvaluation = (revision: number, evaluate: (ast: WorkbookAst | CalculationInput) => Promise<SemanticEvaluation>): Promise<SemanticEvaluation> | undefined => {
+  readonly getSemanticEvaluation = (revision: number, evaluate: (input: CalculationInput) => Promise<SemanticEvaluation>): Promise<SemanticEvaluation> | undefined => {
     if (!this.isCurrentRevision(revision) || !this.#nativeOptions()) return undefined;
     if (this.#semanticEvaluation) return this.#semanticEvaluation;
-    const ast = this.#experimentalBackend?.tryCalculation
-      ? this.#experimentalBackend.tryCalculation(this.#snapshot.source)
-      : this.getSemanticWorkbook(revision);
+    const ast = this.#experimentalBackend?.tryCalculation?.(this.#snapshot.source);
     if (!ast) return undefined;
     // Concurrent visual, preview and download consumers share the calculation,
     // not the workbook. The owned AST is released after extracting results.
@@ -110,14 +103,6 @@ export class EditorSessionStore implements EditorSession {
 
   #nativeOptions(): boolean {
     return !hasUnresolvedExternalSources(this.#snapshot.document);
-  }
-
-  // Refresh only the UI projection. A native session is created after
-  // WASM initialization and owns native history from its first revision.
-  refreshBackend(): void {
-    if (!this.#experimentalBackend?.tryParse) return;
-    const document = this.#createDocument(this.#snapshot.source);
-    this.#replaceSnapshot(this.#makeSnapshot(document, this.#snapshot.revision, this.#snapshot.activeSheetName, this.#snapshot.sourceLayout));
   }
 
   #createDocument(source: string, retainInputs?: boolean): EditorDocument {
