@@ -9,7 +9,7 @@ import type { ParseOptions } from "../packages/core/src/shared/types.js";
 export const runtime = await createCelloRuntime(readFileSync("dist/core/src/cello-core.wasm"));
 export const { parse, parseDocument, formatSource, evaluate, render, validate } = runtime;
 
-export const host=await createWasmHost(readFileSync("dist/core/src/cello-core.wasm"));
-export async function evaluateEditorWorkbookSource(source:string,options:{parse?:ParseOptions}={}){
-  return computedCellValues(await runtime.evaluate(source,options.parse));
+export const host = await createWasmHost(readFileSync("dist/core/src/cello-core.wasm"));
+export async function evaluateEditorWorkbookSource(source: string, options: { parse?: ParseOptions } = {}) {
+  return computedCellValues(await runtime.evaluate(source, options.parse));
 }

@@ -48,7 +48,8 @@ function refreshDiagnostics(document: TextDocument, collection: vscode.Diagnosti
   // Keep syntax feedback immediate and coalesce evaluation while typing.
   const version = document.version;
   const timer = setTimeout(() => {
-    void validation.finish()
+    void validation
+      .finish()
       .then((result) => {
         if (pending.get(document) === timer && !document.isClosed && version === document.version) publish(result.diagnostics);
       })
@@ -68,8 +69,10 @@ function prepareValidation(document: TextDocument) {
       documentUri: document.uri,
       workspaceFolders: vscode.workspace.workspaceFolders
     });
-  } catch { /* An untitled document has no filesystem authority. */ }
-  return runtime.prepareValidation(text,options);
+  } catch {
+    /* An untitled document has no filesystem authority. */
+  }
+  return runtime.prepareValidation(text, options);
 }
 
 function toVsCodeDiagnostic(document: TextDocument, diagnostic: CelloDiagnostic): vscode.Diagnostic {

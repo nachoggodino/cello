@@ -9,7 +9,10 @@ const document = resolve("packages/core-rust/target/release/cello-document");
 const edit = resolve("packages/core-rust/target/release/cello-edit");
 const host = await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm"));
 const cases = [
-  ["aliases-and-layout", "@tone notes [color:#334155][bg:#f8fafc]\n@width description [width:large]\n@height note [height:3]\n@sheet Roadmap [columns:fit][rows:wrap]\n@header | Status[width:xshort] | Description[width:description] |\n[wrap][height:note] | ok | Long content |"],
+  [
+    "aliases-and-layout",
+    "@tone notes [color:#334155][bg:#f8fafc]\n@width description [width:large]\n@height note [height:3]\n@sheet Roadmap [columns:fit][rows:wrap]\n@header | Status[width:xshort] | Description[width:description] |\n[wrap][height:note] | ok | Long content |"
+  ],
   ["alias-anonymous", "// comment\n@tone note [bold]\n\n| A | B |"],
   ["layout-overrides", "  @sheet\t Report [columns:fit][columns:normal][rows:wrap]  \r\n| A | B |\r\n"],
   ["unsupported-prefix", "@sheet Report\nA1 | bad | row |\n| ok | row |"],
@@ -19,12 +22,12 @@ const passed = [];
 function compare(name, source) {
   const result = spawnSync(document, ["parse"], { input: source, encoding: "utf8", maxBuffer: 128 * 1024 * 1024 });
   assert.equal(result.status, 0, name + ": " + result.stderr);
-  assertDocument(source,JSON.parse(result.stdout));
-  assertDocument(source,host.parseDocument(source));
+  assertDocument(source, JSON.parse(result.stdout));
+  assertDocument(source, host.parseDocument(source));
   for (const layout of ["compact", "pretty"]) {
     const formatted = spawnSync(edit, ["format", layout], { input: source, encoding: "utf8", maxBuffer: 128 * 1024 * 1024 });
     assert.equal(formatted.status, 0, formatted.stderr);
-    assertFormat(source,layout,formatted.stdout);
+    assertFormat(source, layout, formatted.stdout);
   }
   passed.push(name);
 }
@@ -33,7 +36,10 @@ const examples = [];
 for (const name of readdirSync("docs/examples").filter((f) => f.endsWith(".cel"))) {
   const source = readFileSync(join("docs/examples", name), "utf8");
   const result = spawnSync(document, ["parse"], { input: source, encoding: "utf8" });
-  if (result.status === 2) { examples.push({ name, unsupported: result.stderr.trim() }); continue; }
+  if (result.status === 2) {
+    examples.push({ name, unsupported: result.stderr.trim() });
+    continue;
+  }
   compare("docs/" + name, source);
   examples.push({ name, passed: true });
 }

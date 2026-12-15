@@ -7,7 +7,11 @@ import type { EditorSession } from "./session-model.js";
 
 /** Render a retained revision without a second semantic AST or evaluation. */
 export async function renderRetainedEditorHtml(
-  session: EditorSession, source: string, revision: number, options: RenderOptions, embedScript: boolean,
+  session: EditorSession,
+  source: string,
+  revision: number,
+  options: RenderOptions,
+  embedScript: boolean,
   onComputed?: (values: ComputedCellValues, hosted: boolean) => void
 ) {
   const document = session.getSnapshot().document;

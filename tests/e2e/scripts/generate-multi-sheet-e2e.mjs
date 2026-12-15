@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCelloRuntime } from "../../../dist/core/src/runtime.js";
 import { createNodeExternalSourceOptions } from "../../../dist/core/src/node.js";
-const { render } = await createCelloRuntime(await readFile(new URL("../../../dist/core/src/cello-core.wasm",import.meta.url)));
+const { render } = await createCelloRuntime(await readFile(new URL("../../../dist/core/src/cello-core.wasm", import.meta.url)));
 
-const root = fileURLToPath(new URL("../../..",import.meta.url));
+const root = fileURLToPath(new URL("../../..", import.meta.url));
 const fixturesDir = join(root, "tests", "e2e", "fixtures");
 const casesFile = join(root, "tests", "e2e", "render-fixture-cases.ts");
 

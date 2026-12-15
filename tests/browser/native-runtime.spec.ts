@@ -9,7 +9,9 @@ test("uses Rust formatting by default, preserves undo and rejects destructive fo
     document.addEventListener("DOMContentLoaded", () => {
       document.documentElement.dataset.rustFormats = "0";
       document.documentElement.dataset.rustParses = "0";
-      window.addEventListener("cello:rust-parse", () => { document.documentElement.dataset.rustParses = String(Number(document.documentElement.dataset.rustParses) + 1); });
+      window.addEventListener("cello:rust-parse", () => {
+        document.documentElement.dataset.rustParses = String(Number(document.documentElement.dataset.rustParses) + 1);
+      });
       window.addEventListener("cello:rust-format", () => {
         document.documentElement.dataset.rustFormats = String(Number(document.documentElement.dataset.rustFormats) + 1);
       });
@@ -104,7 +106,14 @@ test("the actual playground adapter connects structural and token commands and r
       const afterRejected = run({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 1 }, source: "7", mode: "source" });
       source = "@sheet S\n@header |A|B|\n|1|2|\n|3|4|";
       const range = { sheetIndex: 0, startRow: 1, endRow: 2, startCol: 0, endCol: 1 };
-      const pasted = run({ type: "paste-matrix", start: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, matrix: [["7[bold]", "=A*2"], ["😀", "8"]] });
+      const pasted = run({
+        type: "paste-matrix",
+        start: { sheetIndex: 0, rowIndex: 1, colIndex: 0 },
+        matrix: [
+          ["7[bold]", "=A*2"],
+          ["😀", "8"]
+        ]
+      });
       const filled = run({ type: "fill-range", range, source: "9" });
       const cleared = run({ type: "clear-range", range, includeModifiers: true });
       const invalidPaste = backend.tryCommand(source, { type: "paste-matrix", start: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, matrix: [["5", "^"]] }, "compact") === undefined;
@@ -133,10 +142,9 @@ test("the actual playground adapter connects structural and token commands and r
   expect(results.filled).toContain("|9|9|");
   expect(results.cleared).toContain("|||");
   expect(results.invalidPaste).toBe(true);
-  expect(results.incomplete?.workbook.sheets[0]?.rows[0]?.cells.map((c: { raw: string })=>c.raw)).toEqual(["1","2"]);
+  expect(results.incomplete?.workbook.sheets[0]?.rows[0]?.cells.map((c: { raw: string }) => c.raw)).toEqual(["1", "2"]);
   expect(results.recovered).toEqual(results.parsed);
 });
-
 
 test("the source session transfers metadata and materializes visual snapshots only on demand", async ({ page }) => {
   await page.addInitScript(() => {
@@ -145,8 +153,12 @@ test("the source session transfers metadata and materializes visual snapshots on
       document.documentElement.dataset.rustSummaries = "0";
       document.documentElement.dataset.rustScalars = "0";
       document.documentElement.dataset.rustVisualProjections = "0";
-      window.addEventListener("cello:rust-visual-projection", () => { document.documentElement.dataset.rustVisualProjections = String(Number(document.documentElement.dataset.rustVisualProjections) + 1); });
-      window.addEventListener("cello:rust-verified-scalar", () => { document.documentElement.dataset.rustScalars = String(Number(document.documentElement.dataset.rustScalars) + 1); });
+      window.addEventListener("cello:rust-visual-projection", () => {
+        document.documentElement.dataset.rustVisualProjections = String(Number(document.documentElement.dataset.rustVisualProjections) + 1);
+      });
+      window.addEventListener("cello:rust-verified-scalar", () => {
+        document.documentElement.dataset.rustScalars = String(Number(document.documentElement.dataset.rustScalars) + 1);
+      });
       window.addEventListener("cello:rust-summary", () => {
         document.documentElement.dataset.rustSummaries = String(Number(document.documentElement.dataset.rustSummaries) + 1);
       });
@@ -224,38 +236,46 @@ test("Rust projects actual visual filters and evaluated cells", async ({ page })
 
 test("Rust renders hosted and downloadable HTML", async ({ page }) => {
   await page.addInitScript(() => {
-    window.addEventListener("cello:rust-render",()=>{const el=document.documentElement;el.dataset.rustRender=String(Number(el.dataset.rustRender??0)+1);});
-    window.addEventListener("cello:rust-calculation",()=>{const el=document.documentElement;el.dataset.rustCalculation=String(Number(el.dataset.rustCalculation??0)+1);});
+    window.addEventListener("cello:rust-render", () => {
+      const el = document.documentElement;
+      el.dataset.rustRender = String(Number(el.dataset.rustRender ?? 0) + 1);
+    });
+    window.addEventListener("cello:rust-calculation", () => {
+      const el = document.documentElement;
+      el.dataset.rustCalculation = String(Number(el.dataset.rustCalculation ?? 0) + 1);
+    });
   });
   await page.goto("/");
-  await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine","ready");
-  const editor=page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
+  await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
+  const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
   await editor.fill("@sheet S\n@header | Item | Amount[€][2d] |\n| Apple | =1/3 |\n| Pear | 2 |");
-  const iframe=page.frameLocator('iframe[title="Rendered Cello workbook"]');
+  const iframe = page.frameLocator('iframe[title="Rendered Cello workbook"]');
   await expect(iframe.locator(".cello-sheet.active tbody")).toContainText("€0.33");
-  await expect.poll(()=>page.locator("html").getAttribute("data-rust-render").then(Number)).toBeGreaterThan(0);
-  const before=Number(await page.locator("html").getAttribute("data-rust-render"));
-  const calculationTransfers=await page.locator("html").getAttribute("data-rust-calculation");
+  await expect.poll(() => page.locator("html").getAttribute("data-rust-render").then(Number)).toBeGreaterThan(0);
+  const before = Number(await page.locator("html").getAttribute("data-rust-render"));
+  const calculationTransfers = await page.locator("html").getAttribute("data-rust-calculation");
   expect(Number(calculationTransfers)).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Visual editor", exact: true }).click();
   await expect(page.getByRole("gridcell", { name: "B2", exact: true })).toContainText("€0.33");
-  await expect(page.locator("html")).toHaveAttribute("data-rust-calculation",calculationTransfers!);
+  await expect(page.locator("html")).toHaveAttribute("data-rust-calculation", calculationTransfers!);
   await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
   await expect(iframe.locator(".cello-sheet.active tbody")).toContainText("€0.33");
-  const download=page.waitForEvent("download");
-  await page.getByRole("button",{name:"Download HTML"}).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download HTML" }).click();
   await download;
-  await expect.poll(()=>page.locator("html").getAttribute("data-rust-render").then(Number)).toBeGreaterThan(before);
-  await expect(page.locator("html")).toHaveAttribute("data-rust-calculation",calculationTransfers!);
+  await expect.poll(() => page.locator("html").getAttribute("data-rust-render").then(Number)).toBeGreaterThan(before);
+  await expect(page.locator("html")).toHaveAttribute("data-rust-calculation", calculationTransfers!);
 });
 
 test("Rust history retains incomplete source across parsing and recovery", async ({ page }) => {
   await page.addInitScript(() => {
-    window.addEventListener("cello:rust-history", () => {document.documentElement.dataset.rustHistory="ready";});
+    window.addEventListener("cello:rust-history", () => {
+      document.documentElement.dataset.rustHistory = "ready";
+    });
   });
   await page.goto("/");
-  await expect(page.locator("html")).toHaveAttribute("data-rust-history","ready");
-  const editor=page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
+  await expect(page.locator("html")).toHaveAttribute("data-rust-history", "ready");
+  const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
   await editor.fill("@sheet S\n|1|");
   // Undo/redo terminates the current typing group. Two rapid fill() calls
   // otherwise intentionally coalesce into one entry.
@@ -270,7 +290,6 @@ test("Rust history retains incomplete source across parsing and recovery", async
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(editor).toContainText("|1|2");
 });
-
 
 test("hosted HTML filters reuse the retained evaluated Rust projection", async ({ page }) => {
   await page.addInitScript(() => {
@@ -304,9 +323,8 @@ test("hosted HTML filters reuse the retained evaluated Rust projection", async (
   await expect(iframe.locator("tbody")).not.toContainText("Pear");
 });
 
-
 test("does not start a reference editor if the canonical WASM asset fails", async ({ page }) => {
-  await page.route("**/cello-core.wasm", route => route.abort());
+  await page.route("**/cello-core.wasm", (route) => route.abort());
   await page.goto("/");
   await expect(page.getByRole("alert")).toContainText("Could not initialize the Cello engine");
   await expect(page.locator(".cm-content")).toHaveCount(0);

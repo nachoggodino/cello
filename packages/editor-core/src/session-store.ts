@@ -41,7 +41,10 @@ export class EditorSessionStore implements EditorSession {
   readonly #rustHistory: NonNullable<ReturnType<RustCommandBackend["createHistory"]>>;
   #semanticEvaluation: Promise<SemanticEvaluation> | undefined;
 
-  constructor(options: CreateEditorSessionOptions, private readonly backend: RustCommandBackend & { onAccepted?(): void }) {
+  constructor(
+    options: CreateEditorSessionOptions,
+    private readonly backend: RustCommandBackend & { onAccepted?(): void }
+  ) {
     this.#documentOptions = {
       ...(options.anonymousSheetName === undefined ? {} : { anonymousSheetName: options.anonymousSheetName }),
       ...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
@@ -70,7 +73,7 @@ export class EditorSessionStore implements EditorSession {
     return this.#semanticEvaluation;
   };
 
-  readonly filterValid = (source:string):boolean => this.backend.filterValid(source);
+  readonly filterValid = (source: string): boolean => this.backend.filterValid(source);
 
   readonly projectView: ProjectEditorView = (source, sheet, rules, computed) => {
     if (source !== this.#snapshot.source) return undefined;
@@ -78,8 +81,8 @@ export class EditorSessionStore implements EditorSession {
   };
 
   readonly renderBody: RenderEditorBody = (source, computed, interactive, hosted) => {
-    if(source !== this.#snapshot.source) return undefined;
-    return this.backend.tryRender(source,computed,interactive,hosted);
+    if (source !== this.#snapshot.source) return undefined;
+    return this.backend.tryRender(source, computed, interactive, hosted);
   };
 
   #createDocument(source: string, retainInputs?: boolean): EditorDocument {
@@ -139,13 +142,7 @@ export class EditorSessionStore implements EditorSession {
         document: this.#snapshot.document
       };
     }
-    const result = executeNativeCommand(
-      this.#snapshot.document,
-      command,
-      this.#documentOptions,
-      (sheetName) => Boolean(this.#tableViews[sheetName]?.enabled),
-      this.backend
-    );
+    const result = executeNativeCommand(this.#snapshot.document, command, this.#documentOptions, (sheetName) => Boolean(this.#tableViews[sheetName]?.enabled), this.backend);
     if (result.ok && result.source !== this.#snapshot.source) {
       this.#publish({ document: result.document, mode: "visual" });
     }
@@ -166,8 +163,12 @@ export class EditorSessionStore implements EditorSession {
     return result;
   }
 
-  undo(mode: EditorSessionMode): boolean { return this.#travel(mode, false); }
-  redo(mode: EditorSessionMode): boolean { return this.#travel(mode, true); }
+  undo(mode: EditorSessionMode): boolean {
+    return this.#travel(mode, false);
+  }
+  redo(mode: EditorSessionMode): boolean {
+    return this.#travel(mode, true);
+  }
 
   #travel(mode: EditorSessionMode, forward: boolean): boolean {
     const source = this.#rustHistory.travel(this.#snapshot.source, mode, forward);
@@ -238,8 +239,8 @@ export class EditorSessionStore implements EditorSession {
   }
 
   #historyState(mode: EditorSessionMode): EditorSessionHistoryState {
-    const depths=this.#rustHistory.depth(mode);
-    return {...depths,canUndo:depths.undoDepth>0,canRedo:depths.redoDepth>0};
+    const depths = this.#rustHistory.depth(mode);
+    return { ...depths, canUndo: depths.undoDepth > 0, canRedo: depths.redoDepth > 0 };
   }
 
   #replaceSnapshot(snapshot: EditorSessionSnapshot): void {

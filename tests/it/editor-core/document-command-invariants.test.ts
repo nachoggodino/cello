@@ -1,12 +1,6 @@
 import { createTestSession } from "../../native-editor.js";
 import { describe, expect, it } from "vitest";
-import {
-  getCellAt,
-  getCellContentText,
-  getDefaultCellAt,
-  getRowAt,
-  getVisibleColumnCount
-} from "../../../packages/editor-core/src/internal.js";
+import { getCellAt, getCellContentText, getDefaultCellAt, getRowAt, getVisibleColumnCount } from "../../../packages/editor-core/src/internal.js";
 import type { CreateEditorWorkbookOptions, EditorDocumentCommand, EditorSourceSpan, EditorWorkbook } from "../../../packages/editor-core/src/index.js";
 
 type CommandType = EditorDocumentCommand["type"];
@@ -232,9 +226,9 @@ describe("editor document command invariants", () => {
     it(testCase.name, () => {
       const lineEnding = index % 2 === 0 ? "\n" : "\r\n";
       const source = toLineEndings(testCase.source ?? REPRESENTATIVE_SOURCE, lineEnding);
-      const options=testCase.options ?? { sourceLayout: index % 3 === 0 ? "pretty" as const : "compact" as const };
-      const session=createTestSession({source,...options});
-      const result=session.execute(testCase.command);
+      const options = testCase.options ?? { sourceLayout: index % 3 === 0 ? ("pretty" as const) : ("compact" as const) };
+      const session = createTestSession({ source, ...options });
+      const result = session.execute(testCase.command);
 
       expect(result.ok, result.ok ? undefined : result.message).toBe(true);
       if (!result.ok) {
@@ -243,7 +237,7 @@ describe("editor document command invariants", () => {
 
       testCase.verify(result.document.workbook);
       expect(result.document.source).toBe(result.source);
-      expect(createTestSession({source:result.source,...options}).getSnapshot().document.workbook).toEqual(result.document.workbook);
+      expect(createTestSession({ source: result.source, ...options }).getSnapshot().document.workbook).toEqual(result.document.workbook);
       expect(result.source).toContain(toLineEndings(PRESERVED_BLOCK, lineEnding));
       expectSourceMapSpans(
         result.source,
@@ -306,16 +300,16 @@ describe("editor document command invariants", () => {
       reason: "unsupported-source-region"
     }
   ])("fails closed for $name", ({ source, command, reason }) => {
-    const session=createTestSession({source});
-    const document=session.getSnapshot().document;
-    const result=session.execute(command);
+    const session = createTestSession({ source });
+    const document = session.getSnapshot().document;
+    const result = session.execute(command);
 
     expect(result).toMatchObject({ ok: false, document: { source } });
-    if(reason==="invalid-command")expect(result).toMatchObject({reason});
+    if (reason === "invalid-command") expect(result).toMatchObject({ reason });
     expect(result.document).toBe(document);
     expect(session.getSnapshot().source).toBe(source);
     expect(session.getSnapshot().revision).toBe(0);
-    expect(result.document.workbook).toEqual(createTestSession({source}).getSnapshot().document.workbook);
+    expect(result.document.workbook).toEqual(createTestSession({ source }).getSnapshot().document.workbook);
   });
 });
 

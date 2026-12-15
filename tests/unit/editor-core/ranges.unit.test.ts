@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createTestSession } from "../../native-editor.js";
-import {
-  copyRangeAsTsv,
-  getCellRangeSize,
-  isAddressInRange,
-  normalizeCellRange,
-  parseClipboardMatrix
-} from "@cello/editor-core";
+import { copyRangeAsTsv, getCellRangeSize, isAddressInRange, normalizeCellRange, parseClipboardMatrix } from "@cello/editor-core";
 import { createEditorWorkbook } from "./workbook.js";
 
 describe("editor core ranges", () => {
@@ -39,17 +33,38 @@ describe("editor core ranges", () => {
 
   it("pastes matrices while expanding rows and columns", () => {
     const session = createTestSession({ source: "@sheet Report\n|Ada|" });
-    expect(session.execute({ type: "paste-matrix", start: { sheetIndex: 0, rowIndex: 1, colIndex: 1 }, matrix: [["5", "=SUM(B2)"], ["7", "9"]] })).toMatchObject({ ok: true, source: "@sheet Report\n|Ada|||\n||5|=SUM(B2)|\n||7|9|" });
+    expect(
+      session.execute({
+        type: "paste-matrix",
+        start: { sheetIndex: 0, rowIndex: 1, colIndex: 1 },
+        matrix: [
+          ["5", "=SUM(B2)"],
+          ["7", "9"]
+        ]
+      })
+    ).toMatchObject({ ok: true, source: "@sheet Report\n|Ada|||\n||5|=SUM(B2)|\n||7|9|" });
   });
 
   it("pastes matrices over existing cells from the first row", () => {
     const session = createTestSession({ source: "@sheet Report\n|A|B|" });
-    expect(session.execute({ type: "paste-matrix", start: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, matrix: [["X", "Y"], ["Z", "9"]] })).toMatchObject({ ok: true, source: "@sheet Report\n|X|Y|\n|Z|9|" });
+    expect(
+      session.execute({
+        type: "paste-matrix",
+        start: { sheetIndex: 0, rowIndex: 0, colIndex: 0 },
+        matrix: [
+          ["X", "Y"],
+          ["Z", "9"]
+        ]
+      })
+    ).toMatchObject({ ok: true, source: "@sheet Report\n|X|Y|\n|Z|9|" });
   });
 
   it("clears a rectangular range without changing cells outside it", () => {
     const session = createTestSession({ source: "@sheet Report\n|A|B|C|\n|D|E|F|" });
-    expect(session.execute({ type: "clear-range", range: { sheetIndex: 0, startRow: 0, endRow: 1, startCol: 1, endCol: 2 }, includeModifiers: false })).toMatchObject({ ok: true, source: "@sheet Report\n|A|||\n|D|||" });
+    expect(session.execute({ type: "clear-range", range: { sheetIndex: 0, startRow: 0, endRow: 1, startCol: 1, endCol: 2 }, includeModifiers: false })).toMatchObject({
+      ok: true,
+      source: "@sheet Report\n|A|||\n|D|||"
+    });
   });
 
   it("distinguishes content clearing from full source clearing", () => {
@@ -62,6 +77,9 @@ describe("editor core ranges", () => {
   it("pastes cell source modifiers and preserves unrelated source text", () => {
     const source = "// lead\n@sheet Report\n|A|B|\n\n// keep\n| C | D |";
     const session = createTestSession({ source });
-    expect(session.execute({ type: "paste-matrix", start: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, matrix: [["X[bold]", "Y"]] })).toMatchObject({ ok: true, source: "// lead\n@sheet Report\n|X[bold]|Y|\n\n// keep\n| C | D |" });
+    expect(session.execute({ type: "paste-matrix", start: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, matrix: [["X[bold]", "Y"]] })).toMatchObject({
+      ok: true,
+      source: "// lead\n@sheet Report\n|X[bold]|Y|\n\n// keep\n| C | D |"
+    });
   });
 });

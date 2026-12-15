@@ -68,7 +68,19 @@ function verifyNpmContents({ files, tarballPath }) {
     assert.ok(!path.endsWith(".tsx") && (!path.endsWith(".ts") || path.endsWith(".d.ts")), `TypeScript source leaked into npm package: ${path}`);
   }
 
-  for (const forbidden of ["dist/core/src/index.js", "dist/core/src/index.d.ts", "dist/editor-core/src/index.js", "dist/editor-core/src/index.d.ts", "dist/core/src/parser/parse.d.ts", "dist/editor-core/src/document-command-reducer.d.ts", "docs/HARDENING_PLAN.md", "docs/EDITOR_MODEL_PLAN.md", "docs/RELEASE.md", "package-lock.json", "tsconfig.json"]) {
+  for (const forbidden of [
+    "dist/core/src/index.js",
+    "dist/core/src/index.d.ts",
+    "dist/editor-core/src/index.js",
+    "dist/editor-core/src/index.d.ts",
+    "dist/core/src/parser/parse.d.ts",
+    "dist/editor-core/src/document-command-reducer.d.ts",
+    "docs/HARDENING_PLAN.md",
+    "docs/EDITOR_MODEL_PLAN.md",
+    "docs/RELEASE.md",
+    "package-lock.json",
+    "tsconfig.json"
+  ]) {
     assert.ok(!files.includes(forbidden), `Development-only file leaked into npm package: ${forbidden}`);
   }
 }
@@ -195,7 +207,11 @@ async function verifyVsix(vsixPath) {
 
   const wasmEntry = archive.file("extension/dist/cello-core.wasm");
   assert.ok(wasmEntry && WebAssembly.validate(await wasmEntry.async("uint8array")), "VSIX WASM is invalid.");
-  assert.deepEqual(Buffer.from(await wasmEntry.async("uint8array")), readFileSync(join(repositoryRoot, "dist/core/src/cello-core.wasm")), "VSIX and npm must use the same Rust module.");
+  assert.deepEqual(
+    Buffer.from(await wasmEntry.async("uint8array")),
+    readFileSync(join(repositoryRoot, "dist/core/src/cello-core.wasm")),
+    "VSIX and npm must use the same Rust module."
+  );
   const manifestEntry = archive.file("extension/package.json");
   assert.ok(manifestEntry, "VSIX is missing its extension manifest.");
   const extensionManifest = JSON.parse(await manifestEntry.async("string"));

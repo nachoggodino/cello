@@ -26,4 +26,3 @@ export function composeCellSource(content: string, modifierSource: string): stri
 export function isMergeToken(value: string): boolean {
   return value === mergeLeftToken || value === mergeUpToken;
 }
-

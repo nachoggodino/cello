@@ -58,7 +58,9 @@ export async function runCli(argv: string[], deps: CliDeps = createCliDeps()): P
 export async function runMain(
   argv: string[],
   deps: CliDeps = createCliDeps(),
-  exitFn: (code: number) => void = (code) => { process.exitCode = code; },
+  exitFn: (code: number) => void = (code) => {
+    process.exitCode = code;
+  },
   runCliFn: (argv: string[], deps: CliDeps) => Promise<number> = runCli,
   stderrWrite: (text: string) => void = (text) => process.stderr.write(text)
 ): Promise<void> {
@@ -158,17 +160,27 @@ async function runRustCalculationHost(deps: CliDeps): Promise<number> {
 
 function decodeRustCalculation(json: string): CalculationInput {
   const input = JSON.parse(json) as CalculationInput;
-  if (!input || typeof input.ambiguous !== "boolean" || !Array.isArray(input.sheets) || !Array.isArray(input.diagnostics) || input.delta ||
-      (input.sheets.length > 0 && (!input.translated || typeof input.translated !== "object"))) {
+  if (
+    !input ||
+    typeof input.ambiguous !== "boolean" ||
+    !Array.isArray(input.sheets) ||
+    !Array.isArray(input.diagnostics) ||
+    input.delta ||
+    (input.sheets.length > 0 && (!input.translated || typeof input.translated !== "object"))
+  ) {
     throw new Error("Invalid Rust calculation projection");
   }
   return input;
 }
 
 function computedRecords(input: CalculationInput, includeMissing: boolean) {
-  return input.sheets.flatMap((sheet, si) => sheet.rows.flatMap(row => row.cells.flatMap(cell =>
-    cell.kind === "formula" && (includeMissing || cell.computed !== undefined)
-      ? [{ sheet: si, row: row.index - 1, col: cell.col - 1, value: cell.computed ?? null }] : [])));
+  return input.sheets.flatMap((sheet, si) =>
+    sheet.rows.flatMap((row) =>
+      row.cells.flatMap((cell) =>
+        cell.kind === "formula" && (includeMissing || cell.computed !== undefined) ? [{ sheet: si, row: row.index - 1, col: cell.col - 1, value: cell.computed ?? null }] : []
+      )
+    )
+  );
 }
 
 /** One child, two messages: typed calculation projection -> formula values; trusted Rust body -> HTML shell. */
@@ -190,10 +202,20 @@ async function runRustRenderHost(options: string[], deps: CliDeps): Promise<numb
     deps.stdoutWrite(JSON.stringify(computed) + "\n");
     const body: unknown = JSON.parse(await read());
     if (typeof body !== "string") throw new Error("Invalid Rust render body");
-    return await writeCliOutput(await wrapWorkbookHtml(body, {
-      ...(request.renderFormat ? { format: request.renderFormat } : {})
-    }, true), request.outPath, deps);
-  } finally { lines.close(); }
+    return await writeCliOutput(
+      await wrapWorkbookHtml(
+        body,
+        {
+          ...(request.renderFormat ? { format: request.renderFormat } : {})
+        },
+        true
+      ),
+      request.outPath,
+      deps
+    );
+  } finally {
+    lines.close();
+  }
 }
 
 async function runServeRequest(request: CliRequest, deps: CliDeps): Promise<number> {

@@ -3,8 +3,11 @@ import { host } from "../../native-core.js";
 
 function calculation(source: string) {
   const document = host.open(source);
-  try { return document.calculation(); }
-  finally { document.close(); }
+  try {
+    return document.calculation();
+  } finally {
+    document.close();
+  }
 }
 
 describe("native formula translation", () => {
@@ -30,12 +33,12 @@ describe("native formula translation", () => {
   });
 
   it("reports references to an empty data sheet", () => {
-    const input=calculation("@sheet Empty\n@header | Amount |\n@sheet KPIs\n| =SUM(Empty!Amount) |");
+    const input = calculation("@sheet Empty\n@header | Amount |\n@sheet KPIs\n| =SUM(Empty!Amount) |");
     expect(Object.values(input.translated ?? {})).toEqual(["=SUM(Empty!Amount)"]);
-    expect(input.diagnostics).toContainEqual(expect.objectContaining({code:"formula-empty-reference",severity:"warning",message:expect.stringContaining("Empty!Amount")}));
+    expect(input.diagnostics).toContainEqual(expect.objectContaining({ code: "formula-empty-reference", severity: "warning", message: expect.stringContaining("Empty!Amount") }));
   });
 
   it("does not construct a calculation projection for an empty document", () => {
-    expect(calculation("")).toEqual({ambiguous:false,sheets:[],diagnostics:[]});
+    expect(calculation("")).toEqual({ ambiguous: false, sheets: [], diagnostics: [] });
   });
 });

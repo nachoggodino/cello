@@ -23,7 +23,7 @@ async function bootstrap() {
         <App session={session} initialState={initialState} />
       </StrictMode>
     );
-    window.addEventListener("pagehide", event => {
+    window.addEventListener("pagehide", (event) => {
       if (!event.persisted) backend.dispose();
     });
   } catch (error) {

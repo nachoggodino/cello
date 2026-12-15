@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createTestSession } from "../../native-editor.js";
-import {
-  type TableViewCellValue,
-  type TableViewRow
-} from "../../../packages/core/src/shared/table-view.js";
+import { type TableViewCellValue, type TableViewRow } from "../../../packages/core/src/shared/table-view.js";
 import { createNativeViewEngine } from "../../../packages/core/src/renderer/native-view.js";
 import { TABLE_VIEW_ENGINE_WASM } from "../../../packages/core/src/renderer/table-view-engine.generated.js";
-const engine=await createNativeViewEngine(TABLE_VIEW_ENGINE_WASM);
-const projectTableView=engine.project;
-const matchesViewFilter=(cell:TableViewCellValue,filter:string)=>engine.project([{rowIndex:0,header:false,cells:[cell]}],[{filter}]).visibleRowIndices.length===1;
+const engine = await createNativeViewEngine(TABLE_VIEW_ENGINE_WASM);
+const projectTableView = engine.project;
+const matchesViewFilter = (cell: TableViewCellValue, filter: string) =>
+  engine.project([{ rowIndex: 0, header: false, cells: [cell] }], [{ filter }]).visibleRowIndices.length === 1;
 
 const text = (value: string): TableViewCellValue => ({ display: value, type: "text", value });
 const number = (value: number): TableViewCellValue => ({ display: String(value), type: "number", value });
@@ -51,7 +49,7 @@ describe("table views", () => {
     const session = createTestSession({ source: "@sheet S\n|Madrid|1|" });
     expect(session.execute({ type: "save-view", sheetIndex: 0, name: "One", columns: [{ filter: "mad" }, {}, {}] }).ok).toBe(true);
     expect(session.execute({ type: "save-view", sheetIndex: 0, name: "Two", columns: [{}, { sort: "asc" }, {}] }).ok).toBe(true);
-    expect(session.getSnapshot().document.workbook.sheets[0].views.map(view => view.columns)).toEqual([[{ filter: "mad" }], [{}, { sort: "asc" }]]);
+    expect(session.getSnapshot().document.workbook.sheets[0].views.map((view) => view.columns)).toEqual([[{ filter: "mad" }], [{}, { sort: "asc" }]]);
   });
 
   it("keeps headers fixed and stably sorts each repeated-header section with blanks last", () => {

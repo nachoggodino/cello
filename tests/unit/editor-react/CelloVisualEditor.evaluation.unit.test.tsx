@@ -28,8 +28,8 @@ describe("CelloVisualEditor evaluation failures", () => {
     document.body.append(container);
     root = createRoot(container);
 
-    const {session,dispose}=runtime.createEditorSession({source:"@sheet Report\n| =1+1 |"});
-    vi.spyOn(session,"getSemanticEvaluation").mockReturnValue(Promise.reject(new Error("Evaluation failed")));
+    const { session, dispose } = runtime.createEditorSession({ source: "@sheet Report\n| =1+1 |" });
+    vi.spyOn(session, "getSemanticEvaluation").mockReturnValue(Promise.reject(new Error("Evaluation failed")));
     act(() => {
       root?.render(<CelloVisualEditor session={session} />);
     });

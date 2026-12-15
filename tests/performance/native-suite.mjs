@@ -28,9 +28,9 @@ const contracts = [
   "rust-row-blocks.mjs",
   "rust-ranges.mjs"
 ];
-mkdirSync("native-results",{recursive:true});
-for (const name of [...contracts,"rust-runtime.mjs"]) {
-  console.log("\n=== "+name+" ===");
-  const result=spawnSync(process.execPath,[fileURLToPath(new URL(name,import.meta.url))],{stdio:"inherit"});
-  if (result.error || result.status!==0) throw new Error("Native suite failed: "+name,{cause:result.error});
+mkdirSync("native-results", { recursive: true });
+for (const name of [...contracts, "rust-runtime.mjs"]) {
+  console.log("\n=== " + name + " ===");
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL(name, import.meta.url))], { stdio: "inherit" });
+  if (result.error || result.status !== 0) throw new Error("Native suite failed: " + name, { cause: result.error });
 }

@@ -72,8 +72,18 @@ export async function evaluateFormulaCells(output: CalculationInput, options: Ev
   return output;
 }
 
-interface RetainedEngine { hf: HyperFormulaEngine; matrices: Matrices; formulas: CalculationSheet[]; translationDiagnostics: CalculationWorkbook["diagnostics"] }
-interface MatrixChange { sheet: number; row: number; col: number; value: Scalar }
+interface RetainedEngine {
+  hf: HyperFormulaEngine;
+  matrices: Matrices;
+  formulas: CalculationSheet[];
+  translationDiagnostics: CalculationWorkbook["diagnostics"];
+}
+interface MatrixChange {
+  sheet: number;
+  row: number;
+  col: number;
+  value: Scalar;
+}
 const engines = new WeakMap<CalculationOwner, RetainedEngine>();
 
 /** Shape and translated inputs, not Cello syntax, decide whether HF can reuse
@@ -114,10 +124,11 @@ function retainedEngine(owner: CalculationOwner, ctor: HyperFormulaCtor, matrice
 // Only formula addresses and diagnostics survive alongside the HF matrices.
 // The Rust semantic model remains authoritative for every literal.
 function formulaProjection(workbook: CalculationWorkbook): CalculationSheet[] {
-  return workbook.sheets.map(sheet => ({
-    name: sheet.name, columns: [],
-    rows: sheet.rows.flatMap(row => {
-      const cells = row.cells.filter(cell => cell.kind === "formula").map(cell => ({ ...cell }));
+  return workbook.sheets.map((sheet) => ({
+    name: sheet.name,
+    columns: [],
+    rows: sheet.rows.flatMap((row) => {
+      const cells = row.cells.filter((cell) => cell.kind === "formula").map((cell) => ({ ...cell }));
       return cells.length ? [{ ...row, cells }] : [];
     })
   }));
@@ -125,27 +136,26 @@ function formulaProjection(workbook: CalculationWorkbook): CalculationSheet[] {
 
 function evaluateDelta(input: CalculationInput, owner: CalculationOwner, delta: CalculationDelta): boolean {
   const state = engines.get(owner);
-  if (!state?.hf.batch || !state.hf.setCellContents ||
-      delta.base !== owner.evaluatedRevision || delta.revision !== owner.revision) return false;
-  const names = state.formulas.map(sheet => sheet.name);
+  if (!state?.hf.batch || !state.hf.setCellContents || delta.base !== owner.evaluatedRevision || delta.revision !== owner.revision) return false;
+  const names = state.formulas.map((sheet) => sheet.name);
   const changes: MatrixChange[] = [];
   for (const { sheet, cell } of delta.cells) {
     const name = names[sheet];
-    const row = cell.row - 1, col = cell.col - 1;
+    const row = cell.row - 1,
+      col = cell.col - 1;
     const matrixRow = name === undefined ? undefined : state.matrices[name]?.[row];
     const id = name === undefined ? undefined : state.hf.getSheetId(name);
-    if (id == null || !matrixRow || col < 0 || col >= matrixRow.length ||
-        (cell.kind !== "value" && cell.kind !== "empty")) return false;
+    if (id == null || !matrixRow || col < 0 || col >= matrixRow.length || (cell.kind !== "value" && cell.kind !== "empty")) return false;
     const value = literalHyperFormulaValue(cell);
-    if (matrixRow[col] !== value) changes.push({sheet: id, row, col, value});
+    if (matrixRow[col] !== value) changes.push({ sheet: id, row, col, value });
   }
   if (!changes.length) return false;
   try {
     state.hf.batch(() => {
-      for (const { sheet, row, col, value } of changes) state.hf.setCellContents!({sheet, row, col}, [[value]]);
+      for (const { sheet, row, col, value } of changes) state.hf.setCellContents!({ sheet, row, col }, [[value]]);
     });
-    for (const { sheet, cell } of delta.cells) state.matrices[names[sheet]!]![cell.row-1]![cell.col-1] = literalHyperFormulaValue(cell);
-    input.sheets = formulaProjection({sheets: state.formulas, diagnostics: []});
+    for (const { sheet, cell } of delta.cells) state.matrices[names[sheet]!]![cell.row - 1]![cell.col - 1] = literalHyperFormulaValue(cell);
+    input.sheets = formulaProjection({ sheets: state.formulas, diagnostics: [] });
     input.diagnostics = state.translationDiagnostics.slice();
     applyComputedValues(input, state.hf);
     owner.updates++;
@@ -159,15 +169,18 @@ function evaluateDelta(input: CalculationInput, owner: CalculationOwner, delta: 
 }
 
 function matrixChanges(previous: RetainedEngine, next: Matrices): MatrixChange[] | undefined {
-  const names = Object.keys(next), oldNames = Object.keys(previous.matrices);
+  const names = Object.keys(next),
+    oldNames = Object.keys(previous.matrices);
   if (names.length !== oldNames.length || names.some((name, i) => name !== oldNames[i])) return undefined;
   const changes: MatrixChange[] = [];
   for (const name of names) {
-    const old = previous.matrices[name]!, matrix = next[name]!;
+    const old = previous.matrices[name]!,
+      matrix = next[name]!;
     const sheet = previous.hf.getSheetId(name);
     if (sheet == null || old.length !== matrix.length) return undefined;
     for (let row = 0; row < matrix.length; row++) {
-      const before = old[row]!, after = matrix[row]!;
+      const before = old[row]!,
+        after = matrix[row]!;
       if (before.length !== after.length) return undefined;
       for (let col = 0; col < after.length; col++) {
         if (before[col] !== after[col]) {
@@ -211,11 +224,7 @@ function buildSheetsData(workbook: CalculationWorkbook, translated?: Record<stri
   return Object.fromEntries(workbook.sheets.map((sheet, index) => [sheet.name, buildSheetMatrix(sheet, translated, index)]));
 }
 
-function buildSheetMatrix(
-  sheet: CalculationSheet,
-  translated: Record<string, string> | undefined,
-  sheetIndex: number
-): Array<Array<string | number | boolean | null>> {
+function buildSheetMatrix(sheet: CalculationSheet, translated: Record<string, string> | undefined, sheetIndex: number): Array<Array<string | number | boolean | null>> {
   const matrix = createEmptyMatrix(sheet.rows.length, sheet.columns.length);
 
   for (const row of sheet.rows) {

@@ -103,7 +103,7 @@ type GridMode = "navigate" | "edit";
 import type { ProjectEditorView } from "../../editor-core/src/session-model.js";
 import { evaluateNativeSemanticWorkbook } from "../../editor-core/src/semantic-evaluation.js";
 
-interface InternalCelloVisualEditorProps extends Omit<SessionCelloVisualEditorProps,"session"> {
+interface InternalCelloVisualEditorProps extends Omit<SessionCelloVisualEditorProps, "session"> {
   activeSheetName: string;
   document: EditorDocument;
   getSemanticEvaluation: (source: string) => Promise<ComputedCellValues> | undefined;
@@ -115,30 +115,28 @@ interface InternalCelloVisualEditorProps extends Omit<SessionCelloVisualEditorPr
   onTableViewStateChange: (state: SheetTableViewState) => void;
 }
 
-export function CelloVisualEditor({
-  session,
-  className,
-  labels,
-  onActiveSheetChange,
-  onRequestSourceView,
-  onCommandFailure,
-  onDiagnosticsChange
-}: CelloVisualEditorProps) {
+export function CelloVisualEditor({ session, className, labels, onActiveSheetChange, onRequestSourceView, onCommandFailure, onDiagnosticsChange }: CelloVisualEditorProps) {
   const snapshot = useEditorSession(session);
-  const getSemanticEvaluation = useCallback((source: string) => {
-    if (source !== snapshot.source) return undefined;
-    return session.getSemanticEvaluation?.(snapshot.revision, evaluateNativeSemanticWorkbook)?.then(result => result.values);
-  }, [session, snapshot.source, snapshot.revision, snapshot.document]);
-  const projectView: ProjectEditorView = useCallback((source, sheet, rules, computed) => {
-    if (source !== snapshot.source) return undefined;
-    return session.projectView?.(source, sheet, rules, computed);
-  }, [session, snapshot.source, snapshot.document]);
+  const getSemanticEvaluation = useCallback(
+    (source: string) => {
+      if (source !== snapshot.source) return undefined;
+      return session.getSemanticEvaluation?.(snapshot.revision, evaluateNativeSemanticWorkbook)?.then((result) => result.values);
+    },
+    [session, snapshot.source, snapshot.revision, snapshot.document]
+  );
+  const projectView: ProjectEditorView = useCallback(
+    (source, sheet, rules, computed) => {
+      if (source !== snapshot.source) return undefined;
+      return session.projectView?.(source, sheet, rules, computed);
+    },
+    [session, snapshot.source, snapshot.document]
+  );
   return (
     <VisualGrid
       document={snapshot.document}
       getSemanticEvaluation={getSemanticEvaluation}
       projectView={projectView}
-      filterValid={source => session.filterValid?.(source) ?? false}
+      filterValid={(source) => session.filterValid?.(source) ?? false}
       executeCommand={(command) => session.execute(command)}
       activeSheetName={snapshot.activeSheetName}
       onActiveSheetChange={(sheetName) => {

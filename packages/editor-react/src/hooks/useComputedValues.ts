@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ComputedCellValues } from "../../../editor-core/src/internal.js";
 
-
-
 const emptyValues: ComputedCellValues = {};
 
 export function useComputedValues(source: string, getEvaluation: (source: string) => Promise<ComputedCellValues> | undefined): ComputedCellValues {

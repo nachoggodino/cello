@@ -5,8 +5,10 @@ type ProjectPreviewSheet = (sheet: number, rules: readonly ViewColumnRule[]) => 
 
 export async function renderDefaultPreview(session: EditorSession, source: string, revision: number, renderOptions: RenderOptions | undefined, embedScript: boolean) {
   const sessionOptions = session.getDocumentOptions();
-  if ((renderOptions?.baseDir !== undefined && renderOptions.baseDir !== sessionOptions.baseDir) ||
-      (renderOptions?.readExternalSource !== undefined && renderOptions.readExternalSource !== sessionOptions.readExternalSource)) {
+  if (
+    (renderOptions?.baseDir !== undefined && renderOptions.baseDir !== sessionOptions.baseDir) ||
+    (renderOptions?.readExternalSource !== undefined && renderOptions.readExternalSource !== sessionOptions.readExternalSource)
+  ) {
     throw new Error("Configure external sources on the native editor session.");
   }
   let project: ProjectPreviewSheet | undefined;
@@ -20,7 +22,7 @@ export async function renderDefaultPreview(session: EditorSession, source: strin
   const { renderRetainedEditorHtml } = await import("../../editor-core/src/session-render.js");
   const result = await renderRetainedEditorHtml(session, source, revision, options, embedScript, (computed, hosted) => {
     if (hosted && session.projectView) {
-      project = (sheet, rules) => session.isCurrentRevision(revision) ? session.projectView?.(source, sheet, rules, computed) : undefined;
+      project = (sheet, rules) => (session.isCurrentRevision(revision) ? session.projectView?.(source, sheet, rules, computed) : undefined);
     }
   });
   return { ...result, ...(project ? { project } : {}) };

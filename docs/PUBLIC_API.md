@@ -42,12 +42,15 @@ import { createEditorRuntime } from "@nachoggodino/cello/editor-core";
 const editor = await createEditorRuntime(bytes);
 const { session, dispose } = editor.createEditorSession({ source });
 try {
-  const result = session.execute({
-    type: "update-cell",
-    address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 },
-    source: "42",
-    mode: "content"
-  }, { expectedRevision: session.getSnapshot().revision });
+  const result = session.execute(
+    {
+      type: "update-cell",
+      address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 },
+      source: "42",
+      mode: "content"
+    },
+    { expectedRevision: session.getSnapshot().revision }
+  );
   if (result.ok) console.log(result.source);
 } finally {
   dispose();

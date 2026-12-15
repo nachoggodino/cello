@@ -18,18 +18,23 @@ export function createEditorWorkbookFromProjection(metadata: VisualMetadata, rea
     };
     let rows: EditorRow[] | undefined;
     Object.defineProperty(model, "rows", {
-      enumerable: true, configurable: true,
-      get: () => rows ??= readRows(index, rowCount).map(row => ({
-        kind: row.kind,
-        modifiers: row.modifiers,
-        cells: row.cells.map(cell => {
-          if (sheet.format.kind !== "cello") return { raw: cell.raw, modifiers: [], literalValue: cell.value };
-          const hidden = cell.kind === "merge-left" || cell.kind === "merge-up";
-          const span = hidden ? { hidden: true, colspan: 1, rowspan: 1 }
-            : cell.colspan !== 1 || cell.rowspan !== 1 ? { hidden: false, colspan: cell.colspan, rowspan: cell.rowspan } : undefined;
-          return { raw: cell.formula ?? cell.content ?? cell.raw, modifiers: cell.modifiers, ...(span ? { span } : {}) };
-        })
-      }))
+      enumerable: true,
+      configurable: true,
+      get: () =>
+        (rows ??= readRows(index, rowCount).map((row) => ({
+          kind: row.kind,
+          modifiers: row.modifiers,
+          cells: row.cells.map((cell) => {
+            if (sheet.format.kind !== "cello") return { raw: cell.raw, modifiers: [], literalValue: cell.value };
+            const hidden = cell.kind === "merge-left" || cell.kind === "merge-up";
+            const span = hidden
+              ? { hidden: true, colspan: 1, rowspan: 1 }
+              : cell.colspan !== 1 || cell.rowspan !== 1
+                ? { hidden: false, colspan: cell.colspan, rowspan: cell.rowspan }
+                : undefined;
+            return { raw: cell.formula ?? cell.content ?? cell.raw, modifiers: cell.modifiers, ...(span ? { span } : {}) };
+          })
+        })))
     });
     return model;
   });

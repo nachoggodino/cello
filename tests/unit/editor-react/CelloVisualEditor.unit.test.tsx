@@ -950,18 +950,21 @@ describe("CelloVisualEditor", () => {
 async function renderEditor(
   source: string,
   onSourceChange: (source: string) => void,
-  props: Omit<Parameters<typeof CelloVisualEditor>[0], "session"> & Pick<CreateEditorSessionOptions,"readExternalSource"> = {}
+  props: Omit<Parameters<typeof CelloVisualEditor>[0], "session"> & Pick<CreateEditorSessionOptions, "readExternalSource"> = {}
 ): Promise<void> {
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
   const { readExternalSource, ...visualProps } = props;
-  const { session, dispose } = runtime.createEditorSession({ source, ...(readExternalSource ? {readExternalSource} : {}) });
+  const { session, dispose } = runtime.createEditorSession({ source, ...(readExternalSource ? { readExternalSource } : {}) });
   disposeSession = dispose;
   let previous = source;
   session.subscribe(() => {
     const current = session.getSnapshot().source;
-    if (current !== previous) { previous = current; onSourceChange(current); }
+    if (current !== previous) {
+      previous = current;
+      onSourceChange(current);
+    }
   });
   await act(async () => {
     root?.render(<CelloVisualEditor session={session} {...visualProps} />);

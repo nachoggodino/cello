@@ -7,12 +7,7 @@ import * as editorReact from "../../../packages/editor-react/src/index.js";
 describe("public API", () => {
   it("matches the exact supported runtime export contract", () => {
     expect(Object.keys(cello).sort()).toEqual(["DIAGNOSTIC_CODES", "createCelloRuntime"]);
-    expect(Object.keys(editorCore).sort()).toEqual([
-      "EDITOR_COMMAND_SCHEMA_VERSION",
-      "createEditorRuntime",
-      "createPersistedEditorCommand",
-      "parsePersistedEditorCommand"
-    ]);
+    expect(Object.keys(editorCore).sort()).toEqual(["EDITOR_COMMAND_SCHEMA_VERSION", "createEditorRuntime", "createPersistedEditorCommand", "parsePersistedEditorCommand"]);
     expect(Object.keys(editorReact).sort()).toEqual(["CelloHtmlPreview", "CelloSourceEditor", "CelloVisualEditor", "CelloWorkbench", "useEditorSession"]);
   });
 

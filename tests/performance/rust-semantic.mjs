@@ -17,7 +17,9 @@ function run(executable, args, source) {
 }
 
 {
-  const fixtures = readdirSync("tests/e2e/fixtures").filter((name) => name.endsWith(".cel")).map((name) => ({ name, source: readFileSync(join("tests/e2e/fixtures", name), "utf8") }));
+  const fixtures = readdirSync("tests/e2e/fixtures")
+    .filter((name) => name.endsWith(".cel"))
+    .map((name) => ({ name, source: readFileSync(join("tests/e2e/fixtures", name), "utf8") }));
   const cases = [
     { name: "unicode-crlf", source: "@sheet Report\r\n@header | Métrica | 😀 |\r\n| vacío | TRUE |\r\n" },
     { name: "quoted", source: '@sheet Report\n| "TRUE" | FALSE | 1.2e3 | 2026-01-02 |' },
@@ -33,10 +35,10 @@ function run(executable, args, source) {
       continue;
     }
     assert.equal(result.status, 0, result.stderr);
-    assertWorkbook(source,JSON.parse(result.stdout));
+    assertWorkbook(source, JSON.parse(result.stdout));
     passed.push(name);
   }
-  assert.deepEqual(new Set(unsupported.map(item => item.name)), externalOnly, "host-only fixture list changed; update the external parity tests explicitly");
+  assert.deepEqual(new Set(unsupported.map((item) => item.name)), externalOnly, "host-only fixture list changed; update the external parity tests explicitly");
   const temporary = mkdtempSync(join(tmpdir(), "cello-semantic-"));
   function measure(executable, args, source) {
     const path = join(temporary, "time.txt");
@@ -51,15 +53,20 @@ function run(executable, args, source) {
       const source = createNativeWorkbook(shape);
       const result = run(binary, ["parse"], source);
       assert.equal(result.status, 0, result.stderr);
-      assertWorkbook(source,JSON.parse(result.stdout));
+      assertWorkbook(source, JSON.parse(result.stdout));
       results.push({ name, cells: shape.rows * shape.columns, rust: measure(binary, ["bench"], source) });
     }
-  } finally { rmSync(temporary, { recursive: true, force: true }); }
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
   writeFileSync("native-results/semantic.json", JSON.stringify({ passed, unsupported, results }, null, 2));
   const lines = [
-    "", "## native semantic AST parity and parsing", "",
+    "",
+    "## native semantic AST parity and parsing",
+    "",
     `Historical AST golden checks: ${passed.length}/${fixtures.length + cases.length} documents; ${unsupported.length} explicitly unsupported.`,
-    `Passed: ${passed.join(", ")}`, "",
+    `Passed: ${passed.join(", ")}`,
+    "",
     "| Cells | Native p50 ms | Native peak RSS MiB | Native CPU s |",
     "| ---: | ---: | ---: | ---: |"
   ];

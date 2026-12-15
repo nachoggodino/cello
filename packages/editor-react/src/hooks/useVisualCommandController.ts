@@ -18,17 +18,20 @@ export function useVisualCommandController(options: VisualCommandControllerOptio
   const [editorDocument, replaceDocument] = useState(options.initialDocument);
   const [liveMessage, setLiveMessage] = useState("");
   const [commandError, setCommandError] = useState<string | null>(null);
-  const runCommand = useCallback((command: EditorDocumentCommand): EditorCommandResult => {
-    const result = options.executeCommand(command);
-    if (!result.ok) {
-      setCommandError(result.message);
-      options.onCommandFailure?.(result);
+  const runCommand = useCallback(
+    (command: EditorDocumentCommand): EditorCommandResult => {
+      const result = options.executeCommand(command);
+      if (!result.ok) {
+        setCommandError(result.message);
+        options.onCommandFailure?.(result);
+        return result;
+      }
+      setCommandError(null);
+      replaceDocument(result.document);
       return result;
-    }
-    setCommandError(null);
-    replaceDocument(result.document);
-    return result;
-  }, [options]);
+    },
+    [options]
+  );
 
   const commandsForView = () => ({
     commit: (command: EditorDocumentCommand) => runCommand(command).ok,
@@ -36,8 +39,14 @@ export function useVisualCommandController(options: VisualCommandControllerOptio
   });
 
   return {
-    commandError, commandsForView, editorDocument, liveMessage,
-    redo: options.historyController.redo, replaceDocument, setCommandError, setLiveMessage,
+    commandError,
+    commandsForView,
+    editorDocument,
+    liveMessage,
+    redo: options.historyController.redo,
+    replaceDocument,
+    setCommandError,
+    setLiveMessage,
     undo: options.historyController.undo
   };
 }

@@ -6,7 +6,7 @@ import { resolve, join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { assertDocument, assertFormat } from "./semantic-goldens.mjs";
 import { createCelloRuntime } from "../../dist/core/src/runtime.js";
-const {formatSource}=await createCelloRuntime(readFileSync("dist/core/src/cello-core.wasm"));
+const { formatSource } = await createCelloRuntime(readFileSync("dist/core/src/cello-core.wasm"));
 import { createNativeTestSession } from "./native-editor.mjs";
 import { createNativeWorkbook, createFormulaWorkbook, PERFORMANCE_SCENARIOS } from "./fixtures.mjs";
 import { makeFormatter } from "./rust-wasm-host.mjs";
@@ -18,9 +18,13 @@ const op = (session, replacement) => {
   assert.equal(result.ok, true, result.message);
   return result.document.source;
 };
-function editOnce(source,sourceLayout,replacement){
-  const session=createNativeTestSession({source,sourceLayout});
-  try{return op(session,replacement);}finally{session.dispose();}
+function editOnce(source, sourceLayout, replacement) {
+  const session = createNativeTestSession({ source, sourceLayout });
+  try {
+    return op(session, replacement);
+  } finally {
+    session.dispose();
+  }
 }
 function run(executable, args, source) {
   const result = spawnSync(executable, args, { input: source, encoding: "utf8", maxBuffer: 128 * 1024 * 1024 });
@@ -31,7 +35,7 @@ if (process.argv[2] === "--sample") {
   const source = readFileSync(0, "utf8");
   const kind = process.argv[3];
   const session = kind === "edit" ? createNativeTestSession({ source, sourceLayout: layout }) : null;
-  const operation = (i) => session ? op(session, i % 2 ? "101" : "102") : formatSource(source, { layout });
+  const operation = (i) => (session ? op(session, i % 2 ? "101" : "102") : formatSource(source, { layout }));
   for (let i = 0; i < 5; i++) operation(i + 1);
   const values = [];
   for (let i = 0; i < 30; i++) {
@@ -57,16 +61,16 @@ if (process.argv[2] === "--sample") {
   for (const { name, source } of corpus) {
     for (const mode of ["compact", "pretty"]) {
       const expected = formatSource(source, { layout: mode });
-      assertFormat(source,mode,expected);
+      assertFormat(source, mode, expected);
       assert.equal(run(binary, ["format", mode], source), expected, name);
       assert.equal(host.formatSource(source, mode), expected, name + " WASM");
       assert.equal(host.formatSource(expected, mode), expected, name + " idempotence");
     }
-    assertDocument(source,host.parseDocument(source));
+    assertDocument(source, host.parseDocument(source));
   }
   const edge = "@sheet Report\r\n@header | A | B |\r\n| 😀 | 2 |\r\n// preserve\r\n| x | 3 |\r\n";
   for (const mode of ["compact", "pretty"]) {
-    assert.equal(run(binary, ["edit", mode, "101"], edge), editOnce(edge,mode,"101"));
+    assert.equal(run(binary, ["edit", mode, "101"], edge), editOnce(edge, mode, "101"));
   }
   const temporary = mkdtempSync(join(tmpdir(), "cello-editor-"));
   function measure(executable, args, source) {
@@ -79,9 +83,15 @@ if (process.argv[2] === "--sample") {
   try {
     for (const [name, shape] of Object.entries({ ...PERFORMANCE_SCENARIOS, stress: { rows: 6250, columns: 16 } })) {
       const source = createNativeWorkbook(shape);
-      assert.equal(run(binary, ["edit", layout, "101"], source), editOnce(source,layout,"101"));
+      assert.equal(run(binary, ["edit", layout, "101"], source), editOnce(source, layout, "101"));
       for (const kind of ["format", "edit"]) {
-        results.push({ name, kind, cells: shape.rows * shape.columns, editor: measure(process.execPath, [process.argv[1], "--sample", kind], source), rust: measure(binary, ["bench-" + kind, layout], source) });
+        results.push({
+          name,
+          kind,
+          cells: shape.rows * shape.columns,
+          editor: measure(process.execPath, [process.argv[1], "--sample", kind], source),
+          rust: measure(binary, ["bench-" + kind, layout], source)
+        });
       }
       const times = [];
       for (let i = 0; i < 5; i++) host.parseDocument(source);
@@ -91,13 +101,26 @@ if (process.argv[2] === "--sample") {
         times.push(performance.now() - start);
         assert.equal(parsed.workbook.sheets.length, 1);
       }
-      times.sort((a,b) => a-b);
+      times.sort((a, b) => a - b);
       results.push({ name, kind: "wasm-json-document", cells: shape.rows * shape.columns, p50: times[4], wasmMemoryBytes: host.memoryBytes() });
     }
-  } finally { rmSync(temporary, { recursive: true, force: true }); }
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
   writeFileSync("native-results/editor.json", JSON.stringify({ corpus: corpus.length, results }, null, 2));
-  const lines = ["", "## native formatting and scalar editor, WASM document", "", `Exact formatting and WASM document parity: ${corpus.length} corpus documents.`, "", "| Cells | Operation | Host WASM p50 ms | Native CLI p50 ms | Host/CLI ratio | Host peak RSS MiB | CLI peak RSS MiB |", "| ---: | --- | ---: | ---: | ---: | ---: | ---: |"];
-  for (const { cells, kind, editor, rust } of results.filter((r) => r.editor)) lines.push(`| ${cells} | ${kind} | ${editor.p50.toFixed(3)} | ${rust.p50.toFixed(3)} | ${(editor.p50 / rust.p50).toFixed(2)}x | ${(editor.rssKiB / 1024).toFixed(1)} | ${(rust.rssKiB / 1024).toFixed(1)} |`);
+  const lines = [
+    "",
+    "## native formatting and scalar editor, WASM document",
+    "",
+    `Exact formatting and WASM document parity: ${corpus.length} corpus documents.`,
+    "",
+    "| Cells | Operation | Host WASM p50 ms | Native CLI p50 ms | Host/CLI ratio | Host peak RSS MiB | CLI peak RSS MiB |",
+    "| ---: | --- | ---: | ---: | ---: | ---: | ---: |"
+  ];
+  for (const { cells, kind, editor, rust } of results.filter((r) => r.editor))
+    lines.push(
+      `| ${cells} | ${kind} | ${editor.p50.toFixed(3)} | ${rust.p50.toFixed(3)} | ${(editor.p50 / rust.p50).toFixed(2)}x | ${(editor.rssKiB / 1024).toFixed(1)} | ${(rust.rssKiB / 1024).toFixed(1)} |`
+    );
   lines.push("", "| Cells | WASM document JSON p50 ms | WASM pages MiB |", "| ---: | ---: | ---: |");
   for (const { cells, p50, wasmMemoryBytes } of results.filter((r) => !r.editor)) lines.push(`| ${cells} | ${p50.toFixed(3)} | ${(wasmMemoryBytes / 1048576).toFixed(1)} |`);
   const summary = lines.join("\n") + "\n";

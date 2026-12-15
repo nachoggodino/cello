@@ -15,7 +15,7 @@ export async function createEditorRuntime(bytes: BufferSource) {
         ...(options.readExternalSource === undefined ? {} : { readExternalSource: options.readExternalSource })
       });
       try {
-        const session = createNativeSession(options,backend);
+        const session = createNativeSession(options, backend);
         return { session, dispose: () => backend.dispose() };
       } catch (error) {
         backend.dispose();

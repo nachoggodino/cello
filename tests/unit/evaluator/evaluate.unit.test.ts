@@ -62,7 +62,9 @@ describe("evaluate (unit with mocked HyperFormula)", () => {
     buildFromSheetsMock.mockReturnValue({
       destroy: destroyMock,
       getSheetId: vi.fn(() => 0),
-      getCellValue: vi.fn(() => { throw new Error("read failed"); })
+      getCellValue: vi.fn(() => {
+        throw new Error("read failed");
+      })
     });
     const source = "@sheet S\n| =1+1 |";
     await expect(evaluate(source, { strict: true })).rejects.toThrow("read failed");

@@ -78,9 +78,8 @@ describe("evaluate", () => {
   });
 
   it("supports same-sheet totals without self-referential cycles", async () => {
-    const source = 
-      "@sheet Regions\n@header | Region | Revenue | Units | Avg |\n| Madrid | 4280 | 15 | =Revenue/Units |\n| Barcelona | 2080 | 7 | =Revenue/Units |\n| Valencia | 760 | 2 | =Revenue/Units |\n| TOTAL | =SUM(Revenue) | =SUM(Units) | =SUM(Revenue)/SUM(Units) |"
-    ;
+    const source =
+      "@sheet Regions\n@header | Region | Revenue | Units | Avg |\n| Madrid | 4280 | 15 | =Revenue/Units |\n| Barcelona | 2080 | 7 | =Revenue/Units |\n| Valencia | 760 | 2 | =Revenue/Units |\n| TOTAL | =SUM(Revenue) | =SUM(Units) | =SUM(Revenue)/SUM(Units) |";
     const out = await evaluate(source);
     expect(out.sheets[0].rows[1].cells[3].computed).toBeCloseTo(285.33333333, 8);
     expect(out.sheets[0].rows[4].cells[1].computed).toBe(7120);
@@ -118,9 +117,8 @@ describe("evaluate", () => {
   });
 
   it("uses COUNTA for string counts while COUNT keeps numeric spreadsheet semantics", async () => {
-    const source = 
-      "@sheet Orders\n@header | Customer | Units |\n| Ada | 2 |\n| Luis | 3 |\n@sheet Report\n| =COUNT(Orders!Customer) | =COUNTA(Orders!Customer) | =COUNT(Orders!Units) |"
-    ;
+    const source =
+      "@sheet Orders\n@header | Customer | Units |\n| Ada | 2 |\n| Luis | 3 |\n@sheet Report\n| =COUNT(Orders!Customer) | =COUNTA(Orders!Customer) | =COUNT(Orders!Units) |";
     const out = await evaluate(source);
     expect(out.sheets[1].rows[0].cells[0].computed).toBe(0);
     expect(out.sheets[1].rows[0].cells[1].computed).toBe(2);

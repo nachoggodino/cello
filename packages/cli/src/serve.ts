@@ -90,7 +90,9 @@ function createCachedRenderer(
         return cached;
       }
       const text = await readFile(inputPath, "utf8");
-      cached = await (await loadRuntime()).render(text, {
+      cached = await (
+        await loadRuntime()
+      ).render(text, {
         baseDir: dirname(inputPath),
         evaluate: evaluateFormulas,
         title: inputPath

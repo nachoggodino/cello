@@ -11,8 +11,8 @@ export async function evaluateNativeSemanticWorkbook(input: CalculationInput): P
   const evaluated = await evaluateCalculation(input);
   return {
     values: computedCellValues(evaluated),
-    diagnostics: evaluated.diagnostics.filter(d => d.stage === "evaluate"),
-    ambiguous: evaluated.diagnostics.some(d => d.code === "ambiguous-workbook-identity")
+    diagnostics: evaluated.diagnostics.filter((d) => d.stage === "evaluate"),
+    ambiguous: evaluated.diagnostics.some((d) => d.code === "ambiguous-workbook-identity")
   };
 }
 

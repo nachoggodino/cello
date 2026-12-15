@@ -5,8 +5,7 @@ import type { CelloRuntime } from "../../core/src/runtime.js";
 
 let runtime: Promise<CelloRuntime> | undefined;
 export function loadRuntime(): Promise<CelloRuntime> {
-  return runtime ??= Promise.all([
-    import("../../core/src/runtime.js"),
-    readFile(new URL(import.meta.resolve("@nachoggodino/cello/cello-core.wasm")))
-  ]).then(([module, bytes]) => module.createCelloRuntime(bytes));
+  return (runtime ??= Promise.all([import("../../core/src/runtime.js"), readFile(new URL(import.meta.resolve("@nachoggodino/cello/cello-core.wasm")))]).then(([module, bytes]) =>
+    module.createCelloRuntime(bytes)
+  ));
 }

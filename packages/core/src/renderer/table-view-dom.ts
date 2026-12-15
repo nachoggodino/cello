@@ -7,7 +7,7 @@ import type { ViewColumnRule } from "../shared/types.js";
 export async function initializeWorkbookTableViews(root: HTMLElement, encoded: string): Promise<void> {
   if (root.dataset.celloViewsInitialized === "true") return;
   const engine = await createNativeViewEngine(encoded);
-  root.querySelectorAll<HTMLElement>(".cello-sheet").forEach(sheet => initializeSheetTableView(sheet, engine));
+  root.querySelectorAll<HTMLElement>(".cello-sheet").forEach((sheet) => initializeSheetTableView(sheet, engine));
   root.dataset.celloViewsInitialized = "true";
   root.dataset.celloProjectionEngine = "rust";
 }

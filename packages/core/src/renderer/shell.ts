@@ -101,4 +101,3 @@ async function renderScript(nonce: string): Promise<string> {
 ${WORKBOOK_SCRIPT}
   </script>`;
 }
-

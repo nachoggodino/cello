@@ -24,7 +24,7 @@ function run(executable, args, source) {
   function compare(source, name) {
     const result = run(binary, ["parse"], source);
     assert.equal(result.status, 0, result.stderr);
-    assertDocument(source,JSON.parse(result.stdout));
+    assertDocument(source, JSON.parse(result.stdout));
   }
   for (const { name, source } of corpus) compare(source, name);
   const temporary = mkdtempSync(join(tmpdir(), "cello-document-"));
@@ -42,12 +42,17 @@ function run(executable, args, source) {
       compare(source, name);
       results.push({ name, cells: shape.rows * shape.columns, rust: measure(binary, ["bench"], source) });
     }
-  } finally { rmSync(temporary, { recursive: true, force: true }); }
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
   writeFileSync("native-results/document.json", JSON.stringify({ passed: corpus.map((x) => x.name), results }, null, 2));
   const lines = [
-    "", "## native document including source maps", "",
+    "",
+    "## native document including source maps",
+    "",
     `Historical ParsedCelloDocument golden checks: ${corpus.length} corpus documents and four generated scale fixtures.`,
-    "", "| Cells | Native p50 ms | Native peak RSS MiB | Native CPU s |",
+    "",
+    "| Cells | Native p50 ms | Native peak RSS MiB | Native CPU s |",
     "| ---: | ---: | ---: | ---: |"
   ];
   for (const { cells, rust } of results) lines.push(`| ${cells} | ${rust.p50.toFixed(3)} | ${(rust.rssKiB / 1024).toFixed(1)} | ${rust.cpuSeconds.toFixed(3)} |`);

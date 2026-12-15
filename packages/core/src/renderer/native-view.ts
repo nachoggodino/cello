@@ -30,16 +30,24 @@ class Input {
     this.length = end;
     return view;
   }
-  byte(n: number) { this.reserve(1).setUint8(0, n); }
-  u32(n: number) { this.reserve(4).setUint32(0, n, true); }
-  number(n: number) { this.reserve(8).setFloat64(0, n, true); }
+  byte(n: number) {
+    this.reserve(1).setUint8(0, n);
+  }
+  u32(n: number) {
+    this.reserve(4).setUint32(0, n, true);
+  }
+  number(n: number) {
+    this.reserve(8).setFloat64(0, n, true);
+  }
   text(s: string) {
     const bytes = encoder.encode(s);
     this.u32(bytes.length);
     const target = this.reserve(bytes.length);
     new Uint8Array(target.buffer, target.byteOffset, target.byteLength).set(bytes);
   }
-  finish() { return this.bytes.subarray(0, this.length); }
+  finish() {
+    return this.bytes.subarray(0, this.length);
+  }
 }
 
 export interface NativeViewEngine {
@@ -48,7 +56,7 @@ export interface NativeViewEngine {
 }
 
 export async function createNativeViewEngine(encoded: string): Promise<NativeViewEngine> {
-  const compressed = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+  const compressed = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
   const bytes = await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
   let exports: ProjectionExports;
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -72,10 +80,12 @@ export async function createNativeViewEngine(encoded: string): Promise<NativeVie
     try {
       new Uint8Array(exports.memory.buffer, pointer, bytes.length).set(bytes);
       return run(pointer, bytes.length);
-    } finally { exports.release(pointer, bytes.length); }
+    } finally {
+      exports.release(pointer, bytes.length);
+    }
   }
   return {
-    filterValid: source => withInput(encoder.encode(source), (pointer, length) => Boolean(exports.view_filter_valid(pointer, length))),
+    filterValid: (source) => withInput(encoder.encode(source), (pointer, length) => Boolean(exports.view_filter_valid(pointer, length))),
     project(rows, rules) {
       const input = new Input();
       input.u32(rows.length);
@@ -84,10 +94,16 @@ export async function createNativeViewEngine(encoded: string): Promise<NativeVie
         input.u32(row.cells.length);
         for (const cell of row.cells) {
           const value = cell?.value;
-          if (typeof value === "number" && Number.isFinite(value)) { input.byte(1); input.number(value); }
-          else if (typeof value === "boolean") { input.byte(2); input.byte(Number(value)); }
-          else if (typeof value === "string") { input.byte(3); input.text(cell?.display ?? ""); }
-          else input.byte(0);
+          if (typeof value === "number" && Number.isFinite(value)) {
+            input.byte(1);
+            input.number(value);
+          } else if (typeof value === "boolean") {
+            input.byte(2);
+            input.byte(Number(value));
+          } else if (typeof value === "string") {
+            input.byte(3);
+            input.text(cell?.display ?? "");
+          } else input.byte(0);
         }
       }
       input.u32(rules.length);
@@ -95,22 +111,31 @@ export async function createNativeViewEngine(encoded: string): Promise<NativeVie
         input.text(rule?.filter ?? "");
         input.byte(rule?.sort === "asc" ? 1 : rule?.sort === "desc" ? 2 : 0);
       }
-      const col = rules.findIndex(rule => rule?.sort);
-      const keys = col < 0 ? [] : [...new Set(rows.flatMap(row => {
-        const cell = row.cells[col];
-        return !row.header && typeof cell?.value === "string" && cell.display.trim() ? [cell.display] : [];
-      }))].sort(collator.compare);
+      const col = rules.findIndex((rule) => rule?.sort);
+      const keys =
+        col < 0
+          ? []
+          : [
+              ...new Set(
+                rows.flatMap((row) => {
+                  const cell = row.cells[col];
+                  return !row.header && typeof cell?.value === "string" && cell.display.trim() ? [cell.display] : [];
+                })
+              )
+            ].sort(collator.compare);
       input.u32(keys.length);
       let rank = 0;
       for (let i = 0; i < keys.length; i++) {
         const key = keys[i]!;
         if (i && collator.compare(keys[i - 1]!, key) !== 0) rank++;
-        input.text(key); input.u32(rank);
+        input.text(key);
+        input.u32(rank);
       }
       return withInput(input.finish(), (pointer, length) => {
         const packed = exports.view_project_rows(pointer, length);
         if (!packed) throw new Error("Native table projection rejected input.");
-        const output = Number(packed & 0xffffffffn), size = Number(packed >> 32n);
+        const output = Number(packed & 0xffffffffn),
+          size = Number(packed >> 32n);
         try {
           const view = new DataView(exports.memory.buffer, output, size);
           const visibleRowIndices: number[] = [];
@@ -118,7 +143,9 @@ export async function createNativeViewEngine(encoded: string): Promise<NativeVie
             visibleRowIndices.push(rows[view.getUint32(offset, true)]!.rowIndex);
           }
           return { visibleRowIndices, hiddenRowCount: view.getUint32(0, true) };
-        } finally { exports.release(output, size); }
+        } finally {
+          exports.release(output, size);
+        }
       });
     }
   };

@@ -29,8 +29,7 @@ export function useTableView(options: TableViewOptions) {
   const tableProjection = useMemo(
     () =>
       tableViewEnabled
-        ? projectView(source, activeSheetIndex, tableViewState.columns, computedValues)
-          ?? identityProjection(visibleRowCount)
+        ? (projectView(source, activeSheetIndex, tableViewState.columns, computedValues) ?? identityProjection(visibleRowCount))
         : identityProjection(visibleRowCount),
     [activeSheetIndex, computedValues, tableViewEnabled, tableViewState.columns, visibleRowCount, source, projectView]
   );
@@ -59,7 +58,7 @@ export function useTableView(options: TableViewOptions) {
   };
 }
 
-function identityProjection(count:number) {
+function identityProjection(count: number) {
   return { visibleRowIndices: Array.from({ length: count }, (_, index) => index), hiddenRowCount: 0 };
 }
 

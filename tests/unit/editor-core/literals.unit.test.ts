@@ -1,11 +1,7 @@
 import { createTestSession as createEditorSession } from "../../native-editor.js";
 import { evaluateEditorWorkbookSource, host } from "../../native-core.js";
 import { describe, expect, it } from "vitest";
-import {
-  getVisualCellSpan,
-  getCellFormattedDisplayText,
-  hasEditorVerticalMerges
-} from "../../../packages/editor-core/src/internal.js";
+import { getVisualCellSpan, getCellFormattedDisplayText, hasEditorVerticalMerges } from "../../../packages/editor-core/src/internal.js";
 
 const address = { sheetIndex: 0, rowIndex: 2, colIndex: 1 };
 
@@ -21,9 +17,12 @@ describe("literal table edits", () => {
     expect(hasEditorVerticalMerges(sheet)).toBe(false);
     expect(getVisualCellSpan(sheet, 2, 0)).toEqual({ hidden: false, colspan: 1, rowspan: 1 });
     expect(getCellFormattedDisplayText(sheet, 2, 0)).toBe("^");
-    const document=host.open(source);
-    try{expect(document.projectCollated(0,[{filter:"=^"}]).visibleRowIndices).toEqual([0,2]);}
-    finally{document.close();}
+    const document = host.open(source);
+    try {
+      expect(document.projectCollated(0, [{ filter: "=^" }]).visibleRowIndices).toEqual([0, 2]);
+    } finally {
+      document.close();
+    }
     expect(session.execute({ type: "update-cell", address, mode: "content", source: "8" })).toMatchObject({ ok: true, source: source.replace("4\n", "8\n").replace(":4}", ":8}") });
     expect(session.execute({ type: "paste-matrix", start: address, matrix: [["ABC[bold]"]] }).ok).toBe(true);
     expect(session.getSnapshot().source).toContain("ABC[bold]");
@@ -63,9 +62,12 @@ describe("literal table edits", () => {
   it("only patches the requested JSON scalar, even with heterogeneous records and escaped keys", () => {
     const source = '@sheet D [json]\r\n[{"id":"001","v":3,"ok":true,"x":null},\r\n{"id":"{a}","\\u0076":4,"extra":9876543210987654321}]';
     const session = createEditorSession({ source });
-    const document=host.open(session.getSnapshot().source);
-    try{expect(document.projectCollated(0,[{filter:">0"}]).visibleRowIndices).toEqual([0]);}
-    finally{document.close();}
+    const document = host.open(session.getSnapshot().source);
+    try {
+      expect(document.projectCollated(0, [{ filter: ">0" }]).visibleRowIndices).toEqual([0]);
+    } finally {
+      document.close();
+    }
     expect(session.execute({ type: "update-cell", address, mode: "content", source: "8" })).toMatchObject({ ok: true, source: source.replace(":4,", ":8,") });
     expect(session.undo("visual")).toBe(true);
     expect(session.getSnapshot().source).toBe(source);

@@ -29,12 +29,15 @@ const { session, dispose } = editor.createEditorSession({
 });
 
 session.subscribe(() => save(session.getSnapshot().source));
-session.execute({
-  type: "update-cell",
-  address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 },
-  source: "Revenue",
-  mode: "content"
-}, { expectedRevision: session.getSnapshot().revision });
+session.execute(
+  {
+    type: "update-cell",
+    address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 },
+    source: "Revenue",
+    mode: "content"
+  },
+  { expectedRevision: session.getSnapshot().revision }
+);
 // Call dispose() when the host closes the session; it is terminal.
 ```
 

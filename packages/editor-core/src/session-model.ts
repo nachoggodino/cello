@@ -69,7 +69,7 @@ export interface EditorSession {
   /** Revision-scoped calculation projection from the native engine. */
   getSemanticEvaluation?: (revision: number, evaluate: (input: CalculationInput) => Promise<SemanticEvaluation>) => Promise<SemanticEvaluation> | undefined;
   projectView?: ProjectEditorView;
-  filterValid?: (source:string) => boolean;
+  filterValid?: (source: string) => boolean;
   renderBody?: RenderEditorBody;
   subscribe: (listener: () => void) => () => void;
   setSource: (source: string, options?: EditorSessionSourceOptions) => EditorSessionSourceResult;

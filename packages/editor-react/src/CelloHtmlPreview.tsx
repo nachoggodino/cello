@@ -71,13 +71,16 @@ export function CelloHtmlPreview({
         frameHtml: current.frameHtml,
         status: "rendering"
       }));
-      const renderPromise = renderSource ? renderSource(snapshot.source).then((html) => ({ html })) : import("./preview-render.js").then(({renderDefaultPreview}) => renderDefaultPreview(session, snapshot.source, revision, renderOptions, embedScript));
+      const renderPromise = renderSource
+        ? renderSource(snapshot.source).then((html) => ({ html }))
+        : import("./preview-render.js").then(({ renderDefaultPreview }) => renderDefaultPreview(session, snapshot.source, revision, renderOptions, embedScript));
       void renderPromise.then(
         (result) => {
           if (!cancelled && session.isCurrentRevision(revision)) {
-            const frameHtml = "project" in result && result.project
-              ? result.html.replace('data-cello-host-views>', 'data-cello-host-views data-cello-preview-revision="' + revision + '">')
-              : result.html;
+            const frameHtml =
+              "project" in result && result.project
+                ? result.html.replace("data-cello-host-views>", 'data-cello-host-views data-cello-preview-revision="' + revision + '">')
+                : result.html;
             setState({ revision, ...result, frameHtml, status: "ready" });
           }
         },
@@ -134,9 +137,7 @@ export function CelloHtmlPreview({
   // editor snapshot. A late iframe load must never project a newer workbook
   // over older DOM rows. The revision marker is local to the hosted iframe.
   const frameRevision = frameDocument?.querySelector("[data-cello-host-views]")?.getAttribute("data-cello-preview-revision");
-  const projectSheet = state.status === "ready" && frameRevision === String(state.revision) && session.isCurrentRevision(state.revision)
-    ? state.project
-    : undefined;
+  const projectSheet = state.status === "ready" && frameRevision === String(state.revision) && session.isCurrentRevision(state.revision) ? state.project : undefined;
   const shellClassName = ["celloHtmlPreview", className].filter(Boolean).join(" ");
   return (
     <section className={shellClassName} data-preview-status={state.status} data-revision={state.revision}>
@@ -150,7 +151,7 @@ export function CelloHtmlPreview({
           <PreviewToolbar
             document={frameDocument}
             activeSheet={snapshot.activeSheetName}
-            filterValid={source => session.filterValid?.(source) ?? false}
+            filterValid={(source) => session.filterValid?.(source) ?? false}
             {...(projectSheet ? { projectSheet } : {})}
             onSheetChange={(name) => {
               session.setActiveSheetName(name);
@@ -166,11 +167,9 @@ export function CelloHtmlPreview({
 function initializeCustomControls(frame: HTMLIFrameElement): void {
   const root = frame.contentDocument?.querySelector<HTMLElement>(".cello-workbook");
   if (root)
-    void Promise.all([
-      import("../../core/src/renderer/table-view-dom.js"),
-      import("../../core/src/renderer/table-view-engine.generated.js")
-    ]).then(([{ initializeWorkbookTableViews }, { TABLE_VIEW_ENGINE_WASM }]) => {
-      return initializeWorkbookTableViews(root, TABLE_VIEW_ENGINE_WASM);
-    });
+    void Promise.all([import("../../core/src/renderer/table-view-dom.js"), import("../../core/src/renderer/table-view-engine.generated.js")]).then(
+      ([{ initializeWorkbookTableViews }, { TABLE_VIEW_ENGINE_WASM }]) => {
+        return initializeWorkbookTableViews(root, TABLE_VIEW_ENGINE_WASM);
+      }
+    );
 }
-

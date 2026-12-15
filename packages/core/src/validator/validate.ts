@@ -9,4 +9,3 @@ export interface ValidateResult {
   valid: boolean;
   diagnostics: Diagnostic[];
 }
-

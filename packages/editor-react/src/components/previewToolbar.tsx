@@ -89,7 +89,19 @@ function readPreviewSheets(document: Document): PreviewSheet[] {
   });
 }
 
-function PreviewFilters({ sheet, state, onChange, projectSheet, filterValid }: { sheet: PreviewSheet; state: SheetTableViewState; onChange: (state: SheetTableViewState) => void; projectSheet?: PreviewToolbarProps["projectSheet"]; filterValid: PreviewToolbarProps["filterValid"] }) {
+function PreviewFilters({
+  sheet,
+  state,
+  onChange,
+  projectSheet,
+  filterValid
+}: {
+  sheet: PreviewSheet;
+  state: SheetTableViewState;
+  onChange: (state: SheetTableViewState) => void;
+  projectSheet?: PreviewToolbarProps["projectSheet"];
+  filterValid: PreviewToolbarProps["filterValid"];
+}) {
   const enabled = state.enabled && !sheet.disabled;
   const projection = useMemo(() => {
     const rules = enabled ? state.columns : [];
@@ -152,7 +164,17 @@ function PreviewSavedViews({ sheet, selected, onChange }: { sheet: PreviewSheet;
   );
 }
 
-function PreviewColumnRules({ columns, rules, onChange, filterValid }: { columns: number; rules: readonly ViewColumnRule[]; onChange: (rules: ViewColumnRule[]) => void; filterValid: (source: string) => boolean }) {
+function PreviewColumnRules({
+  columns,
+  rules,
+  onChange,
+  filterValid
+}: {
+  columns: number;
+  rules: readonly ViewColumnRule[];
+  onChange: (rules: ViewColumnRule[]) => void;
+  filterValid: (source: string) => boolean;
+}) {
   const [index, setIndex] = useState(0);
   const rule = rules[index];
   const label = columnLetter(index + 1);
