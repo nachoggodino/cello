@@ -410,7 +410,7 @@ describe("session-backed editor views", () => {
   });
 
   it("reports renderer diagnostics alongside parse diagnostics", () => {
-    const diagnostic = { severity: "warning" as const, message: "Warning" };
+    const diagnostic = { code: "skipped-non-row-line", severity: "warning", level: "warning", stage: "parse", category: "syntax", message: "Warning" } as const;
     expect(getWorkbenchDiagnostics([diagnostic], { revision: 1, html: "", status: "error", error: "render error" })).toEqual([
       diagnostic,
       { severity: "error", message: "Render failed: render error" }
