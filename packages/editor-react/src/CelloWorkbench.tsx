@@ -56,10 +56,13 @@ export function CelloWorkbench({
   const { actionMessage, copiedTarget, copyPayload, copyText, setActionMessage } = useClipboardStatus();
   const { canDownload, downloadHtml } = useDownloadWorkbook(session, snapshot.revision, previewState, setActionMessage, fileName);
   const hostOnPreviewStateChange = htmlPreviewProps?.onStateChange;
-  const onPreviewStateChange = useCallback((state: CelloPreviewState) => {
-    setPreviewState(state);
-    hostOnPreviewStateChange?.(state);
-  }, [hostOnPreviewStateChange]);
+  const onPreviewStateChange = useCallback(
+    (state: CelloPreviewState) => {
+      setPreviewState(state);
+      hostOnPreviewStateChange?.(state);
+    },
+    [hostOnPreviewStateChange]
+  );
   const diagnostics = previewState.revision === snapshot.revision ? getWorkbenchDiagnostics(snapshot.document.diagnostics, previewState) : snapshot.document.diagnostics;
   const { editorBasis, onDividerKeyDown, onDividerPointerDown, onDividerPointerMove, splitPane, stopDrag } = useResizableSplit();
   const availableViews = normalizeViews(views);
@@ -97,42 +100,55 @@ export function CelloWorkbench({
       <div className="celloWorkbenchToolbar">
         {fileName ? <strong className="celloWorkbenchFileName">{fileName}</strong> : null}
         <div className="celloWorkbenchTabs" role="tablist" aria-label="Workbook views">
-        {availableViews.map((view) => (
-          <button
-            aria-controls={`${id}-panel-${view}`}
-            aria-selected={selectedView === view}
-            id={`${id}-tab-${view}`}
-            key={view}
-            onKeyDown={(event) => {
-              handleTabKeyDown(event, view);
-            }}
-            onClick={() => {
-              selectView(view);
-            }}
-            role="tab"
-            tabIndex={selectedView === view ? 0 : -1}
-            type="button"
-          >
-            <WorkbenchIcon name={view} />
-            {labels?.[view] ?? defaultLabels[view]}
-          </button>
-        ))}
+          {availableViews.map((view) => (
+            <button
+              aria-controls={`${id}-panel-${view}`}
+              aria-selected={selectedView === view}
+              id={`${id}-tab-${view}`}
+              key={view}
+              onKeyDown={(event) => {
+                handleTabKeyDown(event, view);
+              }}
+              onClick={() => {
+                selectView(view);
+              }}
+              role="tab"
+              tabIndex={selectedView === view ? 0 : -1}
+              type="button"
+            >
+              <WorkbenchIcon name={view} />
+              {labels?.[view] ?? defaultLabels[view]}
+            </button>
+          ))}
         </div>
       </div>
       <div aria-labelledby={`${id}-tab-${selectedView}`} className="celloWorkbenchPanel" id={`${id}-panel-${selectedView}`} role="tabpanel">
         {selectedView === "visual" ? (
-          <CelloVisualEditor {...visualEditorProps} session={session} onRequestSourceView={requestSourceView} onCommandFailure={(failure) => {
-            setActionMessage(failure.message);
-            visualEditorProps?.onCommandFailure?.(failure);
-          }} />
+          <CelloVisualEditor
+            {...visualEditorProps}
+            session={session}
+            onRequestSourceView={requestSourceView}
+            onCommandFailure={(failure) => {
+              setActionMessage(failure.message);
+              visualEditorProps?.onCommandFailure?.(failure);
+            }}
+          />
         ) : (
           <div className={`celloWorkbenchPanes ${selectedView === "split" ? "celloWorkbenchSplit" : ""}`}>
             {(selectedView === "source" || selectedView === "split") && (
               <div className="celloWorkbenchSourcePane" style={selectedView === "split" ? { flexBasis: `${editorBasis}%` } : undefined}>
-                <SourcePane session={session} {...(sourceEditorProps ? { sourceProps: sourceEditorProps } : {})} fileName={fileName} copiedTarget={copiedTarget} onCopy={(value, label) => void copyText(value, label)} onDownload={downloadSource} onFormat={(layout) => {
-                  const result = session.format(layout);
-                  setActionMessage(result.ok ? (layout === "pretty" ? "Source formatted." : "Source collapsed.") : `Format failed: ${result.message}`);
-                }} />
+                <SourcePane
+                  session={session}
+                  {...(sourceEditorProps ? { sourceProps: sourceEditorProps } : {})}
+                  fileName={fileName}
+                  copiedTarget={copiedTarget}
+                  onCopy={(value, label) => void copyText(value, label)}
+                  onDownload={downloadSource}
+                  onFormat={(layout) => {
+                    const result = session.format(layout);
+                    setActionMessage(result.ok ? (layout === "pretty" ? "Source formatted." : "Source collapsed.") : `Format failed: ${result.message}`);
+                  }}
+                />
               </div>
             )}
             {selectedView === "split" && (
@@ -153,12 +169,29 @@ export function CelloWorkbench({
               />
             )}
             {(selectedView === "preview" || selectedView === "split") && (
-              <div className="celloWorkbenchPreviewPane"><PreviewPane session={session} {...(htmlPreviewProps ? { previewProps: htmlPreviewProps } : {})} copiedTarget={copiedTarget} previewState={previewState} onCopyPayload={(payload, label) => void copyPayload(payload, label)} canDownload={canDownload} onDownload={() => void downloadHtml()} onPreviewStateChange={onPreviewStateChange} setActionMessage={setActionMessage} /></div>
+              <div className="celloWorkbenchPreviewPane">
+                <PreviewPane
+                  session={session}
+                  {...(htmlPreviewProps ? { previewProps: htmlPreviewProps } : {})}
+                  copiedTarget={copiedTarget}
+                  previewState={previewState}
+                  onCopyPayload={(payload, label) => void copyPayload(payload, label)}
+                  canDownload={canDownload}
+                  onDownload={() => void downloadHtml()}
+                  onPreviewStateChange={onPreviewStateChange}
+                  setActionMessage={setActionMessage}
+                />
+              </div>
             )}
           </div>
         )}
       </div>
-      <DiagnosticsBar actionMessage={actionMessage} diagnostics={diagnostics} hasErrors={diagnostics.some((diagnostic) => diagnostic.severity === "error")} issueCount={diagnostics.length} />
+      <DiagnosticsBar
+        actionMessage={actionMessage}
+        diagnostics={diagnostics}
+        hasErrors={diagnostics.some((diagnostic) => diagnostic.severity === "error")}
+        issueCount={diagnostics.length}
+      />
     </section>
   );
 }

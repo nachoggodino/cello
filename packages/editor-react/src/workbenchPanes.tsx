@@ -44,7 +44,13 @@ export function SourcePane({
             <span>Collapse</span>
           </button>
           <CopyButton label=".cel source" copiedTarget={copiedTarget} onCopy={() => onCopy(snapshot.source, ".cel source")} />
-          <button type="button" className="glassButton iconButton exportAction" aria-label="Download .cel" title="Download .cel" onClick={() => onDownload(snapshot.source, fileName)}>
+          <button
+            type="button"
+            className="glassButton iconButton exportAction"
+            aria-label="Download .cel"
+            title="Download .cel"
+            onClick={() => onDownload(snapshot.source, fileName)}
+          >
             <ToolbarIcon name="download" />
           </button>
         </div>
@@ -65,7 +71,13 @@ export function downloadSource(source: string, fileName: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-export function useDownloadWorkbook(session: EditorSession, sourceRevision: number, previewState: CelloPreviewState, setActionMessage: (message: string) => void, fileName: string) {
+export function useDownloadWorkbook(
+  session: EditorSession,
+  sourceRevision: number,
+  previewState: CelloPreviewState,
+  setActionMessage: (message: string) => void,
+  fileName: string
+) {
   const [downloading, setDownloading] = useState(false);
   const canDownload = !downloading && previewState.status === "ready" && previewState.revision === sourceRevision;
   const downloadHtml = async () => {

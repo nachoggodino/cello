@@ -154,7 +154,6 @@
   --transition-panel: 220ms ease;
   --transition-opacity: 180ms ease;
   --transition-visibility-delay: 220ms;
-
 }
 
 .celloVisualEditorShell {
@@ -1715,7 +1714,6 @@
   width: var(--icon-size);
   height: var(--icon-size);
 }
-
 
 .celloWorkbench .paneHeader {
   position: relative;

@@ -510,7 +510,6 @@ describe("session-backed editor views", () => {
       restoreClipboard();
     }
   });
-
 });
 
 function replaceProperty(target: object, key: PropertyKey, value: unknown): () => void {

@@ -109,7 +109,12 @@ export function App({ session, initialState }: { session: EditorSession; initial
               <span>Examples</span>
             </button>
           )}
-          <button type="button" className={`glassButton iconTextButton topbarSyntaxToggle ${syntaxOpen ? "active" : ""}`} onClick={() => setSyntaxOpen((open) => !open)} aria-expanded={syntaxOpen}>
+          <button
+            type="button"
+            className={`glassButton iconTextButton topbarSyntaxToggle ${syntaxOpen ? "active" : ""}`}
+            onClick={() => setSyntaxOpen((open) => !open)}
+            aria-expanded={syntaxOpen}
+          >
             <ToolbarIcon name="book" />
             <span>Syntax</span>
           </button>
@@ -125,8 +130,16 @@ export function App({ session, initialState }: { session: EditorSession; initial
       </header>
 
       <main className="playgroundMain">
-        {page === "home" ? <Landing onOpenFile={(file) => void openFile(file)} error={fileError} /> : (
-          <CelloWorkbench session={session} fileName={localFileName ?? getExample(selectedExampleId).fileName} activeView={view} onActiveViewChange={setView} htmlPreviewProps={{ debounceMs: 400 }} />
+        {page === "home" ? (
+          <Landing onOpenFile={(file) => void openFile(file)} error={fileError} />
+        ) : (
+          <CelloWorkbench
+            session={session}
+            fileName={localFileName ?? getExample(selectedExampleId).fileName}
+            activeView={view}
+            onActiveViewChange={setView}
+            htmlPreviewProps={{ debounceMs: 400 }}
+          />
         )}
         {syntaxOpen && (
           <aside className="syntaxPanel open mobileVisible" aria-label="Syntax reference">
@@ -138,7 +151,9 @@ export function App({ session, initialState }: { session: EditorSession; initial
       <footer className="siteFooter">
         <span>BYLAWS-first syntax for durable plain text spreadsheets.</span>
         <span>Render live, copy HTML, keep the source reviewable.</span>
-        <a href={bylawsUrl} target="_blank" rel="noreferrer">Read the BYLAWS</a>
+        <a href={bylawsUrl} target="_blank" rel="noreferrer">
+          Read the BYLAWS
+        </a>
       </footer>
     </div>
   );
@@ -151,7 +166,8 @@ function Landing({ onOpenFile, error }: { onOpenFile: (file: File) => void; erro
     <section className="playgroundLanding">
       <h1>Cello Playground</h1>
       <p>Open a plain-text spreadsheet to edit, preview and explore it.</p>
-      <div className={`fileDrop ${dragging ? "dragging" : ""}`}
+      <div
+        className={`fileDrop ${dragging ? "dragging" : ""}`}
         onDragOver={(event) => {
           event.preventDefault();
           setDragging(true);
@@ -167,11 +183,18 @@ function Landing({ onOpenFile, error }: { onOpenFile: (file: File) => void; erro
         <ToolbarIcon name="file" />
         <strong>Drag &amp; drop a .cel file</strong>
         <span>or choose a file from your device</span>
-        <input ref={inputRef} type="file" accept=".cel" aria-label="Choose a .cel file" hidden onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          if (file) onOpenFile(file);
-          event.currentTarget.value = "";
-        }} />
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".cel"
+          aria-label="Choose a .cel file"
+          hidden
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            if (file) onOpenFile(file);
+            event.currentTarget.value = "";
+          }}
+        />
         <button type="button" className="glassButton iconTextButton primaryAction" onClick={() => inputRef.current?.click()}>
           <ToolbarIcon name="folder" />
           <span>Browse files</span>
@@ -191,46 +214,46 @@ function ExampleSelector({ selectedExampleId, onChooseExample }: { selectedExamp
   };
   return (
     <div
-            className="exampleSelect"
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) {
-                setExampleMenuOpen(false);
-              }
-            }}
-          >
+      className="exampleSelect"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setExampleMenuOpen(false);
+        }
+      }}
+    >
+      <button
+        type="button"
+        className={`exampleSelectButton ${exampleMenuOpen ? "open" : ""}`}
+        aria-haspopup="listbox"
+        aria-expanded={exampleMenuOpen}
+        aria-label="Choose example"
+        onClick={() => {
+          setExampleMenuOpen((open) => !open);
+        }}
+      >
+        <span>{selectedExample.name}</span>
+        <ToolbarIcon name="chevron" />
+      </button>
+      {exampleMenuOpen && (
+        <div className="exampleMenu" role="listbox" aria-label="Choose example">
+          {examples.map((example) => (
             <button
+              key={example.id}
               type="button"
-              className={`exampleSelectButton ${exampleMenuOpen ? "open" : ""}`}
-              aria-haspopup="listbox"
-              aria-expanded={exampleMenuOpen}
-              aria-label="Choose example"
+              role="option"
+              aria-selected={selectedExampleId === example.id}
+              className={selectedExampleId === example.id ? "selected" : ""}
               onClick={() => {
-                setExampleMenuOpen((open) => !open);
+                chooseExampleFromMenu(example.id);
               }}
             >
-              <span>{selectedExample.name}</span>
-              <ToolbarIcon name="chevron" />
+              <span>{example.name}</span>
+              <small>{example.fileName}</small>
             </button>
-            {exampleMenuOpen && (
-              <div className="exampleMenu" role="listbox" aria-label="Choose example">
-                {examples.map((example) => (
-                  <button
-                    key={example.id}
-                    type="button"
-                    role="option"
-                    aria-selected={selectedExampleId === example.id}
-                    className={selectedExampleId === example.id ? "selected" : ""}
-                    onClick={() => {
-                      chooseExampleFromMenu(example.id);
-                    }}
-                  >
-                    <span>{example.name}</span>
-                    <small>{example.fileName}</small>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
