@@ -14,6 +14,18 @@ pub enum Scalar<'a> { Blank, Number(f64), Boolean(bool), Text(Cow<'a,str>) }
 
 pub struct Rule { pub filter: Option<String>, pub sort: Option<String> }
 
+pub(crate) fn rules_from_values(values:&[serde_json::Value])->Option<Vec<Rule>>{
+    if values.len()>1024{return None;}
+    let mut rules=Vec::with_capacity(values.len());
+    for v in values{
+        let obj=v.as_object()?;
+        let get=|key:&str|match obj.get(key){None=>Ok(None),Some(v)=>v.as_str().map(|s|Some(s.to_owned())).ok_or(())};
+        let (Ok(filter),Ok(sort))=(get("filter"),get("sort"))else{return None;};
+        rules.push(Rule{filter,sort});
+    }
+    Some(rules)
+}
+
 pub(crate) fn rules_json(rules:&[Rule])->Result<String,&'static str>{
     let objects:Vec<_>=rules.iter().map(|r|{
         let mut obj=serde_json::Map::new();

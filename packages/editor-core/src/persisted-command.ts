@@ -1,5 +1,6 @@
 import type { EditorDocumentCommand } from "./document-command-model.js";
 import type { CellRange } from "./ranges.js";
+import { TEXT_TONES } from "./model.js";
 
 /** Current schema version for commands persisted or sent across automation boundaries. */
 export const EDITOR_COMMAND_SCHEMA_VERSION = 1 as const;
@@ -81,7 +82,7 @@ let commandShapes: CommandShapes | undefined;
 
 const string: Validator = (value) => typeof value === "string";
 const boolean: Validator = (value) => typeof value === "boolean";
-const index: Validator = (value) => typeof value === "number" && Number.isInteger(value) && value >= 0;
+const index: Validator = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value < 0xffffffff;
 
 function hasOrderedBounds(value: CellRange): boolean {
   return value.startRow <= value.endRow && value.startCol <= value.endCol;
@@ -106,7 +107,7 @@ function buildCommandShapes(): CommandShapes {
     "update-modifiers": { target, source: string },
     "toggle-modifier": { target, key: oneOf("bold", "italic", "strike") },
     "set-color": { target, key: oneOf("bg", "color"), value: string },
-    "set-tone": { target, value: oneOf("default", "muted", "primary", "success", "warning", "danger", "info") },
+    "set-tone": { target, value: oneOf(...TEXT_TONES) },
     "set-sheet-columns": { ...sheet, mode: optional(oneOf("normal", "fit")) },
     "set-sheet-rows": { ...sheet, mode: optional(oneOf("wrap", "ellipsis")) },
     "toggle-column-fit": column,

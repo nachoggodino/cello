@@ -580,6 +580,9 @@ pub(crate) fn edit_source(&self, edits: &[ScalarEdit<'_>], layout: Layout, token
 }
 
 pub(crate) fn ambiguous_identity(&self)->bool{self.workbook.ambiguous_identity()}
+pub(crate) fn has_header(&self,sheet:usize)->Result<bool,&'static str>{
+    Ok(self.sheets.get(sheet).ok_or("sheet address")?.rows.iter().any(|row|row.kind=="header"))
+}
 pub(crate) fn foreign_literal(&self,sheet:usize)->bool{
     self.workbook.foreign_literal(sheet)
 }

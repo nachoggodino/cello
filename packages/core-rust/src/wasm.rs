@@ -126,6 +126,20 @@ pub extern "C" fn document_visual_metadata(id:u32,expected:u32)->u64{
     SESSIONS.with(|sessions|sessions.borrow().get(&id).filter(|s|s.revision()==expected).map_or(0,|s|packed_string(s.visual_metadata_json())))
 }
 
+/// Execute the public command algebra, with native validation and atomic batches.
+#[no_mangle]
+pub unsafe extern "C" fn document_command(id:u32,expected:u32,ptr:*const u8,len:usize,pretty:u32)->u64{
+    if len>64*1024*1024{return 0;}
+    let layout=match pretty{0=>Layout::Compact,1=>Layout::Pretty,_=>return 0};
+    let Ok(payload)=serde_json::from_slice::<serde_json::Value>(std::slice::from_raw_parts(ptr,len))else{return 0;};
+    let result=SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(Err("closed document"),|s|s.command(expected,&payload,layout)));
+    let reply=match result{
+        Ok(())=>serde_json::json!({"ok":true}),
+        Err(message)=>serde_json::json!({"ok":false,"message":message,"reason":crate::command::failure_reason(message)})
+    };
+    packed_string(reply.to_string())
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn document_edit_scalar(id: u32, expected: u32, sheet: usize, row: usize, col: usize, ptr: *const u8, len: usize, pretty: u32) -> u32 {
     let Ok(value) = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) else { return 0; };
@@ -259,18 +273,7 @@ pub unsafe extern "C" fn document_set_source(id:u32,expected:u32,ptr:*const u8,l
 
 fn projection_rules(bytes:&[u8])->Option<Vec<crate::projection::Rule>>{
     let values=serde_json::from_slice::<Vec<serde_json::Value>>(bytes).ok()?;
-    rules_from_values(&values)
-}
-fn rules_from_values(values:&[serde_json::Value])->Option<Vec<crate::projection::Rule>>{
-    if values.len()>1024{return None;}
-    let mut rules=Vec::with_capacity(values.len());
-    for v in values{
-        let obj=v.as_object()?;
-        let get=|key:&str|match obj.get(key){None=>Ok(None),Some(v)=>v.as_str().map(|s|Some(s.to_owned())).ok_or(())};
-        let (Ok(filter),Ok(sort))=(get("filter"),get("sort"))else{return None;};
-        rules.push(crate::projection::Rule{filter,sort});
-    }
-    Some(rules)
+    crate::projection::rules_from_values(&values)
 }
 
 #[no_mangle]
@@ -309,7 +312,7 @@ pub unsafe extern "C" fn document_project_collated(id:u32,sheet:usize,expected:u
     let bytes=std::slice::from_raw_parts(ptr,len);
     let Ok(payload)=serde_json::from_slice::<serde_json::Value>(bytes)else{return 0;};
     let Some(values)=payload.get("rules").and_then(|x|x.as_array())else{return 0;};
-    let Some(rules)=rules_from_values(values)else{return 0;};
+    let Some(rules)=crate::projection::rules_from_values(values)else{return 0;};
     let map=match payload.get("ranks"){
         None|Some(serde_json::Value::Null)=>None,
         Some(serde_json::Value::Object(ranks))=>{
@@ -362,7 +365,7 @@ pub unsafe extern "C" fn document_save_view(id:u32,expected:u32,sheet:usize,ptr:
     let layout=match pretty{0=>Layout::Compact,1=>Layout::Pretty,_=>return 0};
     let Ok(payload)=serde_json::from_slice::<serde_json::Value>(std::slice::from_raw_parts(ptr,len))else{return 0;};
     let Some(name)=payload.get("name").and_then(|v|v.as_str())else{return 0;};
-    let Some(rules)=payload.get("columns").and_then(|v|v.as_array()).and_then(|v|rules_from_values(v))else{return 0;};
+    let Some(rules)=payload.get("columns").and_then(|v|v.as_array()).and_then(|v|crate::projection::rules_from_values(v))else{return 0;};
     SESSIONS.with(|sessions|sessions.borrow_mut().get_mut(&id).map_or(0,|s|u32::from(s.save_view(expected,sheet,name,&rules,layout).is_ok())))
 }
 

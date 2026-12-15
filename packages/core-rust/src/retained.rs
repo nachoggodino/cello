@@ -218,6 +218,27 @@ impl Session {
         self.record_change(document,revision,HistoryMode::Source,merge,group)
     }
 
+    /// An isolated native transaction shares the immutable external capability
+    /// set and publishes at most one visual revision/history entry.
+    pub(crate) fn command_transaction(&mut self,expected:u32,run:impl FnOnce(&mut Self)->Result<(),&'static str>)->Result<(),&'static str>{
+        if expected!=self.revision{return Err("stale revision");}
+        let storage=Storage::parse(self.source().into_owned(),self.prefer_incremental,Some(&self.document))?;
+        let mut candidate=Self::from_storage(storage,self.prefer_incremental)?;
+        candidate.detach_history();
+        run(&mut candidate)?;
+        self.commit_visual_storage(candidate.document)
+    }
+
+    pub(crate) fn has_header(&mut self,sheet:usize)->Result<bool,&'static str>{
+        self.ensure_full()?;
+        self.document.full()?.has_header(sheet)
+    }
+
+    pub(crate) fn merge_cell(&mut self,expected:u32,sheet:usize,row:usize,col:usize,direction:&str,layout:Layout)->Result<(),&'static str>{
+        let token=match direction{"left"=>"<","up"=>"^",_=>return Err("invalid merge direction")};
+        self.apply_structure(expected,|text,inputs|crate::document::with_geometry_edit(text,inputs,sheet,row,col,token,layout,|next,expected|verified_document(next,expected,inputs)))
+    }
+
     pub fn edit(&mut self, expected: u32, sheet: usize, row: usize, col: usize, value: &str, layout: Layout) -> Result<(), &'static str> {
         self.edit_batch(expected, &[ScalarEdit { sheet, row, col, replacement: value }], layout)
     }

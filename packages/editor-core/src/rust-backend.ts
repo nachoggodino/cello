@@ -4,13 +4,11 @@ import type { EditorDocumentCommand } from "./document-command-model.js";
 import type { ParsedCelloDocument } from "../../core/src/shared/types.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import { bindCalculation, closeCalculationOwner, createCalculationOwner } from "../../core/src/evaluator/calculation-owner.js";
-import type { WasmHost, WasmDocument, WasmCellEdit, WasmComputedCell, WasmHistory, WasmExternalInput } from "../../core/src/wasm/host.js";
+import type { WasmHost, WasmDocument, WasmComputedCell, WasmHistory, WasmExternalInput } from "../../core/src/wasm/host.js";
 
 import type { ProjectEditorView, RenderEditorBody } from "./session-model.js";
 import type { DescribeEditorDocument } from "./document-projection.js";
 import { createEditorWorkbookFromProjection } from "./workbook.js";
-import { validateEditorLeaf } from "./validate-leaf.js";
-import { parsePersistedEditorCommand, createPersistedEditorCommand } from "./persisted-command.js";
 import type { VisualRowNode, ParseOptions } from "../../core/src/shared/types.js";
 import { checkStrict } from "../../core/src/shared/types.js";
 import { cachedOptions, externalInputs } from "../../core/src/wasm/external-inputs.js";
@@ -20,6 +18,7 @@ type Layout = "compact" | "pretty";
 export interface RustCommandBackend {
   tryVerifiedScalar(source: string, command: EditorDocumentCommand, layout: Layout): string | undefined;
   tryCommand(source: string, command: EditorDocumentCommand, layout: Layout): string | undefined;
+  commandFailure(): {reason:"invalid-command"|"unsupported-source-region";message:string} | undefined;
   tryParse(source: string): ParsedCelloDocument | undefined;
   tryDescribe: DescribeEditorDocument;
   tryFormat(source: string, layout: Layout): string | undefined;
@@ -30,101 +29,6 @@ export interface RustCommandBackend {
   createHistory(limit: number): WasmHistory | undefined;
   dispose(): void;
 }
-const MAX_INDEX = 0xffffffff;
-const validIndex = (value: number): boolean => Number.isSafeInteger(value) && value >= 0 && value < MAX_INDEX;
-const validOptionalIndex = (value: number | undefined): boolean => value === undefined || validIndex(value);
-// All command variants have a native dispatcher. Only these indexes need
-// an early guard against the WASM optional-index sentinel; the host checks
-// all remaining ABI arguments and Rust rejects invalid commands.
-function supportsCommand(command: EditorDocumentCommand): boolean {
-  if ("sheetIndex" in command && !validIndex(command.sheetIndex)) return false;
-  switch (command.type) {
-    case "update-cell":
-      return [command.address.sheetIndex, command.address.rowIndex, command.address.colIndex].every(validIndex);
-    case "add-row": return validOptionalIndex(command.afterRowIndex);
-    case "add-column": return validOptionalIndex(command.afterColIndex);
-    default: return true;
-  }
-}
-
-// Translate UI range coordinates to the core's existing atomic token-batch
-// contract. Rust validates every address and token before publishing a revision.
-function rangeEdits(command: Extract<EditorDocumentCommand, { type: "fill-range" | "clear-range" | "paste-matrix" }>): WasmCellEdit[] | undefined {
-  const edits: WasmCellEdit[] = [];
-  if (command.type === "paste-matrix") {
-    const { sheetIndex: sheet, rowIndex, colIndex } = command.start;
-    if (![sheet, rowIndex, colIndex].every(validIndex)) return undefined;
-    for (const [r, values] of command.matrix.entries()) {
-      if (edits.length + values.length > 10_000) return undefined;
-      for (const [c, replacement] of values.entries()) {
-        const row = rowIndex + r, col = colIndex + c;
-        if (![row, col].every(validIndex)) return undefined;
-        edits.push({ sheet, row, col, replacement });
-      }
-    }
-  } else {
-    const { sheetIndex: sheet, startRow, endRow, startCol, endCol } = command.range;
-    if (![sheet, startRow, endRow, startCol, endCol].every(validIndex) || endRow < startRow || endCol < startCol ||
-        (endRow - startRow + 1) * (endCol - startCol + 1) > 10_000) return undefined;
-    const replacement = command.type === "fill-range" ? command.source : "";
-    for (let row = startRow; row <= endRow; row++) {
-      for (let col = startCol; col <= endCol; col++) edits.push({ sheet, row, col, replacement });
-    }
-  }
-  return edits;
-}
-
-function executeCommand(session: WasmDocument, command: EditorDocumentCommand, layout: Layout): boolean {
-  const revision = session.revision;
-  switch (command.type) {
-    case "set-sheet-columns": return session.setSheetLayout(revision, command.sheetIndex, "columns", command.mode === "fit",layout);
-    case "set-sheet-rows": return session.setSheetLayout(revision, command.sheetIndex, "rows", command.mode === "ellipsis",layout);
-    case "add-row": return session.insertRow(revision, command.sheetIndex, command.afterRowIndex, layout);
-    case "add-column": return session.insertColumn(revision, command.sheetIndex, command.afterColIndex, layout);
-    case "add-sheet": return session.appendSheet(revision, layout);
-    case "remove-sheet": return session.removeSheet(revision, command.sheetIndex, layout);
-    case "save-view": return session.saveView(revision, command.sheetIndex, command.name, command.columns, layout);
-    case "rename-sheet": return session.renameSheet(revision, command.sheetIndex, command.name,layout);
-    case "update-cell": {
-      const { sheetIndex, rowIndex, colIndex } = command.address;
-      return session.editCell(revision,sheetIndex,rowIndex,colIndex,command.source,command.mode,layout);
-    }
-    case "update-modifiers":
-    case "toggle-modifier":
-    case "set-color":
-    case "set-tone": {
-      const op=command.type==="update-modifiers"?"replace":command.type==="toggle-modifier"?"toggle":"set";
-      const key=command.type==="set-tone"?"tone":command.type==="set-color"||command.type==="toggle-modifier"?command.key:"";
-      const value=command.type==="update-modifiers"?command.source:command.type==="set-color"||command.type==="set-tone"?command.value:"";
-      if(command.target.scope==="column")return session.editHeader(revision,command.target.sheetIndex,command.target.colIndexes,op,key,value,layout);
-      const addresses=command.target.addresses.map(a=>({sheet:a.sheetIndex,row:a.rowIndex,col:a.colIndex}));
-      return session.editModifiers(revision,addresses,command.target.scope==="row",op,key,value,layout);
-    }
-    case "merge-cell": {
-      const a=command.address;
-      return session.editCell(revision,a.sheetIndex,a.rowIndex,a.colIndex,command.direction==="left"?"<":"^","raw",layout);
-    }
-    case "update-default": return session.editDefault(revision,command.sheetIndex,command.colIndex,command.source,layout);
-    case "update-header": return session.editHeader(revision,command.sheetIndex,[command.colIndex],"header","",command.source,layout);
-    case "toggle-column-fit": return session.editHeader(revision,command.sheetIndex,[command.colIndex],"fit","","",layout);
-    case "set-column-width": return session.editHeader(revision,command.sheetIndex,[command.colIndex],"width","",command.value??"",layout);
-    case "toggle-row-wrap":
-    case "set-row-height": {
-      const a=command.address;
-      return session.editModifiers(revision,[{sheet:a.sheetIndex,row:a.rowIndex,col:a.colIndex}],true,command.type==="toggle-row-wrap"?"wrap":"set","height",command.type==="set-row-height"?command.value??"":"",layout);
-    }
-    case "fill-range":
-    case "clear-range":
-    case "paste-matrix": {
-      const edits = rangeEdits(command);
-      if(edits===undefined)return false;
-      if(command.type==="clear-range"&&!command.includeModifiers)return session.editModifiers(revision,edits,false,"clear","","",layout);
-      return session.batch(revision, edits, layout, true);
-    }
-    default: return false;
-  }
-}
-
 function projectWorkbook(read: <T>(query: (handle: WasmDocument) => T) => T) {
   return createEditorWorkbookFromProjection(
     read(handle => handle.visualMetadata()),
@@ -138,6 +42,7 @@ function projectWorkbook(read: <T>(query: (handle: WasmDocument) => T) => T) {
 
 export function createRustCommandBackend(host: WasmHost, options: ParseOptions = {}): RustCommandBackend {
   let session: WasmDocument | undefined;
+  let failure: ReturnType<RustCommandBackend["commandFailure"]>;
   let inputs: readonly WasmExternalInput[] = [];
   let calculationOwner = createCalculationOwner();
   let currentSource: string | undefined;
@@ -191,6 +96,7 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
   return {
     dispose() {disposeDocument();history?.close();history=undefined;},
     filterValid: host.filterValid,
+    commandFailure: () => failure,
     createHistory(limit) {
       try {history?.close();history=host.createHistory(limit);return history;}
       catch {history=undefined;return undefined;}
@@ -281,7 +187,7 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
       }catch{return undefined;}
     },
     tryVerifiedScalar(source, command, layout) {
-      if (command.type !== "update-cell" || !supportsCommand(command) || typeof command.source !== "string" ||
+      if (command.type !== "update-cell" || typeof command.source !== "string" ||
           !["source", "content", "raw"].includes(command.mode)) return undefined;
       try {
         const document = synchronize(source);
@@ -294,39 +200,15 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
       }
     },
     tryCommand(source, command, layout) {
-      if (!supportsCommand(command)) return undefined;
+      failure = undefined;
       try {
         const document = synchronize(source);
         if (!document) return undefined;
-        if (command.type === "batch" || (command.type === "update-default" && command.ensureHeader)) {
-          // A compound command uses a disposable native transaction. The
-          // live revision and the HF graph stay untouched until every leaf
-          // has succeeded. No TypeScript workbook reducer runs here.
-          if (!parsePersistedEditorCommand(createPersistedEditorCommand(command)).ok) return undefined;
-          const pending = command.type === "batch" ? [...command.commands].reverse() : [command];
-          const candidate = host.open(source, !inputs.length, inputs, options);
-          try {
-            candidate.detachHistory();
-            let count = 0;
-            while (pending.length) {
-              if (++count > 1000) return undefined;
-              const leaf = pending.pop()!;
-              if (leaf.type === "batch") {
-                pending.push(...[...leaf.commands].reverse());
-                continue;
-              }
-              const workbook = projectWorkbook(query => query(candidate));
-              if (validateEditorLeaf(workbook, leaf,host.filterValid) || !supportsCommand(leaf)) return undefined;
-              if (leaf.type === "update-default" && leaf.ensureHeader &&
-                  !workbook.sheets[leaf.sheetIndex]?.rows.some(row => row.kind === "header")) {
-                if (!candidate.editHeader(candidate.revision,leaf.sheetIndex,[0],"header","","",layout)) return undefined;
-              }
-              if (!executeCommand(candidate, leaf, layout)) return undefined;
-            }
-            const result = candidate.source();
-            if (!document.replace(document.revision, result)) return undefined;
-          } finally { candidate.close(); }
-        } else if (!executeCommand(document, command, layout)) return undefined;
+        const result = document.command(document.revision, command, layout);
+        if (!result.ok) {
+          failure = {reason:result.reason,message:result.message};
+          return undefined;
+        }
         currentSource = document.source();
         return currentSource;
       } catch {

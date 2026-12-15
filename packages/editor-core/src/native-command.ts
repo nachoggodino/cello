@@ -5,7 +5,6 @@ import type { CellAddress, EditorCommandResult, EditorDocument, EditorSheet, Edi
 import type { CreateEditorWorkbookOptions } from "./options.js";
 import { getVisibleColumnCount } from "./selectors.js";
 import { isMergeToken } from "./source.js";
-import { validateEditorLeaf } from "./validate-leaf.js";
 
 export function executeNativeCommand(document:EditorDocument,command:EditorDocumentCommand,options:CreateEditorWorkbookOptions,locked:(sheet:EditorSheet,index:number)=>boolean,backend:RustCommandBackend & {onAccepted?():void}):EditorCommandResult{
   // Rust proves that only the addressed unstyled scalar changes. The host can
@@ -21,32 +20,25 @@ export function executeNativeCommand(document:EditorDocument,command:EditorDocum
       return { ok: true, source, document: candidate };
     }
   }
-  const before = document.workbook;
-  const validate = () => validateEditorLeaf(before, command,backend.filterValid);
   let candidate: EditorDocument | undefined;
-  // A verified native result needs no reference reducer. Compound commands
-  // validate their leaves against successive native revisions instead.
-  if (backend && options.sourceLayout && document.summary &&
-      (command.type === "batch" || !validate())) {
+  if (options.sourceLayout && document.summary) {
     try {
       const source = backend.tryCommand(document.source, command, options.sourceLayout);
       if (source !== undefined) {
-        const next = source === document.source ? document : createNativeDocument(source, options, backend.tryDescribe);
-        if (next.summary) candidate = next;
-        else backend.tryDescribe?.(document.source, true);
+        candidate = source === document.source ? document : createNativeDocument(source, options, backend.tryDescribe);
       }
-    } catch { backend.tryDescribe?.(document.source, true); }
+    } catch { backend.tryDescribe(document.source, true); }
   }
   if (!candidate) {
-    // A native rejection is final; never run the reference reducer against
-    // a retained revision, even for compound or malformed commands.
-    const message = command.type === "batch" ? undefined : validate();
-    if (message) return { ok: false, reason: "invalid-command", message, document };
-    return { ok: false, reason: "unsupported-source-region", message: "The native engine rejected this command.", document };
+    const failure = backend.commandFailure();
+    return {ok:false,reason:failure?.reason ?? "unsupported-source-region",message:failure?.message ?? "The native engine rejected this command.",document};
   }
-  for (const [index,sheet] of before.sheets.entries()){
+  // The host alone owns active UI view state. The native engine owns all
+  // document validation; the projection is loaded only for this UI policy.
+  for (const [index,sheet] of document.workbook.sheets.entries()){
+    if(!locked(sheet,index))continue;
     const next=candidate.workbook.sheets[index];
-    if(next && next!==sheet && locked(sheet,index) && structureChanged(sheet,next)){
+    if(next && next!==sheet && structureChanged(sheet,next)){
       backend.tryDescribe(document.source,true);
       return {ok:false,reason:"invalid-command",message:"Turn off the active table view before inserting rows or columns or changing merges.",document};
     }

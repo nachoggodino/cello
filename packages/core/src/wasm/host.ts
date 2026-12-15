@@ -21,7 +21,7 @@ const numericExports = [
 ] as const;
 const packedExports = [
   "format_semantic", "format_semantic_range", "parse_native_document", "parse_document_external", "external_requests", "document_revision", "document_source", "document_snapshot", "document_workbook", "document_calculation", "document_calculation_delta", "document_summary",
-  "document_window", "document_visual_metadata", "document_project", "document_project_saved", "document_project_collated",
+  "document_command", "document_window", "document_visual_metadata", "document_project", "document_project_saved", "document_project_collated",
   "document_sort_keys", "document_saved_rules", "document_project_evaluated", "document_render_body",
   "document_parsed_blocks", "document_history_bytes", "document_history_depth", "history_depth", "history_travel"
 ] as const;
@@ -234,6 +234,12 @@ export async function createWasmHost(bytes: BufferSource) {
         const flags = (group === undefined ? 0 : 1) | (recording === "merge" ? 2 : 0);
         return Boolean(input(source, (ptr, len) => input(group ?? "", (groupPtr, groupLen) =>
           e.document_set_source(id, expected, ptr, len, groupPtr, groupLen, flags))));
+      },
+      command(expected: number, command: unknown, layout: Layout = "compact") {
+        live(); requireIndexes(expected);
+        return json<{ok:true}|{ok:false;reason:"invalid-command"|"unsupported-source-region";message:string}>(
+          input(JSON.stringify(command),(ptr,len)=>e.document_command(id,expected,ptr,len,layoutFlag(layout)))
+        );
       },
       edit(expected: number, sheet: number, row: number, col: number, value: string, layout: Layout = "compact") {
         return mutateText(e.document_edit_scalar, value, [expected, sheet, row, col], [layoutFlag(layout)]);

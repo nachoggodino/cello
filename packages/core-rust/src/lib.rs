@@ -6,6 +6,7 @@ pub enum Layout {
     Pretty,
 }
 
+pub mod command;
 pub mod computed;
 pub mod document;
 pub mod foreign;
