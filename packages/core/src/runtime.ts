@@ -5,7 +5,7 @@ import { evaluateCalculation } from "./evaluator/native.js";
 import type { ValidateOptions, ValidateResult } from "./validator/validate.js";
 import { wrapWorkbookHtml } from "./renderer/shell.js";
 import { createWasmHost } from "./wasm/host.js";
-import type { WasmDocument, WasmExternalInput } from "./wasm/host.js";
+import type { WasmHost, WasmDocument, WasmExternalInput } from "./wasm/host.js";
 import { cachedOptions, externalInputs } from "./wasm/external-inputs.js";
 
 /**
@@ -15,7 +15,33 @@ import { cachedOptions, externalInputs } from "./wasm/external-inputs.js";
  */
 export async function createCelloRuntime(bytes: BufferSource) {
   const host = await createWasmHost(bytes);
-  function withExternalInputs<T>(source: string, options: ParseOptions, execute: (inputs: readonly WasmExternalInput[]) => T): T {
+  function parseDocument(source: string, options: ParseOptions = {}): ParsedCelloDocument {
+    const parsed = withExternalInputs(host, source, options, (inputs) => host.parseDocument(source, inputs, options));
+    checkStrict(parsed.workbook.diagnostics, options);
+    return parsed;
+  }
+  function parse(source: string, options: ParseOptions = {}): WorkbookAst {
+    const workbook = withExternalInputs(host, source, options, (inputs) => host.parseWorkbook(source, inputs, options));
+    checkStrict(workbook.diagnostics, options);
+    return workbook;
+  }
+  function formatSource(source: string, options: FormatSourceOptions = {}): string {
+    return host.formatSource(source, options.layout ?? "compact", options.range);
+  }
+  function open(source: string, options: ParseOptions): WasmDocument {
+    return withExternalInputs(host, source, options, (inputs) => host.open(source, !inputs.length, inputs, options));
+  }
+
+  return {
+    parseDocument, parse, formatSource,
+    evaluate: async (source: string, options: ParseOptions & EvaluateOptions = {}) => evaluateDocument(open(source, options), options),
+    prepareValidation: (source: string, options: ValidateOptions = {}) => prepareDocumentValidation(open(source, options), options),
+    validate: async (source: string, options: ValidateOptions = {}) => prepareDocumentValidation(open(source, options), options).finish(),
+    render: (source: string, options: RenderOptions = {}) => renderDocument(host, source, options)
+  };
+}
+
+function withExternalInputs<T>(host: WasmHost, source: string, options: ParseOptions, execute: (inputs: readonly WasmExternalInput[]) => T): T {
     try {
       return execute([]);
     } catch (error) {
@@ -26,28 +52,8 @@ export async function createCelloRuntime(bytes: BufferSource) {
       return execute(inputs);
     }
   }
-  function parseDocument(source: string, options: ParseOptions = {}): ParsedCelloDocument {
-    const parsed = withExternalInputs(source, options, (inputs) => host.parseDocument(source, inputs, options));
-    checkStrict(parsed.workbook.diagnostics, options);
-    return parsed;
-  }
-  function parse(source: string, options: ParseOptions = {}): WorkbookAst {
-    const workbook = withExternalInputs(source, options, (inputs) => host.parseWorkbook(source, inputs, options));
-    checkStrict(workbook.diagnostics, options);
-    return workbook;
-  }
-  function formatSource(source: string, options: FormatSourceOptions = {}): string {
-    return host.formatSource(source, options.layout ?? "compact", options.range);
-  }
-  function open(source: string, options: ParseOptions): WasmDocument {
-    return withExternalInputs(source, options, (inputs) => host.open(source, !inputs.length, inputs, options));
-  }
 
-  // The evaluator receives the native compact projection, not the public AST.
-  // Merge only addressed computed values and evaluation diagnostics into the
-  // requested output; validation does not need a full workbook at all.
-  async function evaluate(source: string, options: ParseOptions & EvaluateOptions = {}): Promise<WorkbookAst> {
-    const document = open(source, options);
+  async function evaluateDocument(document: WasmDocument, options: ParseOptions & EvaluateOptions): Promise<WorkbookAst> {
     try {
       const ast = document.workbook();
       checkStrict(ast.diagnostics, options);
@@ -68,10 +74,8 @@ export async function createCelloRuntime(bytes: BufferSource) {
       document.close();
     }
   }
-  // Parse once, retain only the native compact calculation input during a
-  // host's debounce, and never reread external inputs to finish validation.
-  function prepareValidation(source: string, options: ValidateOptions = {}) {
-    const document = open(source, options);
+
+  function prepareDocumentValidation(document: WasmDocument, options: ValidateOptions) {
     let completion: Promise<ValidateResult> | undefined;
     try {
       const { diagnostics } = document.summary();
@@ -90,22 +94,14 @@ export async function createCelloRuntime(bytes: BufferSource) {
       document.close();
     }
   }
-  return {
-    parseDocument,
-    parse,
-    evaluate,
-    formatSource,
-    prepareValidation,
-    async validate(source: string, options: ValidateOptions = {}) {
-      return prepareValidation(source, options).finish();
-    },
-    async render(source: string, options: RenderOptions = {}) {
+
+async function renderDocument(host: WasmHost, source: string, options: RenderOptions) {
       const parseOptions = {
         ...(options.strict === undefined ? {} : { strict: options.strict }),
         ...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
         ...(options.readExternalSource === undefined ? {} : { readExternalSource: options.readExternalSource })
       };
-      const document = open(source, parseOptions);
+      const document = withExternalInputs(host, source, parseOptions, (inputs) => host.open(source, !inputs.length, inputs, parseOptions));
       try {
         // Each render owns its revision and any authorized external contents.
         const { diagnostics } = document.summary();
@@ -129,13 +125,11 @@ export async function createCelloRuntime(bytes: BufferSource) {
           }
         }
         const body = document.renderBody(evaluated, options.interactive === false ? "static" : "standalone");
-        return wrapWorkbookHtml(body, options, true);
+        return await wrapWorkbookHtml(body, options, true);
       } finally {
         document.close();
       }
     }
-  };
-}
 
 export type CelloRuntime = Awaited<ReturnType<typeof createCelloRuntime>>;
 

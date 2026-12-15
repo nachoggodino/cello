@@ -58,7 +58,6 @@ export interface NativeViewEngine {
 export async function createNativeViewEngine(encoded: string): Promise<NativeViewEngine> {
   const compressed = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
   const bytes = await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-  let exports: ProjectionExports;
   const decoder = new TextDecoder("utf-8", { fatal: true });
   const { instance } = await WebAssembly.instantiate(bytes, {
     cello_host: {
@@ -69,12 +68,15 @@ export async function createNativeViewEngine(encoded: string): Promise<NativeVie
         const text = encoder.encode(String(value));
         const pointer = exports.allocate(text.length);
         new Uint8Array(exports.memory.buffer, pointer, text.length).set(text);
-        // Ownership transfers to the Rust projection primitive.
         return (BigInt(text.length) << 32n) | BigInt(pointer >>> 0);
       }
     }
   });
-  exports = instance.exports as unknown as ProjectionExports;
+  const exports = instance.exports as unknown as ProjectionExports;
+  return createProjectionTransport(exports);
+}
+
+function createProjectionTransport(exports: ProjectionExports): NativeViewEngine {
   function withInput<T>(bytes: Uint8Array, run: (pointer: number, length: number) => T): T {
     const pointer = exports.allocate(bytes.length);
     try {
@@ -87,50 +89,7 @@ export async function createNativeViewEngine(encoded: string): Promise<NativeVie
   return {
     filterValid: (source) => withInput(encoder.encode(source), (pointer, length) => Boolean(exports.view_filter_valid(pointer, length))),
     project(rows, rules) {
-      const input = new Input();
-      input.u32(rows.length);
-      for (const row of rows) {
-        input.byte(Number(row.header));
-        input.u32(row.cells.length);
-        for (const cell of row.cells) {
-          const value = cell?.value;
-          if (typeof value === "number" && Number.isFinite(value)) {
-            input.byte(1);
-            input.number(value);
-          } else if (typeof value === "boolean") {
-            input.byte(2);
-            input.byte(Number(value));
-          } else if (typeof value === "string") {
-            input.byte(3);
-            input.text(cell?.display ?? "");
-          } else input.byte(0);
-        }
-      }
-      input.u32(rules.length);
-      for (const rule of rules) {
-        input.text(rule?.filter ?? "");
-        input.byte(rule?.sort === "asc" ? 1 : rule?.sort === "desc" ? 2 : 0);
-      }
-      const col = rules.findIndex((rule) => rule?.sort);
-      const keys =
-        col < 0
-          ? []
-          : [
-              ...new Set(
-                rows.flatMap((row) => {
-                  const cell = row.cells[col];
-                  return !row.header && typeof cell?.value === "string" && cell.display.trim() ? [cell.display] : [];
-                })
-              )
-            ].sort(collator.compare);
-      input.u32(keys.length);
-      let rank = 0;
-      for (let i = 0; i < keys.length; i++) {
-        const key = keys[i]!;
-        if (i && collator.compare(keys[i - 1]!, key) !== 0) rank++;
-        input.text(key);
-        input.u32(rank);
-      }
+      const input = encodeProjection(rows, rules);
       return withInput(input.finish(), (pointer, length) => {
         const packed = exports.view_project_rows(pointer, length);
         if (!packed) throw new Error("Native table projection rejected input.");
@@ -140,7 +99,9 @@ export async function createNativeViewEngine(encoded: string): Promise<NativeVie
           const view = new DataView(exports.memory.buffer, output, size);
           const visibleRowIndices: number[] = [];
           for (let offset = 4; offset < size; offset += 4) {
-            visibleRowIndices.push(rows[view.getUint32(offset, true)]!.rowIndex);
+            const row = rows[view.getUint32(offset, true)];
+            if (!row) throw new Error("Invalid native projection row");
+            visibleRowIndices.push(row.rowIndex);
           }
           return { visibleRowIndices, hiddenRowCount: view.getUint32(0, true) };
         } finally {
@@ -149,4 +110,51 @@ export async function createNativeViewEngine(encoded: string): Promise<NativeVie
       });
     }
   };
+}
+
+function encodeProjection(rows: readonly TableViewRow[], rules: readonly ViewColumnRule[]): Input {
+  const input = new Input();
+  input.u32(rows.length);
+  for (const row of rows) {
+    input.byte(Number(row.header));
+    input.u32(row.cells.length);
+    for (const cell of row.cells) encodeCell(input, cell);
+  }
+  input.u32(rules.length);
+  for (const rule of rules) {
+    input.text(rule.filter ?? "");
+    input.byte(rule.sort === "asc" ? 1 : rule.sort === "desc" ? 2 : 0);
+  }
+  encodeRanks(input, rows, rules.findIndex(rule => rule.sort));
+  return input;
+}
+
+function encodeCell(input: Input, cell: TableViewRow["cells"][number]): void {
+  const value = cell.value;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    input.byte(1);
+    input.number(value);
+  } else if (typeof value === "boolean") {
+    input.byte(2);
+    input.byte(Number(value));
+  } else if (typeof value === "string") {
+    input.byte(3);
+    input.text(cell.display);
+  } else input.byte(0);
+}
+
+function encodeRanks(input: Input, rows: readonly TableViewRow[], col: number): void {
+  const keys = col < 0 ? [] : [...new Set(rows.flatMap(row => {
+    const cell = row.cells[col];
+    return !row.header && typeof cell?.value === "string" && cell.display.trim() ? [cell.display] : [];
+  }))].sort(collator.compare);
+  input.u32(keys.length);
+  let rank = 0;
+  let previous: string | undefined;
+  for (const key of keys) {
+    if (previous !== undefined && collator.compare(previous, key) !== 0) rank++;
+    input.text(key);
+    input.u32(rank);
+    previous = key;
+  }
 }

@@ -35,41 +35,40 @@ export async function evaluateFormulaCells(output: CalculationInput, options: Ev
     return output;
   }
 
-  const input = output;
-  const owner = currentCalculationOwner(input);
+  const owner = currentCalculationOwner(output);
   try {
-    if (input.delta) {
-      if (owner && evaluateDelta(input, owner, input.delta)) return output;
-      // A stale request or an unsupported incremental mutation is evaluated
-      // against its own immutable canonical revision, never the active handle.
-      const full = materializeCalculation(input);
-      if (!full) throw new Error("Calculation delta has no canonical base.");
-      Object.assign(input, full);
-      delete input.delta;
-    }
-    const sheetsData = buildSheetsData(output, input.translated);
-    const hf = owner ? retainedEngine(owner, ctor, sheetsData) : ctor.buildFromSheets(sheetsData, { licenseKey: "gpl-v3" });
-    try {
-      if (owner) {
-        const state = engines.get(owner)!;
-        state.formulas = formulaProjection(output);
-        state.translationDiagnostics = output.diagnostics.slice();
-      }
-      applyComputedValues(output, hf);
-      if (owner) owner.evaluatedRevision = owner.revision;
-    } finally {
-      if (!owner) hf.destroy();
-    }
+    evaluateWithEngine(output, ctor, owner);
   } catch (err) {
     owner?.release?.();
     const message = err instanceof Error ? err.message : String(err);
     pushEvaluationDiagnostic(output, "error", "formula-evaluation-error", "runtime", `Formula evaluation failed: ${message}`);
-    if (options.strict) {
-      throw err;
-    }
+    if (options.strict) throw err;
   }
-
   return output;
+}
+
+function evaluateWithEngine(input: CalculationInput, ctor: HyperFormulaCtor, owner: CalculationOwner | undefined): void {
+  if (input.delta) {
+    if (owner && evaluateDelta(input, owner, input.delta)) return;
+    const full = materializeCalculation(input);
+    if (!full) throw new Error("Calculation delta has no canonical base.");
+    Object.assign(input, full);
+    delete input.delta;
+  }
+  const sheetsData = buildSheetsData(input, input.translated);
+  const hf = owner ? retainedEngine(owner, ctor, sheetsData) : ctor.buildFromSheets(sheetsData, { licenseKey: "gpl-v3" });
+  try {
+    if (owner) {
+      const state = engines.get(owner);
+      if (!state) throw new Error("Missing retained calculation graph");
+      state.formulas = formulaProjection(input);
+      state.translationDiagnostics = input.diagnostics.slice();
+    }
+    applyComputedValues(input, hf);
+    if (owner) owner.evaluatedRevision = owner.revision;
+  } finally {
+    if (!owner) hf.destroy();
+  }
 }
 
 interface RetainedEngine {
@@ -95,9 +94,7 @@ function retainedEngine(owner: CalculationOwner, ctor: HyperFormulaCtor, matrice
     const changes = matrixChanges(previous, matrices);
     if (changes?.length) {
       try {
-        previous.hf.batch(() => {
-          for (const { sheet, row, col, value } of changes) previous.hf.setCellContents!({ sheet, row, col }, [[value]]);
-        });
+        applyMatrixChanges(previous.hf, changes);
         previous.matrices = matrices;
         owner.updates++;
         owner.updatedCells += changes.length;
@@ -137,24 +134,11 @@ function formulaProjection(workbook: CalculationWorkbook): CalculationSheet[] {
 function evaluateDelta(input: CalculationInput, owner: CalculationOwner, delta: CalculationDelta): boolean {
   const state = engines.get(owner);
   if (!state?.hf.batch || !state.hf.setCellContents || delta.base !== owner.evaluatedRevision || delta.revision !== owner.revision) return false;
-  const names = state.formulas.map((sheet) => sheet.name);
-  const changes: MatrixChange[] = [];
-  for (const { sheet, cell } of delta.cells) {
-    const name = names[sheet];
-    const row = cell.row - 1,
-      col = cell.col - 1;
-    const matrixRow = name === undefined ? undefined : state.matrices[name]?.[row];
-    const id = name === undefined ? undefined : state.hf.getSheetId(name);
-    if (id == null || !matrixRow || col < 0 || col >= matrixRow.length || (cell.kind !== "value" && cell.kind !== "empty")) return false;
-    const value = literalHyperFormulaValue(cell);
-    if (matrixRow[col] !== value) changes.push({ sheet: id, row, col, value });
-  }
-  if (!changes.length) return false;
+  const changes = deltaChanges(state, delta);
+  if (!changes?.length) return false;
   try {
-    state.hf.batch(() => {
-      for (const { sheet, row, col, value } of changes) state.hf.setCellContents!({ sheet, row, col }, [[value]]);
-    });
-    for (const { sheet, cell } of delta.cells) state.matrices[names[sheet]!]![cell.row - 1]![cell.col - 1] = literalHyperFormulaValue(cell);
+    applyMatrixChanges(state.hf, changes);
+    for (const { matrixRow, col, value } of changes) matrixRow[col] = value;
     input.sheets = formulaProjection({ sheets: state.formulas, diagnostics: [] });
     input.diagnostics = state.translationDiagnostics.slice();
     applyComputedValues(input, state.hf);
@@ -168,30 +152,52 @@ function evaluateDelta(input: CalculationInput, owner: CalculationOwner, delta: 
   }
 }
 
-function matrixChanges(previous: RetainedEngine, next: Matrices): MatrixChange[] | undefined {
-  const names = Object.keys(next),
-    oldNames = Object.keys(previous.matrices);
-  if (names.length !== oldNames.length || names.some((name, i) => name !== oldNames[i])) return undefined;
-  const changes: MatrixChange[] = [];
-  for (const name of names) {
-    const old = previous.matrices[name]!,
-      matrix = next[name]!;
-    const sheet = previous.hf.getSheetId(name);
-    if (sheet == null || old.length !== matrix.length) return undefined;
-    for (let row = 0; row < matrix.length; row++) {
-      const before = old[row]!,
-        after = matrix[row]!;
-      if (before.length !== after.length) return undefined;
-      for (let col = 0; col < after.length; col++) {
-        if (before[col] !== after[col]) {
-          changes.push({ sheet, row, col, value: after[col]! });
-          // Large edits are cheaper to reconstruct than thousands of API calls.
-          if (changes.length > 1024) return undefined;
-        }
-      }
-    }
+function applyMatrixChanges(hf: HyperFormulaEngine, changes: readonly MatrixChange[]): void {
+  const { batch, setCellContents } = hf;
+  if (!batch || !setCellContents) throw new Error("Incremental calculation unavailable");
+  batch.call(hf, () => {
+    for (const { sheet, row, col, value } of changes) setCellContents.call(hf, { sheet, row, col }, [[value]]);
+  });
+}
+
+function deltaChanges(state: RetainedEngine, delta: CalculationDelta): Array<MatrixChange & {matrixRow: Scalar[]}> | undefined {
+  const changes: Array<MatrixChange & {matrixRow: Scalar[]}> = [];
+  for (const { sheet, cell } of delta.cells) {
+    const name = state.formulas[sheet]?.name;
+    if (name === undefined || !["value", "empty"].includes(cell.kind)) return undefined;
+    const row = cell.row - 1, col = cell.col - 1;
+    const matrixRow = state.matrices[name]?.[row];
+    const id = state.hf.getSheetId(name);
+    if (id == null || !matrixRow || col < 0 || col >= matrixRow.length) return undefined;
+    const value = literalHyperFormulaValue(cell);
+    if (matrixRow[col] !== value) changes.push({sheet:id,row,col,value,matrixRow});
   }
   return changes;
+}
+
+function matrixChanges(previous: RetainedEngine, next: Matrices): MatrixChange[] | undefined {
+  const names = Object.keys(next), oldNames = Object.keys(previous.matrices);
+  if (names.length !== oldNames.length || names.some((name, i) => name !== oldNames[i])) return undefined;
+  const changes: MatrixChange[] = [];
+  for (const [name, matrix] of Object.entries(next)) {
+    const old = previous.matrices[name];
+    const sheet = previous.hf.getSheetId(name);
+    if (sheet == null || !old || !collectSheetChanges(sheet, old, matrix, changes)) return undefined;
+  }
+  return changes;
+}
+
+function collectSheetChanges(sheet: number, old: Matrix, matrix: Matrix, changes: MatrixChange[]): boolean {
+  if (old.length !== matrix.length) return false;
+  for (const [row, after] of matrix.entries()) {
+    const before = old[row];
+    if (!before || before.length !== after.length) return false;
+    for (const [col, value] of after.entries()) {
+      if (before[col] !== value) changes.push({sheet,row,col,value});
+      if (changes.length > 1024) return false;
+    }
+  }
+  return true;
 }
 
 async function loadHyperFormula(output: CalculationWorkbook): Promise<boolean> {

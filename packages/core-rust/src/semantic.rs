@@ -1161,7 +1161,7 @@ fn write_cell_json(out:&mut String,cell:&Cell<'_>,row:usize,col:usize,calculatio
             Value::Text(s) => string(out, s),
             Value::Number(n) => {
                 if *n==0.0 && n.is_sign_negative(){out.push_str("-0");}
-                else if json_number_token(&cell.raw) && finite_number(&cell.raw)==Some(*n){out.push_str(&cell.raw);}
+                else if *n>=0.0 && *n<=u32::MAX as f64 && n.fract()==0.0{decimal(out,*n as usize);}
                 else{out.push_str(ryu_js::Buffer::new().format(*n));}
             },
             Value::Boolean(b) => write!(out, "{b}").unwrap(),

@@ -97,7 +97,8 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
     if (evaluated && (computedDocument !== document || computedRevision !== document.revision || computedInput !== computed)) {
       const values: WasmComputedCell[] = Object.entries(computed).map(([key, value]) => {
         const [sheet, row, col] = key.split(":").map(Number);
-        return { sheet: sheet!, row: row!, col: col!, value };
+        if (sheet === undefined || row === undefined || col === undefined) throw new Error("Invalid computed cell address");
+        return { sheet, row, col, value };
       });
       if (!document.setComputed(document.revision, values)) return undefined;
       computedDocument = document;
