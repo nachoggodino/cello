@@ -3,7 +3,7 @@ import { readFileSync, appendFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { assertDocument, assertWorkbook, assertFormat, expectedDocument } from "./semantic-goldens.mjs";
 import { makeFormatter } from "./rust-wasm-host.mjs";
-const host = await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
+const host = await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm"));
 const cases = [
   ["views", "@sheet Sales\n@header | City | Amount |\n@view Madrid sales | @where *mad* | @where >100 @sort desc | |\n@view Small orders [default] | | @where <50 | |\n| Madrid | 150 |"],
   ["quoted", '@sheet Sales\r\n@view Literals | @whereq "a|b @sort" @sort asc | @whereq "C:\\\\legacy" |\r\n| A | B |'],
@@ -28,6 +28,6 @@ for (const [name, source] of cases) {
     assertFormat(source,layout,result.stdout);
   }
 }
-writeFileSync("rust-experiment-results/views.json",JSON.stringify({passed:cases.map(([name])=>name)},null,2));
-const summary = "\n## Phase 8: saved views\n\nNative AST, source map, WASM and formatting parity: " + cases.length + " saved-view cases.\n";
-console.log(summary); appendFileSync("rust-experiment-results/summary.md",summary);
+writeFileSync("native-results/views.json",JSON.stringify({passed:cases.map(([name])=>name)},null,2));
+const summary = "\n## saved views\n\nNative AST, source map, WASM and formatting parity: " + cases.length + " saved-view cases.\n";
+console.log(summary); appendFileSync("native-results/summary.md",summary);

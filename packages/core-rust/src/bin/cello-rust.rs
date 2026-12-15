@@ -1,6 +1,6 @@
 //! Native CLI for the canonical Rust core. Filesystem authority is restricted
 //! to explicit CLI arguments; only typed calculation inputs cross the host boundary.
-use cello_core_experiment::{document::{parse_document,format_verified},semantic::parse,Layout};
+use cello_core::{document::{parse_document,format_verified},semantic::parse,Layout};
 use std::{env,fs,io::{self,BufRead,BufReader,Read,Write},path::Path,process::{ExitCode,Command,Stdio}};
 
 const HELP:&str="Usage: cello-rust version | parse <file.cel> | document <file.cel> | evaluate <file.cel> | validate <file.cel> | render <file.cel> | render-body <file.cel> | validate-structure <file.cel> | format <file.cel> --check | format <file.cel> -o <new-file.cel> [--compact]\nFormula evaluation requires the HyperFormula host. Native format output files must not exist.\n";
@@ -11,7 +11,7 @@ fn host_cli()->Result<std::ffi::OsString,&'static str>{
 
 /// Return only computed cells and evaluation diagnostics. Rust owns the
 /// output AST and validity decision, including parser diagnostics.
-fn host_calculation(workbook:&cello_core_experiment::semantic::Workbook<'_>,value:&mut serde_json::Value)->Result<(),Box<dyn std::error::Error>>{
+fn host_calculation(workbook:&cello_core::semantic::Workbook<'_>,value:&mut serde_json::Value)->Result<(),Box<dyn std::error::Error>>{
     let mut child=Command::new("node").arg(host_cli()?).arg("--internal-rust-calculation").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
     let result=(||->Result<(),Box<dyn std::error::Error>>{
         child.stdin.take().ok_or("host stdin unavailable")?.write_all(workbook.calculation_json().as_bytes())?;
@@ -19,7 +19,7 @@ fn host_calculation(workbook:&cello_core_experiment::semantic::Workbook<'_>,valu
         child.stdout.take().ok_or("host stdout unavailable")?.take(64*1024*1024+1).read_to_end(&mut bytes)?;
         if bytes.len()>64*1024*1024{return Err("host calculation response too large".into());}
         let response:serde_json::Value=serde_json::from_slice(&bytes)?;
-        let computed=cello_core_experiment::computed::decode(&serde_json::to_vec(response.get("computed").ok_or("missing computed values")?)?)?;
+        let computed=cello_core::computed::decode(&serde_json::to_vec(response.get("computed").ok_or("missing computed values")?)?)?;
         for ((sheet,row,col),result) in computed{
             let cell=value.get_mut("sheets").and_then(|v|v.get_mut(sheet)).and_then(|v|v.get_mut("rows")).and_then(|v|v.get_mut(row)).and_then(|v|v.get_mut("cells")).and_then(|v|v.get_mut(col)).ok_or("invalid computed address")?;
             if cell["kind"]!="formula"{return Err("computed value for non-formula cell".into());}
@@ -37,7 +37,7 @@ fn host_calculation(workbook:&cello_core_experiment::semantic::Workbook<'_>,valu
 
 /// Keep one host process for evaluation and shell assembly. Only formula
 /// results return to Rust; source paths are never sent to the host.
-fn host_render(options:&[String],workbook:&cello_core_experiment::semantic::Workbook<'_>,out:&mut impl Write)->Result<u8,Box<dyn std::error::Error>>{
+fn host_render(options:&[String],workbook:&cello_core::semantic::Workbook<'_>,out:&mut impl Write)->Result<u8,Box<dyn std::error::Error>>{
     let mut child=Command::new("node").arg(host_cli()?).arg("--internal-rust-render").args(options).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
     let result=(||->Result<(),Box<dyn std::error::Error>>{
         let mut input=child.stdin.take().ok_or("host stdin unavailable")?;
@@ -47,7 +47,7 @@ fn host_render(options:&[String],workbook:&cello_core_experiment::semantic::Work
         let mut message=Vec::new();
         (&mut output).take(64*1024*1024+1).read_until(b'\n',&mut message)?;
         if message.last()!=Some(&b'\n')||message.len()>64*1024*1024{return Err("invalid host computed response".into());}
-        let computed=if message==b"null\n"{None}else{Some(cello_core_experiment::computed::decode(&message)?)};
+        let computed=if message==b"null\n"{None}else{Some(cello_core::computed::decode(&message)?)};
         let body=workbook.render_body(computed.as_ref(),true,false)?;
         serde_json::to_writer(&mut input,&body)?;
         writeln!(input)?;

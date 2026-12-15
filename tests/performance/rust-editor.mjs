@@ -43,7 +43,7 @@ if (process.argv[2] === "--sample") {
   session?.dispose();
   console.log(JSON.stringify({ p50: values[14], p95: values[28], p99: values[29] }));
 } else {
-  const previous = JSON.parse(readFileSync("rust-experiment-results/document.json", "utf8"));
+  const previous = JSON.parse(readFileSync("native-results/document.json", "utf8"));
   const extra = {
     "unicode-crlf": "@sheet Report\r\n@header | Métrica | 😀 |\r\n| vacío | TRUE |\r\n",
     quoted: '@sheet Report\n| "TRUE" | FALSE | 1.2e3 | 2026-01-02 |',
@@ -52,7 +52,7 @@ if (process.argv[2] === "--sample") {
     whitespace: "  @sheet   Report  \r\n  @header | A | B |\r\n | x |    |  \r\n"
   };
   const corpus = previous.passed.map((name) => ({ name, source: extra[name] ?? readFileSync(join("tests/e2e/fixtures", name), "utf8") }));
-  const wasmBytes = readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm");
+  const wasmBytes = readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm");
   const host = await makeFormatter(wasmBytes);
   for (const { name, source } of corpus) {
     for (const mode of ["compact", "pretty"]) {
@@ -95,12 +95,12 @@ if (process.argv[2] === "--sample") {
       results.push({ name, kind: "wasm-json-document", cells: shape.rows * shape.columns, p50: times[4], wasmMemoryBytes: host.memoryBytes() });
     }
   } finally { rmSync(temporary, { recursive: true, force: true }); }
-  writeFileSync("rust-experiment-results/editor.json", JSON.stringify({ corpus: corpus.length, results }, null, 2));
-  const lines = ["", "## Phase 5: native formatting and scalar editor, WASM document", "", `Exact formatting and WASM document parity: ${corpus.length} corpus documents.`, "", "| Cells | Operation | Host WASM p50 ms | Native CLI p50 ms | Host/CLI ratio | Host peak RSS MiB | CLI peak RSS MiB |", "| ---: | --- | ---: | ---: | ---: | ---: | ---: |"];
+  writeFileSync("native-results/editor.json", JSON.stringify({ corpus: corpus.length, results }, null, 2));
+  const lines = ["", "## native formatting and scalar editor, WASM document", "", `Exact formatting and WASM document parity: ${corpus.length} corpus documents.`, "", "| Cells | Operation | Host WASM p50 ms | Native CLI p50 ms | Host/CLI ratio | Host peak RSS MiB | CLI peak RSS MiB |", "| ---: | --- | ---: | ---: | ---: | ---: | ---: |"];
   for (const { cells, kind, editor, rust } of results.filter((r) => r.editor)) lines.push(`| ${cells} | ${kind} | ${editor.p50.toFixed(3)} | ${rust.p50.toFixed(3)} | ${(editor.p50 / rust.p50).toFixed(2)}x | ${(editor.rssKiB / 1024).toFixed(1)} | ${(rust.rssKiB / 1024).toFixed(1)} |`);
   lines.push("", "| Cells | WASM document JSON p50 ms | WASM pages MiB |", "| ---: | ---: | ---: |");
   for (const { cells, p50, wasmMemoryBytes } of results.filter((r) => !r.editor)) lines.push(`| ${cells} | ${p50.toFixed(3)} | ${(wasmMemoryBytes / 1048576).toFixed(1)} |`);
   const summary = lines.join("\n") + "\n";
   console.log(summary);
-  appendFileSync("rust-experiment-results/summary.md", summary);
+  appendFileSync("native-results/summary.md", summary);
 }

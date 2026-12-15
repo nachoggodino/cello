@@ -14,7 +14,7 @@ for(const sheets of [1,4,16]){
   assert.equal(data.averageParsedSheets,1);
   results.push(data);
 }
-writeFileSync("rust-experiment-results/incremental.json",JSON.stringify(results,null,2));
-const lines=["","## Phase 30: sheet-granularity incremental parser","","| Sheets | Full parse ms | Incremental ms | Sheets reparsed |","| ---: | ---: | ---: | ---: |"];
+writeFileSync("native-results/incremental.json",JSON.stringify(results,null,2));
+const lines=["","## sheet-granularity incremental parser","","| Sheets | Full parse ms | Incremental ms | Sheets reparsed |","| ---: | ---: | ---: | ---: |"];
 for(const r of results)lines.push(`| ${r.sheets} | ${r.fullMs.toFixed(3)} | ${r.incrementalMs.toFixed(3)} | ${r.averageParsedSheets} |`);
-const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("rust-experiment-results/summary.md",summary);
+const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("native-results/summary.md",summary);

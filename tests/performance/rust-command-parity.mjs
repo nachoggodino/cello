@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createNativeTestSession } from "./native-editor.mjs";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
-const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
+const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm"));
 for(const layout of ["compact","pretty"]){
   const source="@sheet S\r\n@header | A | B |\r\n| 1 | 2 |\r\n// preserve\r\n| 3 | 4 |";
   const editor=createNativeTestSession({source,sourceLayout:layout}),rs=host.open(source);

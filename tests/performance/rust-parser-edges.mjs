@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { assertDocument, assertWorkbook, assertFormat, expectedDocument } from "./semantic-goldens.mjs";
 import { makeFormatter } from "./rust-wasm-host.mjs";
-const host=await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
+const host=await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm"));
 const sources=[
   "@sheet Métricas\n| 1 |\n@sheet 東京\n| 2 |",
   "@tone Ágil [bold]\n@sheet S\n| x[tone:Ágil] |",

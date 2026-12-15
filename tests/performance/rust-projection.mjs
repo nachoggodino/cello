@@ -9,7 +9,7 @@ const nodeBundle=await build({stdin:{contents:"export { createNativeViewEngine }
 const {createNativeViewEngine,viewCell,TABLE_VIEW_ENGINE_WASM}=await import("data:text/javascript;base64,"+Buffer.from(nodeBundle.outputFiles[0].text).toString("base64"));
 const standalone=await createNativeViewEngine(TABLE_VIEW_ENGINE_WASM);
 const projectTableView=standalone.project;
-const bytes=readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm");
+const bytes=readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm");
 const host=await makeRetainedHost(bytes);
 function rows(doc,sheet=0){
   return doc.workbook.sheets[sheet].rows.map((r,rowIndex)=>({rowIndex,header:r.kind==="header",cells:r.cells.map(c=>viewCell(c.value,typeof c.value==="string"?c.value:""))}));
@@ -91,7 +91,7 @@ try{
     });
   },{bytes:[...bytes],fixtures});
 }finally{await browser.close();}
-writeFileSync("rust-experiment-results/projection.json",JSON.stringify(results,null,2));
-const lines=["","## Phase 12: retained scalar view projection in Chromium","","| Cells | Visible rows | Standalone WASM p50 ms | WASM p50 ms |","| ---: | ---: | ---: | ---: |"];
+writeFileSync("native-results/projection.json",JSON.stringify(results,null,2));
+const lines=["","## retained scalar view projection in Chromium","","| Cells | Visible rows | Standalone WASM p50 ms | WASM p50 ms |","| ---: | ---: | ---: | ---: |"];
 for(const r of results)lines.push(`| ${r.cells} | ${r.visible} | ${r.standalone.p50.toFixed(3)} | ${r.rust.p50.toFixed(3)} |`);
-const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("rust-experiment-results/summary.md",summary);
+const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("native-results/summary.md",summary);

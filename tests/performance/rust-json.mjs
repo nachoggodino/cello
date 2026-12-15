@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { assertDocument, assertWorkbook, assertFormat, expectedDocument } from "./semantic-goldens.mjs";
 import { makeFormatter } from "./rust-wasm-host.mjs";
-const host=await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
+const host=await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm"));
 const cases=[
   ...["multi-json-bools-dates","multi-json-inventory","multi-mixed-csv-json-native","multi-mixed-markdown-json","format-matrix"].map(name=>[name,readFileSync("tests/e2e/fixtures/"+name+".cel","utf8")]),
   ["typed-json", '@sheet Data [json]\n[{"10":1,"2":2,"s":"2026-01-01","number":1e21,"boolean":true,"empty":null,"quoted":"a\\\"b"},{"10":0,"2":-0,"s":"😀","number":1e-7,"boolean":false}]'],
@@ -60,6 +60,6 @@ try {
   assert.equal(result.status,0,result.stderr);
   assert.deepEqual(JSON.parse(result.stdout),JSON.parse(JSON.stringify(expected)));
 } finally{rmSync(dir,{recursive:true,force:true});}
-writeFileSync("rust-experiment-results/json.json",JSON.stringify({passed:cases.map(([name])=>name),external:1},null,2));
-const summary="\n## Phase 11: JSON and escaped delimited fields\n\nNative AST, source map, WASM and formatting parity: "+cases.length+" inline cases, plus one host-supplied JSON file.\n";
-console.log(summary);appendFileSync("rust-experiment-results/summary.md",summary);
+writeFileSync("native-results/json.json",JSON.stringify({passed:cases.map(([name])=>name),external:1},null,2));
+const summary="\n## JSON and escaped delimited fields\n\nNative AST, source map, WASM and formatting parity: "+cases.length+" inline cases, plus one host-supplied JSON file.\n";
+console.log(summary);appendFileSync("native-results/summary.md",summary);

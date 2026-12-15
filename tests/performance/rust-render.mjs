@@ -7,7 +7,7 @@ const {parse,render,validate,evaluate}=await createCelloRuntime(readFileSync("di
 import { build } from "esbuild";
 import { pathToFileURL } from "node:url";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
-const wasm=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
+const wasm=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm"));
 const dir=mkdtempSync(resolve(".rust-render-"));
 const input=join(dir,"input.cel"),cli=resolve("packages/core-rust/target/release/cello-rust"),host=resolve("dist/cli/src/cli.js");
 const run=(args,env=process.env)=>spawnSync(cli,args,{encoding:"utf8",env,maxBuffer:64*1024*1024});

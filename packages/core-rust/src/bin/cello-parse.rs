@@ -1,4 +1,4 @@
-use cello_core_experiment::semantic::parse;
+use cello_core::semantic::parse;
 use std::hint::black_box;
 use std::io::{self, Read};
 use std::time::Instant;

@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { assertDocument, assertWorkbook, assertFormat, expectedDocument } from "./semantic-goldens.mjs";
 import { makeFormatter } from "./rust-wasm-host.mjs";
-const host = await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
+const host = await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm"));
 const cases = [
   ...["multi-csv-noheader-coords", "multi-csv-regional-rollup", "multi-excel-budget-rollup", "multi-markdown-scoreboard", "multi-semicolon-custom-delim", "multi-tsv-ops-rollup"].map(name => [name, readFileSync("tests/e2e/fixtures/" + name + ".cel", "utf8")]),
   ["quoted-csv", '@sheet Data [csv]\r\nname,amount\r\n"Ana, Luis",12\r\n"TRUE", 1\r\n'],
@@ -37,9 +37,9 @@ for (const name of external) {
   const absent = spawnSync("packages/core-rust/target/release/cello-document", ["parse"], { input: source, encoding: "utf8" });
   assert.equal(absent.status, 2, "must require host input");
 }
-writeFileSync("rust-experiment-results/foreign.json",JSON.stringify({inline:cases.map(([name])=>name),external},null,2));
-const summary = "\n## Phase 9: foreign sheets\n\nExact inline native document, WASM and formatting parity: " + cases.length + " cases; host-supplied external parity: " + external.length + " cases.\n";
-console.log(summary); appendFileSync("rust-experiment-results/summary.md",summary);
+writeFileSync("native-results/foreign.json",JSON.stringify({inline:cases.map(([name])=>name),external},null,2));
+const summary = "\n## foreign sheets\n\nExact inline native document, WASM and formatting parity: " + cases.length + " cases; host-supplied external parity: " + external.length + " cases.\n";
+console.log(summary); appendFileSync("native-results/summary.md",summary);
 
 const badExternalSource="@sheet Data [csv]\n-> data.csv\n@sheet Report\n| =1+1 |";
 const badExternalText='name,amount\n"Ana, Luis,12\nMadrid,5\n';

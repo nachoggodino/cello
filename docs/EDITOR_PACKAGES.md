@@ -35,10 +35,10 @@ session.execute({
   source: "Revenue",
   mode: "content"
 }, { expectedRevision: session.getSnapshot().revision });
-// Call dispose() when the host closes the session.
+// Call dispose() when the host closes the session; it is terminal.
 ```
 
-Native commands are atomic, and revisions preserve source provenance.
+Native commands are atomic, and revisions preserve source provenance. Lazy native queries must not be used after disposal; already materialized presentation data is ordinary JavaScript data.
 Use the versioned persisted-command envelope for automation and replay.
 
 The session revision changes only when source changes. Active-sheet and selected-layout
@@ -111,9 +111,8 @@ responsibilities by change axis:
 - `fitColumns.ts` and `textPresentation.tsx` isolate DOM measurement and display formatting.
 - `types.ts` and `labels.ts` define the public host contract and default copy.
 
-Document command reduction, revisions, and cross-mode history rules remain in
-`editor-core`; React modules subscribe and dispatch but do not duplicate parsing,
-serialization, or source-patching rules.
+Document command execution, source semantics and bounded history live in Rust.
+`editor-core` transports typed commands, exposes revision-bound snapshots and owns transient UI state. React modules subscribe and dispatch without parsing source or computing merge geometry.
 
 ### Visual editor interaction model
 

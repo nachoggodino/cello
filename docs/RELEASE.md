@@ -1,6 +1,6 @@
 # Release Checklist
 
-Cello uses Semantic Versioning for the npm package `@nachoggodino/cello`. Run release checks from a clean checkout with the active Node LTS and npm. The repository is an npm workspace with one root `package-lock.json`; do not create workspace-local lockfiles.
+Cello uses Semantic Versioning for the npm package `@nachoggodino/cello`. Run release checks from a clean checkout with the active Node LTS, npm, and Rust stable (including the `wasm32-unknown-unknown` target). The repository is an npm workspace with one root `package-lock.json`; do not create workspace-local lockfiles.
 
 ## Version Scope
 
@@ -25,7 +25,9 @@ For VS Code extension releases, also update `apps/vscode/CHANGELOG.md` and `apps
 Run these stable root gates before merging a release branch:
 
 ```bash
+rustup target add wasm32-unknown-unknown
 npm ci
+cargo test --locked --manifest-path packages/core-rust/Cargo.toml
 npm run format:check
 npm run docs:check
 npm run lint
@@ -55,9 +57,10 @@ If a WSL session points Node/Vitest or a downloaded Linux VS Code CLI at a Windo
 
 Check the `npm pack --dry-run` file list for:
 
-- `dist/core/src/index.js`
+- `dist/core/src/runtime.js`
+- `dist/core/src/cello-core.wasm`
 - `dist/cli/src/cli.js`
-- `dist/editor-core/src/index.js`
+- `dist/editor-core/src/public.js`
 - `dist/editor-react/src/index.js`
 - `dist/editor-react/src/styles.css`
 - `docs/examples/`
@@ -107,15 +110,15 @@ as the current stable compiler, regenerate the lockfile, and require `tsc --vers
 - **Quality gates** runs uncached `npm ci`, documentation/license drift checks, formatting, zero-warning lint, all TypeScript projects, root/extension tests, package build, playground build, and extension compile on pull requests and `main`.
 - **Performance and size budgets** gates normalized latency and attributed npm, browser, playground, renderer, and VSIX size regressions on `main`, schedules, and manual runs.
 - **Coverage and production audit** enforces global and critical-module coverage floors and blocks high-severity production dependency advisories on `main`, schedules, and manual runs.
-- **Chromium smoke** installs Chromium and runs the critical playground/editor flows on pull requests and `main`.
+- **Native core contracts and host integration** runs Cargo tests, historical semantic goldens and native CLI/WASM integration and measurements; no TypeScript reference implementation is built.
+- **Chromium smoke** installs Chromium and runs the critical playground/editor flows on pull requests; the cross-browser release matrix covers Chromium on branch builds.
 - **Cross-browser release matrix** runs Chromium, Firefox, and WebKit on `main`, schedules, and manual runs.
 - **VS Code extension host** runs the real-host activation, formatting, diagnostics, preview, external-refresh, and path-denial smoke suite under Xvfb.
 - **Distribution artifacts** verifies clean npm/browser/CLI consumers and package, deployment-header, VSIX-content, and isolated VSIX-install contracts outside pull requests.
 
 No dependency cache is configured until uncached installation has proven stable. These job names are intended to be used directly for branch protection.
 
-The complete development and production audits currently report no known
-vulnerabilities. Any future finding is evaluated under the severity policy above.
+Production dependency findings are evaluated under the severity policy above; consult the current run rather than assuming a historical audit is still valid.
 
 ## Publish Order
 

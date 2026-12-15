@@ -1,4 +1,4 @@
-use cello_core_experiment::{document::{format_native, update_scalar}, Layout};
+use cello_core::{document::{format_native, update_scalar}, Layout};
 use std::hint::black_box;
 use std::io::{self, Read};
 use std::time::Instant;

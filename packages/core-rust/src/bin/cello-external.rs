@@ -1,4 +1,4 @@
-use cello_core_experiment::{document::parse_document_with_external, foreign::ExternalInput};
+use cello_core::{document::parse_document_with_external, foreign::ExternalInput};
 use std::io::{self, Read};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

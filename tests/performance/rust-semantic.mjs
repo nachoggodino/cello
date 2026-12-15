@@ -55,9 +55,9 @@ function run(executable, args, source) {
       results.push({ name, cells: shape.rows * shape.columns, rust: measure(binary, ["bench"], source) });
     }
   } finally { rmSync(temporary, { recursive: true, force: true }); }
-  writeFileSync("rust-experiment-results/semantic.json", JSON.stringify({ passed, unsupported, results }, null, 2));
+  writeFileSync("native-results/semantic.json", JSON.stringify({ passed, unsupported, results }, null, 2));
   const lines = [
-    "", "## Phase 3: native semantic AST parity and parsing", "",
+    "", "## native semantic AST parity and parsing", "",
     `Historical AST golden checks: ${passed.length}/${fixtures.length + cases.length} documents; ${unsupported.length} explicitly unsupported.`,
     `Passed: ${passed.join(", ")}`, "",
     "| Cells | Native p50 ms | Native peak RSS MiB | Native CPU s |",
@@ -66,5 +66,5 @@ function run(executable, args, source) {
   for (const { cells, rust } of results) lines.push(`| ${cells} | ${rust.p50.toFixed(3)} | ${(rust.rssKiB / 1024).toFixed(1)} | ${rust.cpuSeconds.toFixed(3)} |`);
   const summary = lines.join("\n") + "\n";
   console.log(summary);
-  appendFileSync("rust-experiment-results/summary.md", summary);
+  appendFileSync("native-results/summary.md", summary);
 }

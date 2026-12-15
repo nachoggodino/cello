@@ -10,7 +10,7 @@ import { makeRetainedHost } from "./rust-retained-host.mjs";
 const binary = resolve("packages/core-rust/target/release/cello-batch");
 const commands = (edits) => ({type:"batch",commands:edits.map(({sheet,row,col,replacement}) => ({type:"update-cell",address:{sheetIndex:sheet,rowIndex:row,colIndex:col},source:replacement,mode:"content"}))});
 const makeEdits = (count,replacement) => Array.from({length:count},(_,i)=>({sheet:0,row:i+1,col:0,replacement}));
-  const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
+  const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm"));
   const cases=[
     ["unicode","@sheet S\r\n@header | A | B |\r\n| 😀 | 2 |\r\n// preserve\r\n| 3 | 4 |",[{sheet:0,row:1,col:0,replacement:"é"},{sheet:0,row:2,col:1,replacement:"9"}]],
     ["multi-sheet","@sheet A\n| 1 |\n\n@sheet B\n| 2 |",[{sheet:0,row:0,col:0,replacement:"10"},{sheet:1,row:0,col:0,replacement:"20"}]]
@@ -63,8 +63,8 @@ const makeEdits = (count,replacement) => Array.from({length:count},(_,i)=>({shee
       results.push({name,cells:shape.rows*shape.columns,count,rust:measure(binary,[String(count)],source)});
     }
   } finally { rmSync(temp,{recursive:true,force:true}); }
-  writeFileSync("rust-experiment-results/batch.json",JSON.stringify({results},null,2));
+  writeFileSync("native-results/batch.json",JSON.stringify({results},null,2));
   const lines=["","## Atomic scalar batches and visual history","","| Cells | Edits | Native CLI p50 ms | CLI peak RSS MiB |","| ---: | ---: | ---: | ---: |"];
   for(const {cells,count,rust} of results) lines.push(`| ${cells} | ${count} | ${rust.p50.toFixed(3)} | ${(rust.rssKiB/1024).toFixed(1)} |`);
   const summary=lines.join("\n")+"\n";
-  console.log(summary);appendFileSync("rust-experiment-results/summary.md",summary);
+  console.log(summary);appendFileSync("native-results/summary.md",summary);

@@ -7,7 +7,7 @@ playwright-report
 *.vsix
 .vscode-test
 
-rust-experiment-results/
+native-results/
 
 apps/playground/public/cello-core.wasm
 

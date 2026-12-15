@@ -49,7 +49,7 @@ try{
     results.push({name,cells:shape.rows*shape.columns,ts:measure(process.execPath,[ts,"parse",input]),rust:measure(rs,["parse",input])});
   }
 }finally{rmSync(dir,{recursive:true,force:true});}
-writeFileSync("rust-experiment-results/cli.json",JSON.stringify(results,null,2));
-const lines=["","## Phase 16: native CLI cold process and file parity","","| Operation | Cells | Node/WASM p50 ms | Native p50 ms | Ratio |","| --- | ---: | ---: | ---: | ---: |"];
+writeFileSync("native-results/cli.json",JSON.stringify(results,null,2));
+const lines=["","## native CLI cold process and file parity","","| Operation | Cells | Node/WASM p50 ms | Native p50 ms | Ratio |","| --- | ---: | ---: | ---: | ---: |"];
 for(const r of results)lines.push(`| ${r.name} | ${r.cells} | ${r.ts.p50.toFixed(3)} | ${r.rust.p50.toFixed(3)} | ${(r.ts.p50/r.rust.p50).toFixed(2)}x |`);
-const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("rust-experiment-results/summary.md",summary);
+const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("native-results/summary.md",summary);

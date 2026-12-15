@@ -1,7 +1,6 @@
 # Performance and size budgets
 
-Phase 7 establishes repeatable regression detection before attempting speculative
-optimization. The authoritative machine-readable baselines and ceilings are in
+Performance gates establish repeatable regression detection for the published native runtime and its hosts. The authoritative machine-readable baselines and ceilings are in
 `tests/performance/budgets.json`.
 
 ## Representative fixtures
@@ -24,11 +23,11 @@ the host-provided read capability.
 latency. Each median is divided by a median 20-million-iteration integer calibration
 sample. CI gates the normalized value, reducing sensitivity to runner CPU speed.
 
-The initial ceilings are approximately 2.5 times the recorded normalized baseline.
+The existing ceilings are approximately 2.5 times the recorded normalized baseline.
 They intentionally detect substantial regressions rather than normal shared-runner
 noise. Raw per-run samples are not committed.
 
-Reference environment: Linux x64, Node 24.15.0, measured 2026-07-31.
+Historical TypeScript baseline: Linux x64, Node 24.15.0, measured 2026-07-31. These values remain the existing budget reference, not measurements of the current Rust runtime.
 
 | Surface          | Representative operation                    |           Median |
 | ---------------- | ------------------------------------------- | ---------------: |
@@ -64,7 +63,7 @@ Code host suite rather than a noisy synthetic Electron timer.
   Vite manifest.
 - Large renderer output bytes and expansion relative to source.
 
-Deterministic size ceilings are approximately 10% above baseline.
+The original JavaScript surface ceilings are based on the historical baseline. The existing npm/VSIX ceilings include the packaged WASM asset; no budget is raised by the final migration cleanup.
 
 | Artifact or surface                             |                  Baseline |
 | ----------------------------------------------- | ------------------------: |
@@ -104,12 +103,13 @@ When an intentional change exceeds a ceiling:
 
 ## Worker decision
 
-Worker-backed parsing is deferred. The measured large typing and diagnostics paths
-remain synchronous and below one reference frame, so a worker would currently add
-message versioning, serialization, external-provenance, and stale-result complexity
-without demonstrated benefit.
+Worker-backed parsing and virtualized grids are intentionally deferred. The retained native engine avoids repeated full AST exports; any additional worker or viewport architecture must be justified by current end-to-end measurements.
 
 If typing or diagnostics exceeds its budget, first evaluate deferred derivation,
 debouncing where source/revision updates remain immediate, and cancellation. A worker
 is justified only after those measurements, and must keep source authoritative,
 version messages, and discard stale results.
+
+## Native runtime measurements
+
+The native CI job publishes `native-results` (JSON and a Markdown summary). The suite exercises the actual packaged Node/WASM runtime, retained editing, 100,000-cell documents, native/standalone projection, formula evaluation through HyperFormula and source-preserving commands. Historical parser results are frozen in `tests/fixtures/semantic-goldens.json` and the historical performance evidence is in [run 49512754254](https://github.com/nachoggodino/cello/actions/runs/49512754254). The old parser is not rebuilt to collect new measurements. Distinguish native parse-only timings from full JSON/JS materialization and real end-to-end operations.

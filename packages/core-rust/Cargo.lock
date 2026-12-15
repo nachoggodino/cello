@@ -3,7 +3,7 @@
 version = 4
 
 [[package]]
-name = "cello-core-experiment"
+name = "cello-core"
 version = "0.1.0"
 dependencies = [
  "ryu-js",

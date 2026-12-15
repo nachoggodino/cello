@@ -1,6 +1,6 @@
 # Compliance Matrix (BYLAWS vs Current Code)
 
-This file maps `BYLAWS.md` expectations to current implementation in `packages/core/src/` and `packages/cli/src/` and tests in `tests/`.
+This file maps `BYLAWS.md` expectations to current implementation in `packages/core-rust/src/`, the JavaScript host adapters and `packages/cli/src/` and tests in `tests/`.
 
 This is a release-maintained evidence index, not a historical snapshot. Update it
 with every public behavior change. `npm run docs:check` ensures the canonical bylaws
@@ -17,55 +17,55 @@ Status legend:
 1. Core file structure (`@sheet`, anonymous fallback)
 
 - Status: `implemented`
-- Code: `packages/core/src/parser/parse.ts` (`ensureSheet`, sheet declaration parsing)
+- Code: `packages/core-rust/src/semantic.rs` (sheet declarations and anonymous sheet policy)
 - Tests: `tests/unit/parser/parse.unit.test.ts`, `tests/e2e/fixtures/anonymous-sheet.*`
 
 2. Sheet formats (`csv/tsv/excel`, custom delimiter, markdown, json)
 
 - Status: `implemented`
-- Code: `packages/core/src/shared/utils.ts` (`parseSheetFormat`), `packages/core/src/parser/parse.ts` format handlers
+- Code: `packages/core-rust/src/semantic.rs`, `foreign.rs`
 - Tests: `tests/unit/parser/parse.unit.test.ts`, `tests/e2e/fixtures/format-matrix.*`
 
 3. External sheet source (`-> path`)
 
 - Status: `implemented`
-- Code: `packages/core/src/parser/parse.ts` (`tryHandleExternalSource`)
+- Code: `packages/core-rust/src/semantic.rs`, `foreign.rs`, `packages/core/src/wasm/external-inputs.ts`
 - Tests: `tests/unit/parser/parse.unit.test.ts`, `tests/e2e/fixtures/external-source.*`
 
 4. Rows, blank-line handling, row-level modifiers
 
 - Status: `implemented`
-- Code: `packages/core/src/parser/parse.ts` (`splitNativeRow`, blank line handling)
+- Code: `packages/core-rust/src/semantic.rs` (`tokens`, `native_directive`)
 - Tests: `tests/unit/parser/parse.unit.test.ts`, `tests/e2e/fixtures/comments-blanklines.*`
 
 5. Header rows and column metadata/modifiers
 
 - Status: `implemented`
-- Code: `packages/core/src/parser/parse.ts` (`parseHeadersFromLine`, `applyHeadersToColumns`)
+- Code: `packages/core-rust/src/semantic.rs` (`header_cell`, `update_columns`)
 - Tests: `tests/unit/parser/parse.unit.test.ts`, `tests/e2e/fixtures/header-rebinding.*`
 
 5a. Column default formulas (`@defaults | ... |`)
 
 - Status: `implemented`
-- Code: `packages/core/src/parser/parse.ts` (`tryHandleDefaultsDirective`, `applyDefaults`, `getColumnDefaultToken`)
+- Code: `packages/core-rust/src/semantic.rs`, `document.rs`
 - Tests: `tests/unit/parser/parse.unit.test.ts`, `tests/it/evaluator/evaluate.test.ts`, `tests/it/renderer/render.test.ts`
 
 5b. Persisted layout controls and aliases (`[columns:fit]`, `[rows:wrap]`, `[width:...]`, `[height:...]`, `@tone`, `@width`, `@height`)
 
 - Status: `implemented`
-- Code: `packages/core/src/parser/parse.ts` (`tryHandleAliasDeclaration`, `parseSheetLayout`), `packages/core/src/shared/layout.ts`, `packages/core/src/renderer/render.ts`, `packages/editor-core/src/commands.ts`, `packages/editor-core/src/syntax-emitter.ts`
+- Code: `packages/core-rust/src/semantic.rs`, `render.rs`, `document.rs`, `command.rs`; CSS adapters in `packages/core/src/shared/layout.ts`
 - Tests: `tests/unit/parser/parse.unit.test.ts`, `tests/unit/formatter/format.unit.test.ts`, `tests/it/renderer/render.test.ts`, `tests/unit/editor-core/editorCore.unit.test.ts`, `tests/unit/editor-react/CelloVisualEditor.unit.test.tsx`
 
 6. Formula parsing + evaluation engine integration
 
 - Status: `implemented`
-- Code: `packages/core/src/evaluator/evaluate.ts`
+- Code: `packages/core-rust/src/formula.rs`, `packages/core/src/evaluator/native.ts`, `engine.ts`
 - Tests: `tests/unit/evaluator/evaluate.unit.test.ts`, `tests/it/evaluator/evaluate.test.ts`
 
 7. Named column refs (`SUM(Price)`, `SUM(Sheet!Price)`, slices, `!!`)
 
 - Status: `implemented`
-- Code: `packages/core/src/evaluator/formula.ts`
+- Code: `packages/core-rust/src/formula.rs`
 - Tests: `tests/unit/evaluator/formula.unit.test.ts`
 
 8. Row-name dot refs (`Sheet!row_name.Column`)
@@ -77,26 +77,26 @@ Status legend:
 9. Merges (`<`, `^`)
 
 - Status: `implemented`
-- Code: `packages/core/src/parser/parse.ts` merge token handling
+- Code: `packages/core-rust/src/semantic.rs` (`row_geometry`), canonical visual projection
 - Tests: `tests/unit/parser/parse.unit.test.ts`, `tests/it/renderer/render.test.ts`
 - Note: orphan merge tokens degrade tolerantly; the bylaws do not assign them a diagnostic.
 
 10. Modifiers precedence (column + row + cell)
 
 - Status: `implemented`
-- Code: `packages/core/src/renderer/render.ts` (`collectModifiers` order: column -> row -> cell)
+- Code: `packages/core-rust/src/semantic.rs` (`effective_modifiers`, column -> row -> cell)
 - Tests: `tests/e2e/fixtures/types-precedence.*`, `tests/e2e/fixtures/row-name-modifiers.*`
 
 11. Modifier coverage in renderer
 
 - Status: `implemented`
-- Code: `packages/core/src/renderer/render.ts` (`bold`, `italic`, `bg`, color, tone presets, numeric display)
+- Code: `packages/core-rust/src/render.rs`, `semantic.rs`
 - Note: `[hidden]` is metadata for tooling; the 1.0 bylaws do not define render-time hiding.
 
 12. Inline formatting (`*`, `_`, `~~`, `#`, `##`)
 
 - Status: `implemented`
-- Code: `packages/core/src/renderer/render.ts` (`formatInline`)
+- Code: `packages/core-rust/src/render.rs`
 - Tests: `tests/it/renderer/render.test.ts`, `tests/e2e/fixtures/native-bylaws.*`
 
 13. Diagnostics and strict mode

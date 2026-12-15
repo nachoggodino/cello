@@ -1,5 +1,4 @@
-//! Native-sheet semantic parser experiment. Foreign sources, saved views and
-//! some diagnostic recovery remain outside this slice.
+//! Canonical workbook semantics, source syntax, diagnostics and native projections.
 use std::fmt::Write as _;
 use std::borrow::Cow;
 use unicode_normalization::UnicodeNormalization;

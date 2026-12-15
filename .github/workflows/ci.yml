@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, experiment/rust-core]
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
@@ -28,6 +28,21 @@ jobs:
       - run: npm run docs:check
       - run: npm ci
       - run: rustup target add wasm32-unknown-unknown
+      # Temporary formatting capture for the migration branch. The working tree
+      # must still be clean; the capture does not waive the format gate.
+      - name: Capture canonical formatting
+        run: |
+          npm run format
+          node --input-type=module -e '
+            import {execFileSync} from "node:child_process";
+            import {readFileSync} from "node:fs";
+            const files=execFileSync("git",["diff","--name-only","-z"],{encoding:"utf8"}).split("\0").filter(Boolean);
+            for(const path of files){
+              const value=readFileSync(path,"utf8");
+              for(let i=0;i<value.length;i+=4000)console.log("CELLO_FORMAT "+JSON.stringify([path,i,value.slice(i,i+4000)]));
+            }
+            console.log("CELLO_FORMAT_COUNT "+files.length);
+          '
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
@@ -35,6 +50,36 @@ jobs:
       - run: npm run build
       - run: npm run playground:build
       - run: npm run test:vscode
+      - run: git diff --exit-code
+
+  native:
+    name: Native core contracts and host integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo test --locked --manifest-path packages/core-rust/Cargo.toml
+      - run: cargo build --release --locked --manifest-path packages/core-rust/Cargo.toml
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/performance/native-suite.mjs
+      - name: Native measurements
+        if: always()
+        run: |
+          if test -f native-results/summary.md; then
+            cat native-results/summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-results
+          path: native-results/
+          if-no-files-found: warn
 
   extended:
     name: Coverage and production audit
@@ -53,7 +98,7 @@ jobs:
 
   performance:
     name: Performance and size budgets
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -90,10 +135,11 @@ jobs:
           node-version: lts/*
       - run: npm ci
       - run: rustup target add wasm32-unknown-unknown
-      - run: npm run test:distribution
+      - run: xvfb-run -a npm run test:distribution
 
   browser-smoke:
     name: Chromium smoke
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

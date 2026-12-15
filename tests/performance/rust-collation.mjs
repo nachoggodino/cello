@@ -3,7 +3,7 @@ import { readFileSync,writeFileSync,appendFileSync } from "node:fs";
 import { build } from "esbuild";
 import { chromium } from "@playwright/test";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
-const bytes=readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm");
+const bytes=readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm");
 const bundle=await build({stdin:{contents:"export { createNativeViewEngine } from \"./packages/core/src/renderer/native-view.ts\"; export { viewCell } from \"./packages/core/src/shared/table-view-engine.ts\"; export { TABLE_VIEW_ENGINE_WASM } from \"./packages/core/src/renderer/table-view-engine.generated.js\";",resolveDir:process.cwd()},bundle:true,format:"esm",platform:"node",write:false});
 const {createNativeViewEngine,viewCell,TABLE_VIEW_ENGINE_WASM}=await import("data:text/javascript;base64,"+Buffer.from(bundle.outputFiles[0].text).toString("base64"));
 const standalone=await createNativeViewEngine(TABLE_VIEW_ENGINE_WASM);
@@ -52,7 +52,7 @@ try{
     }));
   },{bytes:[...bytes]});
 }finally{await browser.close();}
-writeFileSync("rust-experiment-results/collation.json",JSON.stringify(results,null,2));
-const lines=["","## Phase 15: exact host-assisted text collation","","| Rows | Distinct keys | Standalone WASM p50 ms | WASM cold ms | WASM cached p50 ms |","| ---: | ---: | ---: | ---: | ---: |"];
+writeFileSync("native-results/collation.json",JSON.stringify(results,null,2));
+const lines=["","## exact host-assisted text collation","","| Rows | Distinct keys | Standalone WASM p50 ms | WASM cold ms | WASM cached p50 ms |","| ---: | ---: | ---: | ---: | ---: |"];
 for(const r of results)lines.push(`| ${r.rows} | ${r.unique} | ${r.standalone.toFixed(3)} | ${r.cold.toFixed(3)} | ${r.wasm.toFixed(3)} |`);
-const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("rust-experiment-results/summary.md",summary);
+const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("native-results/summary.md",summary);

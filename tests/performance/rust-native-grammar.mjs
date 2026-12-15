@@ -7,7 +7,7 @@ import { makeFormatter } from "./rust-wasm-host.mjs";
 
 const document = resolve("packages/core-rust/target/release/cello-document");
 const edit = resolve("packages/core-rust/target/release/cello-edit");
-const host = await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
+const host = await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm"));
 const cases = [
   ["aliases-and-layout", "@tone notes [color:#334155][bg:#f8fafc]\n@width description [width:large]\n@height note [height:3]\n@sheet Roadmap [columns:fit][rows:wrap]\n@header | Status[width:xshort] | Description[width:description] |\n[wrap][height:note] | ok | Long content |"],
   ["alias-anonymous", "// comment\n@tone note [bold]\n\n| A | B |"],
@@ -37,7 +37,7 @@ for (const name of readdirSync("docs/examples").filter((f) => f.endsWith(".cel")
   compare("docs/" + name, source);
   examples.push({ name, passed: true });
 }
-writeFileSync("rust-experiment-results/native-grammar.json", JSON.stringify({ passed, examples }, null, 2));
-const summary = `\n## Phase 6: native aliases, layout and syntax warnings\n\nExact native document, WASM and formatting parity: ${passed.length} targeted/example cases.\nPassed: ${passed.join(", ")}\n`;
+writeFileSync("native-results/native-grammar.json", JSON.stringify({ passed, examples }, null, 2));
+const summary = `\n## native aliases, layout and syntax warnings\n\nExact native document, WASM and formatting parity: ${passed.length} targeted/example cases.\nPassed: ${passed.join(", ")}\n`;
 console.log(summary);
-appendFileSync("rust-experiment-results/summary.md", summary);
+appendFileSync("native-results/summary.md", summary);

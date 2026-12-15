@@ -1,4 +1,4 @@
-use cello_core_experiment::{incremental::IncrementalDocument,document::parse_document};
+use cello_core::{incremental::IncrementalDocument,document::parse_document};
 use std::{io::{self,Read},time::Instant,hint::black_box};
 
 fn main()->Result<(),Box<dyn std::error::Error>>{

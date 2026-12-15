@@ -8,7 +8,7 @@ import { createNativeTestSession } from "./native-editor.mjs";
 import { createNativeWorkbook, PERFORMANCE_SCENARIOS } from "./fixtures.mjs";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 
-const wasm = readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm");
+const wasm = readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm");
 const scenarios = { ...PERFORMANCE_SCENARIOS, stress: { rows: 6250, columns: 16 } };
 const fixtures = Object.entries(scenarios).map(([name, shape]) => ({ name, cells: shape.rows * shape.columns, source: createNativeWorkbook(shape) }));
 function projection(doc, sheet, start, count) {
@@ -95,9 +95,9 @@ try {
     return { rows, initializationMs: retained.initializationMs, beforeBytes: before, afterBytes: retained.memoryBytes() };
   }, { wasm: [...wasm], fixtures, projectionCode: projection.toString() });
 } finally { await browser.close(); }
-writeFileSync("rust-experiment-results/retained.json", JSON.stringify({ wasmBytes: wasm.length, wasmGzipBytes: gzipSync(wasm).length, browser: result }, null, 2));
+writeFileSync("native-results/retained.json", JSON.stringify({ wasmBytes: wasm.length, wasmGzipBytes: gzipSync(wasm).length, browser: result }, null, 2));
 const lines = [
-  "", "## Phase 7: retained native document in Chromium", "",
+  "", "## retained native document in Chromium", "",
   "Open/close includes parsing and host input copying; full JSON includes all serialization and reconstruction. Window measures 20 queries of up to 40 rows.",
   "", "| Cells | WASM full JSON ms | WASM retained open/close ms | Materialized JS 20 windows ms | WASM 20 windows ms | WASM edit + window ms | Retained pages MiB | Full JSON pages MiB |",
   "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
@@ -106,4 +106,4 @@ for (const row of result.rows) lines.push(`| ${row.cells} | ${row.wasmFull.p50.t
 lines.push("", `WASM raw ${wasm.length} bytes, gzip ${gzipSync(wasm).length} bytes. Linear memory before/after 20 stress open/close cycles: ${result.beforeBytes}/${result.afterBytes} bytes (not browser RSS).`);
 const summary = lines.join("\n") + "\n";
 console.log(summary);
-appendFileSync("rust-experiment-results/summary.md", summary);
+appendFileSync("native-results/summary.md", summary);

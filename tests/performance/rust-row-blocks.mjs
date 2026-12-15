@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync,writeFileSync,appendFileSync } from "node:fs";
 import { createNativeWorkbook } from "./fixtures.mjs";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
-const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
+const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm"));
 const results=[];
 for(const rows of [250,1500,6250]){
   const source=createNativeWorkbook({rows,columns:16});
@@ -133,15 +133,15 @@ for(const rows of [250,1500,6250]){
     editResults.push({rows,cells:rows*16,fullMs:p50(times.full),incrementalMs:p50(times.incremental),fullSnapshotMs:median(snapshotTimes.full),incrementalSnapshotMs:median(snapshotTimes.incremental)});
   }finally{full.close();incremental.close();}
 }
-writeFileSync("rust-experiment-results/row-blocks.json",JSON.stringify(results,null,2));
-writeFileSync("rust-experiment-results/row-block-edits.json",JSON.stringify(editResults,null,2));
-const lines=["","## Phase 35: row-block incremental parsing","","| Rows | Blocks | Full parse ms | Incremental ms | Blocks reparsed | WASM replace + 40 rows ms |","| ---: | ---: | ---: | ---: | ---: | ---: |"];
+writeFileSync("native-results/row-blocks.json",JSON.stringify(results,null,2));
+writeFileSync("native-results/row-block-edits.json",JSON.stringify(editResults,null,2));
+const lines=["","## row-block incremental parsing","","| Rows | Blocks | Full parse ms | Incremental ms | Blocks reparsed | WASM replace + 40 rows ms |","| ---: | ---: | ---: | ---: | ---: | ---: |"];
 for(const r of results)lines.push(`| ${r.rows} | ${r.blocks} | ${r.fullMs.toFixed(3)} | ${r.incrementalMs.toFixed(3)} | ${r.averageParsedBlocks} | ${r.wasmUpdateWindowMs.toFixed(3)} |`);
 lines.push("","## Retained compact command + viewport (WASM)","","| Cells | Full p50 ms | Incremental p50 ms |","| ---: | ---: | ---: |");
 for(const r of editResults)lines.push(`| ${r.cells} | ${r.fullMs.toFixed(3)} | ${r.incrementalMs.toFixed(3)} |`);
 lines.push("","## Retained full snapshot export (WASM)","","| Cells | Full p50 ms | Incremental p50 ms |","| ---: | ---: | ---: |");
 for(const r of editResults)lines.push(`| ${r.cells} | ${r.fullSnapshotMs.toFixed(3)} | ${r.incrementalSnapshotMs.toFixed(3)} |`);
-const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("rust-experiment-results/summary.md",summary);
+const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("native-results/summary.md",summary);
 
 for(const source of [
   "",

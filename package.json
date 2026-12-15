@@ -85,6 +85,7 @@
     "coverage:root": "vitest run --coverage",
     "test:vscode:host": "npm run test:host --workspace=cello-vscode",
     "test:distribution": "node tests/distribution/artifacts.mjs",
+    "test:native": "node tests/performance/native-suite.mjs",
     "perf:runtime": "node tests/performance/runtime.mjs --check",
     "perf:sizes": "node tests/performance/sizes.mjs --check",
     "perf:check": "npm run build && npm run playground:build && npm run package --workspace=cello-vscode && npm run perf:runtime && npm run perf:sizes",

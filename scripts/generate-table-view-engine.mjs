@@ -5,7 +5,7 @@ import { gzipSync } from "node:zlib";
 
 const entry = new URL("../packages/core/src/renderer/table-view-dom.ts", import.meta.url);
 const output = new URL("../packages/core/src/renderer/table-view-engine.generated.js", import.meta.url);
-const wasm = readFileSync(new URL("../packages/core-rust/target/standalone-projection/wasm32-unknown-unknown/release/cello_core_experiment.wasm", import.meta.url));
+const wasm = readFileSync(new URL("../packages/core-rust/target/standalone-projection/wasm32-unknown-unknown/release/cello_core.wasm", import.meta.url));
 const { outputFiles } = buildSync({
   entryPoints: [fileURLToPath(entry)],
   bundle: true,

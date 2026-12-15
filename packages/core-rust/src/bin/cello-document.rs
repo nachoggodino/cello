@@ -1,4 +1,4 @@
-use cello_core_experiment::document::parse_document;
+use cello_core::document::parse_document;
 use std::hint::black_box;
 use std::io::{self, Read};
 use std::time::Instant;

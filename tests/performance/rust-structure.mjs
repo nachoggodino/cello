@@ -3,7 +3,7 @@ import { readFileSync,writeFileSync,appendFileSync } from "node:fs";
 import { createNativeTestSession } from "./native-editor.mjs";
 import { createNativeWorkbook,PERFORMANCE_SCENARIOS } from "./fixtures.mjs";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
-const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
+const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm"));
 const cases=[
   {name:"append",source:"@sheet S\n@header | A | B |\n| 1 | 2 |"},
   {name:"insert",source:"@sheet S\r\n@header | A | B |\r\n| 😀 | 2 |\r\n// preserve\r\n| 3 | 4 |",after:1},
@@ -72,7 +72,7 @@ for(const [name,shape] of Object.entries(PERFORMANCE_SCENARIOS)){
     results.push({name,cells:shape.rows*shape.columns,editor:p50(timings.editor),rust:p50(timings.rust)});
   }finally{editor.dispose();rs.close();}
 }
-writeFileSync("rust-experiment-results/structure.json",JSON.stringify(results,null,2));
-const lines=["","## Phase 19: source-preserving row insertion","","| Cells | Public session p50 ms | Direct ABI p50 ms |","| ---: | ---: | ---: |"];
+writeFileSync("native-results/structure.json",JSON.stringify(results,null,2));
+const lines=["","## source-preserving row insertion","","| Cells | Public session p50 ms | Direct ABI p50 ms |","| ---: | ---: | ---: |"];
 for(const r of results)lines.push(`| ${r.cells} | ${r.editor.toFixed(3)} | ${r.rust.toFixed(3)} |`);
-const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("rust-experiment-results/summary.md",summary);
+const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("native-results/summary.md",summary);

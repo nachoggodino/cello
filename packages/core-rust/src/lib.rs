@@ -1,4 +1,4 @@
-//! Cello's experimental native core. The canonical parser and source-map
+//! Cello's canonical native core. The canonical parser and source-map
 //! document are shared by all native and WASM consumers.
 #[derive(Clone, Copy, Debug)]
 pub enum Layout {

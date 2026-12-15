@@ -4,7 +4,7 @@ import { createCelloRuntime } from "../../dist/core/src/runtime.js";
 const {evaluate}=await createCelloRuntime(readFileSync("dist/core/src/cello-core.wasm"));
 import { createNativeTestSession } from "./native-editor.mjs";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
-const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
+const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm"));
 for(const layout of ["compact","pretty"]){
   const source="@sheet S\r\n@header | Qty | Value |\r\n| 2 | 4 |\r\n// preserve\r\n| 3 | 5 |";
   const editor=createNativeTestSession({source,sourceLayout:layout}),rs=host.open(source);

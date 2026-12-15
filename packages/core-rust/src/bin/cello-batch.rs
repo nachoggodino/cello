@@ -1,4 +1,4 @@
-use cello_core_experiment::{document::ScalarEdit, retained::Session, Layout};
+use cello_core::{document::ScalarEdit, retained::Session, Layout};
 use std::io::{self, Read};
 use std::time::Instant;
 

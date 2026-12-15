@@ -19,7 +19,7 @@ const evaluatorBundle = await build({
 });
 const { evaluateSemanticWorkbook, bindCalculation, createCalculationOwner, closeCalculationOwner, computedCellValues } = await import("data:text/javascript;base64," + Buffer.from(evaluatorBundle.outputFiles[0].text).toString("base64"));
 import { makeRetainedHost } from "./rust-retained-host.mjs";
-const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
+const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm"));
 const bundle=await build({stdin:{contents:"export { createNativeViewEngine } from \"./packages/core/src/renderer/native-view.ts\"; export { viewCell } from \"./packages/core/src/shared/table-view-engine.ts\"; export { TABLE_VIEW_ENGINE_WASM } from \"./packages/core/src/renderer/table-view-engine.generated.js\";",resolveDir:process.cwd()},bundle:true,format:"esm",platform:"node",write:false});
 const {createNativeViewEngine,viewCell,TABLE_VIEW_ENGINE_WASM}=await import("data:text/javascript;base64,"+Buffer.from(bundle.outputFiles[0].text).toString("base64"));
 const standalone=await createNativeViewEngine(TABLE_VIEW_ENGINE_WASM);

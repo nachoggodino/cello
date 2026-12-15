@@ -12,7 +12,7 @@ function run(executable, args, source) {
   return spawnSync(executable, args, { input: source, encoding: "utf8", maxBuffer: 128 * 1024 * 1024 });
 }
 {
-  const previous = JSON.parse(readFileSync("rust-experiment-results/semantic.json", "utf8"));
+  const previous = JSON.parse(readFileSync("native-results/semantic.json", "utf8"));
   const extra = {
     "unicode-crlf": "@sheet Report\r\n@header | Métrica | 😀 |\r\n| vacío | TRUE |\r\n",
     quoted: '@sheet Report\n| "TRUE" | FALSE | 1.2e3 | 2026-01-02 |',
@@ -43,9 +43,9 @@ function run(executable, args, source) {
       results.push({ name, cells: shape.rows * shape.columns, rust: measure(binary, ["bench"], source) });
     }
   } finally { rmSync(temporary, { recursive: true, force: true }); }
-  writeFileSync("rust-experiment-results/document.json", JSON.stringify({ passed: corpus.map((x) => x.name), results }, null, 2));
+  writeFileSync("native-results/document.json", JSON.stringify({ passed: corpus.map((x) => x.name), results }, null, 2));
   const lines = [
-    "", "## Phase 4: native document including source maps", "",
+    "", "## native document including source maps", "",
     `Historical ParsedCelloDocument golden checks: ${corpus.length} corpus documents and four generated scale fixtures.`,
     "", "| Cells | Native p50 ms | Native peak RSS MiB | Native CPU s |",
     "| ---: | ---: | ---: | ---: |"
@@ -53,5 +53,5 @@ function run(executable, args, source) {
   for (const { cells, rust } of results) lines.push(`| ${cells} | ${rust.p50.toFixed(3)} | ${(rust.rssKiB / 1024).toFixed(1)} | ${rust.cpuSeconds.toFixed(3)} |`);
   const summary = lines.join("\n") + "\n";
   console.log(summary);
-  appendFileSync("rust-experiment-results/summary.md", summary);
+  appendFileSync("native-results/summary.md", summary);
 }
