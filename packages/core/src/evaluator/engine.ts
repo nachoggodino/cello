@@ -133,7 +133,7 @@ function formulaProjection(workbook: CalculationWorkbook): CalculationSheet[] {
 
 function evaluateDelta(input: CalculationInput, owner: CalculationOwner, delta: CalculationDelta): boolean {
   const state = engines.get(owner);
-  if (!state?.hf.batch || !state.hf.setCellContents || delta.base !== owner.evaluatedRevision || delta.revision !== owner.revision) return false;
+  if (!state || delta.base !== owner.evaluatedRevision || delta.revision !== owner.revision) return false;
   const changes = deltaChanges(state, delta);
   if (!changes?.length) return false;
   try {
@@ -168,7 +168,7 @@ function deltaChanges(state: RetainedEngine, delta: CalculationDelta): Array<Mat
     const row = cell.row - 1, col = cell.col - 1;
     const matrixRow = state.matrices[name]?.[row];
     const id = state.hf.getSheetId(name);
-    if (id == null || !matrixRow || col < 0 || col >= matrixRow.length) return undefined;
+    if (id == null || !matrixRow || !validColumn(matrixRow, col)) return undefined;
     const value = literalHyperFormulaValue(cell);
     if (matrixRow[col] !== value) changes.push({sheet:id,row,col,value,matrixRow});
   }
@@ -331,3 +331,5 @@ function isFormulaParseError(value: { type?: string; message?: string }): boolea
 function stringifyUnknownValue(value: unknown): string {
   return Object.prototype.toString.call(value);
 }
+
+function validColumn(row: Scalar[], col: number): boolean { return col >= 0 && col < row.length; }

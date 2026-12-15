@@ -13,7 +13,12 @@ export function createPlaygroundSession(backend: RustCommandBackend, initialStat
         throw new Error(`External file sources are not available in the browser playground: ${path}`);
       }
     },
-    {
+    { ...observeCommands(backend), ...observeQueries(backend), ...observeLifecycle(backend) }
+  );
+}
+
+function observeCommands(backend: RustCommandBackend) {
+  return {
       tryVerifiedScalar: (...args: Parameters<RustCommandBackend["tryVerifiedScalar"]>) => {
         const source = backend.tryVerifiedScalar(...args);
         if (source !== undefined) window.dispatchEvent(new Event("cello:rust-verified-scalar"));
@@ -44,6 +49,11 @@ export function createPlaygroundSession(backend: RustCommandBackend, initialStat
           }
         };
       },
+  };
+}
+
+function observeQueries(backend: RustCommandBackend) {
+  return {
       tryParse: (source: string) => {
         const parsed = backend.tryParse(source);
         if (parsed) window.dispatchEvent(new Event("cello:rust-parse"));
@@ -64,6 +74,11 @@ export function createPlaygroundSession(backend: RustCommandBackend, initialStat
         if (html !== undefined) window.dispatchEvent(new Event("cello:rust-render"));
         return html;
       },
+  };
+}
+
+function observeLifecycle(backend: RustCommandBackend) {
+  return {
       filterValid: (source: string) => backend.filterValid(source),
       createHistory: (limit: number) => {
         const history = backend.createHistory(limit);
@@ -76,6 +91,5 @@ export function createPlaygroundSession(backend: RustCommandBackend, initialStat
       onAccepted: () => {
         window.dispatchEvent(new Event("cello:rust-command"));
       }
-    }
-  );
+  };
 }

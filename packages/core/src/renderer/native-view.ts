@@ -129,7 +129,8 @@ function encodeProjection(rows: readonly TableViewRow[], rules: readonly ViewCol
   return input;
 }
 
-function encodeCell(input: Input, cell: TableViewRow["cells"][number]): void {
+function encodeCell(input: Input, cell: TableViewRow["cells"][number] | undefined): void {
+  if (!cell) { input.byte(0); return; }
   const value = cell.value;
   if (typeof value === "number" && Number.isFinite(value)) {
     input.byte(1);

@@ -41,127 +41,130 @@ function projectWorkbook(read: <T>(query: (handle: WasmDocument) => T) => T) {
   );
 }
 
-export function createRustCommandBackend(host: WasmHost, options: ParseOptions = {}): RustCommandBackend {
-  let disposed = false;
-  let session: WasmDocument | undefined;
-  let failure: ReturnType<RustCommandBackend["commandFailure"]>;
-  let inputs: readonly WasmExternalInput[] = [];
-  let calculationOwner = createCalculationOwner();
-  let currentSource: string | undefined;
-  let computedRevision = -1;
-  let computedDocument: WasmDocument | undefined;
-  let computedInput: Parameters<ProjectEditorView>[3] | undefined;
-  let history: WasmHistory | undefined;
-  const disposeDocument = () => {
+class NativeBackend {
+  constructor(private readonly host: WasmHost, private readonly options: ParseOptions) {}
+  private disposed = false;
+  private session: WasmDocument | undefined;
+  private failure: ReturnType<RustCommandBackend["commandFailure"]>;
+  private inputs: readonly WasmExternalInput[] = [];
+  private calculationOwner = createCalculationOwner();
+  private currentSource: string | undefined;
+  private computedRevision = -1;
+  private computedDocument: WasmDocument | undefined;
+  private computedInput: Parameters<ProjectEditorView>[3] | undefined;
+  private history: WasmHistory | undefined;
+  private disposeDocument = () => {
     try {
-      closeCalculationOwner(calculationOwner);
+      closeCalculationOwner(this.calculationOwner);
     } finally {
-      calculationOwner = createCalculationOwner();
-      session?.close();
-      session = undefined;
-      currentSource = undefined;
-      inputs = [];
-      computedDocument = undefined;
-      computedInput = undefined;
-      computedRevision = -1;
+      this.calculationOwner = createCalculationOwner();
+      this.session?.close();
+      this.session = undefined;
+      this.currentSource = undefined;
+      this.inputs = [];
+      this.computedDocument = undefined;
+      this.computedInput = undefined;
+      this.computedRevision = -1;
     }
   };
-  const ensureLive = () => {
-    if (disposed) throw new Error("Editor runtime session disposed.");
+  private ensureLive = () => {
+    if (this.disposed) throw new Error("Editor runtime session disposed.");
   };
-  const synchronize = (source: string, retainInputs = false): WasmDocument | undefined => {
-    if (disposed) return undefined;
-    if (session && source !== currentSource) {
-      if ((!inputs.length || retainInputs) && session.replace(session.revision, source)) currentSource = source;
+  private synchronize(source: string, retainInputs = false): WasmDocument | undefined {
+    if (this.disposed) return undefined;
+    if (this.session && source !== this.currentSource) {
+      if ((!this.inputs.length || retainInputs) && this.session.replace(this.session.revision, source)) this.currentSource = source;
       else if (retainInputs) return undefined;
-      else disposeDocument();
+      else this.disposeDocument();
     }
-    if (!session) {
-      try {
-        session = host.open(source, true, [], options);
-      } catch {
-        inputs = externalInputs(host, source, cachedOptions({ ...options, readExternalSource: options.readExternalSource ?? rejectExternalSource }));
-        if (!inputs.length) return undefined;
-        session = host.open(source, false, inputs, options);
-      }
-      if (!session.detachHistory()) {
-        disposeDocument();
-        return undefined;
-      }
-      currentSource = source;
+    return this.session ?? this.openNative(source);
+  }
+
+  private openNative(source: string): WasmDocument | undefined {
+    try {
+      this.session = this.host.open(source, true, [], this.options);
+    } catch {
+      this.inputs = externalInputs(this.host, source, cachedOptions({ ...this.options, readExternalSource: this.options.readExternalSource ?? rejectExternalSource }));
+      if (!this.inputs.length) return undefined;
+      this.session = this.host.open(source, false, this.inputs, this.options);
     }
-    return session;
-  };
-  const synchronizeComputed = (document: WasmDocument, computed: Parameters<ProjectEditorView>[3]): boolean | undefined => {
+    if (!this.session.detachHistory()) {
+      this.disposeDocument();
+      return undefined;
+    }
+    this.currentSource = source;
+    return this.session;
+  }
+
+  private synchronizeComputed = (document: WasmDocument, computed: Parameters<ProjectEditorView>[3]): boolean | undefined => {
     const evaluated = Object.keys(computed).length > 0;
-    if (evaluated && (computedDocument !== document || computedRevision !== document.revision || computedInput !== computed)) {
+    if (evaluated && (this.computedDocument !== document || this.computedRevision !== document.revision || this.computedInput !== computed)) {
       const values: WasmComputedCell[] = Object.entries(computed).map(([key, value]) => {
         const [sheet, row, col] = key.split(":").map(Number);
         if (sheet === undefined || row === undefined || col === undefined) throw new Error("Invalid computed cell address");
         return { sheet, row, col, value };
       });
       if (!document.setComputed(document.revision, values)) return undefined;
-      computedDocument = document;
-      computedRevision = document.revision;
-      computedInput = computed;
+      this.computedDocument = document;
+      this.computedRevision = document.revision;
+      this.computedInput = computed;
     }
     return evaluated;
   };
-  return {
     dispose() {
-      if (disposed) return;
-      disposed = true;
-      failure = undefined;
+      if (this.disposed) return;
+      this.disposed = true;
+      this.failure = undefined;
       try {
-        disposeDocument();
+        this.disposeDocument();
       } finally {
-        history?.close();
-        history = undefined;
+        this.history?.close();
+        this.history = undefined;
       }
-    },
-    filterValid: (source) => !disposed && host.filterValid(source),
-    commandFailure: () => failure,
-    createHistory(limit) {
-      if (disposed) return undefined;
+    }
+    filterValid(source: string) { return !this.disposed && this.host.filterValid(source); }
+    commandFailure() { return this.failure; }
+    createHistory(limit: number) {
+      if (this.disposed) return undefined;
       try {
-        history?.close();
-        history = host.createHistory(limit);
-        return history;
+        this.history?.close();
+        this.history = this.host.createHistory(limit);
+        return this.history;
       } catch {
-        history = undefined;
+        this.history = undefined;
         return undefined;
       }
-    },
-    tryFormat(source, layout) {
-      if (disposed) return undefined;
+    }
+    tryFormat(source: string, layout: Layout) {
+      if (this.disposed) return undefined;
       try {
-        const next = host.formatSource(source, layout);
-        if (next !== source && session && currentSource === source && inputs.length) {
+        const next = this.host.formatSource(source, layout);
+        if (next !== source && this.session && this.currentSource === source && this.inputs.length) {
           // Formatting is not an external refresh: keep the exact authorized
           // input snapshot when the source layout alone changes.
-          if (!session.replace(session.revision, next)) return undefined;
-          currentSource = next;
+          if (!this.session.replace(this.session.revision, next)) return undefined;
+          this.currentSource = next;
         }
         return next;
       } catch {
         return undefined;
       }
-    },
-    tryDescribe(source, retainInputs) {
+    }
+    tryDescribe(source: string, retainInputs?: boolean) {
       const result = (() => {
         try {
-          const document = synchronize(source, retainInputs);
+          const document = this.synchronize(source, retainInputs);
           if (!document) return undefined;
           const revision = document.revision;
           const summary = document.summary(revision);
           // Old revision queries must use the exact same authorized file
           // contents, never reopen a live path after a source edit.
-          const captured = inputs;
-          const isCurrent = () => session === document && currentSource === source && document.revision === revision;
+          const captured = this.inputs;
+          const isCurrent = () => this.session === document && this.currentSource === source && document.revision === revision;
           const read = <T>(query: (handle: WasmDocument) => T): T => {
-            ensureLive();
+            this.ensureLive();
             if (isCurrent()) return query(document);
-            const isolated = host.open(source, !captured.length, captured, options);
+            const isolated = this.host.open(source, !captured.length, captured, this.options);
             try {
               return query(isolated);
             } finally {
@@ -171,108 +174,127 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
           return {
             summary,
             materialize: () => {
-              ensureLive();
-              return isCurrent() ? document.snapshot(revision) : host.parseDocument(source, captured, options);
+              this.ensureLive();
+              return isCurrent() ? document.snapshot(revision) : this.host.parseDocument(source, captured, this.options);
             },
             materializeWorkbook: () => projectWorkbook(read)
           };
         } catch {
-          disposeDocument();
+          this.disposeDocument();
           return undefined;
         }
       })();
-      if (result) checkStrict(result.summary.diagnostics, options);
+      if (result) checkStrict(result.summary.diagnostics, this.options);
       return result;
-    },
-    tryParse(source) {
+    }
+    tryParse(source: string) {
       let result: ParsedCelloDocument | undefined;
       try {
-        result = synchronize(source)?.snapshot();
+        result = this.synchronize(source)?.snapshot();
       } catch {
-        disposeDocument();
+        this.disposeDocument();
         return undefined;
       }
-      if (result) checkStrict(result.workbook.diagnostics, options);
+      if (result) checkStrict(result.workbook.diagnostics, this.options);
       return result;
-    },
-    tryCalculation(source) {
+    }
+    tryCalculation(source: string) {
       try {
-        const document = synchronize(source);
+        const document = this.synchronize(source);
         if (!document) return undefined;
         const revision = document.revision;
-        const captured = inputs;
-        const delta = calculationOwner.release && calculationOwner.evaluatedRevision >= 0 ? document.calculationDelta(calculationOwner.evaluatedRevision, revision) : undefined;
+        const captured = this.inputs;
+        const delta = this.calculationOwner.release && this.calculationOwner.evaluatedRevision >= 0 ? document.calculationDelta(this.calculationOwner.evaluatedRevision, revision) : undefined;
         if (delta)
-          return bindCalculation({ ambiguous: false, sheets: [], diagnostics: [], delta }, calculationOwner, revision, () => {
-            ensureLive();
-            if (session === document && currentSource === source && document.revision === revision) return document.calculation(revision);
-            const isolated = host.open(source, !captured.length, captured, options);
+          return bindCalculation({ ambiguous: false, sheets: [], diagnostics: [], delta }, this.calculationOwner, revision, () => {
+            this.ensureLive();
+            if (this.session === document && this.currentSource === source && document.revision === revision) return document.calculation(revision);
+            const isolated = this.host.open(source, !captured.length, captured, this.options);
             try {
               return isolated.calculation();
             } finally {
               isolated.close();
             }
           });
-        return bindCalculation(document.calculation(), calculationOwner, revision);
+        return bindCalculation(document.calculation(), this.calculationOwner, revision);
       } catch {
-        disposeDocument();
+        this.disposeDocument();
         return undefined;
       }
-    },
-    tryProject(source, sheet, rules, computed) {
+    }
+    tryProject(...args: Parameters<ProjectEditorView>) {
+      const [source, sheet, rules, computed] = args;
       try {
-        const document = synchronize(source);
+        const document = this.synchronize(source);
         if (!document) return undefined;
         // Only formula results cross this boundary, and only once for a
         // particular revision and evaluation result. Missing results fail
         // atomically (the UI may still be waiting for HyperFormula).
-        const evaluated = synchronizeComputed(document, computed);
+        const evaluated = this.synchronizeComputed(document, computed);
         if (evaluated === undefined) return undefined;
         return document.projectCollated(sheet, rules, evaluated);
       } catch {
-        // Unsupported projection must not destroy the live document/history.
+        // Unsupported projection must not destroy the live document/this.history.
         return undefined;
       }
-    },
-    tryRender(source, computed, interactive, hosted) {
+    }
+    tryRender(...args: Parameters<RenderEditorBody>) {
+      const [source, computed, interactive, hosted] = args;
       try {
-        const document = synchronize(source);
+        const document = this.synchronize(source);
         if (!document) return undefined;
-        const evaluated = synchronizeComputed(document, computed);
+        const evaluated = this.synchronizeComputed(document, computed);
         if (evaluated === undefined) return undefined;
         return document.renderBody(evaluated, interactive ? (hosted ? "hosted" : "standalone") : "static");
       } catch {
         return undefined;
       }
-    },
-    tryVerifiedScalar(source, command, layout) {
+    }
+    tryVerifiedScalar(source: string, command: EditorDocumentCommand, layout: Layout) {
       if (command.type !== "update-cell" || typeof command.source !== "string" || !["source", "content", "raw"].includes(command.mode)) return undefined;
       try {
-        const document = synchronize(source);
+        const document = this.synchronize(source);
         const { sheetIndex, rowIndex, colIndex } = command.address;
         if (!document || !document.edit(document.revision, sheetIndex, rowIndex, colIndex, command.source, layout)) return undefined;
-        return (currentSource = document.source());
+        return (this.currentSource = document.source());
       } catch {
-        disposeDocument();
-        return undefined;
-      }
-    },
-    tryCommand(source, command, layout) {
-      failure = undefined;
-      try {
-        const document = synchronize(source);
-        if (!document) return undefined;
-        const result = document.command(document.revision, command, layout);
-        if (!result.ok) {
-          failure = { reason: result.reason, message: result.message };
-          return undefined;
-        }
-        currentSource = document.source();
-        return currentSource;
-      } catch {
-        disposeDocument();
+        this.disposeDocument();
         return undefined;
       }
     }
+    tryCommand(source: string, command: EditorDocumentCommand, layout: Layout) {
+      this.failure = undefined;
+      try {
+        const document = this.synchronize(source);
+        if (!document) return undefined;
+        const result = document.command(document.revision, command, layout);
+        if (!result.ok) {
+          this.failure = { reason: result.reason, message: result.message };
+          return undefined;
+        }
+        this.currentSource = document.source();
+        return this.currentSource;
+      } catch {
+        this.disposeDocument();
+        return undefined;
+      }
+    }
+}
+
+export function createRustCommandBackend(host: WasmHost, options: ParseOptions = {}): RustCommandBackend {
+  const backend = new NativeBackend(host, options);
+  return {
+    dispose: backend.dispose.bind(backend),
+    filterValid: backend.filterValid.bind(backend),
+    commandFailure: backend.commandFailure.bind(backend),
+    createHistory: backend.createHistory.bind(backend),
+    tryFormat: backend.tryFormat.bind(backend),
+    tryDescribe: backend.tryDescribe.bind(backend),
+    tryParse: backend.tryParse.bind(backend),
+    tryCalculation: backend.tryCalculation.bind(backend),
+    tryProject: backend.tryProject.bind(backend),
+    tryRender: backend.tryRender.bind(backend),
+    tryVerifiedScalar: backend.tryVerifiedScalar.bind(backend),
+    tryCommand: backend.tryCommand.bind(backend)
   };
 }

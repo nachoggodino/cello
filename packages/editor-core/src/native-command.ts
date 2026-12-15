@@ -92,5 +92,6 @@ function applyVerifiedScalarProjection(workbook: EditorWorkbook, address: CellAd
 function geometryChanged(previous: EditorSheet["rows"][number]["cells"][number] | undefined, cell: EditorSheet["rows"][number]["cells"][number]): boolean {
   const a = previous?.span;
   const b = cell.span;
-  return a?.hidden !== b?.hidden || a?.colspan !== b?.colspan || a?.rowspan !== b?.rowspan || (b?.hidden === true && previous?.raw !== cell.raw);
+  if (!a || !b) return a !== b;
+  return a.hidden !== b.hidden || a.colspan !== b.colspan || a.rowspan !== b.rowspan || (b.hidden && previous?.raw !== cell.raw);
 }

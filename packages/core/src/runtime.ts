@@ -96,7 +96,7 @@ function withExternalInputs<T>(host: WasmHost, source: string, options: ParseOpt
   }
 
 async function renderDocument(host: WasmHost, source: string, options: RenderOptions) {
-      const parseOptions = {
+      const parseOptions: ParseOptions = {
         ...(options.strict === undefined ? {} : { strict: options.strict }),
         ...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
         ...(options.readExternalSource === undefined ? {} : { readExternalSource: options.readExternalSource })

@@ -61,51 +61,10 @@ export function CelloHtmlPreview({
   const embedScript = sandbox.split(/\s+/).includes("allow-scripts");
   const hostControls = !embedScript && !renderSource;
 
-  useEffect(() => {
-    let cancelled = false;
-    const revision = snapshot.revision;
-    const timeout = window.setTimeout(() => {
-      setState((current) => ({
-        revision,
-        html: current.html,
-        frameHtml: current.frameHtml,
-        status: "rendering"
-      }));
-      const renderPromise = renderSource
-        ? renderSource(snapshot.source).then((html) => ({ html }))
-        : import("./preview-render.js").then(({ renderDefaultPreview }) => renderDefaultPreview(session, snapshot.source, revision, renderOptions, embedScript));
-      void renderPromise.then(
-        (result) => {
-          if (!cancelled && session.isCurrentRevision(revision)) {
-            const frameHtml =
-              "project" in result && result.project
-                ? result.html.replace("data-cello-host-views>", 'data-cello-host-views data-cello-preview-revision="' + revision + '">')
-                : result.html;
-            setState({ revision, ...result, frameHtml, status: "ready" });
-          }
-        },
-        (error: unknown) => {
-          if (!cancelled && session.isCurrentRevision(revision)) {
-            setState((current) => ({
-              ...current,
-              revision,
-              status: "error",
-              error: error instanceof Error ? error.message : String(error)
-            }));
-          }
-        }
-      );
-    }, debounceMs);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timeout);
-    };
-  }, [debounceMs, embedScript, renderOptions, renderSource, session, snapshot.revision, snapshot.source, snapshot.document]);
+  usePreviewRendering(session, snapshot, debounceMs, embedScript, renderOptions, renderSource, setState);
 
   useEffect(() => {
-    const { frameHtml: _frameHtml, project: _project, ...publicState } = state;
-    onStateChange?.(publicState);
+    onStateChange?.(publicPreviewState(state));
   }, [onStateChange, state]);
 
   const synchronizeSheet = useCallback(() => {
@@ -136,8 +95,7 @@ export function CelloHtmlPreview({
   // Bind the projection to the exact rendered frame, not just the current
   // editor snapshot. A late iframe load must never project a newer workbook
   // over older DOM rows. The revision marker is local to the hosted iframe.
-  const frameRevision = frameDocument?.querySelector("[data-cello-host-views]")?.getAttribute("data-cello-preview-revision");
-  const projectSheet = state.status === "ready" && frameRevision === String(state.revision) && session.isCurrentRevision(state.revision) ? state.project : undefined;
+  const projectSheet = currentPreviewProjection(frameDocument, state, session);
   const shellClassName = ["celloHtmlPreview", className].filter(Boolean).join(" ");
   return (
     <section className={shellClassName} data-preview-status={state.status} data-revision={state.revision}>
@@ -172,4 +130,58 @@ function initializeCustomControls(frame: HTMLIFrameElement): void {
         return initializeWorkbookTableViews(root, TABLE_VIEW_ENGINE_WASM);
       }
     );
+}
+
+function publicPreviewState(state: PreviewRenderState): CelloPreviewState {
+  const {revision,html,status,error,diagnostics}=state;
+  return {revision,html,status,...(error === undefined ? {} : {error}),...(diagnostics === undefined ? {} : {diagnostics})};
+}
+function usePreviewRendering(session: EditorSession, snapshot: ReturnType<typeof useEditorSession>, debounceMs: number, embedScript: boolean, renderOptions: RenderOptions | undefined, renderSource: CelloHtmlPreviewProps["renderSource"], setState: React.Dispatch<React.SetStateAction<PreviewRenderState>>): void {
+  useEffect(() => {
+    let cancelled = false;
+    const revision = snapshot.revision;
+    const timeout = window.setTimeout(() => {
+      setState((current) => ({
+        revision,
+        html: current.html,
+        frameHtml: current.frameHtml,
+        status: "rendering"
+      }));
+      const renderPromise = renderSource
+        ? renderSource(snapshot.source).then((html) => ({ html }))
+        : import("./preview-render.js").then(({ renderDefaultPreview }) => renderDefaultPreview(session, snapshot.source, revision, renderOptions, embedScript));
+      void renderPromise.then(
+        (result) => {
+          if (!cancelled && session.isCurrentRevision(revision)) {
+            const frameHtml =
+              "project" in result && result.project
+                ? result.html.replace("data-cello-host-views>", `data-cello-host-views data-cello-preview-revision="${revision}">`)
+                : result.html;
+            setState({ revision, ...result, frameHtml, status: "ready" });
+          }
+        },
+        (error: unknown) => {
+          if (!cancelled && session.isCurrentRevision(revision)) {
+            setState((current) => ({
+              ...current,
+              revision,
+              status: "error",
+              error: error instanceof Error ? error.message : String(error)
+            }));
+          }
+        }
+      );
+    }, debounceMs);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [debounceMs, embedScript, renderOptions, renderSource, session, snapshot.revision, snapshot.source, snapshot.document, setState]);
+
+}
+
+function currentPreviewProjection(frameDocument: Document | null, state: PreviewRenderState, session: EditorSession): ProjectPreviewSheet | undefined {
+  const frameRevision = frameDocument?.querySelector("[data-cello-host-views]")?.getAttribute("data-cello-preview-revision");
+  return state.status === "ready" && frameRevision === String(state.revision) && session.isCurrentRevision(state.revision) ? state.project : undefined;
 }
