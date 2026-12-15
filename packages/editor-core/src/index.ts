@@ -42,4 +42,4 @@ export type {
 export type { PersistedEditorCommand, PersistedEditorCommandErrorCode, PersistedEditorCommandParseResult } from "./persisted-command.js";
 
 export { EDITOR_COMMAND_SCHEMA_VERSION, createPersistedEditorCommand, parsePersistedEditorCommand } from "./persisted-command.js";
-export type { SheetView, ViewColumnRule, ViewSortDirection } from "../../core/src/index.js";
+export type { SheetView, ViewColumnRule, ViewSortDirection } from "../../core/src/shared/types.js";

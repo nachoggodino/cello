@@ -275,3 +275,10 @@ export function checkStrict(diagnostics: readonly Diagnostic[], options: Pick<Pa
   const error = options.strict ? diagnostics.find(d => d.severity === "error") : undefined;
   if (error) throw new Error(`Parse error: ${error.message}${error.line ? ` (line ${error.line})` : ""}`);
 }
+
+export type CelloSourceLayout = "compact" | "pretty";
+
+export interface FormatSourceOptions {
+  layout?: CelloSourceLayout;
+  range?: CelloSourceSpan;
+}

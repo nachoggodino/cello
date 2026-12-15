@@ -1,6 +1,6 @@
 import type { ParseOptions } from "../shared/types.js";
 import type { WasmHost, WasmExternalInput } from "./host.js";
-import { loadExternalSourceText } from "../parser/external-source.js";
+import { resolveExternalSourcePath } from "../shared/external-path.js";
 
 // Capability reads are cached only for this operation, including failures.
 // Paths resolving to the same file share one authorized read.
@@ -34,4 +34,26 @@ export function externalInputs(host: WasmHost, source: string, options: ParseOpt
     try { return {path,...loadExternalSourceText(options,path)}; }
     catch (error) { return {path,error:error instanceof Error ? error.message : String(error)}; }
   });
+}
+
+function loadExternalSourceText(options: ParseOptions, rawPath: string): { resolvedPath: string; text: string } {
+  const baseDir = options.baseDir ?? ".";
+  const resolvedPath = resolveExternalSourcePath(baseDir, rawPath);
+  const readExternalSource = options.readExternalSource;
+  if (!readExternalSource) {
+    throw new Error("External-source file access is unavailable.");
+  }
+  const text = readExternalSource(rawPath, { baseDir, resolvedPath }).replace(/\r\n?/g, "\n");
+  assertExternalTextLimits(text, options);
+  return { resolvedPath, text };
+}
+
+function assertExternalTextLimits(text: string, options: ParseOptions): void {
+  if (text.includes("\uFFFD")) {
+    throw new Error("External source is not valid UTF-8 text.");
+  }
+  const maxBytes = options.externalLimits?.maxBytes ?? 10 * 1024 * 1024;
+  if (new TextEncoder().encode(text).byteLength > maxBytes) {
+    throw new Error(`External source exceeds the ${maxBytes}-byte limit.`);
+  }
 }

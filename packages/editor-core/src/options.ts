@@ -1,4 +1,4 @@
-import type { CelloSourceLayout } from "../../core/src/formatter/source-layout.js";
+import type { CelloSourceLayout } from "../../core/src/shared/types.js";
 import type { ParseOptions } from "../../core/src/shared/types.js";
 
 export interface CreateEditorWorkbookOptions {

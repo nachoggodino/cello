@@ -1,4 +1,4 @@
-import type { FormatSourceOptions } from "./formatter/source-layout.js";
+import type { FormatSourceOptions } from "./shared/types.js";
 import type { EvaluateOptions, ParsedCelloDocument, ParseOptions, RenderOptions, WorkbookAst } from "./shared/types.js";
 import { checkStrict } from "./shared/types.js";
 import { evaluateCalculation } from "./evaluator/native.js";
@@ -125,7 +125,7 @@ export async function createCelloRuntime(bytes: BufferSource) {
 export type CelloRuntime = Awaited<ReturnType<typeof createCelloRuntime>>;
 
 export { DIAGNOSTIC_CODES } from "./shared/types.js";
-export type { CelloSourceLayout, FormatSourceOptions } from "./formatter/source-layout.js";
+export type { CelloSourceLayout, FormatSourceOptions } from "./shared/types.js";
 export type {
   CellKind,
   CellNode,

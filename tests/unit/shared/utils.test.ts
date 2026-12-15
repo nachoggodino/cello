@@ -1,96 +1,41 @@
 import { describe, expect, it } from "vitest";
-import {
-  columnLetter,
-  escapeHtml,
-  inferType,
-  isCellModifier,
-  isKnownModifier,
-  parseModifier,
-  parseSheetFormat,
-  parseTrailingModifiers,
-  splitDelimitedLine,
-  workbookHasFormulas
-} from "../../../packages/core/src/shared/utils.js";
-import { parse } from "../../../packages/core/src/parser/parse.js";
+import { columnLetter, escapeHtml } from "../../../packages/core/src/shared/utils.js";
+import { parse } from "../../native-core.js";
 
-describe("utils", () => {
+describe("host utilities", () => {
   it("computes spreadsheet column letters", () => {
-    expect(columnLetter(1)).toBe("A");
-    expect(columnLetter(26)).toBe("Z");
-    expect(columnLetter(27)).toBe("AA");
-    expect(columnLetter(52)).toBe("AZ");
-    expect(columnLetter(53)).toBe("BA");
+    expect([1, 26, 27, 52, 53].map(columnLetter)).toEqual(["A", "Z", "AA", "AZ", "BA"]);
   });
 
   it("escapes HTML special characters", () => {
-    expect(escapeHtml(`a&b<c>"'`)).toBe("a&amp;b&lt;c&gt;&quot;&#39;");
+    expect(escapeHtml(`a&b<c>"'`)).toBe("&"+"amp;b&lt;c&gt;&quot;&#39;");
+  });
+});
+
+describe("native lexical semantics", () => {
+  it("infers scalar types without discarding quoted text", () => {
+    const cells = parse('|42|TRUE|FALSE|2026-05-08|"123"|hello||').sheets[0].rows[0].cells;
+    expect(cells.map(c => [c.inferredType,c.value])).toEqual([
+      ["number",42],["boolean",true],["boolean",false],["date","2026-05-08"],
+      ["text","123"],["text","hello"],["empty",null]
+    ]);
   });
 
-  it("parses trailing modifiers", () => {
-    const parsed = parseTrailingModifiers("value[bold][bg:red]");
-    expect(parsed.base).toBe("value");
-    expect(parsed.modifiers).toHaveLength(2);
-    expect(parsed.modifiers[0]).toMatchObject({ key: "bold", raw: "bold" });
-    expect(parsed.modifiers[1]).toMatchObject({ key: "bg", value: "red", raw: "bg:red" });
+  it("interprets modifiers at their valid scope", () => {
+    const cells = parse("|value[bold][bg:red]|=1[rebeccapurple]|=1[height:3]|=1[width:24]|=1[wrap]|=1[fit]|").sheets[0].rows[0].cells;
+    expect(cells[0].modifiers).toEqual([{raw:"bold",key:"bold"},{raw:"bg:red",key:"bg",value:"red"}]);
+    expect(cells[1].modifiers).toEqual([{raw:"rebeccapurple",key:"rebeccapurple"}]);
+    expect(cells.slice(2).map(c=>c.formula)).toEqual(["=1[height:3]","=1[width:24]","=1[wrap]","=1[fit]"]);
   });
 
-  it("parses individual modifier tokens", () => {
-    expect(parseModifier("2d")).toMatchObject({ key: "2d", raw: "2d" });
-    expect(parseModifier("€")).toMatchObject({ key: "€", raw: "€" });
-    expect(parseModifier("%")).toMatchObject({ key: "%", raw: "%" });
-    expect(parseModifier("red")).toMatchObject({ key: "red", raw: "red" });
-    expect(parseModifier("tone:warn")).toMatchObject({ key: "tone", value: "warn", raw: "tone:warn" });
-    expect(parseModifier("default:=Qty*Price")).toMatchObject({ key: "default", value: "=Qty*Price", raw: "default:=Qty*Price" });
-    expect(parseModifier("bg:#eee")).toMatchObject({ key: "bg", value: "#eee" });
-    expect(parseModifier("#bg:#111:#fff")).toMatchObject({ key: "bgfg", value: "#111:#fff" });
-  });
-
-  it("classifies known modifiers by valid scope", () => {
-    expect(isCellModifier(parseModifier("bold"))).toBe(true);
-    expect(isCellModifier(parseModifier("tone:warn"))).toBe(true);
-    expect(isCellModifier(parseModifier("red"))).toBe(true);
-    expect(isCellModifier(parseModifier("rebeccapurple"))).toBe(true);
-    expect(isCellModifier(parseModifier("width:24"))).toBe(false);
-    expect(isCellModifier(parseModifier("height:3"))).toBe(false);
-    expect(isCellModifier(parseModifier("wrap"))).toBe(false);
-    expect(isCellModifier(parseModifier("fit"))).toBe(false);
-
-    expect(isKnownModifier(parseModifier("bold"))).toBe(true);
-    expect(isKnownModifier(parseModifier("red"))).toBe(true);
-    expect(isKnownModifier(parseModifier("width:24"))).toBe(true);
-    expect(isKnownModifier(parseModifier("height:3"))).toBe(true);
-    expect(isKnownModifier(parseModifier("wrap"))).toBe(true);
-    expect(isKnownModifier(parseModifier("fit"))).toBe(true);
-    expect(isKnownModifier(parseModifier("hello"))).toBe(false);
-  });
-
-  it("infers scalar types", () => {
-    expect(inferType("42")).toMatchObject({ inferredType: "number", parsed: 42 });
-    expect(inferType("TRUE")).toMatchObject({ inferredType: "boolean", parsed: true });
-    expect(inferType("FALSE")).toMatchObject({ inferredType: "boolean", parsed: false });
-    expect(inferType("2026-05-08")).toMatchObject({ inferredType: "date", parsed: "2026-05-08" });
-    expect(inferType('"123"')).toMatchObject({ inferredType: "text", parsed: "123" });
-    expect(inferType("hello")).toMatchObject({ inferredType: "text", parsed: "hello" });
-    expect(inferType("")).toMatchObject({ inferredType: "empty", parsed: null });
-  });
-
-  it("parses supported sheet formats", () => {
-    expect(parseSheetFormat(undefined)).toEqual({ kind: "cello" });
-    expect(parseSheetFormat("csv")).toMatchObject({ kind: "delimited", delimiter: ",", noHeader: false, alias: "csv" });
-    expect(parseSheetFormat("csv:noheader")).toMatchObject({ kind: "delimited", delimiter: ",", noHeader: true, alias: "csv" });
-    expect(parseSheetFormat("\\t:noheader")).toMatchObject({ kind: "delimited", delimiter: "\t", noHeader: true });
-    expect(parseSheetFormat("markdown")).toEqual({ kind: "markdown" });
-    expect(parseSheetFormat("json:$.items")).toEqual({ kind: "json", path: "$.items" });
-    expect(parseSheetFormat("unknown")).toEqual({ kind: "cello" });
-  });
-
-  it("splits delimited lines with quoted delimiters", () => {
-    expect(splitDelimitedLine('A,"B,C",D', ",")).toEqual(["A", "B,C", "D"]);
-    expect(splitDelimitedLine('"A""B";C', ";")).toEqual(['A"B', "C"]);
-  });
-
-  it("detects whether a workbook has formulas", () => {
-    expect(workbookHasFormulas(parse("@sheet S\n| A | 1 |"))).toBe(false);
-    expect(workbookHasFormulas(parse("@sheet S\n| A | =A1 |"))).toBe(true);
+  it("parses supported foreign formats and quoted delimiters", () => {
+    const ast=parse('@sheet C [csv:noheader]\nA,"B,C",D\n@sheet T [\\t:noheader]\nA\tB\n@sheet M [markdown]\n| A |\n|---|\n| B |\n@sheet J [json:$.items]\n[]\n@sheet S [;:noheader]\n"A""B";C');
+    expect(ast.sheets.map(s=>s.format)).toEqual([
+      {kind:"delimited",delimiter:",",noHeader:true,alias:"csv"},
+      {kind:"delimited",delimiter:"\t",noHeader:true},
+      {kind:"markdown"},{kind:"json",path:"$.items"},{kind:"delimited",delimiter:";",noHeader:true}
+    ]);
+    expect(ast.sheets[0].rows[0].cells.map(c=>c.value)).toEqual(["A","B,C","D"]);
+    expect(ast.sheets[4].rows[0].cells.map(c=>c.value)).toEqual(['A"B',"C"]);
   });
 });

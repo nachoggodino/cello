@@ -1,9 +1,7 @@
 // Repository-internal composition surface. This module is intentionally absent
 // from package.json exports and has no compatibility guarantee.
-export * from "./index.js";
+export type * from "./shared/types.js";
 export { diagnosticSeverity } from "./shared/types.js";
-export { resolveWorkbookIdentity } from "./shared/identity.js";
-export type { WorkbookIdentity, WorkbookIdentityLocations } from "./shared/identity.js";
 export type { ResolvedHeight, ResolvedRowLayout, ResolvedWidth } from "./shared/layout.js";
 export type { CurrencySymbol, NumericDisplayFormat, ToneName } from "./shared/display.js";
 export {
@@ -58,7 +56,5 @@ export {
   getToneClasses
 } from "./shared/presentation.js";
 export type { PresentationStyle } from "./shared/presentation.js";
-export { sheetLayoutToModifiers, sheetLayoutToToken, stringifyModifiers } from "./shared/serialization.js";
-export { isCellModifier, isKnownModifier, isSheetFormatModifier, parseModifier, parseSheetFormat, parseTrailingModifiers } from "./shared/utils.js";
 export { canonicalizeViewColumns, findDefaultView, hasVerticalMerges, parseViewFilter } from "./shared/table-view.js";
 export type { ParsedViewFilter, TableViewCellValue, TableViewProjection, TableViewRow } from "./shared/table-view.js";

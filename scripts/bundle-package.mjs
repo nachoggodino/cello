@@ -9,15 +9,14 @@ const outdir = resolve(root, "dist");
 const manifest = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
 const generated = "core/src/renderer/table-view-engine.generated.js";
 await copyFile(resolve(root, "packages", generated), resolve(outdir, generated));
-const reference = process.argv.includes("--reference");
-const paths = reference ? ["dist/core/src/index.js"] : [
+const paths = [
   ...Object.values(manifest.exports)
     .map((conditions) => conditions.import)
     .filter(Boolean),
   ...Object.values(manifest.bin)
 ];
 const entryPoints = paths.map((path) => {
-  const input = resolve(root, reference ? path.replace(/^dist\//, "packages/").replace(/\.js$/, ".ts") : path);
+  const input = resolve(root, path);
   return { in: input, out: relative(outdir, resolve(root,path)).slice(0, -".js".length) };
 });
 
@@ -29,7 +28,7 @@ const { outputFiles } = await build({
   allowOverwrite: true,
   bundle: true,
   splitting: true,
-  chunkNames: reference ? "reference/[name]-[hash]" : "runtime/[name]-[hash]",
+  chunkNames: "runtime/[name]-[hash]",
   format: "esm",
   platform: "node",
   packages: "external",
@@ -41,13 +40,12 @@ const { outputFiles } = await build({
   write: false
 });
 
-const emittedFiles = reference ? [] : await readdir(outdir, { recursive: true });
+const emittedFiles = await readdir(outdir, { recursive: true });
 
 // Declarations are public only when reachable from a manifest type entry.
 // Walk actual TypeScript syntax (including inline import types) instead of
-// maintaining a second manual list of private paths. Reference builds use
-// source files, so they do not need private emitted declarations.
-if (!reference) {
+// maintaining a second manual list of private paths.
+{
   const declarations = new Set(emittedFiles.filter(file => file.endsWith(".d.ts")));
   const reachable = new Set();
   const pending = Object.values(manifest.exports).flatMap(entry => entry.types ? [relative(outdir, resolve(root, entry.types))] : []);
