@@ -63,4 +63,3 @@ export function getWorkbenchDiagnostics(diagnostics: readonly DisplayDiagnostic[
   }
   return [...diagnostics, { severity: "error", message: `Render failed: ${previewState.error}` }];
 }
-

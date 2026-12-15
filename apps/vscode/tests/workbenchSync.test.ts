@@ -65,7 +65,15 @@ describe("workbench host protocol", () => {
     expect(parseClientMessage({ type: "edit", version: 3, source: "A", requestId: 1 })).toEqual({ type: "edit", version: 3, source: "A", requestId: 1 });
     expect(parseClientMessage({ type: "save", version: 3 })).toEqual({ type: "save", version: 3 });
     expect(parseClientMessage({ type: "export", format: "html", content: "<p>A</p>" })).toEqual({ type: "export", format: "html", content: "<p>A</p>" });
-    for (const invalid of [null, {}, { type: "edit", version: -1, source: "A", requestId: 0 }, { type: "edit", version: 2, source: 0, requestId: 1 }, { type: "export", format: "exe", content: "x" }, { type: "save", version: 0.5 }, { type: "execute", command: "workbench.action.files.save" }]) {
+    for (const invalid of [
+      null,
+      {},
+      { type: "edit", version: -1, source: "A", requestId: 0 },
+      { type: "edit", version: 2, source: 0, requestId: 1 },
+      { type: "export", format: "exe", content: "x" },
+      { type: "save", version: 0.5 },
+      { type: "execute", command: "workbench.action.files.save" }
+    ]) {
       expect(parseClientMessage(invalid)).toBeUndefined();
     }
   });

@@ -22,14 +22,16 @@ export class WorkbenchDocument {
   }
 
   receive(message: ClientMessage): void {
-    this.queue = this.queue.then(async () => {
-      if (!this.disposed) await this.handle(message);
-    }).catch((error: unknown) => {
-      if (!this.disposed) {
-        void vscode.window.showErrorMessage(`Cello Workbench: ${error instanceof Error ? error.message : String(error)}`);
-        this.publish(message.type === "edit" ? message.requestId : undefined, true);
-      }
-    });
+    this.queue = this.queue
+      .then(async () => {
+        if (!this.disposed) await this.handle(message);
+      })
+      .catch((error: unknown) => {
+        if (!this.disposed) {
+          void vscode.window.showErrorMessage(`Cello Workbench: ${error instanceof Error ? error.message : String(error)}`);
+          this.publish(message.type === "edit" ? message.requestId : undefined, true);
+        }
+      });
   }
 
   private async handle(message: ClientMessage): Promise<void> {
@@ -99,4 +101,3 @@ export class WorkbenchDocument {
     await vscode.workspace.fs.writeFile(target, new TextEncoder().encode(content));
   }
 }
-

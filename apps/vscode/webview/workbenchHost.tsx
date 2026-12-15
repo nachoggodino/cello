@@ -106,17 +106,29 @@ export class WorkbenchHost {
         {this.sync.conflict && (
           <div className="workbenchConflict" role="alert">
             The document changed before your edit was accepted. Your draft is still here. Copy or export it before reloading.
-            <button type="button" onClick={() => { this.reload(); }}>Discard draft and reload</button>
+            <button
+              type="button"
+              onClick={() => {
+                this.reload();
+              }}
+            >
+              Discard draft and reload
+            </button>
           </div>
         )}
-        <CelloWorkbench session={this.session} fileName={this.sync.snapshot.fileName} activeView={this.view} onExport={(format, content) => {
-          this.send({ type: "export", format, content });
-        }} onActiveViewChange={(view) => {
-          this.view = view;
-          this.render();
-        }} />
+        <CelloWorkbench
+          session={this.session}
+          fileName={this.sync.snapshot.fileName}
+          activeView={this.view}
+          onExport={(format, content) => {
+            this.send({ type: "export", format, content });
+          }}
+          onActiveViewChange={(view) => {
+            this.view = view;
+            this.render();
+          }}
+        />
       </div>
     );
   }
 }
-

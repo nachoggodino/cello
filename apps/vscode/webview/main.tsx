@@ -21,20 +21,25 @@ async function start(wasmUrl: string) {
   window.addEventListener("message", (event: MessageEvent<DocumentSnapshot>) => {
     if (!event.data || event.data.type !== "snapshot") return;
     if (controller) controller.receive(event.data);
-    else controller = new WorkbenchHost(runtime, event.data, root, (message) => {
-      api.postMessage(message);
-    });
+    else
+      controller = new WorkbenchHost(runtime, event.data, root, (message) => {
+        api.postMessage(message);
+      });
   });
   window.addEventListener("pagehide", () => {
     controller?.dispose();
   });
-  window.addEventListener("keydown", (event) => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && controller) {
-      event.preventDefault();
-      event.stopPropagation();
-      controller.save();
-    }
-  }, true);
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s" && controller) {
+        event.preventDefault();
+        event.stopPropagation();
+        controller.save();
+      }
+    },
+    true
+  );
   api.postMessage({ type: "ready" });
 }
 

@@ -33,21 +33,35 @@ export function SourcePane({
           <strong>Source</strong>
         </div>
         <div className="paneActions editorActions">
-          <button type="button" className="glassButton iconTextButton primaryAction" disabled={sourceProps?.readOnly} onClick={() => {
+          <button
+            type="button"
+            className="glassButton iconTextButton primaryAction"
+            disabled={sourceProps?.readOnly}
+            onClick={() => {
               onFormat("pretty");
-            }}>
+            }}
+          >
             <ToolbarIcon name="format" />
             <span>Format</span>
           </button>
-          <button type="button" className="glassButton iconTextButton" disabled={sourceProps?.readOnly} onClick={() => {
+          <button
+            type="button"
+            className="glassButton iconTextButton"
+            disabled={sourceProps?.readOnly}
+            onClick={() => {
               onFormat("compact");
-            }}>
+            }}
+          >
             <ToolbarIcon name="collapse" />
             <span>Collapse</span>
           </button>
-          <CopyButton label=".cel source" copiedTarget={copiedTarget} onCopy={() => {
-            onCopy(snapshot.source, ".cel source");
-          }} />
+          <CopyButton
+            label=".cel source"
+            copiedTarget={copiedTarget}
+            onCopy={() => {
+              onCopy(snapshot.source, ".cel source");
+            }}
+          />
           <button
             type="button"
             className="glassButton iconButton exportAction"
