@@ -133,10 +133,18 @@ function initializeCustomControls(frame: HTMLIFrameElement): void {
 }
 
 function publicPreviewState(state: PreviewRenderState): CelloPreviewState {
-  const {revision,html,status,error,diagnostics}=state;
-  return {revision,html,status,...(error === undefined ? {} : {error}),...(diagnostics === undefined ? {} : {diagnostics})};
+  const { revision, html, status, error, diagnostics } = state;
+  return { revision, html, status, ...(error === undefined ? {} : { error }), ...(diagnostics === undefined ? {} : { diagnostics }) };
 }
-function usePreviewRendering(session: EditorSession, snapshot: ReturnType<typeof useEditorSession>, debounceMs: number, embedScript: boolean, renderOptions: RenderOptions | undefined, renderSource: CelloHtmlPreviewProps["renderSource"], setState: React.Dispatch<React.SetStateAction<PreviewRenderState>>): void {
+function usePreviewRendering(
+  session: EditorSession,
+  snapshot: ReturnType<typeof useEditorSession>,
+  debounceMs: number,
+  embedScript: boolean,
+  renderOptions: RenderOptions | undefined,
+  renderSource: CelloHtmlPreviewProps["renderSource"],
+  setState: React.Dispatch<React.SetStateAction<PreviewRenderState>>
+): void {
   useEffect(() => {
     let cancelled = false;
     const revision = snapshot.revision;
@@ -178,7 +186,6 @@ function usePreviewRendering(session: EditorSession, snapshot: ReturnType<typeof
       window.clearTimeout(timeout);
     };
   }, [debounceMs, embedScript, renderOptions, renderSource, session, snapshot.revision, snapshot.source, snapshot.document, setState]);
-
 }
 
 function currentPreviewProjection(frameDocument: Document | null, state: PreviewRenderState, session: EditorSession): ProjectPreviewSheet | undefined {

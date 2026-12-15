@@ -42,7 +42,10 @@ function projectWorkbook(read: <T>(query: (handle: WasmDocument) => T) => T) {
 }
 
 class NativeBackend {
-  constructor(private readonly host: WasmHost, private readonly options: ParseOptions) {}
+  constructor(
+    private readonly host: WasmHost,
+    private readonly options: ParseOptions
+  ) {}
   private disposed = false;
   private session: WasmDocument | undefined;
   private failure: ReturnType<RustCommandBackend["commandFailure"]>;
@@ -111,174 +114,179 @@ class NativeBackend {
     }
     return evaluated;
   };
-    dispose() {
-      if (this.disposed) return;
-      this.disposed = true;
-      this.failure = undefined;
-      try {
-        this.disposeDocument();
-      } finally {
-        this.history?.close();
-        this.history = undefined;
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.failure = undefined;
+    try {
+      this.disposeDocument();
+    } finally {
+      this.history?.close();
+      this.history = undefined;
+    }
+  }
+  filterValid(source: string) {
+    return !this.disposed && this.host.filterValid(source);
+  }
+  commandFailure() {
+    return this.failure;
+  }
+  createHistory(limit: number) {
+    if (this.disposed) return undefined;
+    try {
+      this.history?.close();
+      this.history = this.host.createHistory(limit);
+      return this.history;
+    } catch {
+      this.history = undefined;
+      return undefined;
+    }
+  }
+  tryFormat(source: string, layout: Layout) {
+    if (this.disposed) return undefined;
+    try {
+      const next = this.host.formatSource(source, layout);
+      if (next !== source && this.session && this.currentSource === source && this.inputs.length) {
+        // Formatting is not an external refresh: keep the exact authorized
+        // input snapshot when the source layout alone changes.
+        if (!this.session.replace(this.session.revision, next)) return undefined;
+        this.currentSource = next;
       }
+      return next;
+    } catch {
+      return undefined;
     }
-    filterValid(source: string) { return !this.disposed && this.host.filterValid(source); }
-    commandFailure() { return this.failure; }
-    createHistory(limit: number) {
-      if (this.disposed) return undefined;
+  }
+  tryDescribe(source: string, retainInputs?: boolean) {
+    const result = (() => {
       try {
-        this.history?.close();
-        this.history = this.host.createHistory(limit);
-        return this.history;
-      } catch {
-        this.history = undefined;
-        return undefined;
-      }
-    }
-    tryFormat(source: string, layout: Layout) {
-      if (this.disposed) return undefined;
-      try {
-        const next = this.host.formatSource(source, layout);
-        if (next !== source && this.session && this.currentSource === source && this.inputs.length) {
-          // Formatting is not an external refresh: keep the exact authorized
-          // input snapshot when the source layout alone changes.
-          if (!this.session.replace(this.session.revision, next)) return undefined;
-          this.currentSource = next;
-        }
-        return next;
-      } catch {
-        return undefined;
-      }
-    }
-    tryDescribe(source: string, retainInputs?: boolean) {
-      const result = (() => {
-        try {
-          const document = this.synchronize(source, retainInputs);
-          if (!document) return undefined;
-          const revision = document.revision;
-          const summary = document.summary(revision);
-          // Old revision queries must use the exact same authorized file
-          // contents, never reopen a live path after a source edit.
-          const captured = this.inputs;
-          const isCurrent = () => this.session === document && this.currentSource === source && document.revision === revision;
-          const read = <T>(query: (handle: WasmDocument) => T): T => {
-            this.ensureLive();
-            if (isCurrent()) return query(document);
-            const isolated = this.host.open(source, !captured.length, captured, this.options);
-            try {
-              return query(isolated);
-            } finally {
-              isolated.close();
-            }
-          };
-          return {
-            summary,
-            materialize: () => {
-              this.ensureLive();
-              return isCurrent() ? document.snapshot(revision) : this.host.parseDocument(source, captured, this.options);
-            },
-            materializeWorkbook: () => projectWorkbook(read)
-          };
-        } catch {
-          this.disposeDocument();
-          return undefined;
-        }
-      })();
-      if (result) checkStrict(result.summary.diagnostics, this.options);
-      return result;
-    }
-    tryParse(source: string) {
-      let result: ParsedCelloDocument | undefined;
-      try {
-        result = this.synchronize(source)?.snapshot();
-      } catch {
-        this.disposeDocument();
-        return undefined;
-      }
-      if (result) checkStrict(result.workbook.diagnostics, this.options);
-      return result;
-    }
-    tryCalculation(source: string) {
-      try {
-        const document = this.synchronize(source);
+        const document = this.synchronize(source, retainInputs);
         if (!document) return undefined;
         const revision = document.revision;
+        const summary = document.summary(revision);
+        // Old revision queries must use the exact same authorized file
+        // contents, never reopen a live path after a source edit.
         const captured = this.inputs;
-        const delta = this.calculationOwner.release && this.calculationOwner.evaluatedRevision >= 0 ? document.calculationDelta(this.calculationOwner.evaluatedRevision, revision) : undefined;
-        if (delta)
-          return bindCalculation({ ambiguous: false, sheets: [], diagnostics: [], delta }, this.calculationOwner, revision, () => {
+        const isCurrent = () => this.session === document && this.currentSource === source && document.revision === revision;
+        const read = <T>(query: (handle: WasmDocument) => T): T => {
+          this.ensureLive();
+          if (isCurrent()) return query(document);
+          const isolated = this.host.open(source, !captured.length, captured, this.options);
+          try {
+            return query(isolated);
+          } finally {
+            isolated.close();
+          }
+        };
+        return {
+          summary,
+          materialize: () => {
             this.ensureLive();
-            if (this.session === document && this.currentSource === source && document.revision === revision) return document.calculation(revision);
-            const isolated = this.host.open(source, !captured.length, captured, this.options);
-            try {
-              return isolated.calculation();
-            } finally {
-              isolated.close();
-            }
-          });
-        return bindCalculation(document.calculation(), this.calculationOwner, revision);
+            return isCurrent() ? document.snapshot(revision) : this.host.parseDocument(source, captured, this.options);
+          },
+          materializeWorkbook: () => projectWorkbook(read)
+        };
       } catch {
         this.disposeDocument();
         return undefined;
       }
+    })();
+    if (result) checkStrict(result.summary.diagnostics, this.options);
+    return result;
+  }
+  tryParse(source: string) {
+    let result: ParsedCelloDocument | undefined;
+    try {
+      result = this.synchronize(source)?.snapshot();
+    } catch {
+      this.disposeDocument();
+      return undefined;
     }
-    tryProject(...args: Parameters<ProjectEditorView>) {
-      const [source, sheet, rules, computed] = args;
-      try {
-        const document = this.synchronize(source);
-        if (!document) return undefined;
-        // Only formula results cross this boundary, and only once for a
-        // particular revision and evaluation result. Missing results fail
-        // atomically (the UI may still be waiting for HyperFormula).
-        const evaluated = this.synchronizeComputed(document, computed);
-        if (evaluated === undefined) return undefined;
-        return document.projectCollated(sheet, rules, evaluated);
-      } catch {
-        // Unsupported projection must not destroy the live document/this.history.
+    if (result) checkStrict(result.workbook.diagnostics, this.options);
+    return result;
+  }
+  tryCalculation(source: string) {
+    try {
+      const document = this.synchronize(source);
+      if (!document) return undefined;
+      const revision = document.revision;
+      const captured = this.inputs;
+      const delta =
+        this.calculationOwner.release && this.calculationOwner.evaluatedRevision >= 0 ? document.calculationDelta(this.calculationOwner.evaluatedRevision, revision) : undefined;
+      if (delta)
+        return bindCalculation({ ambiguous: false, sheets: [], diagnostics: [], delta }, this.calculationOwner, revision, () => {
+          this.ensureLive();
+          if (this.session === document && this.currentSource === source && document.revision === revision) return document.calculation(revision);
+          const isolated = this.host.open(source, !captured.length, captured, this.options);
+          try {
+            return isolated.calculation();
+          } finally {
+            isolated.close();
+          }
+        });
+      return bindCalculation(document.calculation(), this.calculationOwner, revision);
+    } catch {
+      this.disposeDocument();
+      return undefined;
+    }
+  }
+  tryProject(...args: Parameters<ProjectEditorView>) {
+    const [source, sheet, rules, computed] = args;
+    try {
+      const document = this.synchronize(source);
+      if (!document) return undefined;
+      // Only formula results cross this boundary, and only once for a
+      // particular revision and evaluation result. Missing results fail
+      // atomically (the UI may still be waiting for HyperFormula).
+      const evaluated = this.synchronizeComputed(document, computed);
+      if (evaluated === undefined) return undefined;
+      return document.projectCollated(sheet, rules, evaluated);
+    } catch {
+      // Unsupported projection must not destroy the live document/this.history.
+      return undefined;
+    }
+  }
+  tryRender(...args: Parameters<RenderEditorBody>) {
+    const [source, computed, interactive, hosted] = args;
+    try {
+      const document = this.synchronize(source);
+      if (!document) return undefined;
+      const evaluated = this.synchronizeComputed(document, computed);
+      if (evaluated === undefined) return undefined;
+      return document.renderBody(evaluated, interactive ? (hosted ? "hosted" : "standalone") : "static");
+    } catch {
+      return undefined;
+    }
+  }
+  tryVerifiedScalar(source: string, command: EditorDocumentCommand, layout: Layout) {
+    if (command.type !== "update-cell" || typeof command.source !== "string" || !["source", "content", "raw"].includes(command.mode)) return undefined;
+    try {
+      const document = this.synchronize(source);
+      const { sheetIndex, rowIndex, colIndex } = command.address;
+      if (!document || !document.edit(document.revision, sheetIndex, rowIndex, colIndex, command.source, layout)) return undefined;
+      return (this.currentSource = document.source());
+    } catch {
+      this.disposeDocument();
+      return undefined;
+    }
+  }
+  tryCommand(source: string, command: EditorDocumentCommand, layout: Layout) {
+    this.failure = undefined;
+    try {
+      const document = this.synchronize(source);
+      if (!document) return undefined;
+      const result = document.command(document.revision, command, layout);
+      if (!result.ok) {
+        this.failure = { reason: result.reason, message: result.message };
         return undefined;
       }
+      this.currentSource = document.source();
+      return this.currentSource;
+    } catch {
+      this.disposeDocument();
+      return undefined;
     }
-    tryRender(...args: Parameters<RenderEditorBody>) {
-      const [source, computed, interactive, hosted] = args;
-      try {
-        const document = this.synchronize(source);
-        if (!document) return undefined;
-        const evaluated = this.synchronizeComputed(document, computed);
-        if (evaluated === undefined) return undefined;
-        return document.renderBody(evaluated, interactive ? (hosted ? "hosted" : "standalone") : "static");
-      } catch {
-        return undefined;
-      }
-    }
-    tryVerifiedScalar(source: string, command: EditorDocumentCommand, layout: Layout) {
-      if (command.type !== "update-cell" || typeof command.source !== "string" || !["source", "content", "raw"].includes(command.mode)) return undefined;
-      try {
-        const document = this.synchronize(source);
-        const { sheetIndex, rowIndex, colIndex } = command.address;
-        if (!document || !document.edit(document.revision, sheetIndex, rowIndex, colIndex, command.source, layout)) return undefined;
-        return (this.currentSource = document.source());
-      } catch {
-        this.disposeDocument();
-        return undefined;
-      }
-    }
-    tryCommand(source: string, command: EditorDocumentCommand, layout: Layout) {
-      this.failure = undefined;
-      try {
-        const document = this.synchronize(source);
-        if (!document) return undefined;
-        const result = document.command(document.revision, command, layout);
-        if (!result.ok) {
-          this.failure = { reason: result.reason, message: result.message };
-          return undefined;
-        }
-        this.currentSource = document.source();
-        return this.currentSource;
-      } catch {
-        this.disposeDocument();
-        return undefined;
-      }
-    }
+  }
 }
 
 export function createRustCommandBackend(host: WasmHost, options: ParseOptions = {}): RustCommandBackend {

@@ -74,19 +74,21 @@ function readPreviewSheets(document: Document): PreviewSheet[] {
   });
 }
 
+interface PreviewFiltersProps {
+  sheet: PreviewSheet;
+  state: SheetTableViewState;
+  onChange: (state: SheetTableViewState) => void;
+  projectSheet?: PreviewToolbarProps["projectSheet"];
+  filterValid: PreviewToolbarProps["filterValid"];
+}
+
 function PreviewFilters({
   sheet,
   state,
   onChange,
   projectSheet,
   filterValid
-}: {
-  sheet: PreviewSheet;
-  state: SheetTableViewState;
-  onChange: (state: SheetTableViewState) => void;
-  projectSheet?: PreviewToolbarProps["projectSheet"];
-  filterValid: PreviewToolbarProps["filterValid"];
-}) {
+}: PreviewFiltersProps) {
   const enabled = state.enabled && !sheet.disabled;
   const projection = useMemo(() => {
     const rules = enabled ? state.columns : [];
@@ -98,7 +100,13 @@ function PreviewFilters({
 
   return (
     <>
-      <PreviewFilterToggle enabled={enabled} disabled={sheet.disabled || !sheet.columns} onToggle={()=>{onChange({...state,enabled:!state.enabled});}} />
+      <PreviewFilterToggle
+        enabled={enabled}
+        disabled={sheet.disabled || !sheet.columns}
+        onToggle={() => {
+          onChange({ ...state, enabled: !state.enabled });
+        }}
+      />
       {sheet.views.length ? <PreviewSavedViews sheet={sheet} selected={state.selectedSavedView ?? ""} onChange={onChange} /> : null}
       {enabled ? (
         <PreviewColumnRules
@@ -140,17 +148,19 @@ function PreviewSavedViews({ sheet, selected, onChange }: { sheet: PreviewSheet;
   );
 }
 
+interface PreviewColumnRulesProps {
+  columns: number;
+  rules: readonly ViewColumnRule[];
+  onChange: (rules: ViewColumnRule[]) => void;
+  filterValid: (source: string) => boolean;
+}
+
 function PreviewColumnRules({
   columns,
   rules,
   onChange,
   filterValid
-}: {
-  columns: number;
-  rules: readonly ViewColumnRule[];
-  onChange: (rules: ViewColumnRule[]) => void;
-  filterValid: (source: string) => boolean;
-}) {
+}: PreviewColumnRulesProps) {
   const [index, setIndex] = useState(0);
   const rule = rules[index];
   const label = columnLetter(index + 1);
@@ -175,7 +185,11 @@ function PreviewColumnRules({
           onChange(replacePreviewRule(rules, index, sort ? { ...next, sort } : next));
         }}
       />
-      <ClearPreviewFilters onClear={()=>{onChange([]);}} />
+      <ClearPreviewFilters
+        onClear={() => {
+          onChange([]);
+        }}
+      />
     </>
   );
 }
@@ -246,12 +260,37 @@ function replacePreviewRule(rules: readonly ViewColumnRule[], index: number, rul
   return next;
 }
 
-function PreviewSheetPicker({sheets,active,onChange}:{sheets: PreviewSheet[];active:string;onChange:(name:string)=>void}) {
-  return <label>Sheet<select aria-label="Preview sheet" value={active} onChange={event=>{onChange(event.target.value);}}>{sheets.map(sheet=><option key={sheet.name}>{sheet.name}</option>)}</select></label>;
+function PreviewSheetPicker({ sheets, active, onChange }: { sheets: PreviewSheet[]; active: string; onChange: (name: string) => void }) {
+  return (
+    <label>
+      Sheet
+      <select
+        aria-label="Preview sheet"
+        value={active}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+      >
+        {sheets.map((sheet) => (
+          <option key={sheet.name}>{sheet.name}</option>
+        ))}
+      </select>
+    </label>
+  );
 }
 
-function PreviewFilterToggle({enabled,disabled,onToggle}:{enabled:boolean;disabled:boolean;onToggle:()=>void}) {
-  return <button type="button" aria-pressed={enabled} disabled={disabled} onClick={onToggle}>Filter &amp; sort</button>;
+function PreviewFilterToggle({ enabled, disabled, onToggle }: { enabled: boolean; disabled: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" aria-pressed={enabled} disabled={disabled} onClick={onToggle}>
+      Filter &amp; sort
+    </button>
+  );
 }
 
-function ClearPreviewFilters({onClear}:{onClear:()=>void}) { return <button type="button" onClick={onClear}>Clear filters</button>; }
+function ClearPreviewFilters({ onClear }: { onClear: () => void }) {
+  return (
+    <button type="button" onClick={onClear}>
+      Clear filters
+    </button>
+  );
+}

@@ -100,7 +100,13 @@ function applyExternalSourceMetadata(workbook: EditorWorkbook, sourceSheets: rea
   }
 }
 
-function externalDocument(source: string, retained: NonNullable<ReturnType<DescribeEditorDocument>>, parsed: ParsedCelloDocument, map: EditorDocument["sourceMap"], supported: boolean): EditorDocument {
+function externalDocument(
+  source: string,
+  retained: NonNullable<ReturnType<DescribeEditorDocument>>,
+  parsed: ParsedCelloDocument,
+  map: EditorDocument["sourceMap"],
+  supported: boolean
+): EditorDocument {
   const diagnostics = collectEditorDiagnostics(parsed.workbook.diagnostics, map.sheets, supported);
   const workbook = retained.materializeWorkbook();
   applyExternalSourceMetadata(workbook, map.sheets, supported);

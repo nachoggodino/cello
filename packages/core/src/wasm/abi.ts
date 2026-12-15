@@ -107,7 +107,6 @@ function wellFormed(source: string): boolean {
 }
 export const layoutFlag = (layout: Layout): number => (layout === "pretty" ? 1 : 0);
 
-
 export class WasmTransport {
   constructor(readonly e: Wasm) {}
   input<T>(value: string, fn: (pointer: number, length: number) => T): T {
@@ -133,7 +132,9 @@ export class WasmTransport {
       this.e.release(ptr, len);
     }
   }
-  json(packed: bigint): unknown { return JSON.parse(this.output(packed)) as unknown; }
+  json(packed: bigint): unknown {
+    return JSON.parse(this.output(packed)) as unknown;
+  }
   encodeUnits(value: string): Uint8Array {
     const bytes = new Uint8Array(value.length * 2);
     const view = new DataView(bytes.buffer);

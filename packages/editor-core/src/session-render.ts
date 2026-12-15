@@ -30,7 +30,15 @@ export async function renderRetainedEditorHtml(
   return await renderProjection(session, source, values, options, embedScript, diagnostics, onComputed);
 }
 
-async function renderProjection(session: EditorSession, source: string, values: ComputedCellValues, options: RenderOptions, embedScript: boolean, diagnostics: readonly import("../../core/src/shared/types.js").Diagnostic[], onComputed?: (values: ComputedCellValues, hosted: boolean) => void) {
+async function renderProjection(
+  session: EditorSession,
+  source: string,
+  values: ComputedCellValues,
+  options: RenderOptions,
+  embedScript: boolean,
+  diagnostics: readonly import("../../core/src/shared/types.js").Diagnostic[],
+  onComputed?: (values: ComputedCellValues, hosted: boolean) => void
+) {
   const interactive = options.interactive !== false;
   const hosted = interactive && !embedScript;
   const body = session.renderBody?.(source, values, interactive, hosted);

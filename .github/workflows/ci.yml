@@ -112,6 +112,8 @@ jobs:
       - run: npm ci
       - run: rustup target add wasm32-unknown-unknown
       - run: npm run perf:check
+      - run: node tests/performance/profile-external.mjs
+        if: always()
 
   extension-host:
     name: VS Code extension host

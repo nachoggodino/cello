@@ -125,12 +125,19 @@ function encodeProjection(rows: readonly TableViewRow[], rules: readonly ViewCol
     input.text(rule.filter ?? "");
     input.byte(rule.sort === "asc" ? 1 : rule.sort === "desc" ? 2 : 0);
   }
-  encodeRanks(input, rows, rules.findIndex(rule => rule.sort));
+  encodeRanks(
+    input,
+    rows,
+    rules.findIndex((rule) => rule.sort)
+  );
   return input;
 }
 
 function encodeCell(input: Input, cell: TableViewRow["cells"][number] | undefined): void {
-  if (!cell) { input.byte(0); return; }
+  if (!cell) {
+    input.byte(0);
+    return;
+  }
   const value = cell.value;
   if (typeof value === "number" && Number.isFinite(value)) {
     input.byte(1);
@@ -145,10 +152,17 @@ function encodeCell(input: Input, cell: TableViewRow["cells"][number] | undefine
 }
 
 function encodeRanks(input: Input, rows: readonly TableViewRow[], col: number): void {
-  const keys = col < 0 ? [] : [...new Set(rows.flatMap(row => {
-    const cell = row.cells[col];
-    return !row.header && typeof cell?.value === "string" && cell.display.trim() ? [cell.display] : [];
-  }))].sort(collator.compare);
+  const keys =
+    col < 0
+      ? []
+      : [
+          ...new Set(
+            rows.flatMap((row) => {
+              const cell = row.cells[col];
+              return !row.header && typeof cell?.value === "string" && cell.display.trim() ? [cell.display] : [];
+            })
+          )
+        ].sort(collator.compare);
   input.u32(keys.length);
   let rank = 0;
   let previous: string | undefined;

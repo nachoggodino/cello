@@ -33,7 +33,9 @@ export async function createCelloRuntime(bytes: BufferSource) {
   }
 
   return {
-    parseDocument, parse, formatSource,
+    parseDocument,
+    parse,
+    formatSource,
     evaluate: async (source: string, options: ParseOptions & EvaluateOptions = {}) => evaluateDocument(open(source, options), options),
     prepareValidation: (source: string, options: ValidateOptions = {}) => prepareDocumentValidation(open(source, options), options),
     validate: async (source: string, options: ValidateOptions = {}) => prepareDocumentValidation(open(source, options), options).finish(),
@@ -42,94 +44,92 @@ export async function createCelloRuntime(bytes: BufferSource) {
 }
 
 function withExternalInputs<T>(host: WasmHost, source: string, options: ParseOptions, execute: (inputs: readonly WasmExternalInput[]) => T): T {
-    try {
-      return execute([]);
-    } catch (error) {
-      // Only Rust discovers eligible paths. Retry with explicit authorized
-      // results, never a different parser or an implicit filesystem read.
-      const inputs = externalInputs(host, source, cachedOptions(options));
-      if (!inputs.length) throw error;
-      return execute(inputs);
-    }
+  try {
+    return execute([]);
+  } catch (error) {
+    // Only Rust discovers eligible paths. Retry with explicit authorized
+    // results, never a different parser or an implicit filesystem read.
+    const inputs = externalInputs(host, source, cachedOptions(options));
+    if (!inputs.length) throw error;
+    return execute(inputs);
   }
+}
 
-  async function evaluateDocument(document: WasmDocument, options: ParseOptions & EvaluateOptions): Promise<WorkbookAst> {
-    try {
-      const ast = document.workbook();
-      checkStrict(ast.diagnostics, options);
-      const evaluated = await evaluateCalculation(document.calculation(), options);
-      for (const [sheetIndex, sheet] of evaluated.sheets.entries()) {
-        for (const row of sheet.rows) {
-          for (const cell of row.cells) {
-            if (cell.computed === undefined) continue;
-            const target = ast.sheets[sheetIndex]?.rows[row.index - 1]?.cells[cell.col - 1];
-            if (!target) throw new Error("Invalid canonical calculation address");
-            target.computed = cell.computed;
-          }
+async function evaluateDocument(document: WasmDocument, options: ParseOptions & EvaluateOptions): Promise<WorkbookAst> {
+  try {
+    const ast = document.workbook();
+    checkStrict(ast.diagnostics, options);
+    const evaluated = await evaluateCalculation(document.calculation(), options);
+    for (const [sheetIndex, sheet] of evaluated.sheets.entries()) {
+      for (const row of sheet.rows) {
+        for (const cell of row.cells) {
+          if (cell.computed === undefined) continue;
+          const target = ast.sheets[sheetIndex]?.rows[row.index - 1]?.cells[cell.col - 1];
+          if (!target) throw new Error("Invalid canonical calculation address");
+          target.computed = cell.computed;
         }
       }
-      ast.diagnostics.push(...evaluated.diagnostics);
-      return ast;
-    } finally {
-      document.close();
     }
+    ast.diagnostics.push(...evaluated.diagnostics);
+    return ast;
+  } finally {
+    document.close();
   }
+}
 
-  function prepareDocumentValidation(document: WasmDocument, options: ValidateOptions) {
-    let completion: Promise<ValidateResult> | undefined;
-    try {
-      const { diagnostics } = document.summary();
-      checkStrict(diagnostics, options);
-      const input = options.structuralOnly ? undefined : document.calculation();
-      return {
-        diagnostics,
-        requiresEvaluation: !!input && (input.ambiguous || input.sheets.length > 0),
-        finish: () =>
-          (completion ??= (async () => {
-            const combined = input ? [...diagnostics, ...(await evaluateCalculation(input, options)).diagnostics] : diagnostics;
-            return { valid: !combined.some((d) => d.severity === "error" || options.warningsAsErrors === true), diagnostics: combined };
-          })())
-      };
-    } finally {
-      document.close();
-    }
+function prepareDocumentValidation(document: WasmDocument, options: ValidateOptions) {
+  let completion: Promise<ValidateResult> | undefined;
+  try {
+    const { diagnostics } = document.summary();
+    checkStrict(diagnostics, options);
+    const input = options.structuralOnly ? undefined : document.calculation();
+    return {
+      diagnostics,
+      requiresEvaluation: !!input && (input.ambiguous || input.sheets.length > 0),
+      finish: () =>
+        (completion ??= (async () => {
+          const combined = input ? [...diagnostics, ...(await evaluateCalculation(input, options)).diagnostics] : diagnostics;
+          return { valid: !combined.some((d) => d.severity === "error" || options.warningsAsErrors === true), diagnostics: combined };
+        })())
+    };
+  } finally {
+    document.close();
   }
+}
 
 async function renderDocument(host: WasmHost, source: string, options: RenderOptions) {
-      const parseOptions: ParseOptions = {
-        ...(options.strict === undefined ? {} : { strict: options.strict }),
-        ...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
-        ...(options.readExternalSource === undefined ? {} : { readExternalSource: options.readExternalSource })
-      };
-      const document = withExternalInputs(host, source, parseOptions, (inputs) => host.open(source, !inputs.length, inputs, parseOptions));
-      try {
-        // Each render owns its revision and any authorized external contents.
-        const { diagnostics } = document.summary();
-        checkStrict(diagnostics, parseOptions);
-        if (diagnostics.some((d) => d.code === "duplicate-sheet-identity" || d.code === "duplicate-alias-identity")) {
-          throw new Error("Cannot render a workbook with ambiguous sheet or alias identities.");
-        }
-        let evaluated = false;
-        if (options.evaluate !== false) {
-          const calculation = await evaluateCalculation(document.calculation(), options);
-          const computed = calculation.sheets.flatMap((sheet, si) =>
-            sheet.rows.flatMap((row) =>
-              row.cells.flatMap((cell) =>
-                cell.kind === "formula" && cell.computed !== undefined ? [{ sheet: si, row: row.index - 1, col: cell.col - 1, value: cell.computed }] : []
-              )
-            )
-          );
-          if (computed.length) {
-            if (!document.setComputed(document.revision, computed)) throw new Error("Incomplete Rust calculation results");
-            evaluated = true;
-          }
-        }
-        const body = document.renderBody(evaluated, options.interactive === false ? "static" : "standalone");
-        return await wrapWorkbookHtml(body, options, true);
-      } finally {
-        document.close();
+  const parseOptions: ParseOptions = {
+    ...(options.strict === undefined ? {} : { strict: options.strict }),
+    ...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
+    ...(options.readExternalSource === undefined ? {} : { readExternalSource: options.readExternalSource })
+  };
+  const document = withExternalInputs(host, source, parseOptions, (inputs) => host.open(source, !inputs.length, inputs, parseOptions));
+  try {
+    // Each render owns its revision and any authorized external contents.
+    const { diagnostics } = document.summary();
+    checkStrict(diagnostics, parseOptions);
+    if (diagnostics.some((d) => d.code === "duplicate-sheet-identity" || d.code === "duplicate-alias-identity")) {
+      throw new Error("Cannot render a workbook with ambiguous sheet or alias identities.");
+    }
+    let evaluated = false;
+    if (options.evaluate !== false) {
+      const calculation = await evaluateCalculation(document.calculation(), options);
+      const computed = calculation.sheets.flatMap((sheet, si) =>
+        sheet.rows.flatMap((row) =>
+          row.cells.flatMap((cell) => (cell.kind === "formula" && cell.computed !== undefined ? [{ sheet: si, row: row.index - 1, col: cell.col - 1, value: cell.computed }] : []))
+        )
+      );
+      if (computed.length) {
+        if (!document.setComputed(document.revision, computed)) throw new Error("Incomplete Rust calculation results");
+        evaluated = true;
       }
     }
+    const body = document.renderBody(evaluated, options.interactive === false ? "static" : "standalone");
+    return await wrapWorkbookHtml(body, options, true);
+  } finally {
+    document.close();
+  }
+}
 
 export type CelloRuntime = Awaited<ReturnType<typeof createCelloRuntime>>;
 

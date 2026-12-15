@@ -160,23 +160,25 @@ function applyMatrixChanges(hf: HyperFormulaEngine, changes: readonly MatrixChan
   });
 }
 
-function deltaChanges(state: RetainedEngine, delta: CalculationDelta): Array<MatrixChange & {matrixRow: Scalar[]}> | undefined {
-  const changes: Array<MatrixChange & {matrixRow: Scalar[]}> = [];
+function deltaChanges(state: RetainedEngine, delta: CalculationDelta): Array<MatrixChange & { matrixRow: Scalar[] }> | undefined {
+  const changes: Array<MatrixChange & { matrixRow: Scalar[] }> = [];
   for (const { sheet, cell } of delta.cells) {
     const name = state.formulas[sheet]?.name;
     if (name === undefined || !["value", "empty"].includes(cell.kind)) return undefined;
-    const row = cell.row - 1, col = cell.col - 1;
+    const row = cell.row - 1,
+      col = cell.col - 1;
     const matrixRow = state.matrices[name]?.[row];
     const id = state.hf.getSheetId(name);
     if (id == null || !matrixRow || !validColumn(matrixRow, col)) return undefined;
     const value = literalHyperFormulaValue(cell);
-    if (matrixRow[col] !== value) changes.push({sheet:id,row,col,value,matrixRow});
+    if (matrixRow[col] !== value) changes.push({ sheet: id, row, col, value, matrixRow });
   }
   return changes;
 }
 
 function matrixChanges(previous: RetainedEngine, next: Matrices): MatrixChange[] | undefined {
-  const names = Object.keys(next), oldNames = Object.keys(previous.matrices);
+  const names = Object.keys(next),
+    oldNames = Object.keys(previous.matrices);
   if (names.length !== oldNames.length || names.some((name, i) => name !== oldNames[i])) return undefined;
   const changes: MatrixChange[] = [];
   for (const [name, matrix] of Object.entries(next)) {
@@ -193,7 +195,7 @@ function collectSheetChanges(sheet: number, old: Matrix, matrix: Matrix, changes
     const before = old[row];
     if (!before || before.length !== after.length) return false;
     for (const [col, value] of after.entries()) {
-      if (before[col] !== value) changes.push({sheet,row,col,value});
+      if (before[col] !== value) changes.push({ sheet, row, col, value });
       if (changes.length > 1024) return false;
     }
   }
@@ -332,4 +334,6 @@ function stringifyUnknownValue(value: unknown): string {
   return Object.prototype.toString.call(value);
 }
 
-function validColumn(row: Scalar[], col: number): boolean { return col >= 0 && col < row.length; }
+function validColumn(row: Scalar[], col: number): boolean {
+  return col >= 0 && col < row.length;
+}

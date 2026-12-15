@@ -28,12 +28,20 @@ export function executeNativeCommand(
   return { ok: true, source: candidate.source, document: candidate };
 }
 
-function executeVerifiedScalar(document: EditorDocument, command: EditorDocumentCommand, options: CreateEditorWorkbookOptions, backend: RustCommandBackend & { onAccepted?(): void }): EditorCommandResult | undefined {
+function executeVerifiedScalar(
+  document: EditorDocument,
+  command: EditorDocumentCommand,
+  options: CreateEditorWorkbookOptions,
+  backend: RustCommandBackend & { onAccepted?(): void }
+): EditorCommandResult | undefined {
   if (!document.summary || document.diagnostics.length || !options.sourceLayout || command.type !== "update-cell") return undefined;
   const source = backend.tryVerifiedScalar(document.source, command, options.sourceLayout);
   if (source === undefined) return undefined;
   const cached = document.cachedProjection?.();
-  const candidate = source === document.source ? document : createNativeDocument(source, options, backend.tryDescribe, cached && applyVerifiedScalarProjection(cached, command.address, command.source));
+  const candidate =
+    source === document.source
+      ? document
+      : createNativeDocument(source, options, backend.tryDescribe, cached && applyVerifiedScalarProjection(cached, command.address, command.source));
   backend.onAccepted?.();
   return { ok: true, source, document: candidate };
 }
@@ -51,9 +59,9 @@ function executeCandidate(document: EditorDocument, command: EditorDocumentComma
 }
 
 function violatesViewLock(document: EditorDocument, candidate: EditorDocument, locked: (sheetName: string) => boolean): boolean {
-  const names = document.summary?.sheets.filter(sheet => locked(sheet.name)) ?? [];
+  const names = document.summary?.sheets.filter((sheet) => locked(sheet.name)) ?? [];
   for (const { name } of names) {
-    const index = document.workbook.sheets.findIndex(sheet => sheet.name === name);
+    const index = document.workbook.sheets.findIndex((sheet) => sheet.name === name);
     const sheet = document.workbook.sheets[index];
     if (!sheet || hasEditorVerticalMerges(sheet)) continue;
     const next = candidate.workbook.sheets[index];
@@ -93,5 +101,5 @@ function geometryChanged(previous: EditorSheet["rows"][number]["cells"][number] 
   const a = previous?.span;
   const b = cell.span;
   if (!a || !b) return a !== b;
-  return a.hidden !== b.hidden || a.colspan !== b.colspan || a.rowspan !== b.rowspan || (b.hidden && previous?.raw !== cell.raw);
+  return a.hidden !== b.hidden || a.colspan !== b.colspan || a.rowspan !== b.rowspan || (b.hidden && previous.raw !== cell.raw);
 }
