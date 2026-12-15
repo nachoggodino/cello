@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { createEditorRuntime } from "../../../packages/editor-core/src/native-runtime.js";
-import type { ClientMessage, DocumentSnapshot } from "../src/workbenchProtocol.js";
+import { isDocumentSnapshot } from "../src/workbenchProtocol.js";
+import type { ClientMessage } from "../src/workbenchProtocol.js";
 import { WorkbenchHost } from "./workbenchHost.js";
 import "../../../packages/editor-react/src/styles.css";
 import "./workbench.css";
@@ -18,8 +19,8 @@ async function start(wasmUrl: string) {
   if (!response.ok) throw new Error("Could not load the Cello engine.");
   const runtime = await createEditorRuntime(await response.arrayBuffer());
   let controller: WorkbenchHost | undefined;
-  window.addEventListener("message", (event: MessageEvent<DocumentSnapshot>) => {
-    if (!event.data || event.data.type !== "snapshot") return;
+  window.addEventListener("message", (event: MessageEvent<unknown>) => {
+    if (!isDocumentSnapshot(event.data)) return;
     if (controller) controller.receive(event.data);
     else
       controller = new WorkbenchHost(runtime, event.data, root, (message) => {

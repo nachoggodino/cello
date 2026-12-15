@@ -57,9 +57,7 @@ export function normalizeSource(source: string): string {
 }
 
 export function minimalTextEdit(before: string, after: string) {
-  let start = 0;
-  while (start < before.length && start < after.length && before[start] === after[start]) start += 1;
-  if (splitsCharacter(before, start) || splitsCharacter(after, start)) start -= 1;
+  const start = commonPrefix(before, after);
   let end = before.length;
   let newEnd = after.length;
   while (end > start && newEnd > start && before[end - 1] === after[newEnd - 1]) {
@@ -71,6 +69,40 @@ export function minimalTextEdit(before: string, after: string) {
     newEnd += 1;
   }
   return { start, end, text: after.slice(start, newEnd) };
+}
+
+function commonPrefix(before: string, after: string): number {
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start += 1;
+  return splitsCharacter(before, start) || splitsCharacter(after, start) ? start - 1 : start;
+}
+
+export function isDocumentSnapshot(value: unknown): value is DocumentSnapshot {
+  if (!value || typeof value !== "object" || !("type" in value) || value.type !== "snapshot") return false;
+  return hasSnapshotFields(value) && hasSnapshotMetadata(value);
+}
+
+function hasSnapshotFields(value: object): boolean {
+  return (
+    "source" in value &&
+    typeof value.source === "string" &&
+    "version" in value &&
+    isVersion(value.version) &&
+    "fileName" in value &&
+    typeof value.fileName === "string" &&
+    "inputs" in value &&
+    Array.isArray(value.inputs) &&
+    value.inputs.every(isExternalInput)
+  );
+}
+
+function hasSnapshotMetadata(value: object): boolean {
+  return (!("requestId" in value) || isVersion(value.requestId)) && (!("rejected" in value) || typeof value.rejected === "boolean");
+}
+
+function isExternalInput(value: unknown): value is ExternalInput {
+  if (!value || typeof value !== "object" || !("path" in value) || typeof value.path !== "string") return false;
+  return (!("text" in value) || typeof value.text === "string") && (!("error" in value) || typeof value.error === "string");
 }
 
 function splitsCharacter(value: string, offset: number): boolean {

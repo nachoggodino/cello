@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DocumentSync } from "../webview/documentSync.js";
-import { minimalTextEdit, normalizeSource, parseClientMessage } from "../src/workbenchProtocol.js";
+import { isDocumentSnapshot, minimalTextEdit, normalizeSource, parseClientMessage } from "../src/workbenchProtocol.js";
 import type { DocumentSnapshot } from "../src/workbenchProtocol.js";
 
 function snapshot(source: string, version: number, extra: Partial<DocumentSnapshot> = {}): DocumentSnapshot {
@@ -60,6 +60,15 @@ describe("workbench document synchronization", () => {
 });
 
 describe("workbench host protocol", () => {
+  it("accepts only well-formed document snapshots", () => {
+    expect(isDocumentSnapshot(snapshot("A", 1))).toBe(true);
+    expect(isDocumentSnapshot(snapshot("A", 1, { inputs: [{ path: "data.csv", text: "A" }] }))).toBe(true);
+    expect(isDocumentSnapshot({ type: "snapshot" })).toBe(false);
+    expect(isDocumentSnapshot({ ...snapshot("A", 1), inputs: [{ path: 0 }] })).toBe(false);
+    expect(isDocumentSnapshot({ ...snapshot("A", 1), rejected: "yes" })).toBe(false);
+    expect(isDocumentSnapshot(null)).toBe(false);
+  });
+
   it("validates requests and rejects unknown messages", () => {
     expect(parseClientMessage({ type: "ready" })).toEqual({ type: "ready" });
     expect(parseClientMessage({ type: "edit", version: 3, source: "A", requestId: 1 })).toEqual({ type: "edit", version: 3, source: "A", requestId: 1 });

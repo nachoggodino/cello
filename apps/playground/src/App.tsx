@@ -195,7 +195,9 @@ function Landing({ onOpenFile, error }: { onOpenFile: (file: File) => void; erro
           event.preventDefault();
           setDragging(true);
         }}
-        onDragLeave={() => setDragging(false)}
+        onDragLeave={() => {
+          setDragging(false);
+        }}
         onDrop={(event) => {
           event.preventDefault();
           setDragging(false);
