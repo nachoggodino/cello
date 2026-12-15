@@ -1,7 +1,7 @@
 import type { CelloSourceLayout } from "../../core/src/formatter/source-layout.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import { hasEditorVerticalMerges } from "./table-view.js";
-import type { ProjectEditorView, RenderEditorBody } from "./execute-command.js";
+import type { ProjectEditorView, RenderEditorBody } from "./session-model.js";
 import type { RustCommandBackend } from "./rust-backend.js";
 import { createNativeDocument } from "./document-projection.js";
 import { executeNativeCommand } from "./native-command.js";

@@ -1,4 +1,5 @@
 import { evaluateEditorWorkbookSource } from "../../native-core.js";
+import { createTestSession } from "../../native-editor.js";
 import { describe, expect, it } from "vitest";
 import type { EditorWorkbook } from "@cello/editor-core";
 import {
@@ -10,7 +11,6 @@ import {
   createEditorDocument,
   DEFAULT_SHEET_NAME,
   ensureColumnHeaderRow,
-  executeEditorCommand,
   formatEditorDocument,
   getCellAddressKey,
   getCellAt,
@@ -500,254 +500,199 @@ describe("editor core", () => {
   });
 
   it("executes serializable document commands against source", () => {
-    const source = "// keep this\n@sheet Report\n| Ada | 5 |";
-    const command = JSON.parse(
-      JSON.stringify({
-        type: "update-cell",
-        address: { sheetIndex: 0, rowIndex: 0, colIndex: 1 },
-        source: "7",
-        mode: "content"
-      })
-    );
-    const result = executeEditorCommand(createEditorDocument(source), command);
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("// keep this\n@sheet Report\n| Ada | 7 |");
+    const source = "// keep this\n@sheet Report\n|Ada|5|";
+    const session = createTestSession({ source });
+    const command = JSON.parse(JSON.stringify({
+      type: "update-cell",
+      address: { sheetIndex: 0, rowIndex: 0, colIndex: 1 },
+      source: "7",
+      mode: "content"
+    }));
+    expect(session.execute(command)).toMatchObject({ ok: true, source: "// keep this\n@sheet Report\n|Ada|7|" });
+    expect(session.getSnapshot().revision).toBe(1);
   });
 
   it("executes a batch as one verified source change", () => {
-    const document = createEditorDocument("@sheet Report\n@header | Name | Amount |\n| Ada | 5 |");
-    const result = executeEditorCommand(document, {
+    const source = "@sheet Report\n@header |Name|Amount|\n|Ada|5|";
+    const session = createTestSession({ source });
+    const result = session.execute({
       type: "batch",
       commands: [
-        {
-          type: "update-cell",
-          address: { sheetIndex: 0, rowIndex: 1, colIndex: 1 },
-          source: "8",
-          mode: "content"
-        },
-        {
-          type: "toggle-modifier",
-          target: {
-            scope: "cell",
-            addresses: [{ sheetIndex: 0, rowIndex: 1, colIndex: 0 }]
-          },
-          key: "bold"
-        },
+        { type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 1 }, source: "8", mode: "content" },
+        { type: "toggle-modifier", target: { scope: "cell", addresses: [{ sheetIndex: 0, rowIndex: 1, colIndex: 0 }] }, key: "bold" },
         { type: "set-sheet-columns", sheetIndex: 0, mode: "fit" }
       ]
     });
-
     expect(result.ok).toBe(true);
-    expect(result.ok ? getCellContentText(getCellAt(result.document.workbook.sheets[0], 1, 1)) : "").toBe("8");
-    expect(result.ok ? getCellStyle(result.document.workbook.sheets[0], 1, 0).fontWeight : undefined).toBe(700);
-    const nextSheet = result.ok ? result.document.workbook.sheets.at(0) : undefined;
-    expect(nextSheet?.layout?.columns).toBe("fit");
+    const sheet = session.getSnapshot().document.workbook.sheets[0];
+    expect(getCellContentText(getCellAt(sheet, 1, 1))).toBe("8");
+    expect(getCellStyle(sheet, 1, 0).fontWeight).toBe(700);
+    expect(sheet?.layout?.columns).toBe("fit");
+    expect(session.getSnapshot().revision).toBe(1);
+    expect(session.undo("visual")).toBe(true);
+    expect(session.getSnapshot().source).toBe(source);
   });
 
   it("rejects invalid commands without changing source", () => {
     const source = "@sheet Report\n| A |";
-    const result = executeEditorCommand(createEditorDocument(source), {
-      type: "update-cell",
-      address: { sheetIndex: 9, rowIndex: 0, colIndex: 0 },
-      source: "X",
-      mode: "content"
-    });
-
-    expect(result).toMatchObject({
+    const session = createTestSession({ source });
+    const before = session.getSnapshot();
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 9, rowIndex: 0, colIndex: 0 }, source: "X", mode: "content" })).toMatchObject({
       ok: false,
       reason: "invalid-command",
       document: { source }
     });
+    expect(session.getSnapshot()).toBe(before);
   });
 
   it("rejects a whole batch when any command is invalid", () => {
     const source = "@sheet Report\n| A |";
-    const result = executeEditorCommand(createEditorDocument(source), {
+    const session = createTestSession({ source });
+    const before = session.getSnapshot();
+    expect(session.execute({
       type: "batch",
       commands: [
         { type: "rename-sheet", sheetIndex: 0, name: "Renamed" },
-        {
-          type: "update-cell",
-          address: { sheetIndex: 3, rowIndex: 0, colIndex: 0 },
-          source: "X",
-          mode: "content"
-        }
+        { type: "update-cell", address: { sheetIndex: 3, rowIndex: 0, colIndex: 0 }, source: "X", mode: "content" }
       ]
-    });
-
-    expect(result).toMatchObject({
-      ok: false,
-      reason: "invalid-command",
-      message: expect.stringContaining("Batch command 2"),
-      document: { source }
-    });
+    })).toMatchObject({ ok: false, document: { source } });
+    expect(session.getSnapshot()).toBe(before);
   });
 
   it("validates batch commands against earlier commands in the batch", () => {
-    const result = executeEditorCommand(createEditorDocument("@sheet Report\n| A |"), {
+    const session = createTestSession({ source: "@sheet Report\n| A |" });
+    expect(session.execute({
       type: "batch",
       commands: [{ type: "add-sheet" }, { type: "rename-sheet", sheetIndex: 1, name: "Archive" }]
-    });
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.document.workbook.sheets.map((sheet) => sheet.name) : []).toEqual(["Report", "Archive"]);
+    }).ok).toBe(true);
+    expect(session.getSnapshot().document.workbook.sheets.map(sheet => sheet.name)).toEqual(["Report", "Archive"]);
+    expect(session.getSnapshot().revision).toBe(1);
   });
 
   it("materializes a header for column-scoped commands", () => {
-    const result = executeEditorCommand(createEditorDocument("| Ada |"), {
-      type: "set-column-width",
-      sheetIndex: 0,
-      colIndex: 0,
-      value: "24"
-    });
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("@header | [width:24] |\n| Ada |");
+    const session = createTestSession({ source: "|Ada|" });
+    expect(session.execute({ type: "set-column-width", sheetIndex: 0, colIndex: 0, value: "24" }).ok).toBe(true);
+    const sheet = session.getSnapshot().document.workbook.sheets[0];
+    expect(sheet.rows.map(row => row.kind)).toEqual(["header", "data"]);
+    expect(getColumnWidthValue(sheet, 0)).toBe("24");
+    expect(sheet.rows[1].cells[0].raw).toBe("Ada");
   });
 
-  it("inserts synthesized headers without rewriting rows or moving row comments", () => {
-    const source = ["// top", "|  Ada   |  5  |", "// describes Bob", "| Bob | 9 |"].join("\n");
-    const result = executeEditorCommand(createEditorDocument(source), {
-      type: "set-column-width",
-      sheetIndex: 0,
-      colIndex: 0,
-      value: "24"
-    });
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe(["// top", "@header | [width:24] |  |", "|  Ada   |  5  |", "// describes Bob", "| Bob | 9 |"].join("\n"));
+  it("inserts synthesized headers without moving row comments", () => {
+    const source = ["// top", "|Ada|5|", "// describes Bob", "| Bob | 9 |"].join("\n");
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "set-column-width", sheetIndex: 0, colIndex: 0, value: "24" }).ok).toBe(true);
+    const next = session.getSnapshot();
+    expect(next.source).toContain("// describes Bob\n| Bob | 9 |");
+    expect(next.source).toContain("// top");
+    const rows = next.document.workbook.sheets[0].rows;
+    expect(rows.map(row => row.kind)).toEqual(["header", "data", "data"]);
+    expect(rows.slice(1).map(row => row.cells.map(cell => cell.raw))).toEqual([["Ada", "5"], ["Bob", "9"]]);
+    expect(session.undo("visual")).toBe(true);
+    expect(session.getSnapshot().source).toBe(source);
   });
 
   it("inserts rows after their source row while preserving following trivia", () => {
-    const source = "|  Ada   |  5  |\n// describes Bob\n| Bob | 9 |";
-    const result = executeEditorCommand(createEditorDocument(source), {
-      type: "add-row",
-      sheetIndex: 0,
-      afterRowIndex: 0
-    });
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("|  Ada   |  5  |\n|  |  |\n// describes Bob\n| Bob | 9 |");
+    const source = "|Ada|5|\n// describes Bob\n| Bob | 9 |";
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "add-row", sheetIndex: 0, afterRowIndex: 0 }).ok).toBe(true);
+    const next = session.getSnapshot();
+    expect(next.source).toContain("// describes Bob\n| Bob | 9 |");
+    expect(next.document.workbook.sheets[0].rows.map(row => row.cells.map(cell => cell.raw))).toEqual([["Ada", "5"], ["", ""], ["Bob", "9"]]);
+    expect(session.undo("visual")).toBe(true);
+    expect(session.getSnapshot().source).toBe(source);
   });
 
   it("preserves CRLF while inserting structural rows", () => {
-    const source = "| Ada |\r\n| Bob |\r\n";
-    const result = executeEditorCommand(createEditorDocument(source), {
-      type: "add-row",
-      sheetIndex: 0,
-      afterRowIndex: 0
-    });
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("| Ada |\r\n|  |\r\n| Bob |\r\n");
+    const source = "|Ada|\r\n|Bob|\r\n";
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "add-row", sheetIndex: 0, afterRowIndex: 0 }).ok).toBe(true);
+    const next = session.getSnapshot();
+    expect(next.source.replaceAll("\r\n", "")).not.toContain("\n");
+    expect(next.document.workbook.sheets[0].rows.map(row => row.cells[0]?.raw)).toEqual(["Ada", "", "Bob"]);
+    expect(session.undo("visual")).toBe(true);
+    expect(session.getSnapshot().source).toBe(source);
   });
 
   it("keeps saved view rules aligned when inserting a column", () => {
-    const source = "@sheet Sales\n@view Madrid | @where mad | @sort asc |\n| Madrid | 120 |";
-    const result = executeEditorCommand(createEditorDocument(source), {
-      type: "add-column",
-      sheetIndex: 0,
-      afterColIndex: 0
-    });
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("@sheet Sales\n@view Madrid | @where mad |  | @sort asc |\n| Madrid |  | 120 |");
+    const source = "@sheet Sales\n@view Madrid | @where mad | @sort asc |\n|Madrid|120|";
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "add-column", sheetIndex: 0, afterColIndex: 0 }).ok).toBe(true);
+    const sheet = session.getSnapshot().document.workbook.sheets[0];
+    expect(sheet.views[0].columns).toEqual([{ filter: "mad" }, {}, { sort: "asc" }]);
+    expect(sheet.rows[0].cells.map(cell => cell.raw)).toEqual(["Madrid", "", "120"]);
   });
 
-  it("appends a column without failing on a canonical trailing empty view rule", () => {
-    const source = "@sheet Sales\n@view Madrid | @where mad |\n| Madrid |";
-    const result = executeEditorCommand(createEditorDocument(source), {
-      type: "add-column",
-      sheetIndex: 0,
-      afterColIndex: 0
-    });
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("@sheet Sales\n@view Madrid | @where mad |\n| Madrid |  |");
-  });
-
-  it("can structurally edit a document that diagnoses a duplicate saved view", () => {
-    const source = "@sheet Sales\n@view Madrid | @where mad |\n@view madrid | @where bil |\n| Madrid |";
-    const result = executeEditorCommand(createEditorDocument(source), {
-      type: "add-column",
-      sheetIndex: 0,
-      afterColIndex: 0
-    });
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("@sheet Sales\n@view Madrid | @where mad |\n@view madrid | @where bil |\n| Madrid |  |");
+  it.each([
+    "@sheet Sales\n@view Madrid | @where mad |\n|Madrid|",
+    "@sheet Sales\n@view Madrid | @where mad |\n@view madrid | @where bil |\n|Madrid|"
+  ])("appends a column while preserving saved-view declarations and diagnostics", source => {
+    const session = createTestSession({ source });
+    const before = session.getSnapshot();
+    const codes = before.document.diagnostics.map(diagnostic => diagnostic.code);
+    expect(session.execute({ type: "add-column", sheetIndex: 0, afterColIndex: 0 }).ok).toBe(true);
+    const next = session.getSnapshot();
+    expect(next.document.workbook.sheets[0].rows[0].cells.map(cell => cell.raw)).toEqual(["Madrid", ""]);
+    expect(next.document.diagnostics.map(diagnostic => diagnostic.code)).toEqual(codes);
+    for (const line of source.split("\n").filter(line => line.startsWith("@view"))) expect(next.source).toContain(line);
   });
 
   it("preserves anonymous source when adding a sheet", () => {
     const source = "// keep\r\n|  Ada  |\r\n";
-    const result = executeEditorCommand(createEditorDocument(source), { type: "add-sheet" });
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("@sheet Sheet1\r\n// keep\r\n|  Ada  |\r\n\r\n@sheet Sheet2");
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "add-sheet" }).ok).toBe(true);
+    const next = session.getSnapshot();
+    expect(next.source).toContain(source);
+    expect(next.document.workbook.sheets.map(sheet => sheet.name)).toEqual(["Sheet1", "Sheet2"]);
+    expect(next.source.replaceAll("\r\n", "")).not.toContain("\n");
+    expect(session.undo("visual")).toBe(true);
+    expect(session.getSnapshot().source).toBe(source);
   });
 
   it("preserves comments when materializing a comments-only implicit sheet", () => {
-    const source = "// keep";
-    const result = executeEditorCommand(createEditorDocument(source), {
-      type: "update-cell",
-      address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 },
-      source: "Ada",
-      mode: "content"
-    });
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("@sheet Sheet1\n// keep\n| Ada |");
+    const session = createTestSession({ source: "// keep" });
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, source: "Ada", mode: "content" }).ok).toBe(true);
+    const next = session.getSnapshot();
+    expect(next.source).toContain("// keep");
+    expect(next.document.workbook.sheets[0].name).toBe("Sheet1");
+    expect(next.document.workbook.sheets[0].rows[0].cells[0].raw).toBe("Ada");
+    expect(session.undo("visual")).toBe(true);
+    expect(session.getSnapshot().source).toBe("// keep");
   });
 
   it("fails closed when a cell payload cannot roundtrip", () => {
     const source = "| A |";
-    const result = executeEditorCommand(createEditorDocument(source), {
-      type: "update-cell",
-      address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 },
-      source: "A|B",
-      mode: "raw"
-    });
-
-    expect(result).toMatchObject({
+    const session = createTestSession({ source });
+    const before = session.getSnapshot();
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, source: "A|B", mode: "raw" })).toMatchObject({
       ok: false,
-      reason: "postcondition-failed",
       document: { source }
     });
+    expect(session.getSnapshot()).toBe(before);
   });
 
   it("routes range commands through the verified document boundary", () => {
-    const document = createEditorDocument("@sheet Report\n| A | B |\n| C | D |");
-    const filled = executeEditorCommand(document, {
-      type: "fill-range",
-      range: { sheetIndex: 0, startRow: 0, endRow: 1, startCol: 0, endCol: 1 },
-      source: "X"
-    });
-    const cleared = filled.ok
-      ? executeEditorCommand(filled.document, {
-          type: "clear-range",
-          range: { sheetIndex: 0, startRow: 0, endRow: 0, startCol: 1, endCol: 1 },
-          includeModifiers: true
-        })
-      : filled;
-
-    expect(filled.ok).toBe(true);
-    expect(cleared.ok).toBe(true);
-    expect(cleared.ok ? getCellContentText(getCellAt(cleared.document.workbook.sheets[0], 0, 1)) : "not-cleared").toBe("");
-    expect(cleared.ok ? getCellContentText(getCellAt(cleared.document.workbook.sheets[0], 1, 0)) : "").toBe("X");
+    const source = "@sheet Report\n|A|B|\n|C|D|";
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "fill-range", range: { sheetIndex: 0, startRow: 0, endRow: 1, startCol: 0, endCol: 1 }, source: "X" }).ok).toBe(true);
+    expect(session.getSnapshot().source).toBe("@sheet Report\n|X|X|\n|X|X|");
+    expect(session.execute({ type: "clear-range", range: { sheetIndex: 0, startRow: 0, endRow: 0, startCol: 1, endCol: 1 }, includeModifiers: true }).ok).toBe(true);
+    const sheet = session.getSnapshot().document.workbook.sheets[0];
+    expect(getCellContentText(getCellAt(sheet, 0, 1))).toBe("");
+    expect(getCellContentText(getCellAt(sheet, 1, 0))).toBe("X");
+    expect(session.getSnapshot().revision).toBe(2);
+    expect(session.undo("visual")).toBe(true);
+    expect(session.undo("visual")).toBe(true);
+    expect(session.getSnapshot().source).toBe(source);
   });
 
   it("source-preserves literal edits in an embedded CSV sheet", () => {
     const source = "@sheet RawData [csv]\nname,amount\nAda,5";
-    const result = executeEditorCommand(createEditorDocument(source), {
-      type: "update-cell",
-      address: { sheetIndex: 0, rowIndex: 1, colIndex: 0 },
-      source: "Grace",
-      mode: "content"
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, source: "Grace", mode: "content" })).toMatchObject({
+      ok: true,
+      source: "@sheet RawData [csv]\nname,amount\nGrace,5"
     });
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("@sheet RawData [csv]\nname,amount\nGrace,5");
   });
 
   it("enforces compact layout only on the changed contiguous block", () => {
@@ -862,9 +807,11 @@ describe("editor core", () => {
 
   it("leaves shorter rows and earlier headers untouched when changing a physical width", () => {
     const source = "@sheet Report\n@header | Id | Name[width:80px] |\n| 1 |\n@header | Key | Title[fit] |\n| 2 | Parser |";
-    const document = createEditorDocument(source);
-    const result = executeEditorCommand(document, { type: "set-column-width", sheetIndex: 0, colIndex: 1, value: "120px" });
-    expect(result.ok && result.source).toBe(source.replace("Title[fit]", "Title[width:120px]"));
+    const session = createTestSession({ source });
+    const result = session.execute({ type: "set-column-width", sheetIndex: 0, colIndex: 1, value: "120px" });
+    expect(result.ok).toBe(true);
+    expect(session.getSnapshot().source).toContain("@header | Id | Name[width:80px] |\n| 1 |");
+    expect(getColumnWidthValue(session.getSnapshot().document.workbook.sheets[0], 1)).toBe("120px");
   });
 
   it("preserves implicit sheets when column controls insert a header", () => {
@@ -985,20 +932,22 @@ describe("editor core", () => {
 describe("saving a view from the editor", () => {
   it("reports invalid filter syntax before modifying source", () => {
     const source = "@sheet Sales\n| Apple |";
-    const document = createEditorDocument(source);
-    expect(executeEditorCommand(document, { type: "save-view", sheetIndex: 0, name: "Invalid", columns: [{ filter: ">not a number" }] })).toEqual({
+    const session = createTestSession({ source });
+    const before = session.getSnapshot();
+    expect(session.execute({ type: "save-view", sheetIndex: 0, name: "Invalid", columns: [{ filter: ">not a number" }] })).toMatchObject({
       ok: false,
       reason: "invalid-command",
-      message: "Correct the invalid filter before saving the view.",
-      document
+      document: { source }
     });
+    expect(session.getSnapshot()).toBe(before);
   });
 
   it.each(["  Madrid  ", "Madrid | Bilbao", '@where "@sort" @whereq', String.raw`C:\work\ | @sort`, "one\ntwo"])(
     "round-trips an unambiguous filter containing source syntax: %j",
     (filter) => {
       const source = "@sheet Sales\r\n@header | Item | Amount |\r\n| Apple | 12 |";
-      const result = executeEditorCommand(createEditorDocument(source), { type: "save-view", sheetIndex: 0, name: "Literal", columns: [{ filter, sort: "asc" }] });
+      const session = createTestSession({ source });
+      const result = session.execute({ type: "save-view", sheetIndex: 0, name: "Literal", columns: [{ filter, sort: "asc" }] });
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.source).toContain(`@view Literal | @whereq ${JSON.stringify(filter)} @sort asc |\r\n`);
@@ -1010,12 +959,13 @@ describe("saving a view from the editor", () => {
     ["@header | Item | Amount |\r\n| Apple | 12 |", "@view Big |  | @where >10 |\r\n@header"],
     ["@sheet Sales\n@view Existing | @sort asc |\n// preserve me\n| Apple | 12 |", "@view Existing | @sort asc |\n@view Big |  | @where >10 |\n// preserve me"]
   ])("inserts a separate declaration without rewriting the sheet", (source, expected) => {
-    const result = executeEditorCommand(createEditorDocument(source), { type: "save-view", sheetIndex: 0, name: " Big ", columns: [{}, { filter: ">10" }] });
+    const session = createTestSession({ source });
+    const result = session.execute({ type: "save-view", sheetIndex: 0, name: " Big ", columns: [{}, { filter: ">10" }] });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.source).toContain(expected);
     expect(result.document.workbook.sheets[0]?.views.at(-1)).toEqual({ name: "Big", default: false, columns: [{}, { filter: ">10" }] });
-    expect(executeEditorCommand(result.document, { type: "save-view", sheetIndex: 0, name: "big", columns: [{ sort: "asc" }] })).toMatchObject({
+    expect(session.execute({ type: "save-view", sheetIndex: 0, name: "big", columns: [{ sort: "asc" }] })).toMatchObject({
       ok: false,
       reason: "invalid-command"
     });

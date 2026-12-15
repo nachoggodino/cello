@@ -2,10 +2,14 @@ import type { CelloSourceLayout } from "../../core/src/formatter/source-layout.j
 import type { Diagnostic } from "../../core/src/shared/types.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import type { EditorDocumentCommand } from "./document-command-model.js";
-import type { ProjectEditorView, RenderEditorBody } from "./execute-command.js";
+import type { ViewColumnRule } from "../../core/src/shared/types.js";
+import type { TableViewProjection } from "../../core/src/shared/table-view-engine.js";
 import type { ComputedCellValues, EditorCommandResult, EditorDocument } from "./model.js";
 import type { SheetTableViewState } from "./model.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
+
+export type ProjectEditorView = (source: string, sheet: number, rules: readonly ViewColumnRule[], computed: ComputedCellValues) => TableViewProjection | undefined;
+export type RenderEditorBody = (source: string, computed: ComputedCellValues, interactive: boolean, hosted: boolean) => string | undefined;
 
 export type EditorSessionMode = "source" | "visual";
 export type EditorHistoryRecording = "push" | "merge";

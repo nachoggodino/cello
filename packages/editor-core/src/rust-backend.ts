@@ -6,7 +6,7 @@ import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import { bindCalculation, closeCalculationOwner, createCalculationOwner } from "../../core/src/evaluator/calculation-owner.js";
 import type { WasmHost, WasmDocument, WasmCellEdit, WasmComputedCell, WasmHistory, WasmExternalInput } from "../../core/src/wasm/host.js";
 
-import type { ProjectEditorView, RenderEditorBody } from "./execute-command.js";
+import type { ProjectEditorView, RenderEditorBody } from "./session-model.js";
 import type { DescribeEditorDocument } from "./document-projection.js";
 import { createEditorWorkbookFromAst, createEditorWorkbookFromProjection } from "./workbook.js";
 import { validateEditorLeaf } from "./validate-leaf.js";
