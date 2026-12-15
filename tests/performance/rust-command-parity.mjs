@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createNativeTestSession } from "./native-editor.mjs";
-import { parse } from "../../dist/core/src/index.js";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 for(const layout of ["compact","pretty"]){
@@ -67,7 +66,7 @@ for(const layout of ["compact","pretty"]){
       assert.equal(expected.ok,true,expected.message);
       assert.equal(run(),true,JSON.stringify(command));
       assert.equal(rs.source(),expected.source,JSON.stringify(command));
-      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(parse(expected.source))));
+      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(host.parseDocument(expected.source).workbook)));
     }
     for(let i=0;i<5;i++){assert.equal(rs.undo(rs.revision),editor.undo("visual"));assert.equal(rs.source(),editor.getSnapshot().source);}
   }finally{editor.dispose();rs.close();}
@@ -97,7 +96,7 @@ for(const layout of ["compact","pretty"]){
       assert.equal(expected.ok,true,expected.message);
       assert.equal(execute(),true,JSON.stringify(command));
       assert.equal(rs.source(),expected.source,JSON.stringify(command));
-      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(parse(expected.source))));
+      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(host.parseDocument(expected.source).workbook)));
     }
     const before=rs.source(),revision=rs.revision;
     assert.equal(run([...addresses(a),{sheet:0,row:99,col:0}],false,"toggle","bold"),false);
@@ -130,7 +129,7 @@ for(const layout of ["compact","pretty"]){
         assert.equal(expected.ok,true,expected.message);
         assert.equal(execute(),true,JSON.stringify(command));
         assert.equal(rs.source(),expected.source,source+" "+JSON.stringify(command));
-        assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(parse(expected.source))));
+        assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(host.parseDocument(expected.source).workbook)));
       }
       const before=rs.source(),rev=rs.revision;
       assert.equal(rs.editHeader(rev,0,[0,100],"toggle","bold","",layout),false);
@@ -159,7 +158,7 @@ for(const layout of ["compact","pretty"]){
       assert.equal(expected.ok,true,expected.message);
       assert.equal(execute(),true,JSON.stringify(command));
       assert.equal(rs.source(),expected.source,JSON.stringify(command));
-      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(parse(expected.source))));
+      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(host.parseDocument(expected.source).workbook)));
     }
     const before=rs.source(),rev=rs.revision;
     assert.equal(run(1,0,"<"),false);assert.equal(rs.revision,rev);assert.equal(rs.source(),before);
@@ -179,7 +178,7 @@ for(const layout of ["compact","pretty"]){
       assert.equal(expected.ok,true,expected.message);
       assert.equal(rs.editDefault(rs.revision,0,colIndex,source,layout),true,JSON.stringify(command));
       assert.equal(rs.source(),expected.source,JSON.stringify(command));
-      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(parse(expected.source))));
+      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(host.parseDocument(expected.source).workbook)));
     }
     for(let i=0;i<cases.length;i++){assert.equal(rs.undo(rs.revision),editor.undo("visual"));assert.equal(rs.source(),editor.getSnapshot().source);}
   }finally{editor.dispose();rs.close();}
@@ -202,7 +201,7 @@ for(const source of [
       const expected=editor.execute({type:"update-cell",address:{sheetIndex:0,rowIndex:row,colIndex:col},source:value,mode:"content"});
       assert.equal(expected.ok,true,expected.message);
       assert.equal(rs.editCell(rs.revision,0,row,col,value,"content"),true);
-      assert.deepEqual(rs.workbook().sheets.map(s=>s.rows.map(r=>r.cells.map(c=>c.raw))),parse(expected.source).sheets.map(s=>s.rows.map(r=>r.cells.map(c=>c.raw))));
+      assert.deepEqual(rs.workbook().sheets.map(s=>s.rows.map(r=>r.cells.map(c=>c.raw))),host.parseDocument(expected.source).workbook.sheets.map(s=>s.rows.map(r=>r.cells.map(c=>c.raw))));
       assert.ok(rs.source().includes("// preserve"));
     }
     const before=rs.source(),rev=rs.revision;
@@ -251,7 +250,7 @@ for(const layout of ["compact","pretty"]){
       const edits=matrix.flatMap((row,r)=>row.map((replacement,c)=>({sheet:0,row:start.rowIndex+r,col:start.colIndex+c,replacement})));
       assert.equal(rs.batch(0,edits,layout,true),true,source);
       assert.equal(rs.source(),expected.source,source);
-      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(parse(expected.source))));
+      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(host.parseDocument(expected.source).workbook)));
       assert.equal(rs.undo(rs.revision),true);
       assert.equal(rs.source(),source);
       assert.equal(rs.redo(rs.revision),true);
@@ -265,7 +264,7 @@ for(const layout of ["compact","pretty"]){
     const expected=editor.execute(command);
     assert.equal(expected.ok,true,expected.message);
     assert.equal(rs.editCell(0,0,0,0,"Amount","content",layout),true);
-    assert.deepEqual(rs.workbook(),parse(expected.source));
+    assert.deepEqual(rs.workbook(),host.parseDocument(expected.source).workbook);
     assert.equal(rs.source(),expected.source);
   }finally{editor.dispose();rs.close();}
 }
@@ -284,7 +283,7 @@ for(const layout of ["compact","pretty"]){
       assert.equal(expected.ok,true,expected.message);
       assert.equal(run(),true,JSON.stringify(command));
       assert.equal(rs.source(),expected.source);
-      assert.deepEqual(rs.workbook(),parse(expected.source));
+      assert.deepEqual(rs.workbook(),host.parseDocument(expected.source).workbook);
     }
   }finally{editor.dispose();rs.close();}
   const inherited=host.open("@sheet S\n@header | A | B |\n@defaults | Pending | |\n| | 2 |");

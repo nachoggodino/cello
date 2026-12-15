@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 import { chromium } from "@playwright/test";
-import { parseDocument } from "../../dist/core/src/index.js";
+import { assertDocument } from "./semantic-goldens.mjs";
 import { createNativeTestSession } from "./native-editor.mjs";
 import { createNativeWorkbook, PERFORMANCE_SCENARIOS } from "./fixtures.mjs";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
@@ -21,7 +21,8 @@ for (const fixture of fixtures) {
   const session = host.open(fixture.source);
   try {
     assert.equal(session.revision, 0);
-    const expected = parseDocument(fixture.source);
+    const expected = host.parseDocument(fixture.source);
+    assertDocument(fixture.source,expected);
     assert.deepEqual(session.window(0, 0, 40), projection(expected, 0, 0, 40));
     assert.deepEqual(session.window(0, 5, 40), projection(expected, 0, 5, 40));
     assert.throws(() => session.window(0, 0, 1001));
@@ -40,17 +41,16 @@ for (const fixture of fixtures) {
     assert.throws(()=>session.window(0,0,40,0));
     assert.throws(()=>session.visualMetadata(0));
     assert.equal(session.source(), result.source);
-    assert.deepEqual(session.window(0, 0, 40), projection(parseDocument(result.source), 0, 0, 40));
+    assert.equal(session.window(0,1,1)[0].cells[0].value,101);
+    assert.deepEqual(session.window(0, 0, 40), projection(host.parseDocument(result.source), 0, 0, 40));
   } finally { session.close(); }
   assert.throws(() => session.source());
 }
 
-const bundled = await build({ entryPoints: ["packages/core/src/parser/parse.ts"], bundle: true, format: "iife", globalName: "CelloCore", platform: "browser", write: false, minify: true });
 const browser = await chromium.launch({ headless: true });
 let result;
 try {
   const page = await browser.newPage();
-  await page.addScriptTag({ content: bundled.outputFiles[0].text });
   const hostBundle = await build({ entryPoints: ["packages/core/src/wasm/host.ts"], bundle: true, format: "iife", globalName: "CelloWasmHost", platform: "browser", write: false, minify: true });
   await page.addScriptTag({ content: hostBundle.outputFiles[0].text });
   result = await page.evaluate(async ({ wasm, fixtures, projectionCode }) => {
@@ -71,24 +71,23 @@ try {
     };
     const rows = [];
     for (const { name, cells, source } of fixtures) {
-      const expected = CelloCore.parseDocument(source);
+      const expected = full.parseDocument(source);
       const session = retained.open(source);
       try {
         if (!equal(projection(expected, 0, 0, 40), session.window(0, 0, 40))) throw new Error("browser window parity failed");
       } finally { session.close(); }
-      const tsOpen = measures(() => CelloCore.parseDocument(source));
       const wasmFull = measures(() => full.parseDocument(source));
       const wasmOpen = measures(() => { const s = retained.open(source); s.close(); });
       const opened = retained.open(source);
       try {
-        const tsWindow = measures(() => { for (let i = 0; i < 20; i++) projection(expected, 0, i, 40); });
+        const materializedWindow = measures(() => { for (let i = 0; i < 20; i++) projection(expected, 0, i, 40); });
         const wasmWindow = measures(() => { for (let i = 0; i < 20; i++) opened.window(0, i, 40); });
         const wasmEdit = measures((i) => {
           const value = i % 2 ? "101" : "102";
           if (!opened.edit(opened.revision, 0, 1, 0, value)) throw new Error("edit rejected");
           opened.window(0, 0, 40);
         });
-        rows.push({ name, cells, tsOpen, wasmFull, wasmOpen, tsWindow20: tsWindow, wasmWindow20: wasmWindow, wasmEdit, retainedMemoryBytes: retained.memoryBytes(), fullMemoryBytes: full.memoryBytes() });
+        rows.push({ name, cells, wasmFull, wasmOpen, materializedWindow20: materializedWindow, wasmWindow20: wasmWindow, wasmEdit, retainedMemoryBytes: retained.memoryBytes(), fullMemoryBytes: full.memoryBytes() });
       } finally { opened.close(); }
     }
     const before = retained.memoryBytes();
@@ -100,10 +99,10 @@ writeFileSync("rust-experiment-results/retained.json", JSON.stringify({ wasmByte
 const lines = [
   "", "## Phase 7: retained native document in Chromium", "",
   "Open/close includes parsing and host input copying; full JSON includes all serialization and reconstruction. Window measures 20 queries of up to 40 rows.",
-  "", "| Cells | TS parse ms | WASM full JSON ms | WASM retained open/close ms | TS 20 windows ms | WASM 20 windows ms | WASM edit + window ms | Retained pages MiB | Full JSON pages MiB |",
-  "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
+  "", "| Cells | WASM full JSON ms | WASM retained open/close ms | Materialized JS 20 windows ms | WASM 20 windows ms | WASM edit + window ms | Retained pages MiB | Full JSON pages MiB |",
+  "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
 ];
-for (const row of result.rows) lines.push(`| ${row.cells} | ${row.tsOpen.p50.toFixed(3)} | ${row.wasmFull.p50.toFixed(3)} | ${row.wasmOpen.p50.toFixed(3)} | ${row.tsWindow20.p50.toFixed(3)} | ${row.wasmWindow20.p50.toFixed(3)} | ${row.wasmEdit.p50.toFixed(3)} | ${(row.retainedMemoryBytes/1048576).toFixed(1)} | ${(row.fullMemoryBytes/1048576).toFixed(1)} |`);
+for (const row of result.rows) lines.push(`| ${row.cells} | ${row.wasmFull.p50.toFixed(3)} | ${row.wasmOpen.p50.toFixed(3)} | ${row.materializedWindow20.p50.toFixed(3)} | ${row.wasmWindow20.p50.toFixed(3)} | ${row.wasmEdit.p50.toFixed(3)} | ${(row.retainedMemoryBytes/1048576).toFixed(1)} | ${(row.fullMemoryBytes/1048576).toFixed(1)} |`);
 lines.push("", `WASM raw ${wasm.length} bytes, gzip ${gzipSync(wasm).length} bytes. Linear memory before/after 20 stress open/close cycles: ${result.beforeBytes}/${result.afterBytes} bytes (not browser RSS).`);
 const summary = lines.join("\n") + "\n";
 console.log(summary);

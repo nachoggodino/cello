@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync,writeFileSync,appendFileSync } from "node:fs";
 import { createNativeTestSession } from "./native-editor.mjs";
-import { formatSource } from "../../dist/core/src/index.js";
 import { createNativeWorkbook,PERFORMANCE_SCENARIOS } from "./fixtures.mjs";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 const results=[];
 for(const [name,shape] of Object.entries({...PERFORMANCE_SCENARIOS,stress:{rows:6250,columns:16}})){
-  const source=formatSource(createNativeWorkbook(shape),{layout:"compact"});
+  const source=host.formatSource(createNativeWorkbook(shape),"compact");
   const editor=createNativeTestSession({source,sourceLayout:"compact"});
   const session=host.open(source);
   const snapshots=[];

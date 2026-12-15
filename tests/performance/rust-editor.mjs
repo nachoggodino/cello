@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, appendFileSync, mkdtempSync, rmSync } from
 import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { performance } from "node:perf_hooks";
-import { parseDocument } from "../../dist/core/src/index.js";
+import { assertDocument, assertFormat } from "./semantic-goldens.mjs";
 import { createCelloRuntime } from "../../dist/core/src/runtime.js";
 const {formatSource}=await createCelloRuntime(readFileSync("dist/core/src/cello-core.wasm"));
 import { createNativeTestSession } from "./native-editor.mjs";
@@ -57,11 +57,12 @@ if (process.argv[2] === "--sample") {
   for (const { name, source } of corpus) {
     for (const mode of ["compact", "pretty"]) {
       const expected = formatSource(source, { layout: mode });
+      assertFormat(source,mode,expected);
       assert.equal(run(binary, ["format", mode], source), expected, name);
       assert.equal(host.formatSource(source, mode), expected, name + " WASM");
       assert.equal(host.formatSource(expected, mode), expected, name + " idempotence");
     }
-    assert.deepEqual(host.parseDocument(source), JSON.parse(JSON.stringify(parseDocument(source))), name);
+    assertDocument(source,host.parseDocument(source));
   }
   const edge = "@sheet Report\r\n@header | A | B |\r\n| 😀 | 2 |\r\n// preserve\r\n| x | 3 |\r\n";
   for (const mode of ["compact", "pretty"]) {

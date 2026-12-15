@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync,writeFileSync,appendFileSync } from "node:fs";
 import { build } from "esbuild";
 import { chromium } from "@playwright/test";
-import { parseDocument } from "../../dist/core/src/index.js";
+import { assertDocument } from "./semantic-goldens.mjs";
 import { createNativeWorkbook,PERFORMANCE_SCENARIOS } from "./fixtures.mjs";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const nodeBundle=await build({stdin:{contents:"export { createNativeViewEngine } from \"./packages/core/src/renderer/native-view.ts\"; export { viewCell } from \"./packages/core/src/shared/table-view-engine.ts\"; export { TABLE_VIEW_ENGINE_WASM } from \"./packages/core/src/renderer/table-view-engine.generated.js\";",resolveDir:process.cwd()},bundle:true,format:"esm",platform:"node",write:false});
@@ -15,7 +15,8 @@ function rows(doc,sheet=0){
   return doc.workbook.sheets[sheet].rows.map((r,rowIndex)=>({rowIndex,header:r.kind==="header",cells:r.cells.map(c=>viewCell(c.value,typeof c.value==="string"?c.value:""))}));
 }
 const source="@sheet S\n@header | City | Count | Active |\n@view Madrid | @where *mad* | @where >=2 @sort desc | |\n| Madrid | 2 | TRUE |\n| MAD | 10 | FALSE |\n| Malmö | -1 | TRUE |\n| Madrid | 10 | FALSE |\n| | | |\n@header | City | Count | Active |\n| Madrid | 3 | TRUE |\n| Madrid | 3 | FALSE |";
-const document=parseDocument(source);
+const document=host.parseDocument(source);
+assertDocument(source,document);
 const expectedRows=rows(document);
 const session=host.open(source);
 try{
@@ -34,7 +35,9 @@ try{
 // The HTML module must match the retained projection for numeric conversion,
 // mixed scalar ordering, section boundaries and malformed filters.
 const numbers="@sheet Numeric\n@header | Value | Name |\n| -0 | Zero |\n| 1e-7 | Small |\n| 1e21 | Large |\n| -1.25 | Negative |\n| 16 | Hex |\n| TRUE | Bool |\n| | Blank |\n@header | Value | Name |\n| 2 | Item 10 |\n| 10 | Item 2 |";
-const numberRows=rows(parseDocument(numbers));
+const numberDocument=host.parseDocument(numbers);
+assertDocument(numbers,numberDocument);
+const numberRows=rows(numberDocument);
 const retainedNumbers=host.open(numbers);
 try{
   for(const rules of [[{filter:"=0"}],[{filter:"1e-7"}],[{filter:"1e+21"}],[{filter:">=0x10"}],[{filter:">=0b10"}],[{filter:">=0o10"}],[{filter:">=not-a-number"}],[{filter:"is:blank"}],[{filter:"is:notblank",sort:"desc"}],[{}, {sort:"asc"}],[{sort:"asc"}],[]]){

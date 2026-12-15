@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync,writeFileSync,appendFileSync } from "node:fs";
 import { build } from "esbuild";
 import { chromium } from "@playwright/test";
-import { parseDocument } from "../../dist/core/src/index.js";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const bytes=readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm");
 const bundle=await build({stdin:{contents:"export { createNativeViewEngine } from \"./packages/core/src/renderer/native-view.ts\"; export { viewCell } from \"./packages/core/src/shared/table-view-engine.ts\"; export { TABLE_VIEW_ENGINE_WASM } from \"./packages/core/src/renderer/table-view-engine.generated.js\";",resolveDir:process.cwd()},bundle:true,format:"esm",platform:"node",write:false});
 const {createNativeViewEngine,viewCell,TABLE_VIEW_ENGINE_WASM}=await import("data:text/javascript;base64,"+Buffer.from(bundle.outputFiles[0].text).toString("base64"));
 const standalone=await createNativeViewEngine(TABLE_VIEW_ENGINE_WASM);
 const projectTableView=standalone.project;
-const rows=(source)=>parseDocument(source).workbook.sheets[0].rows.map((r,rowIndex)=>({rowIndex,header:r.kind==="header",cells:r.cells.map(c=>viewCell(c.value,typeof c.value==="string"?c.value:""))}));
+const rows=(source)=>host.parseDocument(source).workbook.sheets[0].rows.map((r,rowIndex)=>({rowIndex,header:r.kind==="header",cells:r.cells.map(c=>viewCell(c.value,typeof c.value==="string"?c.value:""))}));
 const source="@sheet S\n@header | City | Count |\n@view Alphabetic | @sort asc | |\n| Item 10 | 4 |\n| Item 2 | 5 |\n| Ávila | 6 |\n| avila | 7 |\n| Åland | 8 |\n| 2 | 9 |\n| TRUE | 10 |\n| | 11 |\n| 😀 | 12 |\n| prototype | 13 |\n@header | City | Count |\n| Zoo | 14 |\n| a | 15 |";
 const host=await makeRetainedHost(bytes);
 const session=host.open(source);
@@ -18,6 +17,7 @@ try{
     assert.deepEqual(session.projectCollated(0,rules),projectTableView(rows(source),rules));
   }
   assert.deepEqual(session.projectSavedCollated(0,0),projectTableView(rows(source),[{sort:"asc"}]));
+  assert.deepEqual(session.projectCollated(0,[{filter:"*item*",sort:"desc"}]),{visibleRowIndices:[0,1,2,11],hiddenRowCount:10});
   assert.equal(session.edit(0,0,1,0,"Zebra"),true);
   assert.deepEqual(session.projectCollated(0,[{sort:"asc"}]),projectTableView(rows(session.source()),[{sort:"asc"}]));
   assert.equal(session.undo(1),true);

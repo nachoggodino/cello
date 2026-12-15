@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { parse } from "../../dist/core/src/index.js";
 import { createCelloRuntime } from "../../dist/core/src/runtime.js";
 const {evaluate}=await createCelloRuntime(readFileSync("dist/core/src/cello-core.wasm"));
 import { createNativeTestSession } from "./native-editor.mjs";
@@ -20,6 +19,9 @@ for(const layout of ["compact","pretty"]){
       const computed=await evaluate(rs.source());
       const values=computed.sheets.flatMap((s,sheet)=>s.rows.flatMap((r,row)=>r.cells.flatMap((c,col)=>c.kind==="formula"?[{sheet,row,col,value:c.computed}]:[])));
       assert.equal(rs.setComputed(rs.revision,values),true);
+      if(token==="=Qty*2")assert.deepEqual(values,[{sheet:0,row:1,col:1,value:4}]);
+      if(token==="=Qty/3[bold]")assert.equal(values[0].value,2/3);
+      if(!token.startsWith("="))assert.equal(values.length,0);
     }
     for(let i=0;i<tokens.length;i++){assert.equal(rs.undo(rs.revision),editor.undo("visual"));assert.equal(rs.source(),editor.getSnapshot().source);}
   }finally{editor.dispose();rs.close();}
@@ -40,7 +42,7 @@ for(const layout of ["compact","pretty"]){
       assert.equal(expected.ok,true,expected.message);
       assert.equal(rs.editCell(rs.revision,0,rowIndex,colIndex,source,mode,layout),true,JSON.stringify({rowIndex,colIndex,source,mode}));
       assert.equal(rs.source(),expected.source);
-      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(parse(expected.source))));
+      assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(host.parseDocument(expected.source).workbook)));
     }
     const before=rs.source(),revision=rs.revision;
     assert.equal(rs.editCell(revision,0,1,0,"","source",layout),false);

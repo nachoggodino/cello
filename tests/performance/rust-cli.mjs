@@ -3,7 +3,7 @@ import { readFileSync,writeFileSync,appendFileSync,mkdtempSync,rmSync,existsSync
 import { spawnSync } from "node:child_process";
 import { join,resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { parseDocument,formatSource } from "../../dist/core/src/index.js";
+import { assertDocument, assertFormat } from "./semantic-goldens.mjs";
 import { createNativeWorkbook,PERFORMANCE_SCENARIOS } from "./fixtures.mjs";
 const dir=mkdtempSync(join(tmpdir(),"cello-cli-rust-"));
 const rs=resolve("packages/core-rust/target/release/cello-rust");
@@ -17,13 +17,13 @@ try{
   const source="@sheet S\r\n@header | A | B |\r\n| 😀 | 2 |\r\n// preserve\r\n| x | 3 |";
   writeFileSync(input,source);
   assert.deepEqual(JSON.parse(ok(run(rs,["parse",input]))),JSON.parse(ok(run(process.execPath,[ts,"parse",input]))));
-  assert.deepEqual(JSON.parse(ok(run(rs,["document",input]))),JSON.parse(JSON.stringify(parseDocument(source))));
+  assertDocument(source,JSON.parse(ok(run(rs,["document",input]))));
   assert.equal(run(rs,["format",input,"--check"]).status,1);
   assert.equal(run(rs,["format",input]).status,1);
   assert.equal(run(rs,["format",input,"-o",input]).status,1);
   assert.equal(readFileSync(input,"utf8"),source);
   ok(run(rs,["format",input,"-o",output]));
-  assert.equal(readFileSync(output,"utf8"),formatSource(source,{layout:"pretty"}));
+  assertFormat(source,"pretty",readFileSync(output,"utf8"));
   assert.equal(run(rs,["format",output,"--check"]).status,0);
   assert.equal(run(rs,["format",input,"-o",output]).status,1);
   assert.equal(run(rs,["format",input,"--check","-o",join(dir,"bad.cel")]).status,1);
@@ -50,6 +50,6 @@ try{
   }
 }finally{rmSync(dir,{recursive:true,force:true});}
 writeFileSync("rust-experiment-results/cli.json",JSON.stringify(results,null,2));
-const lines=["","## Phase 16: native CLI cold process and file parity","","| Operation | Cells | TS p50 ms | Rust p50 ms | Speedup |","| --- | ---: | ---: | ---: | ---: |"];
+const lines=["","## Phase 16: native CLI cold process and file parity","","| Operation | Cells | Node/WASM p50 ms | Native p50 ms | Ratio |","| --- | ---: | ---: | ---: | ---: |"];
 for(const r of results)lines.push(`| ${r.name} | ${r.cells} | ${r.ts.p50.toFixed(3)} | ${r.rust.p50.toFixed(3)} | ${(r.ts.p50/r.rust.p50).toFixed(2)}x |`);
 const summary=lines.join("\n")+"\n";console.log(summary);appendFileSync("rust-experiment-results/summary.md",summary);

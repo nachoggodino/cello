@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync,writeFileSync,appendFileSync } from "node:fs";
 import { createNativeWorkbook } from "./fixtures.mjs";
-import { formatSource,parseDocument } from "../../dist/core/src/index.js";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 const results=[];
@@ -21,10 +20,8 @@ for(const rows of [250,1500,6250]){
       assert.deepEqual(incremental.window(0,start,40),full.window(0,start,40));
     }
     assert.deepEqual(incremental.snapshot(),full.snapshot());
-    assert.deepEqual(incremental.snapshot(),JSON.parse(JSON.stringify(parseDocument(source))));
     const fullBook=full.workbook();
     assert.deepEqual(incremental.workbook(),fullBook);
-    assert.deepEqual(incremental.workbook(),JSON.parse(JSON.stringify(parseDocument(source).workbook)));
     const summary={sheets:fullBook.sheets.map(({name,views})=>({name,views})),diagnostics:fullBook.diagnostics,hasExternalSources:false};
     assert.deepEqual(full.summary(),summary);
     assert.deepEqual(incremental.summary(),summary);
@@ -32,7 +29,9 @@ for(const rows of [250,1500,6250]){
     assert.throws(()=>incremental.snapshot(0));
     assert.throws(()=>incremental.workbook(0));
     assert.throws(()=>incremental.summary(0));
-    assert.deepEqual(incremental.snapshot(),JSON.parse(JSON.stringify(parseDocument(next))));
+    assert.equal(incremental.source(),next);
+    assert.equal(incremental.window(0,1,1)[0].cells[0].value,9001);
+    assert.deepEqual(incremental.window(0,2,40),full.window(0,2,40));
     assert.equal(incremental.parsedBlocks,1);
     assert.equal(incremental.revision,1);
     assert.equal(incremental.replace(0,source),false);
@@ -90,7 +89,7 @@ for(const rows of [250,1500,6250]){
 // Measure the real retained edit + viewport operation (not source replacement).
 const editResults=[];
 for(const rows of [250,1500,6250]){
-  const source=formatSource(createNativeWorkbook({rows,columns:16}),{layout:"compact"});
+  const source=host.formatSource(createNativeWorkbook({rows,columns:16}),"compact");
   const full=host.open(source),incremental=host.open(source,true);
   try{
     const times={full:[],incremental:[]};
@@ -163,7 +162,7 @@ console.log("Retained document metadata parity passed.");
 // Metadata and full row windows share the canonical workbook serializer.
 for(const source of [
   "@sheet S\n@header | A | B |\n|1|=A*2|\n|^|<|\n@sheet T\n@header | X |\n|7|",
-  formatSource(createNativeWorkbook({rows:300,columns:8}),{layout:"compact"})+"\n@sheet T\n@header | X |\n|7|",
+  host.formatSource(createNativeWorkbook({rows:300,columns:8}),"compact")+"\n@sheet T\n@header | X |\n|7|",
   "@sheet S [csv]\nA,B\n1,2",
   ""
 ]) {
