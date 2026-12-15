@@ -3,6 +3,7 @@ import * as vscode from "vscode";
 import { registerDiagnostics } from "./diagnostics.js";
 import { initializeRustRuntime, clearRustRuntime } from "./rustRuntime.js";
 import { registerFormatting } from "./formatting.js";
+import { registerWorkbench } from "./workbenchProvider.js";
 import { CelloPreviewPanel, createPreviewPanel } from "./previewPanel.js";
 
 const previews = new Map<string, CelloPreviewPanel>();
@@ -11,6 +12,7 @@ export async function activate(context: ExtensionContext): Promise<void> {
   await initializeRustRuntime(await vscode.workspace.fs.readFile(vscode.Uri.joinPath(context.extensionUri, "dist", "cello-core.wasm")));
   registerDiagnostics(context);
   registerFormatting(context);
+  registerWorkbench(context);
   context.subscriptions.push(
     vscode.commands.registerCommand("cello.openPreview", async () => {
       await openPreview(vscode.window.activeTextEditor, vscode.ViewColumn.Active, context.extensionUri);

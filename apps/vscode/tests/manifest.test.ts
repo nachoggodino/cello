@@ -38,6 +38,16 @@ describe("extension manifest", () => {
     );
   });
 
+  it("registers the workbench as an optional custom text editor", () => {
+    expect(manifest.contributes.customEditors).toContainEqual({
+      viewType: "cello.workbench",
+      displayName: "Cello Workbench",
+      selector: [{ filenamePattern: "*.cel" }],
+      priority: "option"
+    });
+    expect(manifest.contributes.commands).toContainEqual(expect.objectContaining({ command: "cello.openWorkbench" }));
+  });
+
   it("keeps syntax source in the shared language-support package", () => {
     const grammar = readFileSync(join(extensionRoot, "../../packages/language-support/syntaxes/cel.tmLanguage.json"), "utf8");
     const configuration = readFileSync(join(extensionRoot, "../../packages/language-support/syntaxes/cel.language-configuration.json"), "utf8");

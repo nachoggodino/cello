@@ -1,0 +1,39 @@
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  box-sizing: border-box;
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  overflow: auto;
+}
+
+.workbenchHost {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.workbenchHost > .celloWorkbench {
+  grid-row: 2;
+}
+
+.workbenchConflict {
+  padding: 8px;
+  background: #ffedd5;
+  color: #9a3412;
+  font-size: 13px;
+}
+
+.workbenchConflict button {
+  margin-left: 8px;
+}

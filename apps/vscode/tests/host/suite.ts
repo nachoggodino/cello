@@ -21,6 +21,7 @@ export async function run(): Promise<void> {
   await runDiagnosticsCase(editor, report);
   await runFormattingCase(editor, report);
   await runPreviewCase(report, reportUri);
+  await runWorkbenchCase(report);
   await runExternalSourceCase(workspace);
   await runSymlinkDenialCase(workspace);
 }
@@ -107,6 +108,27 @@ async function runPreviewCase(report: vscode.TextDocument, reportUri: vscode.Uri
     await delay(400);
     assert.ok(findPreviewTab("Preview report.cel"));
     await closeTab(findPreviewTab("Preview report.cel"));
+  });
+}
+
+async function runWorkbenchCase(report: vscode.TextDocument): Promise<void> {
+  await runCase("opens the optional custom editor without replacing the native text editor", async () => {
+    await vscode.window.showTextDocument(report);
+    await vscode.commands.executeCommand("cello.openWorkbench", report.uri);
+    const findWorkbench = () =>
+      vscode.window.tabGroups.all.flatMap((group) => group.tabs).find((tab) => tab.input instanceof vscode.TabInputCustom && tab.input.viewType === "cello.workbench");
+    await waitFor(() => findWorkbench() !== undefined);
+    const original = report.getText();
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(report.uri, report.positionAt(original.length), "\n| Workbench sync |");
+    assert.equal(await vscode.workspace.applyEdit(edit), true);
+    assert.ok(report.getText().includes("Workbench sync"));
+    await closeTab(findWorkbench());
+    const restore = new vscode.WorkspaceEdit();
+    restore.replace(report.uri, fullDocumentRange(report), original);
+    assert.equal(await vscode.workspace.applyEdit(restore), true);
+    await vscode.window.showTextDocument(report);
+    assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), report.uri.toString());
   });
 }
 
