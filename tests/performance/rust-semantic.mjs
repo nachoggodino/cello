@@ -58,8 +58,8 @@ function run(executable, args, source) {
       const result = run(binary, ["parse"], source);
       assert.equal(result.status, 0, result.stderr);
       assertWorkbook(source, JSON.parse(result.stdout));
-    assertWorkbook(source, runtime.parse(source));
-    assertDocument(source, runtime.parseDocument(source));
+      assertWorkbook(source, runtime.parse(source));
+      assertDocument(source, runtime.parseDocument(source));
       results.push({ name, cells: shape.rows * shape.columns, rust: measure(binary, ["bench"], source) });
     }
   } finally {

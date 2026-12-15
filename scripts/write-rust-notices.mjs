@@ -11,7 +11,8 @@ export function writeRustNotices(root, destination) {
     maxBuffer: 16 * 1024 * 1024
   });
   if (result.status !== 0) throw new Error("Cannot inspect locked Rust dependencies: " + result.stderr, { cause: result.error });
-  const crates = JSON.parse(result.stdout).packages.filter((pkg) => pkg.source).sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
+  const metadata = JSON.parse(result.stdout);
+  const crates = metadata.packages.filter((pkg) => pkg.source).sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
   const parts = ["Cello native module — third-party license notices"];
   for (const pkg of crates) {
     const directory = dirname(pkg.manifest_path);
