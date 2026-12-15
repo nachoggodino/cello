@@ -41,6 +41,7 @@ function projectWorkbook(read: <T>(query: (handle: WasmDocument) => T) => T) {
 }
 
 export function createRustCommandBackend(host: WasmHost, options: ParseOptions = {}): RustCommandBackend {
+  let disposed = false;
   let session: WasmDocument | undefined;
   let failure: ReturnType<RustCommandBackend["commandFailure"]>;
   let inputs: readonly WasmExternalInput[] = [];
@@ -51,17 +52,21 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
   let computedInput: Parameters<ProjectEditorView>[3] | undefined;
   let history: WasmHistory | undefined;
   const disposeDocument = () => {
-    closeCalculationOwner(calculationOwner);
-    calculationOwner = createCalculationOwner();
-    session?.close();
-    session = undefined;
-    currentSource = undefined;
-    inputs = [];
-    computedDocument = undefined;
-    computedInput = undefined;
-    computedRevision = -1;
+    try { closeCalculationOwner(calculationOwner); }
+    finally {
+      calculationOwner = createCalculationOwner();
+      session?.close();
+      session = undefined;
+      currentSource = undefined;
+      inputs = [];
+      computedDocument = undefined;
+      computedInput = undefined;
+      computedRevision = -1;
+    }
   };
+  const ensureLive = () => { if (disposed) throw new Error("Editor runtime session disposed."); };
   const synchronize = (source: string, retainInputs = false): WasmDocument | undefined => {
+    if (disposed) return undefined;
     if (session && source !== currentSource) {
       if ((!inputs.length || retainInputs) && session.replace(session.revision, source)) currentSource = source;
       else if (retainInputs) return undefined;
@@ -94,14 +99,22 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
     return evaluated;
   };
   return {
-    dispose() {disposeDocument();history?.close();history=undefined;},
-    filterValid: host.filterValid,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      failure = undefined;
+      try { disposeDocument(); }
+      finally { history?.close(); history = undefined; }
+    },
+    filterValid: source => !disposed && host.filterValid(source),
     commandFailure: () => failure,
     createHistory(limit) {
+      if (disposed) return undefined;
       try {history?.close();history=host.createHistory(limit);return history;}
       catch {history=undefined;return undefined;}
     },
     tryFormat(source, layout) {
+      if (disposed) return undefined;
       try {
         const next=host.formatSource(source,layout);
         if(next!==source && session && currentSource===source && inputs.length){
@@ -125,13 +138,17 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
         const captured = inputs;
         const isCurrent = () => session === document && currentSource === source && document.revision === revision;
         const read = <T>(query: (handle: WasmDocument) => T): T => {
+          ensureLive();
           if (isCurrent()) return query(document);
           const isolated = host.open(source, !captured.length, captured, options);
           try { return query(isolated); } finally { isolated.close(); }
         };
         return {
           summary,
-          materialize: () => isCurrent() ? document.snapshot(revision) : host.parseDocument(source, captured, options),
+          materialize: () => {
+            ensureLive();
+            return isCurrent() ? document.snapshot(revision) : host.parseDocument(source, captured, options);
+          },
           materializeWorkbook: () => projectWorkbook(read)
         };
       } catch { disposeDocument(); return undefined; }
@@ -155,6 +172,7 @@ export function createRustCommandBackend(host: WasmHost, options: ParseOptions =
         const delta = calculationOwner.release && calculationOwner.evaluatedRevision >= 0
           ? document.calculationDelta(calculationOwner.evaluatedRevision, revision) : undefined;
         if (delta) return bindCalculation({ambiguous: false, sheets: [], diagnostics: [], delta}, calculationOwner, revision, () => {
+          ensureLive();
           if (session === document && currentSource === source && document.revision === revision) return document.calculation(revision);
           const isolated = host.open(source, !captured.length, captured, options);
           try { return isolated.calculation(); } finally { isolated.close(); }

@@ -1,8 +1,43 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTestSession as createEditorSession } from "../../native-editor.js";
 import { evaluateNativeSemanticWorkbook } from "../../../packages/editor-core/src/semantic-evaluation.js";
+import { createRustCommandBackend } from "../../../packages/editor-core/src/rust-backend.js";
+import { host } from "../../native-core.js";
 
 describe("editor session", () => {
+  it("does not revive disposed native document or history handles", () => {
+    const source = "@sheet S\n|1|";
+    const backend = createRustCommandBackend(host);
+    const old = backend.tryDescribe(source)!;
+    const history = backend.createHistory(10)!;
+    backend.dispose();
+    backend.dispose();
+    expect(() => old.materialize()).toThrow("disposed");
+    expect(() => old.materializeWorkbook()).toThrow("disposed");
+    expect(() => history.depth("visual")).toThrow("closed history");
+    expect(backend.tryDescribe(source)).toBeUndefined();
+    expect(backend.tryParse(source)).toBeUndefined();
+    expect(backend.tryCalculation(source)).toBeUndefined();
+    expect(backend.tryCommand(source,{type:"add-row",sheetIndex:0},"compact")).toBeUndefined();
+    expect(backend.tryFormat(source,"pretty")).toBeUndefined();
+    expect(backend.createHistory(10)).toBeUndefined();
+  });
+
+  it("does not materialize workbooks for structural edits without active views", () => {
+    const materialize = vi.fn();
+    const session = createEditorSession({source:"@sheet S\n|1|"},backend=>({
+      ...backend,
+      tryDescribe(source,retainInputs){
+        const result = backend.tryDescribe(source,retainInputs);
+        return result && {...result,materializeWorkbook(){materialize();return result.materializeWorkbook();}};
+      }
+    }));
+    expect(session.execute({type:"add-row",sheetIndex:0}).ok).toBe(true);
+    expect(materialize).not.toHaveBeenCalled();
+    expect(session.getSnapshot().document.workbook.sheets[0]?.rows).toHaveLength(2);
+    expect(materialize).toHaveBeenCalledTimes(1);
+  });
+
   it("publishes verified scalar changes without materializing either revision", () => {
     const materialize=vi.fn();
     const materializeWorkbook=vi.fn();
