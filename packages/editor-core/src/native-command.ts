@@ -4,9 +4,9 @@ import type { RustCommandBackend } from "./rust-backend.js";
 import type { CellAddress, EditorCommandResult, EditorDocument, EditorSheet, EditorWorkbook } from "./model.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
 import { getVisibleColumnCount } from "./selectors.js";
-import { isMergeToken } from "./source.js";
+import { hasEditorVerticalMerges } from "./table-view.js";
 
-export function executeNativeCommand(document:EditorDocument,command:EditorDocumentCommand,options:CreateEditorWorkbookOptions,locked:(sheet:EditorSheet,index:number)=>boolean,backend:RustCommandBackend & {onAccepted?():void}):EditorCommandResult{
+export function executeNativeCommand(document:EditorDocument,command:EditorDocumentCommand,options:CreateEditorWorkbookOptions,locked:(sheetName:string)=>boolean,backend:RustCommandBackend & {onAccepted?():void}):EditorCommandResult{
   // Rust proves that only the addressed unstyled scalar changes. The host can
   // publish metadata plus a local UI delta without loading either full AST.
   if (document.summary && !document.diagnostics.length &&
@@ -35,8 +35,11 @@ export function executeNativeCommand(document:EditorDocument,command:EditorDocum
   }
   // The host alone owns active UI view state. The native engine owns all
   // document validation; the projection is loaded only for this UI policy.
-  for (const [index,sheet] of document.workbook.sheets.entries()){
-    if(!locked(sheet,index))continue;
+  const lockedNames = document.summary?.sheets.filter(sheet => locked(sheet.name)) ?? [];
+  for (const { name } of lockedNames){
+    const index = document.workbook.sheets.findIndex(sheet => sheet.name === name);
+    const sheet = document.workbook.sheets[index];
+    if(!sheet || hasEditorVerticalMerges(sheet))continue;
     const next=candidate.workbook.sheets[index];
     if(next && next!==sheet && structureChanged(sheet,next)){
       backend.tryDescribe(document.source,true);
@@ -54,8 +57,11 @@ function structureChanged(before: EditorSheet, after: EditorSheet): boolean {
     if (!original || original.kind !== row.kind) return true;
     if (original === row || before.format.kind !== "cello") return false;
     return row.cells.some((cell, col) => {
-      const previous = original.cells[col]?.raw ?? "";
-      return previous !== cell.raw && (isMergeToken(previous) || isMergeToken(cell.raw.trim()));
+      const previous = original.cells[col];
+      const a = previous?.span;
+      const b = cell.span;
+      return a?.hidden !== b?.hidden || a?.colspan !== b?.colspan || a?.rowspan !== b?.rowspan ||
+        (b?.hidden === true && previous?.raw !== cell.raw);
     });
   });
 }

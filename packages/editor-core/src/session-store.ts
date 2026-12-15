@@ -1,6 +1,5 @@
 import type { CelloSourceLayout } from "../../core/src/shared/types.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
-import { hasEditorVerticalMerges } from "./table-view.js";
 import type { ProjectEditorView, RenderEditorBody } from "./session-model.js";
 import type { RustCommandBackend } from "./rust-backend.js";
 import { createNativeDocument } from "./document-projection.js";
@@ -144,7 +143,7 @@ export class EditorSessionStore implements EditorSession {
       this.#snapshot.document,
       command,
       this.#documentOptions,
-      (sheet) => Boolean(this.#tableViews[sheet.name]?.enabled) && !hasEditorVerticalMerges(sheet),
+      (sheetName) => Boolean(this.#tableViews[sheetName]?.enabled),
       this.backend
     );
     if (result.ok && result.source !== this.#snapshot.source) {

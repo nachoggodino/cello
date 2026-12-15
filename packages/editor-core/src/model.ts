@@ -20,6 +20,8 @@ export interface EditorCell {
   literalValue?: string | number | boolean | null;
   raw: string;
   modifiers: Modifier[];
+  /** Canonical native merge geometry, omitted for ordinary cells. */
+  span?: { hidden: boolean; colspan: number; rowspan: number };
 }
 
 export interface EditorRow {
@@ -36,6 +38,9 @@ export interface EditorSheet {
   rows: EditorRow[];
   defaults: EditorCell[];
   views: SheetView[];
+  /** Native sheet metadata; absent only on empty presentation placeholders. */
+  hasMerges?: boolean;
+  hasVerticalMerges?: boolean;
 }
 
 export interface SheetTableViewState {

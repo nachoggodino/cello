@@ -4,7 +4,7 @@ import { DEFAULT_SHEET_NAME } from "./options.js";
 
 /** Only presentation projection; Rust supplies lexical content and defaults. */
 export function createEditorWorkbookFromProjection(metadata: VisualMetadata, readRows: (sheet: number, rowCount: number) => VisualRowNode[]): EditorWorkbook {
-  const sheets: EditorSheet[] = metadata.sheets.map(({ sheet, defaults, rowCount }, index) => {
+  const sheets: EditorSheet[] = metadata.sheets.map(({ sheet, defaults, rowCount, hasMerges, hasVerticalMerges }, index) => {
     const model: EditorSheet = {
       name: sheet.name,
       format: sheet.format,
@@ -12,6 +12,8 @@ export function createEditorWorkbookFromProjection(metadata: VisualMetadata, rea
       views: sheet.views,
       ...(sheet.format.kind === "json" && sheet.format.path ? { externalSource: { path: sheet.format.path, status: "unresolved" } } : {}),
       defaults,
+      hasMerges,
+      hasVerticalMerges,
       rows: []
     };
     let rows: EditorRow[] | undefined;
@@ -20,9 +22,13 @@ export function createEditorWorkbookFromProjection(metadata: VisualMetadata, rea
       get: () => rows ??= readRows(index, rowCount).map(row => ({
         kind: row.kind,
         modifiers: row.modifiers,
-        cells: row.cells.map(cell => sheet.format.kind === "cello"
-          ? { raw: cell.formula ?? cell.content ?? cell.raw, modifiers: cell.modifiers }
-          : { raw: cell.raw, modifiers: [], literalValue: cell.value })
+        cells: row.cells.map(cell => {
+          if (sheet.format.kind !== "cello") return { raw: cell.raw, modifiers: [], literalValue: cell.value };
+          const hidden = cell.kind === "merge-left" || cell.kind === "merge-up";
+          const span = hidden ? { hidden: true, colspan: 1, rowspan: 1 }
+            : cell.colspan !== 1 || cell.rowspan !== 1 ? { hidden: false, colspan: cell.colspan, rowspan: cell.rowspan } : undefined;
+          return { raw: cell.formula ?? cell.content ?? cell.raw, modifiers: cell.modifiers, ...(span ? { span } : {}) };
+        })
       }))
     });
     return model;

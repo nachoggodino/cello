@@ -165,7 +165,7 @@ describe("editor core", () => {
     expect(cell("=A1[red]")).toEqual({ raw: "=A1", modifiers: [{ raw: "red", key: "red" }] });
     expect(cell("=A1[hello]")).toEqual({ raw: "=A1[hello]", modifiers: [] });
     expect(cell("=A1[width:24]")).toEqual({ raw: "=A1[width:24]", modifiers: [] });
-    expect(cell("<")).toEqual({ raw: "<", modifiers: [] });
+    expect(cell("<")).toEqual({ raw: "<", modifiers: [], span: { hidden: true, colspan: 1, rowspan: 1 } });
     expect(cell("Ada]")).toEqual({ raw: "Ada]", modifiers: [] });
     expect(cell("Ada[bad[modifier]]")).toEqual({ raw: "Ada[bad[modifier]]", modifiers: [] });
     expect(isMergeToken("^")).toBe(true);
@@ -385,7 +385,7 @@ describe("editor core", () => {
     expect(getVisualCellContentStyle(workbook, sheet, 1)).toEqual({ whiteSpace: "normal", overflowWrap: "anywhere", overflow: "auto" });
   });
 
-  it("computes visual merge spans and hidden continuation cells", () => {
+  it("projects canonical Rust merge spans and hidden continuation cells", () => {
     const workbook = createEditorWorkbook("@sheet Report\n| A | < | < |\n| ^ | < | < |\n| B | C | D |");
     const sheet = workbook.sheets[0];
 
@@ -393,6 +393,17 @@ describe("editor core", () => {
     expect(getVisualCellSpan(sheet, 0, 1)).toEqual({ hidden: true, colspan: 1, rowspan: 1 });
     expect(getVisualCellSpan(sheet, 1, 0)).toEqual({ hidden: true, colspan: 1, rowspan: 1 });
     expect(getVisualCellSpan(sheet, 2, 1)).toEqual({ hidden: false, colspan: 1, rowspan: 1 });
+    expect(sheet.hasMerges).toBe(true);
+    expect(sheet.hasVerticalMerges).toBe(true);
+  });
+
+  it("does not interpret native header text as a merge marker", () => {
+    const sheet = createEditorWorkbook("@sheet S\n@header |<|^|\n|A|B|").sheets[0];
+    expect(sheet.hasMerges).toBe(false);
+    expect(sheet.hasVerticalMerges).toBe(false);
+    expect(getVisualCellSpan(sheet, 0, 0)).toEqual({ hidden: false, colspan: 1, rowspan: 1 });
+    expect(getCellFormattedDisplayText(sheet, 0, 0)).toBe("<");
+    expect(getCellFormattedDisplayText(sheet, 0, 1)).toBe("^");
   });
 
   it("loads, edits, serializes, and reports default values", () => {
