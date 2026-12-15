@@ -95,7 +95,7 @@ if (process.argv[2] === "--sample") {
     }
   } finally { rmSync(temporary, { recursive: true, force: true }); }
   writeFileSync("rust-experiment-results/editor.json", JSON.stringify({ corpus: corpus.length, results }, null, 2));
-  const lines = ["", "## Phase 5: native formatting and scalar editor, WASM document", "", `Exact formatting and WASM document parity: ${corpus.length} corpus documents.`, "", "| Cells | Operation | Host WASM p50 ms | Native CLI p50 ms | CLI/host ratio | Host peak RSS MiB | CLI peak RSS MiB |", "| ---: | --- | ---: | ---: | ---: | ---: | ---: |"];
+  const lines = ["", "## Phase 5: native formatting and scalar editor, WASM document", "", `Exact formatting and WASM document parity: ${corpus.length} corpus documents.`, "", "| Cells | Operation | Host WASM p50 ms | Native CLI p50 ms | Host/CLI ratio | Host peak RSS MiB | CLI peak RSS MiB |", "| ---: | --- | ---: | ---: | ---: | ---: | ---: |"];
   for (const { cells, kind, editor, rust } of results.filter((r) => r.editor)) lines.push(`| ${cells} | ${kind} | ${editor.p50.toFixed(3)} | ${rust.p50.toFixed(3)} | ${(editor.p50 / rust.p50).toFixed(2)}x | ${(editor.rssKiB / 1024).toFixed(1)} | ${(rust.rssKiB / 1024).toFixed(1)} |`);
   lines.push("", "| Cells | WASM document JSON p50 ms | WASM pages MiB |", "| ---: | ---: | ---: |");
   for (const { cells, p50, wasmMemoryBytes } of results.filter((r) => !r.editor)) lines.push(`| ${cells} | ${p50.toFixed(3)} | ${(wasmMemoryBytes / 1048576).toFixed(1)} |`);

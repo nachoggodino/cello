@@ -1,9 +1,12 @@
 import type { CelloSourceLayout } from "../../core/src/formatter/source-layout.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import { hasEditorVerticalMerges } from "./table-view.js";
-import type { ExperimentalCommandBackend, ProjectEditorView, RenderEditorBody, EditorHistoryBackend } from "./execute-command.js";
+import type { ProjectEditorView, RenderEditorBody } from "./execute-command.js";
+import type { RustCommandBackend } from "./rust-backend.js";
+import { createNativeDocument } from "./document-projection.js";
+import { executeNativeCommand } from "./native-command.js";
 import type { EditorDocumentCommand } from "./document-command-model.js";
-import type { EditorCommandResult, EditorDocument, EditorSheet, SheetTableViewState } from "./model.js";
+import type { EditorCommandResult, EditorDocument, SheetTableViewState } from "./model.js";
 import { DEFAULT_SHEET_NAME } from "./options.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
 import type {
@@ -22,11 +25,6 @@ import { cloneTableViewState, getInitialSheetTableViewState, reconcileSheetTable
 
 const DEFAULT_HISTORY_LIMIT = 100;
 
-interface History {
-  past: string[];
-  future: string[];
-}
-
 interface PublishOptions {
   document: EditorDocument;
   mode: EditorSessionMode | "external";
@@ -34,32 +32,17 @@ interface PublishOptions {
   historyGroup?: string;
 }
 
-export interface SessionOperations {
-  document(source:string,options:CreateEditorWorkbookOptions,retainInputs?:boolean):EditorDocument;
-  execute(document:EditorDocument,command:EditorDocumentCommand,options:CreateEditorWorkbookOptions,locked:(sheet:EditorSheet,index:number)=>boolean):EditorCommandResult;
-  format(document:EditorDocument,layout:CelloSourceLayout,options:CreateEditorWorkbookOptions,formatter?:(source:string,layout:CelloSourceLayout)=>string|undefined):EditorCommandResult;
-}
-
-/** Host revision store, independent of the differential engine. */
+/** Host revision and view state; source semantics and history belong to Rust. */
 export class EditorSessionStore implements EditorSession {
   readonly #documentOptions: CreateEditorWorkbookOptions;
-  readonly #historyLimit: number;
-  readonly #experimentalBackend: ExperimentalCommandBackend | undefined;
   readonly #listeners = new Set<() => void>();
-  readonly #histories: Record<EditorSessionMode, History> = {
-    source: { past: [], future: [] },
-    visual: { past: [], future: [] }
-  };
 
   #snapshot: EditorSessionSnapshot;
   #tableViews: Record<string, SheetTableViewState>;
-  #sourceHistoryGroup: string | undefined;
-  #rustHistory: EditorHistoryBackend | undefined;
+  readonly #rustHistory: NonNullable<ReturnType<RustCommandBackend["createHistory"]>>;
   #semanticEvaluation: Promise<SemanticEvaluation> | undefined;
 
-  constructor(options: CreateEditorSessionOptions,private readonly operations:SessionOperations) {
-    this.#historyLimit = normalizeHistoryLimit(options.historyLimit);
-    this.#experimentalBackend = options.experimentalBackend;
+  constructor(options: CreateEditorSessionOptions, private readonly backend: RustCommandBackend & { onAccepted?(): void }) {
     this.#documentOptions = {
       ...(options.anonymousSheetName === undefined ? {} : { anonymousSheetName: options.anonymousSheetName }),
       ...(options.baseDir === undefined ? {} : { baseDir: options.baseDir }),
@@ -69,19 +52,18 @@ export class EditorSessionStore implements EditorSession {
     };
     const document = this.#createDocument(options.source);
     this.#tableViews = createInitialTableViews(document);
-    if (this.#experimentalBackend?.createHistory) {
-      this.#rustHistory = this.#experimentalBackend.createHistory(this.#historyLimit);
-      if (!this.#rustHistory) throw new Error("Native history unavailable.");
-    }
+    const history = backend.createHistory(normalizeHistoryLimit(options.historyLimit));
+    if (!history) throw new Error("Native history unavailable.");
+    this.#rustHistory = history;
     this.#snapshot = this.#makeSnapshot(document, 0, resolveActiveSheetName(document, options.activeSheetName), this.#documentOptions.sourceLayout ?? "compact");
   }
 
   readonly getSnapshot = (): EditorSessionSnapshot => this.#snapshot;
 
   readonly getSemanticEvaluation = (revision: number, evaluate: (input: CalculationInput) => Promise<SemanticEvaluation>): Promise<SemanticEvaluation> | undefined => {
-    if (!this.isCurrentRevision(revision) || !this.#nativeOptions()) return undefined;
+    if (!this.isCurrentRevision(revision)) return undefined;
     if (this.#semanticEvaluation) return this.#semanticEvaluation;
-    const ast = this.#experimentalBackend?.tryCalculation?.(this.#snapshot.source);
+    const ast = this.backend.tryCalculation(this.#snapshot.source);
     if (!ast) return undefined;
     // Concurrent visual, preview and download consumers share the calculation,
     // not the workbook. The owned AST is released after extracting results.
@@ -89,24 +71,20 @@ export class EditorSessionStore implements EditorSession {
     return this.#semanticEvaluation;
   };
 
-  readonly filterValid = (source:string):boolean => this.#experimentalBackend?.filterValid?.(source) ?? false;
+  readonly filterValid = (source:string):boolean => this.backend.filterValid(source);
 
   readonly projectView: ProjectEditorView = (source, sheet, rules, computed) => {
-    if (source !== this.#snapshot.source || !this.#nativeOptions()) return undefined;
-    return this.#experimentalBackend?.tryProject?.(source, sheet, rules, computed);
+    if (source !== this.#snapshot.source) return undefined;
+    return this.backend.tryProject(source, sheet, rules, computed);
   };
 
   readonly renderBody: RenderEditorBody = (source, computed, interactive, hosted) => {
-    if(source !== this.#snapshot.source || !this.#nativeOptions()) return undefined;
-    return this.#experimentalBackend?.tryRender?.(source,computed,interactive,hosted);
+    if(source !== this.#snapshot.source) return undefined;
+    return this.backend.tryRender(source,computed,interactive,hosted);
   };
 
-  #nativeOptions(): boolean {
-    return !hasUnresolvedExternalSources(this.#snapshot.document);
-  }
-
   #createDocument(source: string, retainInputs?: boolean): EditorDocument {
-    return this.operations.document(source,this.#documentOptions,retainInputs);
+    return createNativeDocument(source, this.#documentOptions, this.backend.tryDescribe, undefined, retainInputs);
   }
 
   readonly getDocumentOptions = (): Readonly<CreateEditorWorkbookOptions> => ({
@@ -162,11 +140,12 @@ export class EditorSessionStore implements EditorSession {
         document: this.#snapshot.document
       };
     }
-    const result = this.operations.execute(
+    const result = executeNativeCommand(
       this.#snapshot.document,
       command,
       this.#documentOptions,
-      (sheet) => Boolean(this.#tableViews[sheet.name]?.enabled) && !hasEditorVerticalMerges(sheet)
+      (sheet) => Boolean(this.#tableViews[sheet.name]?.enabled) && !hasEditorVerticalMerges(sheet),
+      this.backend
     );
     if (result.ok && result.source !== this.#snapshot.source) {
       this.#publish({ document: result.document, mode: "visual" });
@@ -174,12 +153,11 @@ export class EditorSessionStore implements EditorSession {
     return result;
   }
 
-  format(layout: CelloSourceLayout, experimentalFormatter?: (source: string, layout: CelloSourceLayout) => string | undefined): EditorCommandResult {
+  format(layout: CelloSourceLayout): EditorCommandResult {
     const document = this.#snapshot.document;
-    const result = this.operations.format(document,layout,this.#documentOptions,experimentalFormatter);
-    if (!result.ok) {
-      return result;
-    }
+    const source = this.backend.tryFormat(document.source, layout);
+    if (source === undefined) return { ok: false, reason: "unsupported-source-region", message: "The native engine could not format this source.", document };
+    const result: EditorCommandResult = { ok: true, source, document: source === document.source ? document : this.#createDocument(source, true) };
     this.#documentOptions.sourceLayout = layout;
     if (result.source === this.#snapshot.source) {
       this.#replaceSnapshot(this.#makeSnapshot(this.#snapshot.document, this.#snapshot.revision, this.#snapshot.activeSheetName, layout));
@@ -193,19 +171,7 @@ export class EditorSessionStore implements EditorSession {
   redo(mode: EditorSessionMode): boolean { return this.#travel(mode, true); }
 
   #travel(mode: EditorSessionMode, forward: boolean): boolean {
-    let source: string | undefined;
-    if (this.#rustHistory) {
-      source = this.#rustHistory.travel(this.#snapshot.source, mode, forward);
-    } else {
-      const history = this.#histories[mode];
-      source = forward ? history.future[0] : history.past.at(-1);
-      if (source !== undefined) {
-        const current = this.#snapshot.source;
-        history.past = forward ? [...history.past, current].slice(-this.#historyLimit) : history.past.slice(0, -1);
-        history.future = forward ? history.future.slice(1) : [current, ...history.future].slice(0, this.#historyLimit);
-        this.#sourceHistoryGroup = undefined;
-      }
-    }
+    const source = this.#rustHistory.travel(this.#snapshot.source, mode, forward);
     if (source === undefined) return false;
     const document = this.#createDocument(source, mode === "visual");
     this.#tableViews = reconcileTableViews(document, this.#tableViews);
@@ -245,41 +211,16 @@ export class EditorSessionStore implements EditorSession {
   #publish(options: PublishOptions): void {
     const previousSource = this.#snapshot.source;
     if (options.mode === "external") {
-      this.#rustHistory?.clear();
-      this.#clearHistory("source");
-      this.#clearHistory("visual");
+      this.#rustHistory.clear();
       this.#tableViews = createInitialTableViews(options.document);
     } else {
       this.#tableViews = reconcileTableViews(options.document, this.#tableViews);
-      if(this.#rustHistory){
-        if(!this.#rustHistory.record(previousSource,options.document.source,options.mode,options.recording,options.historyGroup)){
-          throw new Error("Rust history rejected a published edit");
-        }
-      } else {
-        const history = this.#histories[options.mode];
-        const merge =
-          options.mode === "source" &&
-          options.recording === "merge" &&
-          options.historyGroup !== undefined &&
-          options.historyGroup === this.#sourceHistoryGroup &&
-          history.past.length > 0;
-        if (!merge) {
-          history.past = [...history.past, previousSource].slice(-this.#historyLimit);
-        }
-        history.future = [];
-        this.#clearHistory(options.mode === "source" ? "visual" : "source");
-        this.#sourceHistoryGroup = options.mode === "source" ? options.historyGroup : undefined;
+      if (!this.#rustHistory.record(previousSource, options.document.source, options.mode, options.recording, options.historyGroup)) {
+        throw new Error("Rust history rejected a published edit");
       }
     }
     const activeSheetName = resolveActiveSheetName(options.document, this.#snapshot.activeSheetName);
     this.#replaceSnapshot(this.#makeSnapshot(options.document, this.#snapshot.revision + 1, activeSheetName, this.#documentOptions.sourceLayout ?? "compact"));
-  }
-
-  #clearHistory(mode: EditorSessionMode): void {
-    this.#histories[mode] = { past: [], future: [] };
-    if (mode === "source") {
-      this.#sourceHistoryGroup = undefined;
-    }
   }
 
   #makeSnapshot(document: EditorDocument, revision: number, activeSheetName: string, sourceLayout: CelloSourceLayout): EditorSessionSnapshot {
@@ -298,8 +239,7 @@ export class EditorSessionStore implements EditorSession {
   }
 
   #historyState(mode: EditorSessionMode): EditorSessionHistoryState {
-    const depths=this.#rustHistory?.depth(mode);
-    if(!depths)return historyState(this.#histories[mode]);
+    const depths=this.#rustHistory.depth(mode);
     return {...depths,canUndo:depths.undoDepth>0,canRedo:depths.redoDepth>0};
   }
 
@@ -319,10 +259,6 @@ export class EditorSessionStore implements EditorSession {
 function documentSheets(document: EditorDocument) {
   return document.summary?.sheets ?? document.workbook.sheets;
 }
-function hasUnresolvedExternalSources(document: EditorDocument): boolean {
-  return !document.summary && document.sourceMap.sheets.some(sheet => sheet.externalSources.length > 0);
-}
-
 function createInitialTableViews(document: EditorDocument): Record<string, SheetTableViewState> {
   return Object.fromEntries(documentSheets(document).map((sheet) => [sheet.name, getInitialSheetTableViewState(sheet.views)]));
 }
@@ -348,15 +284,6 @@ function tableViewStatesEqual(left: SheetTableViewState | undefined, right: Shee
     left.columns.length === right.columns.length &&
     left.columns.every((rule, index) => rule.filter === right.columns[index]?.filter && rule.sort === right.columns[index]?.sort)
   );
-}
-
-function historyState(history: History): EditorSessionHistoryState {
-  return {
-    canUndo: history.past.length > 0,
-    canRedo: history.future.length > 0,
-    undoDepth: history.past.length,
-    redoDepth: history.future.length
-  };
 }
 
 function resolveActiveSheetName(document: EditorDocument, requested: string | undefined): string {

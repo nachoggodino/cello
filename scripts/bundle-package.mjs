@@ -10,7 +10,7 @@ const manifest = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"
 const generated = "core/src/renderer/table-view-engine.generated.js";
 await copyFile(resolve(root, "packages", generated), resolve(outdir, generated));
 const reference = process.argv.includes("--reference");
-const paths = reference ? ["dist/core/src/index.js", "dist/editor-core/src/index.js"] : [
+const paths = reference ? ["dist/core/src/index.js"] : [
   ...Object.values(manifest.exports)
     .map((conditions) => conditions.import)
     .filter(Boolean),

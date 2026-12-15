@@ -7,7 +7,7 @@ import type { CreateEditorSessionOptions } from "./session-model.js";
 export async function createEditorRuntime(bytes: BufferSource) {
   const host = await createWasmHost(bytes);
   return {
-    createEditorSession(options: Omit<CreateEditorSessionOptions, "experimentalBackend">) {
+    createEditorSession(options: CreateEditorSessionOptions) {
       const backend = createRustCommandBackend(host, {
         ...(options.strict === undefined ? {} : { strict: options.strict }),
         ...(options.anonymousSheetName === undefined ? {} : { anonymousSheetName: options.anonymousSheetName }),

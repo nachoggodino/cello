@@ -2,7 +2,7 @@ import type { CelloSourceLayout } from "../../core/src/formatter/source-layout.j
 import type { Diagnostic } from "../../core/src/shared/types.js";
 import type { CalculationInput } from "../../core/src/evaluator/calculation.js";
 import type { EditorDocumentCommand } from "./document-command-model.js";
-import type { ExperimentalCommandBackend, ProjectEditorView, RenderEditorBody } from "./execute-command.js";
+import type { ProjectEditorView, RenderEditorBody } from "./execute-command.js";
 import type { ComputedCellValues, EditorCommandResult, EditorDocument } from "./model.js";
 import type { SheetTableViewState } from "./model.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
@@ -31,8 +31,6 @@ export interface CreateEditorSessionOptions extends CreateEditorWorkbookOptions 
   source: string;
   activeSheetName?: string;
   historyLimit?: number;
-  /** Internal opt-in migration seam; never used by the default engine. */
-  experimentalBackend?: ExperimentalCommandBackend;
 }
 
 export interface EditorSessionSourceOptions {
@@ -73,7 +71,7 @@ export interface EditorSession {
   setSource: (source: string, options?: EditorSessionSourceOptions) => EditorSessionSourceResult;
   replaceExternalSource: (source: string) => EditorSessionSnapshot;
   execute: (command: EditorDocumentCommand, options?: EditorSessionCommandOptions) => EditorCommandResult;
-  format: (layout: CelloSourceLayout, experimentalFormatter?: (source: string, layout: CelloSourceLayout) => string | undefined) => EditorCommandResult;
+  format: (layout: CelloSourceLayout) => EditorCommandResult;
   undo: (mode: EditorSessionMode) => boolean;
   redo: (mode: EditorSessionMode) => boolean;
   setActiveSheetName: (sheetName: string) => boolean;

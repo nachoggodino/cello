@@ -8,7 +8,7 @@ import type { CreateEditorSessionOptions } from "../packages/editor-core/src/ses
 const disposers: Array<()=>void>=[];
 afterEach(()=>{for(const dispose of disposers.splice(0).reverse())dispose();});
 
-export function createTestSession(options:Omit<CreateEditorSessionOptions,"experimentalBackend">,decorate:(backend:RustCommandBackend)=>RustCommandBackend=backend=>backend){
+export function createTestSession(options:CreateEditorSessionOptions,decorate:(backend:RustCommandBackend)=>RustCommandBackend=backend=>backend){
   const backend=createRustCommandBackend(host,{
     ...(options.strict === undefined ? {} : { strict: options.strict }),
     ...(options.anonymousSheetName === undefined ? {} : { anonymousSheetName: options.anonymousSheetName }),
