@@ -66,7 +66,7 @@ export function createPlaygroundSession(backend: RustCommandBackend, initialStat
           ...(retained.materializeWorkbook
             ? {
                 materializeWorkbook: () => {
-                  const workbook = retained.materializeWorkbook!();
+                  const workbook = retained.materializeWorkbook();
                   window.dispatchEvent(new Event("cello:rust-visual-projection"));
                   return workbook;
                 }
@@ -105,7 +105,9 @@ export function createPlaygroundSession(backend: RustCommandBackend, initialStat
         if (history) window.dispatchEvent(new Event("cello:rust-history"));
         return history;
       },
-      dispose: () => backend.dispose(),
+      dispose: () => {
+        backend.dispose();
+      },
       onAccepted: () => {
         window.dispatchEvent(new Event("cello:rust-command"));
       }

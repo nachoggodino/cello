@@ -19,13 +19,11 @@ const { createNativeViewEngine, viewCell, TABLE_VIEW_ENGINE_WASM } = await impor
 const standalone = await createNativeViewEngine(TABLE_VIEW_ENGINE_WASM);
 const projectTableView = standalone.project;
 const rows = (source) =>
-  host
-    .parseDocument(source)
-    .workbook.sheets[0].rows.map((r, rowIndex) => ({
-      rowIndex,
-      header: r.kind === "header",
-      cells: r.cells.map((c) => viewCell(c.value, typeof c.value === "string" ? c.value : ""))
-    }));
+  host.parseDocument(source).workbook.sheets[0].rows.map((r, rowIndex) => ({
+    rowIndex,
+    header: r.kind === "header",
+    cells: r.cells.map((c) => viewCell(c.value, typeof c.value === "string" ? c.value : ""))
+  }));
 const source =
   "@sheet S\n@header | City | Count |\n@view Alphabetic | @sort asc | |\n| Item 10 | 4 |\n| Item 2 | 5 |\n| Ávila | 6 |\n| avila | 7 |\n| Åland | 8 |\n| 2 | 9 |\n| TRUE | 10 |\n| | 11 |\n| 😀 | 12 |\n| prototype | 13 |\n@header | City | Count |\n| Zoo | 14 |\n| a | 15 |";
 const host = await makeRetainedHost(bytes);

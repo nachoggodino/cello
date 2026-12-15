@@ -7,7 +7,7 @@ describe("parse (unit-focused edge cases)", () => {
     const document = parseDocument(source);
     expect(document.source).toBe(source);
     const cells = document.workbook.sheets[0]?.rows[1]?.cells;
-    expect(cells?.map(cell => cell.value)).toEqual(['😀\t\n\u0000"\\é', -0, 1e-300, 1e300]);
+    expect(cells?.map((cell) => cell.value)).toEqual(['😀\t\n\u0000"\\é', -0, 1e-300, 1e300]);
     expect(Object.is(cells?.[1]?.value, -0)).toBe(true);
   });
 
@@ -15,7 +15,7 @@ describe("parse (unit-focused edge cases)", () => {
     const source = "@sheet Data [csv]\n-> data.csv";
     const options = { readExternalSource: () => 'name,count\nAda,42\n"Smith, Jane",7', externalLimits: { maxRows: 10 } };
     expect(parse(source, options)).toEqual(parseDocument(source, options).workbook);
-    expect(parse(source, options).sheets[0]?.rows[2]?.cells.map(cell => cell.value)).toEqual(["Smith, Jane", 7]);
+    expect(parse(source, options).sheets[0]?.rows[2]?.cells.map((cell) => cell.value)).toEqual(["Smith, Jane", 7]);
     expect(parse(source, { ...options, externalLimits: { maxRows: 1 } }).diagnostics).toEqual(
       parseDocument(source, { ...options, externalLimits: { maxRows: 1 } }).workbook.diagnostics
     );
