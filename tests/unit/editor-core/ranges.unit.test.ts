@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { createTestSession } from "../../native-editor.js";
 import {
-  applyWorkbookPatch,
   clearRange,
   clearRangeAll,
   copyRangeAsTsv,
-  createEditorDocument,
   getCellRangeSize,
   isAddressInRange,
   normalizeCellRange,
@@ -77,12 +76,8 @@ describe("editor core ranges", () => {
   });
 
   it("pastes cell source modifiers and preserves unrelated source text", () => {
-    const source = "// lead\n@sheet Report\n| A | B |\n\n// keep\n| C | D |";
-    const document = createEditorDocument(source);
-    const workbook = pasteMatrixAt(document.workbook, { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, [["X[bold]", "Y"]]);
-    const result = applyWorkbookPatch(document, workbook);
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("// lead\n@sheet Report\n| X[bold] | Y |\n\n// keep\n| C | D |");
+    const source = "// lead\n@sheet Report\n|A|B|\n\n// keep\n| C | D |";
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "paste-matrix", start: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, matrix: [["X[bold]", "Y"]] })).toMatchObject({ ok: true, source: "// lead\n@sheet Report\n|X[bold]|Y|\n\n// keep\n| C | D |" });
   });
 });

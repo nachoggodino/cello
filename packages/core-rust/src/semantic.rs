@@ -1326,7 +1326,7 @@ impl<'a> Workbook<'a> {
         // document while the user is typing its JSON or delimited source.
         // A duplicate saved-view declaration is ignored by both the semantic
         // parser and source map; existing diagnostics are checked after edits.
-        self.diagnostics.iter().any(|d|!matches!(d.code,"skipped-non-row-line"|"foreign-format-error"|"external-source-error")&&!(d.code=="invalid-view-directive"&&d.message.starts_with("Duplicate @view name: ")))
+        self.diagnostics.iter().any(|d|!matches!(d.code,"skipped-non-row-line"|"foreign-format-error"|"external-source-error"|"invalid-sheet-declaration")&&!(d.code=="invalid-view-directive"&&d.message.starts_with("Duplicate @view name: ")))
     }
 
     /// Existing recoverable diagnostics may move when a command inserts

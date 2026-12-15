@@ -42,6 +42,5 @@ export type {
 } from "./session-model.js";
 export type { PersistedEditorCommand, PersistedEditorCommandErrorCode, PersistedEditorCommandParseResult } from "./persisted-command.js";
 
-export { createEditorDocument } from "./document.js";
 export { EDITOR_COMMAND_SCHEMA_VERSION, createPersistedEditorCommand, parsePersistedEditorCommand } from "./persisted-command.js";
 export type { SheetView, ViewColumnRule, ViewSortDirection } from "../../core/src/index.js";

@@ -4,8 +4,6 @@ export * from "./index.js";
 export * from "./model.js";
 export * from "./options.js";
 export * from "./workbook.js";
-export * from "./document.js";
-export * from "./layout.js";
 export * from "./source.js";
 export * from "./selectors.js";
 export * from "./commands.js";

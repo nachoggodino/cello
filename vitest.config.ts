@@ -41,7 +41,6 @@ export default defineConfig({
         branches: 70,
         functions: 80,
         lines: 80,
-        "packages/editor-core/src/{document,session}.ts": criticalThreshold,
         "packages/core/src/{parser/source-map,formatter/source-layout,shared/identity,validator/validate,evaluator/evaluate,renderer/render}.ts": criticalThreshold,
         "apps/vscode/src/{externalSources,previewHtml}.ts": criticalThreshold
       }

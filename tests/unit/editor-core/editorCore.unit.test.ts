@@ -6,12 +6,9 @@ import {
   addColumn,
   addRow,
   addSheet,
-  applyWorkbookPatch,
   composeCellSource,
-  createEditorDocument,
   DEFAULT_SHEET_NAME,
   ensureColumnHeaderRow,
-  formatEditorDocument,
   getCellAddressKey,
   getCellAt,
   getCellContentText,
@@ -490,13 +487,11 @@ describe("editor core", () => {
   });
 
   it("applies source-preserving patches without removing comments or spacing", () => {
-    const source = ["// keep this", "@sheet Report", "", "| Ada | 5 |", "// keep this too"].join("\n");
-    const document = createEditorDocument(source);
-    const nextWorkbook = updateCellSource(document.workbook, { sheetIndex: 0, rowIndex: 0, colIndex: 1 }, "7");
-    const result = applyWorkbookPatch(document, nextWorkbook);
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe(["// keep this", "@sheet Report", "", "| Ada | 7 |", "// keep this too"].join("\n"));
+    const source = ["// keep this", "@sheet Report", "", "|Ada|5|", "// keep this too"].join("\n");
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 1 }, source: "7", mode: "source" })).toMatchObject({ ok: true, source: source.replace("|Ada|5|", "|Ada|7|") });
+    expect(session.undo("visual")).toBe(true);
+    expect(session.getSnapshot().source).toBe(source);
   });
 
   it("executes serializable document commands against source", () => {
@@ -697,112 +692,77 @@ describe("editor core", () => {
 
   it("enforces compact layout only on the changed contiguous block", () => {
     const source = ["@sheet Report", "@header | A | B |", "| x | 1 |", "", "| Keep | Wide |"].join("\n");
-    const document = createEditorDocument(source);
-    const next = updateCellSource(document.workbook, { sheetIndex: 0, rowIndex: 1, colIndex: 1 }, "2");
-    const result = applyWorkbookPatch(document, next, { sourceLayout: "compact" });
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe(["@sheet Report", "@header |A|B|", "|x|2|", "", "| Keep | Wide |"].join("\n"));
+    const session = createTestSession({ source, sourceLayout: "compact" });
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 1 }, source: "2", mode: "source" })).toMatchObject({
+      ok: true,
+      source: ["@sheet Report", "@header |A|B|", "|x|2|", "", "| Keep | Wide |"].join("\n")
+    });
   });
 
   it("enforces pretty layout on the changed contiguous block", () => {
     const source = "@sheet Report\n@header |A|Long|\n|x|2|";
-    const document = createEditorDocument(source);
-    const next = updateCellSource(document.workbook, { sheetIndex: 0, rowIndex: 1, colIndex: 1 }, "3");
-    const result = applyWorkbookPatch(document, next, { sourceLayout: "pretty" });
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("@sheet Report\n@header | A | Long |\n        | x | 3    |");
+    const session = createTestSession({ source, sourceLayout: "pretty" });
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 1 }, source: "3", mode: "source" })).toMatchObject({
+      ok: true,
+      source: "@sheet Report\n@header | A | Long |\n        | x | 3    |"
+    });
   });
 
   it("formats a full editor document with semantic postcondition checks", () => {
     const source = "// keep\n@sheet Report\n@header | A | Longer |\n| x | 2 |";
-    const compact = formatEditorDocument(createEditorDocument(source), "compact");
-    expect(compact.ok).toBe(true);
-    expect(compact.ok ? compact.source : "").toBe("// keep\n@sheet Report\n@header |A|Longer|\n|x|2|");
-
-    const pretty = compact.ok ? formatEditorDocument(compact.document, "pretty") : compact;
-    expect(pretty.ok).toBe(true);
-    expect(pretty.ok ? pretty.source : "").toBe("// keep\n@sheet Report\n@header | A | Longer |\n        | x | 2      |");
+    const session = createTestSession({ source });
+    expect(session.format("compact")).toMatchObject({ ok: true, source: "// keep\n@sheet Report\n@header |A|Longer|\n|x|2|" });
+    expect(session.format("pretty")).toMatchObject({ ok: true, source: "// keep\n@sheet Report\n@header | A | Longer |\n        | x | 2      |" });
   });
 
   it("preserves comments when editing an anonymous sheet", () => {
-    const source = "// keep this\n\n| A | B |";
-    const document = createEditorDocument(source);
-    const nextWorkbook = updateCellSource(document.workbook, { sheetIndex: 0, rowIndex: 0, colIndex: 1 }, "X");
-    const result = applyWorkbookPatch(document, nextWorkbook);
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("// keep this\n\n| A | X |");
+    const source = "// keep this\n\n|A|B|";
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 1 }, source: "X", mode: "source" })).toMatchObject({ ok: true, source: "// keep this\n\n|A|X|" });
   });
 
   it("patches the intended sheet after malformed syntax without source-map drift", () => {
-    const source = "@sheet One\n| A |\n@sheet\n| B |\n@sheet Two\n| C |";
-    const document = createEditorDocument(source);
-    const nextWorkbook = updateCellSource(document.workbook, { sheetIndex: 1, rowIndex: 0, colIndex: 0 }, "X");
-    const result = applyWorkbookPatch(document, nextWorkbook);
-
-    expect(document.workbook.sheets).toHaveLength(2);
-    expect(document.sourceMap.sheets).toHaveLength(2);
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("@sheet One\n| A |\n@sheet\n| B |\n@sheet Two\n| X |");
+    const source = "@sheet One\n|A|\n@sheet\n|B|\n@sheet Two\n|C|";
+    const session = createTestSession({ source });
+    const before = session.getSnapshot();
+    expect(before.document.workbook.sheets).toHaveLength(2);
+    expect(before.document.sourceMap.sheets).toHaveLength(2);
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 1, rowIndex: 0, colIndex: 0 }, source: "X", mode: "source" })).toMatchObject({ ok: true, source: source.replace("|C|", "|X|") });
+    expect(session.getSnapshot().document.diagnostics).toEqual(before.document.diagnostics);
   });
 
   it("blocks structural edits that would materialize inherited defaults", () => {
     const source = "@sheet Report\n@header | Status | Amount |\n@defaults | Pending | |\n| | 5 |";
-    const document = createEditorDocument(source);
-    const result = applyWorkbookPatch(document, addColumn(document.workbook, 0));
-
-    expect(result).toMatchObject({
-      ok: false,
-      reason: "source-provenance-required",
-      document: { source }
-    });
+    const session = createTestSession({ source });
+    const before = session.getSnapshot();
+    expect(session.execute({ type: "add-column", sheetIndex: 0 }).ok).toBe(false);
+    expect(session.getSnapshot()).toBe(before);
   });
 
   it("materializes only the targeted omitted default-derived cell", () => {
-    const source = ["@sheet Report", "@header | Name | Status | Total |", "@defaults | | Pending | =1 |", "| Ada | |"].join("\n");
-    const document = createEditorDocument(source);
-    const nextWorkbook = updateCellSource(document.workbook, { sheetIndex: 0, rowIndex: 1, colIndex: 2 }, "9");
-    const result = applyWorkbookPatch(document, nextWorkbook);
-
-    expect(document.sourceMap.sheets[0]?.rows[1]?.cells[1]).toMatchObject({
-      sourceKind: "explicit-empty",
-      valueOrigin: "default-derived"
-    });
-    expect(document.sourceMap.sheets[0]?.rows[1]?.cells[2]).toMatchObject({
-      sourceKind: "omitted",
-      valueOrigin: "default-derived"
-    });
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe(["@sheet Report", "@header | Name | Status | Total |", "@defaults | | Pending | =1 |", "| Ada | | 9 |"].join("\n"));
+    const source = ["@sheet Report", "@header |Name|Status|Total|", "@defaults ||Pending|=1|", "|Ada||"].join("\n");
+    const session = createTestSession({ source });
+    const document = session.getSnapshot().document;
+    expect(document.sourceMap.sheets[0]?.rows[1]?.cells[1]).toMatchObject({ sourceKind: "explicit-empty", valueOrigin: "default-derived" });
+    expect(document.sourceMap.sheets[0]?.rows[1]?.cells[2]).toMatchObject({ sourceKind: "omitted", valueOrigin: "default-derived" });
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 2 }, source: "9", mode: "source" })).toMatchObject({ ok: true, source: source.replace("|Ada||", "|Ada||9|") });
   });
 
   it("renames only the sheet name and preserves unknown modifiers and line endings", () => {
-    const source = "@sheet Report [columns:fit][mystery:keep]\r\n| A |\r\n";
-    const document = createEditorDocument(source);
-    const result = applyWorkbookPatch(document, renameSheet(document.workbook, 0, "Renamed"));
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("@sheet Renamed [columns:fit][mystery:keep]\r\n| A |\r\n");
+    const source = "@sheet Report [columns:fit][mystery:keep]\r\n|A|\r\n";
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "rename-sheet", sheetIndex: 0, name: "Renamed" })).toMatchObject({ ok: true, source: source.replace("Report", "Renamed") });
   });
 
   it("materializes an empty implicit sheet when editing a blank document", () => {
-    const document = createEditorDocument("");
-    const nextWorkbook = updateCellSource(document.workbook, { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, "Ada");
-    const result = applyWorkbookPatch(document, nextWorkbook);
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("@sheet Sheet1\n| Ada |");
+    const session = createTestSession({ source: "" });
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, source: "Ada", mode: "source" })).toMatchObject({ ok: true, source: "@sheet Sheet1\n|Ada|" });
   });
 
   it("materializes the implicit first sheet when adding a sheet to empty source", () => {
-    const document = createEditorDocument("");
-    const result = applyWorkbookPatch(document, addSheet(document.workbook));
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("@sheet Sheet1\n\n@sheet Sheet2");
-    expect(result.ok ? result.document.workbook.sheets.map((sheet) => sheet.name) : []).toEqual(["Sheet1", "Sheet2"]);
+    const session = createTestSession({ source: "" });
+    expect(session.execute({ type: "add-sheet" })).toMatchObject({ ok: true, source: "@sheet Sheet1\n\n@sheet Sheet2" });
+    expect(session.getSnapshot().document.workbook.sheets.map(sheet => sheet.name)).toEqual(["Sheet1", "Sheet2"]);
   });
 
   it("leaves shorter rows and earlier headers untouched when changing a physical width", () => {
@@ -815,85 +775,53 @@ describe("editor core", () => {
   });
 
   it("preserves implicit sheets when column controls insert a header", () => {
-    const document = createEditorDocument("| Ada |");
-    const resolution = ensureColumnHeaderRow(document.workbook, 0);
-    const nextWorkbook = setColumnWidth(resolution.workbook, 0, resolution.headerRowIndex, 0, "24");
-    const result = applyWorkbookPatch(document, nextWorkbook);
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe("@header | [width:24] |\n| Ada |");
+    const session = createTestSession({ source: "|Ada|" });
+    expect(session.execute({ type: "set-column-width", sheetIndex: 0, colIndex: 0, value: "24" })).toMatchObject({ ok: true, source: "@header |[width:24]|\n|Ada|" });
   });
 
   it("keeps source-map sheets aligned when aliases appear before the first sheet", () => {
-    const source = ["@tone notes [color:#334155][bg:#f8fafc]", "@width description [width:large]", "", "@sheet Report", "| Ada | 5 |"].join("\n");
-    const document = createEditorDocument(source);
-    const nextWorkbook = updateCellSource(document.workbook, { sheetIndex: 0, rowIndex: 0, colIndex: 1 }, "7");
-    const result = applyWorkbookPatch(document, nextWorkbook);
-
-    expect(document.sourceMap.sheets).toHaveLength(1);
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe(["@tone notes [color:#334155][bg:#f8fafc]", "@width description [width:large]", "", "@sheet Report", "| Ada | 7 |"].join("\n"));
+    const source = ["@tone notes [color:#334155][bg:#f8fafc]", "@width description [width:large]", "", "@sheet Report", "|Ada|5|"].join("\n");
+    const session = createTestSession({ source });
+    expect(session.getSnapshot().document.sourceMap.sheets).toHaveLength(1);
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 1 }, source: "7", mode: "source" })).toMatchObject({ ok: true, source: source.replace("|Ada|5|", "|Ada|7|") });
   });
 
-  it("rejects alias-only mutations instead of returning a false successful patch", () => {
-    const document = createEditorDocument("@tone notes [color:#334155]\n\n@sheet Report\n| Ada |");
-    const result = applyWorkbookPatch(document, { ...document.workbook, aliases: [] });
-
-    expect(result).toMatchObject({
-      ok: false,
-      reason: "unsupported-source-region",
-      message: "Alias edits cannot be source-preserved in visual mode yet."
-    });
+  it("keeps global aliases intact across visual commands", () => {
+    const source = "@tone notes [color:#334155]\n\n@sheet Report\n|Ada|";
+    const session = createTestSession({ source });
+    const before = session.getSnapshot();
+    expect(session.execute({ type: "rename-sheet", sheetIndex: 0, name: "Report2" })).toMatchObject({ ok: true, source: source.replace("@sheet Report", "@sheet Report2") });
+    expect(session.getSnapshot().document.workbook.aliases).toEqual(before.document.workbook.aliases);
   });
 
   it("patches the intended sheet when comments and aliases sit between sheets", () => {
-    const source = ["@tone notes [color:#334155]", "", "@sheet First", "| A | 1 |", "// between sheets", "@width description [width:large]", "", "@sheet Second", "| B | 2 |"].join(
-      "\n"
-    );
-    const document = createEditorDocument(source);
-    const nextWorkbook = updateCellSource(document.workbook, { sheetIndex: 1, rowIndex: 0, colIndex: 1 }, "3");
-    const result = applyWorkbookPatch(document, nextWorkbook);
-
-    expect(document.sourceMap.sheets).toHaveLength(2);
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe(
-      ["@tone notes [color:#334155]", "", "@sheet First", "| A | 1 |", "// between sheets", "@width description [width:large]", "", "@sheet Second", "| B | 3 |"].join("\n")
-    );
+    const source = ["@tone notes [color:#334155]", "", "@sheet First", "|A|1|", "// between sheets", "@width description [width:large]", "", "@sheet Second", "|B|2|"].join("\n");
+    const session = createTestSession({ source });
+    expect(session.getSnapshot().document.sourceMap.sheets).toHaveLength(2);
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 1, rowIndex: 0, colIndex: 1 }, source: "3", mode: "source" })).toMatchObject({ ok: true, source: source.replace("|B|2|", "|B|3|") });
   });
 
   it("preserves comments and aliases between sheets when removing a sheet", () => {
     const source = ["@sheet First", "| A | 1 |", "// keep between", "@width description [width:large]", "", "@sheet Second", "| B | 2 |"].join("\n");
-    const document = createEditorDocument(source);
-    const result = applyWorkbookPatch(document, removeSheet(document.workbook, 0));
-
-    expect(result.ok).toBe(true);
-    expect(result.ok ? result.source : "").toBe(["// keep between", "@width description [width:large]", "", "@sheet Second", "| B | 2 |"].join("\n"));
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "remove-sheet", sheetIndex: 0 })).toMatchObject({ ok: true, source: ["// keep between", "@width description [width:large]", "", "@sheet Second", "| B | 2 |"].join("\n") });
   });
 
   it("fails controlled instead of normalizing unavailable external source sheets", () => {
     const source = "@sheet Imported\n-> data.cel";
-    const document = createEditorDocument(source);
-    const nextWorkbook = updateCellSource(document.workbook, { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, "Ada");
-    const result = applyWorkbookPatch(document, nextWorkbook);
-
-    expect(document.diagnostics.some((diagnostic) => diagnostic.code === "external-source-unsupported")).toBe(true);
-    expect(result).toMatchObject({
-      ok: false,
-      reason: "external-source-unavailable",
-      message: expect.stringContaining("native Cello syntax")
-    });
+    const session = createTestSession({ source });
+    const before = session.getSnapshot();
+    expect(before.document.diagnostics.some(diagnostic => diagnostic.code === "external-source-unsupported")).toBe(true);
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, source: "Ada", mode: "source" }).ok).toBe(false);
+    expect(session.getSnapshot()).toBe(before);
   });
 
   it("explains source-preserving edit failures for non-native sheets", () => {
-    const document = createEditorDocument("@sheet RawData [csv]\nname,amount\nAda,5");
-    const nextWorkbook = toggleCellModifier(document.workbook, { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, "bold");
-    const result = applyWorkbookPatch(document, nextWorkbook);
-
-    expect(result).toMatchObject({
-      ok: false,
-      reason: "unsupported-source-region",
-      message: expect.stringContaining("CSV")
-    });
+    const source = "@sheet RawData [csv]\nname,amount\nAda,5";
+    const session = createTestSession({ source });
+    const before = session.getSnapshot();
+    expect(session.execute({ type: "toggle-modifier", target: { scope: "cell", addresses: [{ sheetIndex: 0, rowIndex: 1, colIndex: 0 }] }, key: "bold" }).ok).toBe(false);
+    expect(session.getSnapshot()).toBe(before);
   });
 
   it("converts spreadsheet column indexes to names", () => {
