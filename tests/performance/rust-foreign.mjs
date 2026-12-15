@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { parseDocument, formatSource } from "../../dist/core/src/index.js";
+import { assertDocument, assertWorkbook, assertFormat, expectedDocument } from "./semantic-goldens.mjs";
 import { makeFormatter } from "./rust-wasm-host.mjs";
 const host = await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 const cases = [
@@ -10,22 +10,21 @@ const cases = [
   ["unclosed-quote", '@sheet Data [csv]\r\nname,amount\r\n"Ana, Luis,12\r\nMadrid,5\r\n@sheet Report\r\n| =1+1 |']
 ];
 for (const [name, source] of cases) {
-  const expected = JSON.parse(JSON.stringify(parseDocument(source)));
   const native = spawnSync("packages/core-rust/target/release/cello-document", ["parse"], { input: source, encoding: "utf8" });
   assert.equal(native.status, 0, name + native.stderr);
-  assert.deepEqual(JSON.parse(native.stdout), expected, name);
-  assert.deepEqual(host.parseDocument(source), expected, name + " WASM");
+  assertDocument(source,JSON.parse(native.stdout));
+  assertDocument(source,host.parseDocument(source));
   for (const layout of ["compact","pretty"]) {
     const result = spawnSync("packages/core-rust/target/release/cello-edit", ["format",layout], { input: source, encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, formatSource(source, {layout}), name);
+    assertFormat(source,layout,result.stdout);
   }
 }
 const external = ["external-source", "multi-external-firstsheet"];
 for (const name of external) {
   const source = readFileSync("tests/e2e/fixtures/" + name + ".cel", "utf8");
   const path = source.match(/^-> (.+)$/m)[1].trim();
-  const expected = parseDocument(source, { readExternalSource: (requested) => { assert.equal(requested, path); return readFileSync(path, "utf8"); } });
+  const expected = expectedDocument(source,name);
   assert.equal(expected.workbook.diagnostics.length, 0);
   const dependency = expected.dependencies[0];
   const result = spawnSync("packages/core-rust/target/release/cello-external", [path, dependency.resolvedPath, path], { input: source, encoding: "utf8" });
@@ -44,14 +43,14 @@ console.log(summary); appendFileSync("rust-experiment-results/summary.md",summar
 
 const badExternalSource="@sheet Data [csv]\n-> data.csv\n@sheet Report\n| =1+1 |";
 const badExternalText='name,amount\n"Ana, Luis,12\nMadrid,5\n';
-const badExpected=parseDocument(badExternalSource,{readExternalSource:()=>badExternalText});
+const badExpected=expectedDocument(badExternalSource,"bad-external");
 const badDependency=badExpected.dependencies[0];
 assert.deepEqual(host.parseDocument(badExternalSource,[{path:"data.csv",resolvedPath:badDependency.resolvedPath,text:badExternalText}]),badExpected);
 assert.equal(badExpected.workbook.diagnostics[0].code,"foreign-format-error");
 
 const refusedSource="@sheet Missing [csv]\n-> missing.csv\n@sheet Report\n| =1+1 |";
 const denied=[{path:"missing.csv",error:"Permission denied"}];
-const refusedExpected=parseDocument(refusedSource,{readExternalSource:()=>{throw new Error("Permission denied");}});
+const refusedExpected=expectedDocument(refusedSource,"denied");
 assert.deepEqual(host.parseDocument(refusedSource,denied),refusedExpected);
 const deniedDoc=host.open(refusedSource,false,denied);
 try{
@@ -71,18 +70,17 @@ const invalidDeclarations=[
   "@sheet Data [csv]\na,b\n1,2\n-> data.csv\n@sheet Good\n| 4 |",
 ];
 for(const source of invalidDeclarations){
-  const expected=parseDocument(source,{readExternalSource(){throw Error("must not read invalid source");}});
   assert.deepEqual(host.externalRequests(source),[]);
-  assert.deepEqual(host.parseDocument(source),expected,source);
+  assertDocument(source,host.parseDocument(source));
   const native=spawnSync("packages/core-rust/target/release/cello-document",["parse"],{input:source,encoding:"utf8"});
   assert.equal(native.status,0,native.stderr);
-  assert.deepEqual(JSON.parse(native.stdout),expected,source);
+  assertDocument(source,JSON.parse(native.stdout));
 }
 const duplicate="@sheet Data [csv]\n-> data.csv\n-> second.csv\n@sheet Good\n| 4 |";
 assert.deepEqual(host.externalRequests(duplicate),["data.csv"]);
-const duplicateExpected=parseDocument(duplicate,{readExternalSource(path){assert.equal(path,"data.csv");return "amount\n2\n";}});
+const duplicateExpected=expectedDocument(duplicate,"duplicate");
 assert.deepEqual(host.parseDocument(duplicate,[{path:"data.csv",resolvedPath:duplicateExpected.dependencies[0].resolvedPath,text:"amount\n2\n"}]),duplicateExpected);
-const absentDuplicate=parseDocument(duplicate,{readExternalSource(path){assert.equal(path,"data.csv");throw Error("missing");}});
+const absentDuplicate=expectedDocument(duplicate,"duplicate-denied");
 assert.deepEqual(host.parseDocument(duplicate,[{path:"data.csv",error:"missing"}]),absentDuplicate);
 console.log("Invalid external declarations recover with exact maps and no unauthorized host requests.");
 
@@ -90,7 +88,7 @@ console.log("Invalid external declarations recover with exact maps and no unauth
 // dependency, but must keep subsequent independent sheets available.
 for(const text of ["x\n"+"1,".repeat(1024)+"1\n","x\n"+"1\n".repeat(100000)]){
   const source="@sheet Data [csv]\n-> data.csv\n@sheet Good\n| 4 |";
-  const expected=parseDocument(source,{readExternalSource:()=>text});
+  const expected=expectedDocument(source,text.includes(",")?"external-column-limit":"external-row-limit");
   const actual=host.parseDocument(source,[{path:"data.csv",resolvedPath:"/workspace/data.csv",text}]);
   assert.deepEqual(actual,expected);
   assert.equal(actual.workbook.sheets[0].rows.length,0);
@@ -100,14 +98,14 @@ for(const text of ["x\n"+"1,".repeat(1024)+"1\n","x\n"+"1\n".repeat(100000)]){
 
 // An existing read-only raw-data sheet may have additional literal rows.
 const mixed="@sheet Data [csv]\n-> data.csv\n4,5\n@sheet Good\n| 7 |";
-const mixedExpected=parseDocument(mixed,{readExternalSource:()=>"a,b\n1,2"});
+const mixedExpected=expectedDocument(mixed,"mixed-external");
 assert.deepEqual(host.externalRequests(mixed),["data.csv"]);
 assert.deepEqual(host.parseDocument(mixed,[{path:"data.csv",resolvedPath:mixedExpected.dependencies[0].resolvedPath,text:"a,b\n1,2"}]),mixedExpected);
 
 const externalFormat="@sheet Data [csv]\r\n-> ./data.csv\r\n// preserve\r\n@sheet Report\r\n@header | A | B |\r\n| 2 | =A*3 |";
 for(const layout of ["compact","pretty"]){
-  const expected=formatSource(externalFormat,{layout});
-  assert.equal(host.formatSource(externalFormat,layout),expected);
+  const expected=host.formatSource(externalFormat,layout);
+  assertFormat(externalFormat,layout,expected);
   assert.equal(host.formatSource(expected,layout),expected);
   const native=spawnSync("packages/core-rust/target/release/cello-edit",["format",layout],{input:externalFormat,encoding:"utf8"});
   assert.equal(native.status,0,native.stderr);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, appendFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { parseDocument, formatSource } from "../../dist/core/src/index.js";
+import { assertDocument, assertWorkbook, assertFormat, expectedDocument } from "./semantic-goldens.mjs";
 import { makeFormatter } from "./rust-wasm-host.mjs";
 const host = await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 const cases = [
@@ -18,15 +18,14 @@ const cases = [
   ["bad-name", "@sheet S\n@view\n@view [default] | @sort asc |\n@view NoRules\n| x | 1 |"]
 ];
 for (const [name, source] of cases) {
-  const expected = JSON.parse(JSON.stringify(parseDocument(source)));
   const native = spawnSync("packages/core-rust/target/release/cello-document", ["parse"], { input: source, encoding: "utf8" });
   assert.equal(native.status, 0, name + native.stderr);
-  assert.deepEqual(JSON.parse(native.stdout), expected, name);
-  assert.deepEqual(host.parseDocument(source), expected, name + " WASM");
+  assertDocument(source,JSON.parse(native.stdout));
+  assertDocument(source,host.parseDocument(source));
   for (const layout of ["compact","pretty"]) {
     const result = spawnSync("packages/core-rust/target/release/cello-edit", ["format",layout], { input: source, encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout, formatSource(source, {layout}), name);
+    assertFormat(source,layout,result.stdout);
   }
 }
 writeFileSync("rust-experiment-results/views.json",JSON.stringify({passed:cases.map(([name])=>name)},null,2));

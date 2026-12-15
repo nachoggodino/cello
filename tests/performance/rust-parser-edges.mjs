@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { parseDocument } from "../../dist/core/src/index.js";
+import { assertDocument, assertWorkbook, assertFormat, expectedDocument } from "./semantic-goldens.mjs";
 import { makeFormatter } from "./rust-wasm-host.mjs";
 const host=await makeFormatter(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 const sources=[
@@ -38,11 +38,10 @@ const sources=[
   "@sheet S\n@header | A | B |\n@defaults | =1[width:3ch] | |\n| | =2[height:3][italic] |"
 ];
 for(const source of sources){
-  const expected=JSON.parse(JSON.stringify(parseDocument(source)));
   const result=spawnSync("packages/core-rust/target/release/cello-document",["parse"],{input:source,encoding:"utf8"});
   assert.equal(result.status,0,result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout),expected,source);
-  assert.deepEqual(host.parseDocument(source),expected,source);
+  assertDocument(source,JSON.parse(result.stdout));
+  assertDocument(source,host.parseDocument(source));
 }
 console.log("Unicode identity, radix inference, declaration recovery and sheet-format selection passed.");
 
@@ -51,7 +50,7 @@ console.log("Incomplete rows and wrong-scope formula modifiers recover without l
 
 const customPolicy={anonymousSheetName:"Custom",externalLimits:{maxRows:2}};
 const customSource='| 1 |\n@sheet Data [json]\n[{"id":1},{"id":2}]';
-assert.deepEqual(host.parseDocument(customSource,[],customPolicy),parseDocument(customSource,customPolicy));
+assertDocument(customSource,host.parseDocument(customSource,[],customPolicy),"custom-policy");
 const custom=host.open("| 1 |",true,[],customPolicy);
 try{
   assert.equal(custom.summary().sheets[0].name,"Custom");

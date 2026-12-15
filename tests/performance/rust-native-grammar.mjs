@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, writeFileSync, appendFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { resolve, join } from "node:path";
-import { parseDocument, formatSource } from "../../dist/core/src/index.js";
+import { assertDocument, assertWorkbook, assertFormat, expectedDocument } from "./semantic-goldens.mjs";
 import { makeFormatter } from "./rust-wasm-host.mjs";
 
 const document = resolve("packages/core-rust/target/release/cello-document");
@@ -19,13 +19,12 @@ const passed = [];
 function compare(name, source) {
   const result = spawnSync(document, ["parse"], { input: source, encoding: "utf8", maxBuffer: 128 * 1024 * 1024 });
   assert.equal(result.status, 0, name + ": " + result.stderr);
-  const expected = JSON.parse(JSON.stringify(parseDocument(source)));
-  assert.deepEqual(JSON.parse(result.stdout), expected, name);
-  assert.deepEqual(host.parseDocument(source), expected, name + " WASM");
+  assertDocument(source,JSON.parse(result.stdout));
+  assertDocument(source,host.parseDocument(source));
   for (const layout of ["compact", "pretty"]) {
     const formatted = spawnSync(edit, ["format", layout], { input: source, encoding: "utf8", maxBuffer: 128 * 1024 * 1024 });
     assert.equal(formatted.status, 0, formatted.stderr);
-    assert.equal(formatted.stdout, formatSource(source, { layout }), name + " " + layout);
+    assertFormat(source,layout,formatted.stdout);
   }
   passed.push(name);
 }
