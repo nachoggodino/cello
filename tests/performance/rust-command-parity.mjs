@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createEditorSession } from "../../dist/editor-core/src/index.js";
+import { createNativeTestSession } from "./native-editor.mjs";
 import { parse } from "../../dist/core/src/index.js";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 for(const layout of ["compact","pretty"]){
   const source="@sheet S\r\n@header | A | B |\r\n| 1 | 2 |\r\n// preserve\r\n| 3 | 4 |";
-  const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+  const editor=createNativeTestSession({source,sourceLayout:layout}),rs=host.open(source);
   const commands=[
     [{type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:0},source:"",mode:"content"},()=>rs.edit(rs.revision,0,1,0,"",layout)],
     [{type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:0},source:"7",mode:"content"},()=>rs.edit(rs.revision,0,1,0,"7",layout)],
@@ -16,14 +16,14 @@ for(const layout of ["compact","pretty"]){
   ];
   try{
     for(const [command,run] of commands){
-      const expected=ts.execute(command);
+      const expected=editor.execute(command);
       assert.equal(expected.ok,true,expected.message);
       assert.equal(run(),true,JSON.stringify(command));
       assert.equal(rs.source(),expected.source,JSON.stringify(command));
     }
-    for(let i=0;i<commands.length;i++){assert.equal(rs.undo(rs.revision),ts.undo("visual"));assert.equal(rs.source(),ts.getSnapshot().source);}
+    for(let i=0;i<commands.length;i++){assert.equal(rs.undo(rs.revision),editor.undo("visual"));assert.equal(rs.source(),editor.getSnapshot().source);}
     assert.equal(rs.source(),source);
-  }finally{rs.close();}
+  }finally{editor.dispose();rs.close();}
 }
 for(const layout of ["compact","pretty"]){
   for(const source of [
@@ -31,11 +31,11 @@ for(const layout of ["compact","pretty"]){
     "@sheet S\n@view Existing | @sort asc |\n// preserve\n@header | A | B |\n| 1 | 2 |",
     "@header | A | B |\n| 1 | 2 |"
   ]){
-    const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+    const editor=createNativeTestSession({source,sourceLayout:layout}),rs=host.open(source);
     try{
       const columns=[{filter:"a|b @sort",sort:"asc"},{filter:"line\nbreak"},{}];
       const command={type:"save-view",sheetIndex:0,name:"  My view  ",columns};
-      const expected=ts.execute(command);
+      const expected=editor.execute(command);
       assert.equal(expected.ok,true,expected.message);
       assert.equal(rs.saveView(rs.revision,0,command.name,columns,layout),true,source);
       assert.equal(rs.source(),expected.source);
@@ -45,16 +45,16 @@ for(const layout of ["compact","pretty"]){
       assert.equal(rs.saveView(revision,0,"Invalid",[{sort:"asc"},{sort:"desc"}],layout),false);
       assert.equal(rs.revision,revision);
       assert.equal(rs.source(),expected.source);
-      assert.equal(rs.undo(revision),ts.undo("visual"));
+      assert.equal(rs.undo(revision),editor.undo("visual"));
       assert.equal(rs.source(),source);
-      assert.equal(rs.redo(rs.revision),ts.redo("visual"));
+      assert.equal(rs.redo(rs.revision),editor.redo("visual"));
       assert.equal(rs.source(),expected.source);
-    }finally{rs.close();}
+    }finally{editor.dispose();rs.close();}
   }
 }
 for(const layout of ["compact","pretty"]){
   const source="@sheet S\r\n@header | A[bold] | B |\r\n[italic] | 2 | =A*3 |\r\n// preserve\r\n@header | Price | Total[tone:info] |\r\n| 4 | =Price*2 |";
-  const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+  const editor=createNativeTestSession({source,sourceLayout:layout}),rs=host.open(source);
   try{
     for(const [command,run] of [
       [{type:"add-column",sheetIndex:0,afterColIndex:0},()=>rs.insertColumn(rs.revision,0,0,layout)],
@@ -63,20 +63,20 @@ for(const layout of ["compact","pretty"]){
       [{type:"set-sheet-columns",sheetIndex:0,mode:"normal"},()=>rs.setSheetLayout(rs.revision,0,"columns",false)],
       [{type:"set-sheet-rows",sheetIndex:0,mode:"wrap"},()=>rs.setSheetLayout(rs.revision,0,"rows",false)]
     ]){
-      const expected=ts.execute(command);
+      const expected=editor.execute(command);
       assert.equal(expected.ok,true,expected.message);
       assert.equal(run(),true,JSON.stringify(command));
       assert.equal(rs.source(),expected.source,JSON.stringify(command));
       assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(parse(expected.source))));
     }
-    for(let i=0;i<5;i++){assert.equal(rs.undo(rs.revision),ts.undo("visual"));assert.equal(rs.source(),ts.getSnapshot().source);}
-  }finally{rs.close();}
+    for(let i=0;i<5;i++){assert.equal(rs.undo(rs.revision),editor.undo("visual"));assert.equal(rs.source(),editor.getSnapshot().source);}
+  }finally{editor.dispose();rs.close();}
 }
 console.log("Scalar edits, structural edits with formulas and styles, sheet layout and saved-view parity passed.");
 
 for(const layout of ["compact","pretty"]){
   const source="@sheet S [rows:ellipsis]\r\n@header | A | B |\r\n| 2[italic] | =A*3 |\r\n// preserve\r\n[bold] | 4 | 5 |";
-  const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+  const editor=createNativeTestSession({source,sourceLayout:layout}),rs=host.open(source);
   const a={sheetIndex:0,rowIndex:1,colIndex:0},b={sheetIndex:0,rowIndex:1,colIndex:1},d={sheetIndex:0,rowIndex:2,colIndex:0};
   const addresses=(...items)=>items.map(a=>({sheet:a.sheetIndex,row:a.rowIndex,col:a.colIndex}));
   const target=(scope,...addresses)=>({scope,addresses});
@@ -93,7 +93,7 @@ for(const layout of ["compact","pretty"]){
       [{type:"clear-range",range:{sheetIndex:0,startRow:1,endRow:1,startCol:0,endCol:1},includeModifiers:false},()=>run(addresses(a,b),false,"clear")]
     ];
     for(const [command,execute] of cases){
-      const expected=ts.execute(command);
+      const expected=editor.execute(command);
       assert.equal(expected.ok,true,expected.message);
       assert.equal(execute(),true,JSON.stringify(command));
       assert.equal(rs.source(),expected.source,JSON.stringify(command));
@@ -102,8 +102,8 @@ for(const layout of ["compact","pretty"]){
     const before=rs.source(),revision=rs.revision;
     assert.equal(run([...addresses(a),{sheet:0,row:99,col:0}],false,"toggle","bold"),false);
     assert.equal(rs.source(),before);assert.equal(rs.revision,revision);
-    for(let i=0;i<cases.length;i++){assert.equal(rs.undo(rs.revision),ts.undo("visual"));assert.equal(rs.source(),ts.getSnapshot().source);}
-  }finally{rs.close();}
+    for(let i=0;i<cases.length;i++){assert.equal(rs.undo(rs.revision),editor.undo("visual"));assert.equal(rs.source(),editor.getSnapshot().source);}
+  }finally{editor.dispose();rs.close();}
 }
 console.log("Atomic cell and row modifier commands and style-preserving clear parity passed.");
 
@@ -113,7 +113,7 @@ for(const layout of ["compact","pretty"]){
     "@sheet S\n// preserve\n| 2 | =1+1 |\n| 4 | 5 |",
     "@sheet S"
   ]){
-    const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+    const editor=createNativeTestSession({source,sourceLayout:layout}),rs=host.open(source);
     const target={scope:"column",sheetIndex:0,colIndexes:[0]};
     const run=(op,key="",value="")=>rs.editHeader(rs.revision,0,[0],op,key,value,layout);
     try{
@@ -126,7 +126,7 @@ for(const layout of ["compact","pretty"]){
         [{type:"set-column-width",sheetIndex:0,colIndex:0,value:"short"},()=>run("width","","short")]
       ];
       for(const [command,execute] of cases){
-        const expected=ts.execute(command);
+        const expected=editor.execute(command);
         assert.equal(expected.ok,true,expected.message);
         assert.equal(execute(),true,JSON.stringify(command));
         assert.equal(rs.source(),expected.source,source+" "+JSON.stringify(command));
@@ -135,15 +135,15 @@ for(const layout of ["compact","pretty"]){
       const before=rs.source(),rev=rs.revision;
       assert.equal(rs.editHeader(rev,0,[0,100],"toggle","bold","",layout),false);
       assert.equal(rs.source(),before);assert.equal(rs.revision,rev);
-      for(let i=0;i<cases.length;i++){assert.equal(rs.undo(rs.revision),ts.undo("visual"));assert.equal(rs.source(),ts.getSnapshot().source);}
-    }finally{rs.close();}
+      for(let i=0;i<cases.length;i++){assert.equal(rs.undo(rs.revision),editor.undo("visual"));assert.equal(rs.source(),editor.getSnapshot().source);}
+    }finally{editor.dispose();rs.close();}
   }
 }
 console.log("Native header creation, naming and column modifier parity passed.");
 
 for(const layout of ["compact","pretty"]){
   const source="@sheet S\r\n@header | A | B | C |\r\n| 1 | 2[bold] | 3 |\r\n// preserve\r\n| 4 | 5 | 6 |\r\n| 7 | 8 | =A*2 |";
-  const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+  const editor=createNativeTestSession({source,sourceLayout:layout}),rs=host.open(source);
   const a=(r,c)=>({sheetIndex:0,rowIndex:r,colIndex:c});
   const run=(r,c,source,mode="raw")=>rs.editCell(rs.revision,0,r,c,source,mode,layout);
   try{
@@ -155,7 +155,7 @@ for(const layout of ["compact","pretty"]){
       [{type:"update-cell",address:a(1,1),source:"2",mode:"source"},()=>run(1,1,"2","source")]
     ];
     for(const [command,execute] of cases){
-      const expected=ts.execute(command);
+      const expected=editor.execute(command);
       assert.equal(expected.ok,true,expected.message);
       assert.equal(execute(),true,JSON.stringify(command));
       assert.equal(rs.source(),expected.source,JSON.stringify(command));
@@ -163,26 +163,26 @@ for(const layout of ["compact","pretty"]){
     }
     const before=rs.source(),rev=rs.revision;
     assert.equal(run(1,0,"<"),false);assert.equal(rs.revision,rev);assert.equal(rs.source(),before);
-    for(let i=0;i<cases.length;i++){assert.equal(rs.undo(rs.revision),ts.undo("visual"));assert.equal(rs.source(),ts.getSnapshot().source);}
-  }finally{rs.close();}
+    for(let i=0;i<cases.length;i++){assert.equal(rs.undo(rs.revision),editor.undo("visual"));assert.equal(rs.source(),editor.getSnapshot().source);}
+  }finally{editor.dispose();rs.close();}
 }
 console.log("Merge and unmerge commands share canonical parser geometry.");
 
 for(const layout of ["compact","pretty"]){
   const source="@sheet S\r\n@header | A | B | C |\r\n| 1 | 2 | 3 |\r\n// preserve\r\n| 4 | 5 | =A*2 |";
-  const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+  const editor=createNativeTestSession({source,sourceLayout:layout}),rs=host.open(source);
   try{
     const cases=[[1,"Pending"],[2,"=A*3[bold]"],[1,"Queued"],[1,""],[2,""]];
     for(const [colIndex,source] of cases){
       const command={type:"update-default",sheetIndex:0,colIndex,source};
-      const expected=ts.execute(command);
+      const expected=editor.execute(command);
       assert.equal(expected.ok,true,expected.message);
       assert.equal(rs.editDefault(rs.revision,0,colIndex,source,layout),true,JSON.stringify(command));
       assert.equal(rs.source(),expected.source,JSON.stringify(command));
       assert.deepEqual(rs.workbook(),JSON.parse(JSON.stringify(parse(expected.source))));
     }
-    for(let i=0;i<cases.length;i++){assert.equal(rs.undo(rs.revision),ts.undo("visual"));assert.equal(rs.source(),ts.getSnapshot().source);}
-  }finally{rs.close();}
+    for(let i=0;i<cases.length;i++){assert.equal(rs.undo(rs.revision),editor.undo("visual"));assert.equal(rs.source(),editor.getSnapshot().source);}
+  }finally{editor.dispose();rs.close();}
   const inherited="@sheet S\n@header | A | B |\n@defaults | | Pending |\n| 1 | |";
   const blocked=host.open(inherited);
   try{
@@ -196,10 +196,10 @@ for(const source of [
   "@sheet Data [csv]\r\nname,amount\r\nAna,2\r\n// preserve\r\nLuis,3\r\n@sheet Local\r\n| 7 |",
   "@sheet Data [markdown]\n| name | amount |\n| --- | --- |\n| Ana | 2 |\n// preserve\n| Luis | 3 |\n@sheet Local\n| 7 |"
 ]){
-  const ts=createEditorSession({source}),rs=host.open(source);
+  const editor=createNativeTestSession({source}),rs=host.open(source);
   try{
     for(const [row,col,value] of [[0,0,"person"],[1,0,"=1+2"],[2,1,"42"]]){
-      const expected=ts.execute({type:"update-cell",address:{sheetIndex:0,rowIndex:row,colIndex:col},source:value,mode:"content"});
+      const expected=editor.execute({type:"update-cell",address:{sheetIndex:0,rowIndex:row,colIndex:col},source:value,mode:"content"});
       assert.equal(expected.ok,true,expected.message);
       assert.equal(rs.editCell(rs.revision,0,row,col,value,"content"),true);
       assert.deepEqual(rs.workbook().sheets.map(s=>s.rows.map(r=>r.cells.map(c=>c.raw))),parse(expected.source).sheets.map(s=>s.rows.map(r=>r.cells.map(c=>c.raw))));
@@ -210,17 +210,17 @@ for(const source of [
     assert.equal(rs.revision,rev);assert.equal(rs.source(),before);
     assert.equal(rs.batch(rev,[{sheet:0,row:1,col:0,replacement:"X"},{sheet:0,row:2,col:1,replacement:"8"}],"compact",true),true);
     assert.equal(rs.undo(rs.revision),true);assert.equal(rs.source(),before);
-  }finally{rs.close();}
+  }finally{editor.dispose();rs.close();}
 }
 console.log("Native literal delimited and Markdown edits preserve comments, geometry, atomicity and history.");
 
 {
   const source='@sheet Data [json]\r\n[{"name":"Ana","amount":2,"flag":true},\r\n// preserve\r\n{"name":"Luis","amount":1.234567890123456789,"flag":false,"extra":"unprojected"}]\r\n@sheet Local\r\n| 7 |';
-  const rs=host.open(source),ts=createEditorSession({source});
+  const rs=host.open(source),editor=createNativeTestSession({source});
   try{
     const cases=[[1,0,'A "quoted" name'],[1,1,"3e2"],[1,2,"false"],[2,0,""]];
     for(const [row,col,value] of cases){
-      const expected=ts.execute({type:"update-cell",address:{sheetIndex:0,rowIndex:row,colIndex:col},source:value,mode:"content"});
+      const expected=editor.execute({type:"update-cell",address:{sheetIndex:0,rowIndex:row,colIndex:col},source:value,mode:"content"});
       assert.equal(expected.ok,true,expected.message);
       assert.equal(rs.editCell(rs.revision,0,row,col,value,"content"),true);
       assert.equal(rs.source(),expected.source);
@@ -233,7 +233,7 @@ console.log("Native literal delimited and Markdown edits preserve comments, geom
     assert.equal(rs.source(),before);assert.equal(rs.revision,rev);
     assert.equal(rs.batch(rev,[{sheet:0,row:1,col:0,replacement:"x"},{sheet:0,row:2,col:2,replacement:"true"}],"compact",true),true);
     assert.equal(rs.undo(rs.revision),true);assert.equal(rs.source(),before);
-  }finally{rs.close();}
+  }finally{editor.dispose();rs.close();}
   const missing=host.open('@sheet Data [json]\n[{"name":"A","value":2},{"name":"B"}]');
   try{assert.equal(missing.editCell(0,0,2,1,"3","content"),false);assert.equal(missing.revision,0);}
   finally{missing.close();}
@@ -242,11 +242,11 @@ console.log("Native JSON scalar edits preserve exact unedited tokens, comments, 
 
 for(const layout of ["compact","pretty"]){
   for(const source of ["","// keep","@sheet S","@sheet S\r\n@header | A | B |\r\n| 1 |\r\n// preserve\r\n| 2 | 3 |\r\n@sheet T\r\n| 7 |"]){
-    const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+    const editor=createNativeTestSession({source,sourceLayout:layout}),rs=host.open(source);
     try{
       const matrix=[["8","=1+2[bold]"],["X","Y"]];
       const start={sheetIndex:0,rowIndex:2,colIndex:2};
-      const expected=ts.execute({type:"paste-matrix",start,matrix});
+      const expected=editor.execute({type:"paste-matrix",start,matrix});
       assert.equal(expected.ok,true,expected.message);
       const edits=matrix.flatMap((row,r)=>row.map((replacement,c)=>({sheet:0,row:start.rowIndex+r,col:start.colIndex+c,replacement})));
       assert.equal(rs.batch(0,edits,layout,true),true,source);
@@ -256,37 +256,37 @@ for(const layout of ["compact","pretty"]){
       assert.equal(rs.source(),source);
       assert.equal(rs.redo(rs.revision),true);
       assert.equal(rs.source(),expected.source);
-    }finally{rs.close();}
+    }finally{editor.dispose();rs.close();}
   }
   const header="@sheet S\n@header | A[bold] | B |\n| 2 | =A*3 |";
-  const ts=createEditorSession({source:header,sourceLayout:layout}),rs=host.open(header);
+  const editor=createNativeTestSession({source:header,sourceLayout:layout}),rs=host.open(header);
   try{
     const command={type:"update-cell",address:{sheetIndex:0,rowIndex:0,colIndex:0},source:"Amount",mode:"content"};
-    const expected=ts.execute(command);
+    const expected=editor.execute(command);
     assert.equal(expected.ok,true,expected.message);
     assert.equal(rs.editCell(0,0,0,0,"Amount","content",layout),true);
     assert.deepEqual(rs.workbook(),parse(expected.source));
     assert.equal(rs.source(),expected.source);
-  }finally{rs.close();}
+  }finally{editor.dispose();rs.close();}
 }
 console.log("Native row growth, empty-document materialization and header token commands preserve source and history.");
 
 for(const layout of ["compact","pretty"]){
   const source="@sheet S\r\n@view All [default] | @where X | @sort desc |\r\n@header | A | B | C |\r\n| X | < |\r\n// preserve\r\n| ^ | 2 | 3 |\r\n@sheet T\r\n| 7 |";
-  const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
-  ts.setSheetTableViewState("S",{enabled:false,columns:[]});
+  const editor=createNativeTestSession({source,sourceLayout:layout}),rs=host.open(source);
+  editor.setSheetTableViewState("S",{enabled:false,columns:[]});
   try{
     for(const [command,run] of [
       [{type:"add-column",sheetIndex:0,afterColIndex:0},()=>rs.insertColumn(rs.revision,0,0,layout)],
       [{type:"add-row",sheetIndex:0,afterRowIndex:1},()=>rs.insertRow(rs.revision,0,1,layout)]
     ]){
-      const expected=ts.execute(command);
+      const expected=editor.execute(command);
       assert.equal(expected.ok,true,expected.message);
       assert.equal(run(),true,JSON.stringify(command));
       assert.equal(rs.source(),expected.source);
       assert.deepEqual(rs.workbook(),parse(expected.source));
     }
-  }finally{rs.close();}
+  }finally{editor.dispose();rs.close();}
   const inherited=host.open("@sheet S\n@header | A | B |\n@defaults | Pending | |\n| | 2 |");
   try{assert.equal(inherited.insertColumn(0,0,0,layout),false);assert.equal(inherited.revision,0);}
   finally{inherited.close();}
@@ -334,40 +334,40 @@ console.log("Sheet insertion/removal handles empty documents, foreign sheets, CR
  const dir=mkdtempSync(resolve(".rust-verified-scalar-"));
  try {
    const bundle=join(dir,"adapter.mjs");
-   await build({stdin:{contents:'export {createRustCommandBackend} from "./packages/editor-core/src/rust-backend.ts";',resolveDir:process.cwd()},bundle:true,format:"esm",platform:"node",outfile:bundle});
-   const {createRustCommandBackend}=await import(pathToFileURL(bundle).href);
+   await build({stdin:{contents:'export {createRustCommandBackend} from "./packages/editor-core/src/rust-backend.ts"; export {createNativeSession} from "./packages/editor-core/src/native-session.ts";',resolveDir:process.cwd()},bundle:true,format:"esm",platform:"node",outfile:bundle});
+   const {createRustCommandBackend,createNativeSession}=await import(pathToFileURL(bundle).href);
    for(const layout of ["compact","pretty"]){
      const source="@sheet S\r\n@header | A | B |\r\n| 1 | 2 |\r\n// preserve\r\n| 3 | 4 |";
-     const ts=createEditorSession({source,sourceLayout:layout});
+     const editor=createNativeTestSession({source,sourceLayout:layout});
      const backend=createRustCommandBackend(host);
      let verified=0, complex=0;
-     const rs=createEditorSession({source,sourceLayout:layout,experimentalBackend:{
+     const rs=createNativeSession({source,sourceLayout:layout},{
        ...backend,
        tryVerifiedScalar(...args){const result=backend.tryVerifiedScalar(...args);if(result)verified++;return result;},
        tryCommand(...args){complex++;return backend.tryCommand(...args);}
-     }});
+     });
      try{
        for(const mode of ["source","raw","content"]){
          const command={type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:0},source:mode==="source"?"9":mode==="raw"?"😀":"",mode};
-         const expected=ts.execute(command),actual=rs.execute(command);
+         const expected=editor.execute(command),actual=rs.execute(command);
          assert.equal(expected.ok,true);assert.equal(actual.ok,true);
          assert.equal(actual.source,expected.source);
          for(const field of ["source","workbook","sourceMap","diagnostics"])assert.deepEqual(actual.document[field],expected.document[field],field);
        }
        assert.equal(verified,3);assert.equal(complex,0);
        const formula={type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:1},source:"=A*2[bold]",mode:"content"};
-       assert.equal(rs.execute(formula).source,ts.execute(formula).source);
+       assert.equal(rs.execute(formula).source,editor.execute(formula).source);
        assert.equal(verified,3);assert.equal(complex,1);
-       for(let i=0;i<4;i++){assert.equal(rs.undo("visual"),ts.undo("visual"));assert.equal(rs.getSnapshot().source,ts.getSnapshot().source);}
-     }finally{backend.dispose();}
+       for(let i=0;i<4;i++){assert.equal(rs.undo("visual"),editor.undo("visual"));assert.equal(rs.getSnapshot().source,editor.getSnapshot().source);}
+     }finally{editor.dispose();backend.dispose();}
    }
    // Source-only warnings must not silently route normal editing to the old planner.
    for(const layout of ["compact","pretty"]){
      const source="@sheet S\r\n@header | A | B |\r\n| 2 | 3 |\r\n@unknown preserve-this\r\n@sheet T\r\n| keep |";
      const backend=createRustCommandBackend(host);
      let accepted=0;
-     const retained=createEditorSession({source,sourceLayout:layout,experimentalBackend:{...backend,onAccepted(){accepted++;}}});
-     const reference=createEditorSession({source,sourceLayout:layout});
+     const retained=createNativeSession({source,sourceLayout:layout},{...backend,onAccepted(){accepted++;}});
+     const reference=createNativeTestSession({source,sourceLayout:layout});
      try{
        const cases=[
          {type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:1},source:"=A*4[bold]",mode:"content"},
@@ -384,7 +384,7 @@ console.log("Sheet insertion/removal handles empty documents, foreign sheets, CR
          assert.ok(actual.source.includes("@unknown preserve-this"));
        }
        assert.equal(accepted,cases.length);
-     }finally{backend.dispose();}
+     }finally{reference.dispose();backend.dispose();}
    }
    // Visual reads of one sheet must not serialize the inactive sheet or source map.
    const reads=[],snapshots=[];
@@ -398,12 +398,13 @@ console.log("Sheet insertion/removal handles empty documents, foreign sheets, CR
    }};
    const source="@sheet First\n@header | A | B |\n|1|2|\n@sheet Second\n@header | X | Y |\n|3|4|";
    const backend=createRustCommandBackend(instrumented);
-   const retained=createEditorSession({source,experimentalBackend:backend});
+   const retained=createNativeSession({source},backend);
    try{
      const old=retained.getSnapshot().document;
      assert.deepEqual(old.workbook.sheets.map(s=>s.name),["First","Second"]);
      assert.deepEqual(reads,[]);
-     const reference=createEditorSession({source}).getSnapshot().document.workbook;
+     const oracle=createNativeTestSession({source});
+     const reference=oracle.getSnapshot().document.workbook;
      assert.deepEqual(old.workbook.sheets[0],reference.sheets[0]);
      assert.deepEqual(reads.map(a=>a[0]),[0]);
      retained.setSource(source.replace("|3|4|","|5|6|"));
@@ -411,6 +412,7 @@ console.log("Sheet insertion/removal handles empty documents, foreign sheets, CR
      assert.deepEqual(reads.map(a=>a[0]),[0,1]);
      assert.equal(retained.getSnapshot().document.workbook.sheets[1].rows[1].cells[0].raw,"5");
      assert.deepEqual(snapshots,[]);
+     oracle.dispose();
    }finally{backend.dispose();}
    // The actual session uses the verified native structural planner. Reading
    // a source map to compare an oracle would be an unnecessary full snapshot.
@@ -419,8 +421,8 @@ console.log("Sheet insertion/removal handles empty documents, foreign sheets, CR
      const source="@sheet S\n@header | A | B |\n| 2 | =A*3 |\n// preserve\n| 3 | 4 |";
      let accepted=0;
      const backend=createRustCommandBackend(instrumented);
-     const retained=createEditorSession({source,sourceLayout:layout,experimentalBackend:{...backend,onAccepted(){accepted++;}}});
-     const reference=createEditorSession({source,sourceLayout:layout});
+     const retained=createNativeSession({source,sourceLayout:layout},{...backend,onAccepted(){accepted++;}});
+     const reference=createNativeTestSession({source,sourceLayout:layout});
      try{
        const cases=[
          {type:"update-cell",address:{sheetIndex:0,rowIndex:1,colIndex:1},source:"=A*4[bold]",mode:"content"},
@@ -470,18 +472,18 @@ console.log("Sheet insertion/removal handles empty documents, foreign sheets, CR
        assert.equal(retained.getSnapshot().source,batchSource);
        assert.equal(retained.redo("visual"),true);
        assert.equal(retained.getSnapshot().source,actual.source);
-     }finally{backend.dispose();}
+     }finally{reference.dispose();backend.dispose();}
    }
  }finally{rmSync(dir,{recursive:true,force:true});}
- console.log("Verified native scalar and structural dispatch bypasses the TypeScript reducer for accepted commands.");
+ console.log("Verified public session and direct native ABI dispatch; scalar delta and lazy projection contracts.");
 
 for(const layout of ["compact","pretty"]){
   const source='@sheet Sales\n@header | Week[0d] | Amount |\n@defaults | | 5 |\n| 1 | |\n@sheet Broken [json]\n[{"name":"A"}]XY';
-  const rs=host.open(source),ts=createEditorSession({source,sourceLayout:layout});
+  const rs=host.open(source),editor=createNativeTestSession({source,sourceLayout:layout});
   try{
     const before=rs.workbook().sheets[1];
     const command={type:"update-cell",address:{sheetIndex:0,rowIndex:0,colIndex:0},source:"Visual edit",mode:"source"};
-    const expected=ts.execute(command);
+    const expected=editor.execute(command);
     assert.equal(expected.ok,true,expected.message);
     assert.equal(rs.editCell(0,0,0,0,"Visual edit","source",layout),true);
     assert.equal(rs.source(),expected.source);
@@ -490,6 +492,6 @@ for(const layout of ["compact","pretty"]){
     const revision=rs.revision;
     assert.equal(rs.editCell(revision,1,0,0,"changed","content",layout),false);
     assert.equal(rs.revision,revision);
-  }finally{rs.close();}
+  }finally{editor.dispose();rs.close();}
 }
 console.log("An incomplete foreign sheet does not prevent verified edits in unrelated native sheets.");

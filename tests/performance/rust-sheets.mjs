@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createEditorSession } from "../../dist/editor-core/src/index.js";
+import { createNativeTestSession } from "./native-editor.mjs";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 for(const layout of ["compact","pretty"]){
@@ -31,15 +31,15 @@ for(const layout of ["compact","pretty"]){
       [{type:"set-sheet-columns",sheetIndex:0,mode:"fit"},rs=>rs.setSheetLayout(0,0,"columns",true,layout)],
       [{type:"add-sheet"},rs=>rs.appendSheet(0,layout)]
     ]){
-      const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+      const editor=createNativeTestSession({source,sourceLayout:layout}),rs=host.open(source);
       try{
-        const expected=ts.execute(command);
+        const expected=editor.execute(command);
         assert.equal(expected.ok,true,expected.message);
         assert.equal(apply(rs),true,JSON.stringify(command));
         assert.equal(rs.source(),expected.source,source+" "+JSON.stringify(command));
         assert.equal(rs.undo(rs.revision),true);
         assert.equal(rs.source(),source);
-      }finally{rs.close();}
+      }finally{editor.dispose();rs.close();}
     }
   }
 }

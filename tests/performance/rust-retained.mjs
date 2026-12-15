@@ -4,7 +4,7 @@ import { gzipSync } from "node:zlib";
 import { build } from "esbuild";
 import { chromium } from "@playwright/test";
 import { parseDocument } from "../../dist/core/src/index.js";
-import { createEditorSession } from "../../dist/editor-core/src/index.js";
+import { createNativeTestSession } from "./native-editor.mjs";
 import { createNativeWorkbook, PERFORMANCE_SCENARIOS } from "./fixtures.mjs";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 
@@ -29,8 +29,11 @@ for (const fixture of fixtures) {
     assert.equal(session.edit(0, 0, 1, 0, "^"), false);
     assert.equal(session.revision, 0);
     assert.equal(session.source(), fixture.source);
-    const ts = createEditorSession({ source: fixture.source, sourceLayout: "compact" });
-    const result = ts.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, source: "101", mode: "content" });
+    const editor = createNativeTestSession({ source: fixture.source, sourceLayout: "compact" });
+    let result;
+    try {
+      result = editor.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, source: "101", mode: "content" });
+    } finally { editor.dispose(); }
     assert.equal(result.ok, true, result.message);
     assert.equal(session.edit(0, 0, 1, 0, "101"), true);
     assert.equal(session.revision, 1);
@@ -42,13 +45,13 @@ for (const fixture of fixtures) {
   assert.throws(() => session.source());
 }
 
-const bundled = await build({ entryPoints: ["packages/core/src/parser/parse.ts"], bundle: true, format: "iife", globalName: "CelloCore", platform: "browser", write: false, minify: true });
+const bundled = await build({ entryPoints: ["packages/core/src/parser/parse.editor"], bundle: true, format: "iife", globalName: "CelloCore", platform: "browser", write: false, minify: true });
 const browser = await chromium.launch({ headless: true });
 let result;
 try {
   const page = await browser.newPage();
   await page.addScriptTag({ content: bundled.outputFiles[0].text });
-  const hostBundle = await build({ entryPoints: ["packages/core/src/wasm/host.ts"], bundle: true, format: "iife", globalName: "CelloWasmHost", platform: "browser", write: false, minify: true });
+  const hostBundle = await build({ entryPoints: ["packages/core/src/wasm/host.editor"], bundle: true, format: "iife", globalName: "CelloWasmHost", platform: "browser", write: false, minify: true });
   await page.addScriptTag({ content: hostBundle.outputFiles[0].text });
   result = await page.evaluate(async ({ wasm, fixtures, projectionCode }) => {
     const projection = new Function("return (" + projectionCode + ");")();

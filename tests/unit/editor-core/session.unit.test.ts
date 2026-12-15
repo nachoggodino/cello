@@ -378,3 +378,10 @@ describe("editor session", () => {
     });
   });
 });
+
+
+describe("native history initialization", () => {
+  it("fails closed when the native history cannot be created", () => {
+    expect(() => createEditorSession({source:"@sheet S\n|1|"},backend=>({...backend,createHistory:()=>undefined}))).toThrow("Native history unavailable.");
+  });
+});
