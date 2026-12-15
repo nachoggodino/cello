@@ -28,23 +28,6 @@ jobs:
       - run: npm run docs:check
       - run: npm ci
       - run: rustup target add wasm32-unknown-unknown
-      # Temporary formatting capture for the migration branch. The working tree
-      # must still be clean; the capture does not waive the format gate.
-      - name: Capture canonical formatting
-        run: |
-          npm run lint -- --fix || true
-          npm run format
-          npm run format
-          node --input-type=module -e '
-            import {execFileSync} from "node:child_process";
-            import {readFileSync} from "node:fs";
-            const files=execFileSync("git",["diff","--name-only","-z"],{encoding:"utf8"}).split("\0").filter(Boolean);
-            for(const path of files){
-              const value=readFileSync(path,"utf8");
-              for(let i=0;i<value.length;i+=4000)console.log("CELLO_FORMAT "+JSON.stringify([path,i,value.slice(i,i+4000)]));
-            }
-            console.log("CELLO_FORMAT_COUNT "+files.length);
-          '
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
@@ -112,8 +95,6 @@ jobs:
       - run: npm ci
       - run: rustup target add wasm32-unknown-unknown
       - run: npm run perf:check
-      - run: node tests/performance/profile-external.mjs
-        if: always()
 
   extension-host:
     name: VS Code extension host
