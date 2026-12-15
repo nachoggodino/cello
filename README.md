@@ -28,10 +28,11 @@ Requirements:
 
 - Node.js 24 or newer.
 
-For local development in this repository:
+For local development in this repository, install Rust stable and its WASM target:
 
 ```bash
-npm install
+rustup target add wasm32-unknown-unknown
+npm ci
 npm run build
 npm test
 ```
@@ -220,11 +221,10 @@ npm run playground:build
 
 Repository layout:
 
-- `packages/core/src/parser/` parses workbooks into ASTs.
-- `packages/core/src/evaluator/` computes formulas.
-- `packages/core/src/formatter/` pretty-prints native Cello pipe tables.
-- `packages/core/src/validator/` reports parse/evaluation diagnostics.
-- `packages/core/src/renderer/` creates self-contained HTML.
+- `packages/core-rust/src/` owns parsing, source maps, formatting, editing, history, views, formula translation, diagnostics and HTML body rendering.
+- `packages/core/src/wasm/` manages native handles and transports typed projections.
+- `packages/core/src/evaluator/` integrates HyperFormula, the sole formula evaluator.
+- `packages/core/src/renderer/` wraps native HTML and manages DOM interactions.
 - `packages/cli/src/` exposes the command-line interface.
 - `packages/editor-core/src/` exposes source-preserving editor commands, sessions, and selectors.
 - `packages/editor-react/src/` exposes React source, preview, and visual editor components, an optional workbench, and their stylesheet.
@@ -232,7 +232,9 @@ Repository layout:
 - `packages/write-cel-code-skill/` contains the packaged Cello authoring skill.
 - `apps/playground/` contains the web playground and current visual editor.
 - `apps/vscode/` contains the VS Code extension.
-- `tests/` covers unit, integration, and fixture behavior.
+- `tests/` covers unit, integration, browser, distribution and historical golden fixtures. Cargo tests cover native contracts.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the canonical engine and host boundaries.
 
 ## Versioning
 

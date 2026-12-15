@@ -18,5 +18,10 @@ licenses: CodeMirror, Lezer, @uiw/react-codemirror, React, React DOM, Scheduler,
 under the MIT License; and Chevrotain under the Apache License 2.0. Their full
 license texts and copyright notices remain in their respective distributions.
 
+The native module incorporates Rust dependencies resolved by Cargo.lock, including
+self_cell, serde_json, ryu-js and unicode-normalization. Their license texts and
+copyright notices are distributed in cello-rust-licenses.txt alongside the WASM
+module.
+
 This notice is attribution information only. It does not replace or alter the
 license terms that accompany Cello or any third-party component.

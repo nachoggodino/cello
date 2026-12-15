@@ -7,6 +7,8 @@ import { performance } from "node:perf_hooks";
 import { assertDocument, assertWorkbook, assertFormat, expectedDocument } from "./semantic-goldens.mjs";
 import { createNativeWorkbook, createFormulaWorkbook, PERFORMANCE_SCENARIOS } from "./fixtures.mjs";
 
+import { createCelloRuntime } from "../../dist/core/src/runtime.js";
+const runtime = await createCelloRuntime(readFileSync("dist/core/src/cello-core.wasm"));
 const binary = resolve("packages/core-rust/target/release/cello-parse");
 const maxBuffer = 128 * 1024 * 1024;
 // All self-contained fixtures must pass. These two are covered by the
@@ -36,6 +38,8 @@ function run(executable, args, source) {
     }
     assert.equal(result.status, 0, result.stderr);
     assertWorkbook(source, JSON.parse(result.stdout));
+    assertWorkbook(source, runtime.parse(source));
+    assertDocument(source, runtime.parseDocument(source));
     passed.push(name);
   }
   assert.deepEqual(new Set(unsupported.map((item) => item.name)), externalOnly, "host-only fixture list changed; update the external parity tests explicitly");
@@ -54,6 +58,8 @@ function run(executable, args, source) {
       const result = run(binary, ["parse"], source);
       assert.equal(result.status, 0, result.stderr);
       assertWorkbook(source, JSON.parse(result.stdout));
+    assertWorkbook(source, runtime.parse(source));
+    assertDocument(source, runtime.parseDocument(source));
       results.push({ name, cells: shape.rows * shape.columns, rust: measure(binary, ["bench"], source) });
     }
   } finally {

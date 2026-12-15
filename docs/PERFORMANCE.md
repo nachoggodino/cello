@@ -63,7 +63,7 @@ Code host suite rather than a noisy synthetic Electron timer.
   Vite manifest.
 - Large renderer output bytes and expansion relative to source.
 
-The original JavaScript surface ceilings are based on the historical baseline. The existing npm/VSIX ceilings include the packaged WASM asset; no budget is raised by the final migration cleanup.
+The JavaScript surface ceilings are restored to the pre-Rust values. The package ceilings include the shared WASM module: 690,000 bytes for the npm tarball, 2,250,000 bytes unpacked and 860,000 bytes for VSIX. These are explicit increases from the historical TypeScript-only ceilings (240,000, 1,140,000 and 410,000 bytes respectively), not relaxed runtime budgets. No latency ceiling is increased.
 
 | Artifact or surface                             |                  Baseline |
 | ----------------------------------------------- | ------------------------: |
@@ -90,9 +90,7 @@ npm run perf:check
 
 `perf:runtime` and `perf:sizes` expect their production artifacts to exist.
 `perf:check` performs all required builds before both checks. CI runs the combined
-gate on the default branch and the weekly schedule. Pull requests continue to use the
-faster quality, browser, and distribution gates; maintainers can run
-`npm run perf:check` before merging performance-sensitive changes.
+gate on pull requests, the default branch, the weekly schedule and manual runs. All release gates can therefore validate the actual candidate before merging.
 
 When an intentional change exceeds a ceiling:
 

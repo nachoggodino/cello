@@ -102,6 +102,6 @@ Status legend:
 13. Diagnostics and strict mode
 
 - Status: `implemented`
-- Code: `packages/core/src/parser/parse.ts`, `packages/core/src/evaluator/evaluate.ts`, `packages/core/src/renderer/render.ts`
+- Code: `packages/core-rust/src/semantic.rs`, `document.rs`, `formula.rs`, `render.rs`; `packages/core/src/runtime.ts` and `evaluator/engine.ts`
 - Tests: parser/evaluator unit + integration tests
 - Note: parser strict mode throws on `error` diagnostics only; warnings do not throw

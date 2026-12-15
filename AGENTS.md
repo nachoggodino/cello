@@ -1,20 +1,23 @@
 # AGENTS
 
 ## Purpose
-This repository implements `cello`, a TypeScript library and CLI for parsing, evaluating, rendering, and serializing a plain-text spreadsheet format (`.cel`).
+This repository implements `cello`, a Rust semantic engine with a TypeScript API and CLI for parsing, evaluating, rendering, and serializing a plain-text spreadsheet format (`.cel`).
 
 ## Quick orientation
-- `packages/core/src/parser/` handles workbook/sheet/row/cell syntax.
-- `packages/core/src/evaluator/` computes formula cells using `hyperformula`.
-- `packages/core/src/renderer/` generates self-contained HTML output.
-- `packages/core/src/serializer/` converts ASTs back to `.cel` text.
+- `packages/core-rust/src/` is the only semantic engine: parsing, formatting, document commands, history, views and rendering.
+- `packages/core/src/wasm/` owns native transport, allocation and handle lifetimes.
+- `packages/core/src/evaluator/` evaluates native formula projections using `hyperformula`.
+- `packages/core/src/renderer/` provides the HTML shell and DOM controls.
+- Do not recreate semantic rules in a host language.
 - `packages/cli/src/` exposes the CLI commands.
 - `apps/playground/src/` contains the web playground and current visual editor.
 - `apps/vscode/src/` contains the VS Code extension.
 
 ## Build & validation
 Use the project scripts defined in `package.json`:
-- `npm install`
+- `rustup target add wasm32-unknown-unknown`
+- `npm ci`
+- `cargo test --locked --manifest-path packages/core-rust/Cargo.toml`
 - `npm run build`
 - `npm run typecheck`
 - `npm test`

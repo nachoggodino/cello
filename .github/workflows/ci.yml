@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main, experiment/rust-core]
+    branches: [main]
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
@@ -68,7 +68,6 @@ jobs:
 
   extended:
     name: Coverage and production audit
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -81,10 +80,14 @@ jobs:
       - run: npm run coverage
       - run: npm run audit:prod
         if: always()
+      - name: Audit locked Rust dependencies
+        if: always()
+        run: |
+          cargo install cargo-audit --version 0.23.0 --locked
+          cargo audit --file packages/core-rust/Cargo.lock
 
   performance:
     name: Performance and size budgets
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -111,7 +114,6 @@ jobs:
 
   distribution:
     name: Distribution artifacts
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -123,24 +125,8 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown
       - run: xvfb-run -a npm run test:distribution
 
-  browser-smoke:
-    name: Chromium smoke
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: lts/*
-      - run: npm ci
-      - run: rustup target add wasm32-unknown-unknown
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser
-
   browser-release:
     name: Cross-browser release matrix
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

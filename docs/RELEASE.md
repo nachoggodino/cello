@@ -59,6 +59,7 @@ Check the `npm pack --dry-run` file list for:
 
 - `dist/core/src/runtime.js`
 - `dist/core/src/cello-core.wasm`
+- `dist/core/src/cello-rust-licenses.txt`
 - `dist/cli/src/cli.js`
 - `dist/editor-core/src/public.js`
 - `dist/editor-react/src/index.js`
@@ -108,13 +109,12 @@ as the current stable compiler, regenerate the lockfile, and require `tsc --vers
 ## CI Checks
 
 - **Quality gates** runs uncached `npm ci`, documentation/license drift checks, formatting, zero-warning lint, all TypeScript projects, root/extension tests, package build, playground build, and extension compile on pull requests and `main`.
-- **Performance and size budgets** gates normalized latency and attributed npm, browser, playground, renderer, and VSIX size regressions on `main`, schedules, and manual runs.
-- **Coverage and production audit** enforces global and critical-module coverage floors and blocks high-severity production dependency advisories on `main`, schedules, and manual runs.
+- **Performance and size budgets** gates normalized latency and attributed npm, browser, playground, renderer, and VSIX size regressions on pull requests, `main`, schedules, and manual runs.
+- **Coverage and production audit** enforces global and critical-module coverage floors and blocks high-severity npm production dependency advisories and checks the locked Rust dependencies against RustSec on pull requests, `main`, schedules, and manual runs.
 - **Native core contracts and host integration** runs Cargo tests, historical semantic goldens and native CLI/WASM integration and measurements; no TypeScript reference implementation is built.
-- **Chromium smoke** installs Chromium and runs the critical playground/editor flows on pull requests; the cross-browser release matrix covers Chromium on branch builds.
-- **Cross-browser release matrix** runs Chromium, Firefox, and WebKit on `main`, schedules, and manual runs.
+- **Cross-browser release matrix** runs Chromium, Firefox, and WebKit on pull requests, `main`, schedules, and manual runs.
 - **VS Code extension host** runs the real-host activation, formatting, diagnostics, preview, external-refresh, and path-denial smoke suite under Xvfb.
-- **Distribution artifacts** verifies clean npm/browser/CLI consumers and package, deployment-header, VSIX-content, and isolated VSIX-install contracts outside pull requests.
+- **Distribution artifacts** verifies clean npm/browser/CLI consumers and package, deployment-header, VSIX-content, and isolated VSIX-install contracts on every candidate.
 
 No dependency cache is configured until uncached installation has proven stable. These job names are intended to be used directly for branch protection.
 

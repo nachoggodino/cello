@@ -117,7 +117,7 @@
     }
   },
   "sizes": {
-    "response": "fail when a deterministic artifact or attributed entry surface grows by roughly 10%; npm and VSIX explicitly include the shared WASM asset during cutover; temporary editor JS cutover allowance: measured editor-core 90922 B, React static 178246 B (run 49234641091); remove extra allowance after reference paths are retired",
+    "response": "fail when a deterministic artifact or attributed JavaScript entry exceeds its ceiling; npm and VSIX include the canonical WASM asset",
     "metrics": {
       "npm.tarball.bytes": {
         "baseline": 217790,
@@ -145,11 +145,11 @@
       },
       "browser.editorCore.entry.bytes": {
         "baseline": 80639,
-        "maxBytes": 92000
+        "maxBytes": 89000
       },
       "browser.editorCore.static.bytes": {
         "baseline": 80639,
-        "maxBytes": 92000
+        "maxBytes": 89000
       },
       "browser.editorCore.lazy.bytes": {
         "baseline": 0,
@@ -161,7 +161,7 @@
       },
       "browser.editorReact.static.bytes": {
         "baseline": 161751,
-        "maxBytes": 180000
+        "maxBytes": 178000
       },
       "browser.editorReact.lazy.bytes": {
         "baseline": 1209845,

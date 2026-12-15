@@ -39,6 +39,7 @@ function verifyNpmContents({ files, tarballPath }) {
   const required = [
     "dist/core/src/runtime.js",
     "dist/core/src/cello-core.wasm",
+    "dist/core/src/cello-rust-licenses.txt",
     "dist/core/src/node.js",
     "dist/core/src/node.d.ts",
     "dist/core/src/runtime.d.ts",
@@ -153,6 +154,7 @@ function verifyPlaygroundArtifact() {
   run("npm", ["run", "playground:build"], repositoryRoot);
   const distRoot = join(repositoryRoot, "apps/playground/dist");
   assert.ok(existsSync(join(distRoot, ".vite/manifest.json")), "Playground production manifest is missing.");
+  assert.equal(readFileSync(join(distRoot, "cello-rust-licenses.txt"), "utf8"), readFileSync(join(repositoryRoot, "dist/core/src/cello-rust-licenses.txt"), "utf8"));
   const wasm = readFileSync(join(distRoot, "cello-core.wasm"));
   assert.ok(WebAssembly.validate(wasm), "Playground WASM is missing or invalid.");
   assert.deepEqual(wasm, readFileSync(join(repositoryRoot, "dist/core/src/cello-core.wasm")), "Playground and npm must use the same Rust module.");
@@ -192,6 +194,7 @@ async function verifyVsix(vsixPath) {
     "extension/changelog.md",
     "extension/dist/extension.js",
     "extension/dist/cello-core.wasm",
+    "extension/dist/cello-rust-licenses.txt",
     "extension/dist/syntaxes/cel.tmLanguage.json",
     "extension/dist/syntaxes/cel.language-configuration.json",
     "extension/media/icon.png"

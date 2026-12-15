@@ -10,5 +10,6 @@ playwright-report
 native-results/
 
 apps/playground/public/cello-core.wasm
+apps/playground/public/cello-rust-licenses.txt
 
 packages/core/src/renderer/table-view-engine.generated.js

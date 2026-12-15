@@ -8,14 +8,17 @@
 
 ## Setup
 
-1. `npm install`
-2. `npm run typecheck`
-3. `npm test`
+1. Install Rust stable and run `rustup target add wasm32-unknown-unknown`.
+2. `npm ci`
+3. `cargo test --locked --manifest-path packages/core-rust/Cargo.toml`
+4. `npm run typecheck`
+5. `npm test`
 
 ## Change workflow
 
 1. Implement the change in the relevant package or app:
-   - Core library behavior: `packages/core/src/`
+   - Semantic engine behavior: `packages/core-rust/src/`
+   - Host capabilities and API transport: `packages/core/src/`
    - CLI behavior: `packages/cli/src/`
    - Playground/editor UI: `apps/playground/src/`
    - VS Code extension: `apps/vscode/src/`
@@ -27,7 +30,7 @@
    - `docs/COMPLIANCE.md`
    - Any relevant `docs/*.md`
    - Run `npm run docs:sync` after changing `BYLAWS.md`, then review both packaged skill references.
-   - Run `npm run table-view:sync` after changing the shared table view engine; CI checks the generated standalone HTML asset.
+   - `npm run rust:wasm` builds both the core and the standalone projection from the same Rust engine.
 4. Update release metadata when published behavior changes:
    - `CHANGELOG.md`
    - `package.json`

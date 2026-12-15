@@ -10,6 +10,7 @@ dist/test/**
 !dist/syntaxes/**
 !dist/extension.js
 !dist/cello-core.wasm
+!dist/cello-rust-licenses.txt
 *.ts
 tsconfig.json
 vitest.config.ts
