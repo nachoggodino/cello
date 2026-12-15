@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parse } from "../../native-core.js";
+import { createTestSession } from "../../native-editor.js";
 import {
   type TableViewCellValue,
   type TableViewRow
@@ -47,9 +47,11 @@ describe("table views", () => {
     expect(matchesViewFilter(text("a".repeat(512)), "a*".repeat(100) + "z")).toBe(false);
   });
 
-  it("canonicalizes saved view rules through the native parser", () => {
-    const source = "@sheet S\n@view One | @where mad | | |\n@view Two | | @sort asc | |\n| Madrid | 1 |";
-    expect(parse(source).sheets[0].views.map(view => view.columns)).toEqual([[{ filter: "mad" }], [{}, { sort: "asc" }]]);
+  it("canonicalizes empty trailing rules when emitting a saved view", () => {
+    const session = createTestSession({ source: "@sheet S\n|Madrid|1|" });
+    expect(session.execute({ type: "save-view", sheetIndex: 0, name: "One", columns: [{ filter: "mad" }, {}, {}] }).ok).toBe(true);
+    expect(session.execute({ type: "save-view", sheetIndex: 0, name: "Two", columns: [{}, { sort: "asc" }, {}] }).ok).toBe(true);
+    expect(session.getSnapshot().document.workbook.sheets[0].views.map(view => view.columns)).toEqual([[{ filter: "mad" }], [{}, { sort: "asc" }]]);
   });
 
   it("keeps headers fixed and stably sorts each repeated-header section with blanks last", () => {
