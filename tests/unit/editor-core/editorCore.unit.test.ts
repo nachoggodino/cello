@@ -806,11 +806,11 @@ describe("editor core", () => {
   });
 
   it("leaves shorter rows and earlier headers untouched when changing a physical width", () => {
-    const source = "@sheet Report\n@header | Id | Name[width:80px] |\n| 1 |\n@header | Key | Title[fit] |\n| 2 | Parser |";
+    const source = "@sheet Report\n@header |Id|Name[width:80px]|\n|1|\n@header |Key|Title[fit]|\n|2|Parser|";
     const session = createTestSession({ source });
     const result = session.execute({ type: "set-column-width", sheetIndex: 0, colIndex: 1, value: "120px" });
     expect(result.ok).toBe(true);
-    expect(session.getSnapshot().source).toContain("@header | Id | Name[width:80px] |\n| 1 |");
+    expect(session.getSnapshot().source).toBe(source.replace("Title[fit]", "Title[width:120px]"));
     expect(getColumnWidthValue(session.getSnapshot().document.workbook.sheets[0], 1)).toBe("120px");
   });
 

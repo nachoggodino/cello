@@ -1110,7 +1110,7 @@ impl Document<'_>{
     }
 }
 
-pub(crate) fn with_append_sheet<T>(source:&str,external:&crate::foreign::DocumentInputs,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+pub(crate) fn with_append_sheet<T>(source:&str,external:&crate::foreign::DocumentInputs,_layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_owned_inputs(source,external)?;
     if doc.sheets.is_empty(){doc.workbook.materialize_empty_sheet(external.policy.anonymous_name());}
     let name=doc.workbook.next_sheet_name();
@@ -1127,11 +1127,7 @@ pub(crate) fn with_append_sheet<T>(source:&str,external:&crate::foreign::Documen
     }
     if !source.ends_with(ending){next.push_str(ending);}
     next.push_str(ending);next.push_str("@sheet ");next.push_str(&name);
-    // Appending an empty declaration must not format the preceding sheet.
-    // Implicit-sheet materialization still formats its changed declaration.
-    let next=if doc.sheets.first().is_some_and(|s|s.declaration.is_none()){
-        format_changed(source,&next,layout)?
-    }else{next};
+    // Only declarations and separators were added; preserve existing table bytes.
     finish(next,&doc.workbook)
 }
 
