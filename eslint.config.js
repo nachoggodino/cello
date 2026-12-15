@@ -43,7 +43,7 @@ export default tseslint.config(
     languageOptions: { globals: globals.node }
   },
   {
-    files: ["packages/editor-react/src/**/*.{ts,tsx}", "apps/playground/src/**/*.{ts,tsx}"],
+    files: ["packages/editor-react/src/**/*.{ts,tsx}", "apps/playground/src/**/*.{ts,tsx}", "apps/vscode/webview/**/*.{ts,tsx}"],
     languageOptions: { globals: globals.browser }
   },
   {

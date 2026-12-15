@@ -65,7 +65,7 @@
     "playground:build": "npm run rust:wasm && vite build --config apps/playground/vite.config.ts",
     "playground:preview": "vite preview --config apps/playground/vite.config.ts",
     "playground:typecheck": "tsc -p apps/playground/tsconfig.json --noEmit",
-    "lint": "eslint \"packages/**/*.{ts,tsx}\" \"apps/playground/**/*.{ts,tsx}\" \"apps/vscode/{src,tests}/**/*.ts\" \"tests/**/*.{ts,tsx}\" --max-warnings 0",
+    "lint": "eslint \"packages/**/*.{ts,tsx}\" \"apps/playground/**/*.{ts,tsx}\" \"apps/vscode/{src,tests}/**/*.ts\" \"apps/vscode/webview/**/*.{ts,tsx}\" \"tests/**/*.{ts,tsx}\" --max-warnings 0",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tests/tsconfig.json --noEmit && tsc -p apps/playground/tsconfig.json --noEmit && npm run typecheck --workspace=cello-vscode",
     "smoke:package": "node tests/package-smoke.mjs",
     "test": "vitest run",

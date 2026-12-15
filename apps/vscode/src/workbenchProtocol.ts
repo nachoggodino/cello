@@ -22,16 +22,30 @@ export type ClientMessage =
 
 export function parseClientMessage(value: unknown): ClientMessage | undefined {
   if (!value || typeof value !== "object" || !("type" in value)) return undefined;
-  if (value.type === "ready") return { type: "ready" };
-  if (value.type === "edit" && "version" in value && "source" in value && "requestId" in value) {
-    if (typeof value.source !== "string" || !isVersion(value.version) || !isVersion(value.requestId)) return undefined;
-    return { type: "edit", version: value.version, source: value.source, requestId: value.requestId };
+  switch (value.type) {
+    case "ready":
+      return { type: "ready" };
+    case "edit":
+      return parseEdit(value);
+    case "save":
+      return "version" in value && isVersion(value.version) ? { type: "save", version: value.version } : undefined;
+    case "export":
+      return parseExport(value);
+    default:
+      return undefined;
   }
-  if (value.type === "save" && "version" in value && isVersion(value.version)) return { type: "save", version: value.version };
-  if (value.type === "export" && "format" in value && "content" in value && typeof value.content === "string") {
-    if (value.format === "cel" || value.format === "html") return { type: "export", format: value.format, content: value.content };
-  }
-  return undefined;
+}
+
+function parseEdit(value: object): ClientMessage | undefined {
+  if (!("version" in value) || !("source" in value) || !("requestId" in value)) return undefined;
+  if (typeof value.source !== "string" || !isVersion(value.version) || !isVersion(value.requestId)) return undefined;
+  return { type: "edit", version: value.version, source: value.source, requestId: value.requestId };
+}
+
+function parseExport(value: object): ClientMessage | undefined {
+  if (!("format" in value) || !("content" in value) || typeof value.content !== "string") return undefined;
+  if (value.format !== "cel" && value.format !== "html") return undefined;
+  return { type: "export", format: value.format, content: value.content };
 }
 
 function isVersion(value: unknown): value is number {
