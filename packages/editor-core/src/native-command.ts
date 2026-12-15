@@ -1,8 +1,7 @@
 import { createNativeDocument } from "./document-projection.js";
-import { updateCellRaw } from "./commands.js";
 import type { EditorDocumentCommand } from "./document-command-model.js";
 import type { RustCommandBackend } from "./rust-backend.js";
-import type { EditorCommandResult, EditorDocument, EditorSheet } from "./model.js";
+import type { CellAddress, EditorCommandResult, EditorDocument, EditorSheet, EditorWorkbook } from "./model.js";
 import type { CreateEditorWorkbookOptions } from "./options.js";
 import { getVisibleColumnCount } from "./selectors.js";
 import { isMergeToken } from "./source.js";
@@ -17,7 +16,7 @@ export function executeNativeCommand(document:EditorDocument,command:EditorDocum
     if (source !== undefined) {
       const cached = document.cachedProjection?.();
       const candidate = source === document.source ? document : createNativeDocument(source, options, backend.tryDescribe,
-        cached && updateCellRaw(cached, command.address, command.source));
+        cached && applyVerifiedScalarProjection(cached, command.address, command.source));
       backend.onAccepted?.();
       return { ok: true, source, document: candidate };
     }
@@ -67,4 +66,21 @@ function structureChanged(before: EditorSheet, after: EditorSheet): boolean {
       return previous !== cell.raw && (isMergeToken(previous) || isMergeToken(cell.raw.trim()));
     });
   });
+}
+
+/** Presentation-only cache update, after Rust has verified an existing scalar edit.
+ * Never creates rows, columns, modifiers or document source. */
+function applyVerifiedScalarProjection(workbook: EditorWorkbook, address: CellAddress, raw: string): EditorWorkbook | undefined {
+  const { sheetIndex, rowIndex, colIndex } = address;
+  const sheet = workbook.sheets[sheetIndex];
+  const row = sheet?.rows[rowIndex];
+  const cell = row?.cells[colIndex];
+  if (!cell) return undefined;
+  const cells = [...row.cells];
+  cells[colIndex] = { ...cell, raw };
+  const rows = [...sheet.rows];
+  rows[rowIndex] = { ...row, cells };
+  const sheets = [...workbook.sheets];
+  sheets[sheetIndex] = { ...sheet, rows };
+  return { ...workbook, sheets };
 }

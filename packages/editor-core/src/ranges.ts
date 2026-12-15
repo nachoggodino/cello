@@ -1,7 +1,6 @@
 import type { CellAddress, EditorWorkbook } from "./model.js";
 import { getCellAt } from "./selectors.js";
 import { getCellSourceText } from "./source.js";
-import { updateCellRaw, updateCellSource } from "./commands.js";
 
 export interface CellRange {
   sheetIndex: number;
@@ -56,54 +55,6 @@ export function parseClipboardMatrix(text: string): string[][] {
     return normalized.split("\n").map((line) => line.split("\t"));
   }
   return parseCsvMatrix(normalized);
-}
-
-export function pasteMatrixAt(workbook: EditorWorkbook, start: CellAddress, matrix: string[][]): EditorWorkbook {
-  let next = workbook;
-  for (const [rowOffset, row] of matrix.entries()) {
-    for (const [colOffset, value] of row.entries()) {
-      next = updateCellSource(
-        next,
-        {
-          sheetIndex: start.sheetIndex,
-          rowIndex: start.rowIndex + rowOffset,
-          colIndex: start.colIndex + colOffset
-        },
-        value
-      );
-    }
-  }
-  return next;
-}
-
-export function clearRange(workbook: EditorWorkbook, range: CellRange): EditorWorkbook {
-  let next = workbook;
-  for (let rowIndex = range.startRow; rowIndex <= range.endRow; rowIndex += 1) {
-    for (let colIndex = range.startCol; colIndex <= range.endCol; colIndex += 1) {
-      next = updateCellRaw(next, { sheetIndex: range.sheetIndex, rowIndex, colIndex }, "");
-    }
-  }
-  return next;
-}
-
-export function clearRangeAll(workbook: EditorWorkbook, range: CellRange): EditorWorkbook {
-  let next = workbook;
-  for (let rowIndex = range.startRow; rowIndex <= range.endRow; rowIndex += 1) {
-    for (let colIndex = range.startCol; colIndex <= range.endCol; colIndex += 1) {
-      next = updateCellSource(next, { sheetIndex: range.sheetIndex, rowIndex, colIndex }, "");
-    }
-  }
-  return next;
-}
-
-export function fillRange(workbook: EditorWorkbook, range: CellRange, source: string): EditorWorkbook {
-  let next = workbook;
-  for (let rowIndex = range.startRow; rowIndex <= range.endRow; rowIndex += 1) {
-    for (let colIndex = range.startCol; colIndex <= range.endCol; colIndex += 1) {
-      next = updateCellSource(next, { sheetIndex: range.sheetIndex, rowIndex, colIndex }, source);
-    }
-  }
-  return next;
 }
 
 function escapeTsvValue(value: string): string {

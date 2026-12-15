@@ -1,14 +1,8 @@
 import { evaluateEditorWorkbookSource } from "../../native-core.js";
 import { createTestSession } from "../../native-editor.js";
 import { describe, expect, it } from "vitest";
-import type { EditorWorkbook } from "@cello/editor-core";
 import {
-  addColumn,
-  addRow,
-  addSheet,
   composeCellSource,
-  DEFAULT_SHEET_NAME,
-  ensureColumnHeaderRow,
   getCellAddressKey,
   getCellAt,
   getCellContentText,
@@ -34,76 +28,40 @@ import {
   getVisualColumnWidth,
   isRowWrap,
   isMergeToken,
-  mergeCell,
-  parseCellSource,
-  rejectExternalSource,
-  removeSheet,
-  renameSheet,
-  setCellColorModifier,
-  setCellToneModifier,
-  setColumnWidth,
-  setColumnColorModifier,
-  setRowHeight,
-  setRowColorModifier,
-  setRowToneModifier,
-  setSheetColumnsMode,
-  setSheetRowsMode,
-  toggleCellModifier,
-  toggleColumnFit,
-  toggleColumnModifier,
-  toggleRowModifier,
-  toggleRowWrap,
-  updateCellContentSource,
-  updateDefaultCellSource,
-  updateCellRaw,
-  updateCellSource
+  rejectExternalSource
 } from "@cello/editor-core";
-import { createEditorWorkbook, emitWorkbookForTest } from "./workbook.js";
+import { createEditorWorkbook } from "./workbook.js";
 
 describe("editor core", () => {
   it("loads native Cello sheets and updates editable cells", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n@header | Name | Amount |\n| Ada | 5 |\n| Total | =SUM(Amount) |");
-    const updated = updateCellRaw(workbook, { sheetIndex: 0, rowIndex: 1, colIndex: 1 }, "7");
-
-    expect(emitWorkbookForTest(updated)).toContain("@header | Name | Amount");
-    expect(emitWorkbookForTest(updated)).toContain("| Ada | 7");
-    expect(emitWorkbookForTest(updated)).toContain("| Total | =SUM(Amount)");
+    const source = "@sheet Report\n@header |Name|Amount|\n|Ada|5|\n|Total|=SUM(Amount)|";
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 1 }, source: "7", mode: "raw" })).toMatchObject({ ok: true, source: source.replace("|Ada|5|", "|Ada|7|") });
   });
 
   it("loads and edits persisted layout controls", () => {
-    const workbook = createEditorWorkbook("@sheet Report [columns:fit][rows:wrap]\n@header | Name | Notes[width:large] |\n[wrap][height:3] | Ada | Long note |");
-    const sheet = workbook.sheets[0];
-
-    expect(sheet?.layout).toEqual({ columns: "fit", rows: "wrap" });
+    const session = createTestSession({ source: "@sheet Report [columns:fit][rows:wrap]\n@header |Name|Notes[width:large]|\n[wrap][height:3] |Ada|Long note|" });
+    const sheet = session.getSnapshot().document.workbook.sheets[0];
+    expect(sheet.layout).toEqual({ columns: "fit", rows: "wrap" });
     expect(getColumnWidthValue(sheet, 1)).toBe("large");
     expect(isRowWrap(sheet, 1)).toBe(true);
     expect(getRowHeightValue(sheet, 1)).toBe("3");
-
-    const header = ensureColumnHeaderRow(workbook, 0);
-    const updated = setSheetRowsMode(
-      setSheetColumnsMode(
-        setRowHeight(
-          toggleRowWrap(setColumnWidth(toggleColumnFit(header.workbook, 0, header.headerRowIndex, 0), 0, header.headerRowIndex, 1, "24"), {
-            sheetIndex: 0,
-            rowIndex: 1,
-            colIndex: 0
-          }),
-          { sheetIndex: 0, rowIndex: 1, colIndex: 0 },
-          "5"
-        ),
-        0,
-        "normal"
-      ),
-      0,
-      "ellipsis"
-    );
-
+    const address = { sheetIndex: 0, rowIndex: 1, colIndex: 0 };
+    expect(session.execute({ type: "batch", commands: [
+      { type: "toggle-column-fit", sheetIndex: 0, colIndex: 0 },
+      { type: "set-column-width", sheetIndex: 0, colIndex: 1, value: "24" },
+      { type: "toggle-row-wrap", address },
+      { type: "set-row-height", address, value: "5" },
+      { type: "set-sheet-columns", sheetIndex: 0, mode: "normal" },
+      { type: "set-sheet-rows", sheetIndex: 0, mode: "ellipsis" }
+    ] }).ok).toBe(true);
+    const updated = session.getSnapshot().document.workbook;
     expect(getVisualColumnWidth(updated, updated.sheets[0], 0).kind).toBe("fixed");
-    expect(emitWorkbookForTest(updated)).toContain("@sheet Report");
-    expect(emitWorkbookForTest(updated)).not.toContain("[columns:normal]");
-    expect(emitWorkbookForTest(updated)).toContain("[rows:ellipsis]");
-    expect(emitWorkbookForTest(updated)).toContain("@header | Name[width:normal] | Notes[width:24] |");
-    expect(emitWorkbookForTest(updated)).toContain("[ellipsis][height:5] | Ada | Long note |");
+    expect(getColumnWidthValue(updated.sheets[0], 1)).toBe("24");
+    expect(isRowWrap(updated.sheets[0], 1)).toBe(false);
+    expect(getRowHeightValue(updated.sheets[0], 1)).toBe("5");
+    expect(session.getSnapshot().source).not.toContain("[columns:normal]");
+    expect(session.getSnapshot().source).toContain("[rows:ellipsis]");
   });
 
   it("loads all workbook sheets into the visual model", () => {
@@ -158,21 +116,24 @@ describe("editor core", () => {
   });
 
   it("does not load external sources without a host resolver", () => {
-    expect(emitWorkbookForTest(createEditorWorkbook("@sheet Imported\n-> data.cel"))).toBe("@sheet Imported");
+    const source = "@sheet Imported\n-> data.cel";
+    const session = createTestSession({ source });
+    const document = session.getSnapshot().document;
+    expect(document.source).toBe(source);
+    expect(document.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({ code: "external-source-unsupported" })]));
+    expect(document.workbook.sheets[0].rows).toEqual([]);
     expect(() => rejectExternalSource("other.cel")).toThrow("other.cel");
   });
 
   it("writes style modifiers on normal cells", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n| Ada | 5 |");
-    const selected = { sheetIndex: 0, rowIndex: 0, colIndex: 0 };
-    const updated = setCellColorModifier(
-      setCellColorModifier(toggleCellModifier(toggleCellModifier(workbook, selected, "bold"), selected, "italic"), selected, "color", "#123456"),
-      selected,
-      "bg",
-      "#abcdef"
-    );
-
-    expect(emitWorkbookForTest(updated)).toContain("Ada[bold][italic][color:#123456][bg:#abcdef]");
+    const session = createTestSession({ source: "@sheet Report\n|Ada|5|" });
+    const target = { scope: "cell" as const, addresses: [{ sheetIndex: 0, rowIndex: 0, colIndex: 0 }] };
+    expect(session.execute({ type: "batch", commands: [
+      { type: "toggle-modifier", target, key: "bold" },
+      { type: "toggle-modifier", target, key: "italic" },
+      { type: "set-color", target, key: "color", value: "#123456" },
+      { type: "set-color", target, key: "bg", value: "#abcdef" }
+    ] })).toMatchObject({ ok: true, source: "@sheet Report\n|Ada[bold][italic][color:#123456][bg:#abcdef]|5|" });
   });
 
   it("shows full cell source while keeping display text clean", () => {
@@ -187,134 +148,122 @@ describe("editor core", () => {
   });
 
   it("moves recognized trailing content modifiers into reusable cell metadata", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n| Ada[italic][color:red] | =A1[bold] |");
-    const updatedText = updateCellContentSource(workbook, { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, "Ada Lovelace[bold][color:blue]");
-    const updatedFormula = updateCellContentSource(updatedText, { sheetIndex: 0, rowIndex: 0, colIndex: 1 }, "=SUM(A1[1:2])");
-
-    expect(emitWorkbookForTest(updatedFormula)).toBe("@sheet Report\n| Ada Lovelace[italic][bold][color:blue] | =SUM(A1[1:2])[bold] |");
+    const session = createTestSession({ source: "@sheet Report\n|Ada[italic][color:red]|=A1[bold]|" });
+    expect(session.execute({ type: "batch", commands: [
+      { type: "update-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, mode: "content", source: "Ada Lovelace[bold][color:blue]" },
+      { type: "update-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 1 }, mode: "content", source: "=SUM(A1[1:2])" }
+    ] })).toMatchObject({ ok: true, source: "@sheet Report\n|Ada Lovelace[italic][bold][color:blue]|=SUM(A1[1:2])[bold]|" });
   });
 
   it("parses source text modifiers and merge tokens", () => {
-    expect(parseCellSource("Ada[bold][color:#123456]")).toEqual({
-      raw: "Ada",
-      modifiers: [
-        { raw: "bold", key: "bold" },
-        { raw: "color:#123456", key: "color", value: "#123456" }
-      ]
+    const cell = (source: string) => getCellAt(createEditorWorkbook("|anchor|" + source + "|").sheets[0], 0, 1);
+    expect(cell("Ada[bold][color:#123456]")).toEqual({
+      raw: "Ada", modifiers: [{ raw: "bold", key: "bold" }, { raw: "color:#123456", key: "color", value: "#123456" }]
     });
-    expect(parseCellSource("Total[#bg:#111:#fff]")).toEqual({
-      raw: "Total",
-      modifiers: [{ raw: "#bg:#111:#fff", key: "bgfg", value: "#111:#fff" }]
-    });
-    expect(parseCellSource("=A1[bold]")).toEqual({
-      raw: "=A1",
-      modifiers: [{ raw: "bold", key: "bold" }]
-    });
-    expect(parseCellSource("=A1[red]")).toEqual({
-      raw: "=A1",
-      modifiers: [{ raw: "red", key: "red" }]
-    });
-    expect(parseCellSource("=A1[hello]")).toEqual({ raw: "=A1[hello]", modifiers: [] });
-    expect(parseCellSource("=A1[width:24]")).toEqual({ raw: "=A1[width:24]", modifiers: [] });
-    expect(parseCellSource("<[bold]")).toEqual({ raw: "<", modifiers: [] });
-    expect(parseCellSource("Ada]")).toEqual({ raw: "Ada]", modifiers: [] });
-    expect(parseCellSource("Ada[bad[modifier]]")).toEqual({ raw: "Ada[bad[modifier]]", modifiers: [] });
+    expect(cell("Total[#bg:#111:#fff]")).toEqual({ raw: "Total", modifiers: [{ raw: "#bg:#111:#fff", key: "bgfg", value: "#111:#fff" }] });
+    expect(cell("=A1[bold]")).toEqual({ raw: "=A1", modifiers: [{ raw: "bold", key: "bold" }] });
+    expect(cell("=A1[red]")).toEqual({ raw: "=A1", modifiers: [{ raw: "red", key: "red" }] });
+    expect(cell("=A1[hello]")).toEqual({ raw: "=A1[hello]", modifiers: [] });
+    expect(cell("=A1[width:24]")).toEqual({ raw: "=A1[width:24]", modifiers: [] });
+    expect(cell("<")).toEqual({ raw: "<", modifiers: [] });
+    expect(cell("Ada]")).toEqual({ raw: "Ada]", modifiers: [] });
+    expect(cell("Ada[bad[modifier]]")).toEqual({ raw: "Ada[bad[modifier]]", modifiers: [] });
     expect(isMergeToken("^")).toBe(true);
   });
 
   it("writes merge tokens without style modifiers", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n| Ada | 5 |\n| Ops | 2 |");
-    const mergedLeft = mergeCell(workbook, { sheetIndex: 0, rowIndex: 0, colIndex: 1 }, "left");
-    const mergedUp = mergeCell(mergedLeft, { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, "up");
-
-    expect(emitWorkbookForTest(mergedUp)).toContain("| Ada | < |");
-    expect(emitWorkbookForTest(mergedUp)).toContain("| ^ | 2 |");
-    expect(mergeCell(workbook, { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, "left")).toBe(workbook);
-    expect(mergeCell(workbook, { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, "up")).toBe(workbook);
+    const source = "@sheet Report\n|Ada|5[bold]|\n|Ops|2|";
+    const left = createTestSession({ source });
+    expect(left.execute({ type: "merge-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 1 }, direction: "left" })).toMatchObject({ ok: true, source: "@sheet Report\n|Ada|<|\n|Ops|2|" });
+    const up = createTestSession({ source });
+    expect(up.execute({ type: "merge-cell", address: { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, direction: "up" })).toMatchObject({ ok: true, source: "@sheet Report\n|Ada|5[bold]|\n|^|2|" });
+    const invalid = createTestSession({ source });
+    for (const direction of ["left", "up"] as const) {
+      expect(invalid.execute({ type: "merge-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, direction }).ok).toBe(false);
+      expect(invalid.getSnapshot().source).toBe(source);
+    }
   });
 
   it("does not apply cell style modifiers to merge cells", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n| Ada | < |");
-    const address = { sheetIndex: 0, rowIndex: 0, colIndex: 1 };
-    const toggled = toggleCellModifier(workbook, address, "bold");
-    const colored = setCellColorModifier(workbook, address, "bg", "#abcdef");
-    const toned = setCellToneModifier(workbook, address, "ok");
-
-    expect(getSelectedCell(toggled, address)).toEqual({ raw: "<", modifiers: [] });
-    expect(getSelectedCell(colored, address)).toEqual({ raw: "<", modifiers: [] });
-    expect(getSelectedCell(toned, address)).toEqual({ raw: "<", modifiers: [] });
+    const source = "@sheet Report\n|Ada|<|";
+    const session = createTestSession({ source });
+    const target = { scope: "cell" as const, addresses: [{ sheetIndex: 0, rowIndex: 0, colIndex: 1 }] };
+    session.execute({ type: "toggle-modifier", target, key: "bold" });
+    expect(session.getSnapshot().source).toBe(source);
+    session.execute({ type: "set-color", target, key: "bg", value: "#abcdef" });
+    expect(session.getSnapshot().source).toBe(source);
+    session.execute({ type: "set-tone", target, value: "ok" });
+    expect(session.getSnapshot().source).toBe(source);
   });
 
   it("adds rows, columns, and sheets", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n| Ada | 5 |");
-    const updated = addSheet(addColumn(addRow(workbook, 0), 0));
-
-    expect(updated.sheets).toHaveLength(2);
-    expect(updated.sheets[0]?.rows.length).toBe(2);
-    expect(updated.sheets[0]?.rows[0]?.cells.length).toBe(3);
-    expect(emitWorkbookForTest(updated)).toContain("@sheet Sheet2");
+    const session = createTestSession({ source: "@sheet Report\n|Ada|5|" });
+    expect(session.execute({ type: "batch", commands: [{ type: "add-row", sheetIndex: 0 }, { type: "add-column", sheetIndex: 0 }, { type: "add-sheet" }] }).ok).toBe(true);
+    const updated = session.getSnapshot().document.workbook;
+    expect(updated.sheets.map(sheet => sheet.name)).toEqual(["Report", "Sheet2"]);
+    expect(updated.sheets[0].rows).toHaveLength(2);
+    expect(updated.sheets[0].rows[0].cells).toHaveLength(3);
   });
 
   it("inserts rows and columns after the selected cell", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n| A | B |\n| C | D |");
-    const updated = addColumn(addRow(workbook, 0, 0), 0, 0);
-
-    expect(emitWorkbookForTest(updated)).toBe("@sheet Report\n| A |  | B |\n|  |  |  |\n| C |  | D |");
+    const session = createTestSession({ source: "@sheet Report\n|A|B|\n|C|D|" });
+    expect(session.execute({ type: "batch", commands: [{ type: "add-row", sheetIndex: 0, afterRowIndex: 0 }, { type: "add-column", sheetIndex: 0, afterColIndex: 0 }] })).toMatchObject({ ok: true, source: "@sheet Report\n|A||B|\n||||\n|C||D|" });
   });
 
   it("generates the next available sheet name", () => {
-    const workbook = createEditorWorkbook("@sheet Sheet2\n| A |\n\n@sheet Sheet3\n| B |");
-
-    expect(addSheet(workbook).sheets[2]?.name).toBe("Sheet4");
+    const session = createTestSession({ source: "@sheet Sheet2\n|A|\n\n@sheet Sheet3\n|B|" });
+    expect(session.execute({ type: "add-sheet" }).ok).toBe(true);
+    expect(session.getSnapshot().document.workbook.sheets[2].name).toBe("Sheet4");
   });
 
   it("removes sheets but keeps one sheet available", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n| Ada | 5 |\n\n@sheet Archive\n| Grace | 7 |");
-    const updated = removeSheet(workbook, 0);
-    const unchanged = removeSheet(updated, 0);
-
-    expect(updated.sheets.map((sheet) => sheet.name)).toEqual(["Archive"]);
-    expect(unchanged.sheets.map((sheet) => sheet.name)).toEqual(["Archive"]);
-    expect(removeSheet(workbook, 99)).toBe(workbook);
+    const session = createTestSession({ source: "@sheet Report\n|Ada|5|\n\n@sheet Archive\n|Grace|7|" });
+    expect(session.execute({ type: "remove-sheet", sheetIndex: 99 }).ok).toBe(false);
+    expect(session.execute({ type: "remove-sheet", sheetIndex: 0 }).ok).toBe(true);
+    const source = session.getSnapshot().source;
+    expect(session.getSnapshot().document.workbook.sheets.map(sheet => sheet.name)).toEqual(["Archive"]);
+    expect(session.execute({ type: "remove-sheet", sheetIndex: 0 }).ok).toBe(false);
+    expect(session.getSnapshot().source).toBe(source);
   });
 
-  it("renames sheets and sanitizes sheet names when serialized", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n| Ada |");
-    const renamed = renameSheet(workbook, 0, "  New[Name] ");
-    const unchanged = renameSheet(workbook, 0, "   ");
-    const invalidName: EditorWorkbook = {
-      sheets: [{ name: "[]", format: { kind: "cello" }, rows: [], defaults: [], views: [] }]
-    };
-
-    expect(renamed.sheets[0]?.name).toBe("New[Name]");
-    expect(unchanged.sheets[0]?.name).toBe("Report");
-    expect(emitWorkbookForTest(renamed)).toContain("@sheet NewName");
-    expect(emitWorkbookForTest(invalidName)).toBe(`@sheet ${DEFAULT_SHEET_NAME}`);
+  it("renames sheets and rejects invalid sheet names without changing source", () => {
+    const source = "@sheet Report\n|Ada|";
+    const session = createTestSession({ source });
+    for (const name of ["   ", "New[Name]"]) {
+      expect(session.execute({ type: "rename-sheet", sheetIndex: 0, name }).ok).toBe(false);
+      expect(session.getSnapshot().source).toBe(source);
+    }
+    expect(session.execute({ type: "rename-sheet", sheetIndex: 0, name: "  New Name " })).toMatchObject({ ok: true, source: "@sheet New Name\n|Ada|" });
   });
 
   it("supports row and column scoped modifiers", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n| Ada | 5 |");
-    const rowAddress = { sheetIndex: 0, rowIndex: 0, colIndex: 0 };
-    const rowUpdated = setRowColorModifier(toggleRowModifier(workbook, rowAddress, "bold"), rowAddress, "bg", "#abcdef");
-    const resolution = ensureColumnHeaderRow(rowUpdated, 0);
-    const columnUpdated = setColumnColorModifier(toggleColumnModifier(resolution.workbook, 0, resolution.headerRowIndex, 1, "italic"), 0, 0, 1, "color", "#123456");
-
-    expect(emitWorkbookForTest(columnUpdated)).toContain("[bold][bg:#abcdef] | Ada | 5 |");
-    expect(emitWorkbookForTest(columnUpdated)).toContain("@header |  | [italic][color:#123456] |");
+    const session = createTestSession({ source: "@sheet Report\n|Ada|5|" });
+    const row = { scope: "row" as const, addresses: [{ sheetIndex: 0, rowIndex: 0, colIndex: 0 }] };
+    const column = { scope: "column" as const, sheetIndex: 0, colIndexes: [1] };
+    expect(session.execute({ type: "batch", commands: [
+      { type: "toggle-modifier", target: row, key: "bold" },
+      { type: "set-color", target: row, key: "bg", value: "#abcdef" },
+      { type: "toggle-modifier", target: column, key: "italic" },
+      { type: "set-color", target: column, key: "color", value: "#123456" }
+    ] }).ok).toBe(true);
+    const sheet = session.getSnapshot().document.workbook.sheets[0];
+    expect(sheet.rows.map(r => r.kind)).toEqual(["header", "data"]);
+    expect(sheet.rows[0].cells[1].modifiers.map(m => m.raw)).toEqual(["italic", "color:#123456"]);
+    expect(sheet.rows[1].modifiers.map(m => m.raw)).toEqual(["bold", "bg:#abcdef"]);
   });
 
   it("uses existing header rows for column modifiers", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n@header | Name | Amount |\n| Ada | 5 |");
-    const resolution = ensureColumnHeaderRow(workbook, 0);
-
-    expect(resolution).toMatchObject({ headerRowIndex: 0, rowOffset: 0 });
-    expect(resolution.workbook).toBe(workbook);
+    const source = "@sheet Report\n@header |Name|Amount|\n|Ada|5|";
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "set-column-width", sheetIndex: 0, colIndex: 1, value: "24" })).toMatchObject({ ok: true, source: source.replace("Amount", "Amount[width:24]") });
+    expect(session.getSnapshot().document.workbook.sheets[0].rows.map(row => row.kind)).toEqual(["header", "data"]);
   });
 
-  it("returns unchanged header resolution when sheet is missing", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n| Ada |");
-
-    expect(ensureColumnHeaderRow(workbook, 9)).toEqual({ workbook, headerRowIndex: 0, rowOffset: 0 });
+  it("rejects column commands on a missing sheet", () => {
+    const source = "@sheet Report\n|Ada|";
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "set-column-width", sheetIndex: 9, colIndex: 0, value: "24" }).ok).toBe(false);
+    expect(session.getSnapshot().source).toBe(source);
   });
 
   it("derives display style and scoped toolbar values", () => {
@@ -389,12 +338,16 @@ describe("editor core", () => {
     expect(getCellToneClass(sheet, 1, 1, workbook)).toBe("celloVisualTone-muted celloVisualTone-ok");
     expect(getCellFormattedDisplayText(createEditorWorkbook("| ~~Done~~ |").sheets[0], 0, 0)).toBe("Done");
 
-    const tonedCell = setCellToneModifier(workbook, { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, "warn");
-    const untonedCell = setCellToneModifier(tonedCell, { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, "warn");
-    const tonedRow = setRowToneModifier(workbook, { sheetIndex: 0, rowIndex: 1, colIndex: 0 }, "info");
-    expect(emitWorkbookForTest(tonedCell)).toContain("## Total[strike][tone:warn]");
-    expect(emitWorkbookForTest(untonedCell)).toContain("## Total[strike] |");
-    expect(emitWorkbookForTest(tonedRow)).toContain("[tone:info] | ## Total[strike] |");
+    const source = "@tone notes [tone:accent]\n@sheet Report\n@header |Name[tone:notes]|State|\n[tone:muted] |## Total[strike]|ok[tone:ok]|";
+    const session = createTestSession({ source });
+    const address = { sheetIndex: 0, rowIndex: 1, colIndex: 0 };
+    const target = { scope: "cell" as const, addresses: [address] };
+    expect(session.execute({ type: "set-tone", target, value: "warn" }).ok).toBe(true);
+    expect(session.getSnapshot().source).toContain("## Total[strike][tone:warn]");
+    expect(session.execute({ type: "set-tone", target, value: "warn" }).ok).toBe(true);
+    expect(session.getSnapshot().source).not.toContain("[tone:warn]");
+    expect(session.execute({ type: "set-tone", target: { scope: "row", addresses: [address] }, value: "info" }).ok).toBe(true);
+    expect(session.getSnapshot().document.workbook.sheets[0].rows[1].modifiers.map(m => m.raw)).toEqual(["tone:info"]);
   });
 
   it("derives formatted visual display text and layout styles", () => {
@@ -430,17 +383,15 @@ describe("editor core", () => {
   });
 
   it("loads, edits, serializes, and reports default values", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n@header | Name[italic] | Amount |\n@defaults | Pending | =Amount*2 |\n| Ada | |");
-    const sheet = workbook.sheets[0];
-
+    const source = "@sheet Report\n@header |Name[italic]|Amount|\n@defaults |Pending|=Amount*2|\n|Ada|5|";
+    const session = createTestSession({ source });
+    const sheet = session.getSnapshot().document.workbook.sheets[0];
     expect(getDefaultCellAt(sheet, 0).raw).toBe("Pending");
     expect(getInheritedModifierGroups(sheet, 1, 0)).toEqual([
       { scope: "default", modifiers: [{ raw: "default:Pending", key: "default", value: "Pending" }] },
       { scope: "column", modifiers: [{ raw: "italic", key: "italic" }] }
     ]);
-
-    const updated = updateDefaultCellSource(workbook, 0, 1, "=Amount*3");
-    expect(emitWorkbookForTest(updated)).toContain("@defaults | Pending | =Amount*3 |");
+    expect(session.execute({ type: "update-default", sheetIndex: 0, colIndex: 1, source: "=Amount*3" })).toMatchObject({ ok: true, source: source.replace("=Amount*2", "=Amount*3") });
   });
 
   it("falls back cleanly when scoped modifiers cannot be found", () => {
@@ -454,12 +405,15 @@ describe("editor core", () => {
   });
 
   it("materializes the addressed rectangular table area", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n| Ada | 5 |");
-    const updated = updateCellSource(workbook, { sheetIndex: 0, rowIndex: 4, colIndex: 3 }, "Tail[color:#111111]");
-
-    expect(emitWorkbookForTest(workbook)).toBe("@sheet Report\n| Ada | 5 |");
-    expect(emitWorkbookForTest(updated)).toContain("|  |  |  | Tail[color:#111111] |");
-    expect(emitWorkbookForTest(updated)).toContain("|  |  |  |  |");
+    const source = "@sheet Report\n|Ada|5|";
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 4, colIndex: 3 }, mode: "source", source: "Tail[color:#111111]" }).ok).toBe(true);
+    const sheet = session.getSnapshot().document.workbook.sheets[0];
+    expect(sheet.rows).toHaveLength(5);
+    expect(getVisibleColumnCount(sheet)).toBe(4);
+    expect(getCellSourceText(getCellAt(sheet, 4, 3))).toBe("Tail[color:#111111]");
+    expect(getCellAt(sheet, 0, 0).raw).toBe("Ada");
+    expect(getCellAt(sheet, 3, 3).raw).toBe("");
   });
 
   it("uses source-defined table bounds", () => {
@@ -468,7 +422,9 @@ describe("editor core", () => {
 
     expect(getVisibleRowCount(sheet)).toBe(1);
     expect(getVisibleColumnCount(sheet)).toBe(1);
-    expect(addRow(workbook, 0).sheets[0]?.rows[1]?.cells).toHaveLength(1);
+    const session = createTestSession({ source: "@sheet Report\n|Ada|" });
+    expect(session.execute({ type: "add-row", sheetIndex: 0 }).ok).toBe(true);
+    expect(session.getSnapshot().document.workbook.sheets[0].rows[1].cells).toHaveLength(1);
     expect(getRowAt(undefined, 0).cells).toHaveLength(0);
     expect(getCellAt(undefined, 0, 0)).toEqual({ raw: "", modifiers: [] });
   });
@@ -479,11 +435,11 @@ describe("editor core", () => {
     expect(getVisibleColumnCount(workbook.sheets[0])).toBe(3);
   });
 
-  it("sanitizes cell pipes when serializing", () => {
-    const workbook = createEditorWorkbook("@sheet Report\n| Ada |");
-    const updated = updateCellRaw(workbook, { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, "A|B");
-
-    expect(emitWorkbookForTest(updated)).toBe("@sheet Report\n| A B |");
+  it("rejects ambiguous raw cell pipes without sanitizing the source", () => {
+    const source = "@sheet Report\n|Ada|";
+    const session = createTestSession({ source });
+    expect(session.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex: 0, colIndex: 0 }, mode: "raw", source: "A|B" }).ok).toBe(false);
+    expect(session.getSnapshot().source).toBe(source);
   });
 
   it("applies source-preserving patches without removing comments or spacing", () => {
