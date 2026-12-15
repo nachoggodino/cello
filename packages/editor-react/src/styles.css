@@ -1325,3 +1325,92 @@
 .celloPreviewToolbar input {
   width: 10em;
 }
+
+.celloWorkbenchToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-8, 10px);
+  padding: var(--space-3, 4px);
+}
+
+.celloWorkbenchFileName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-code, monospace);
+}
+
+.celloWorkbenchTabs {
+  flex-wrap: wrap;
+}
+
+.celloWorkbenchTabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-7, 8px);
+  white-space: nowrap;
+}
+
+.celloWorkbenchTabs svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.celloWorkbenchPanes {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.celloWorkbenchSourcePane,
+.celloWorkbenchPreviewPane {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.celloWorkbenchSplit .celloWorkbenchSourcePane {
+  flex-grow: 0;
+  flex-shrink: 0;
+}
+
+.celloWorkbenchSourcePane > *,
+.celloWorkbenchPreviewPane > * {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.celloWorkbenchDivider {
+  flex: 0 0 var(--divider-width, 8px);
+  cursor: col-resize;
+  background: var(--divider-bg, rgba(31, 30, 27, 0.1));
+  touch-action: none;
+}
+
+.celloWorkbenchDivider:focus-visible {
+  outline: 2px solid var(--orange, #e7662f);
+  outline-offset: -2px;
+}
+
+@media (max-width: 860px) {
+  .celloWorkbenchSplit {
+    flex-direction: column;
+  }
+
+  .celloWorkbenchSplit .celloWorkbenchSourcePane {
+    flex: 1 1 0;
+  }
+
+  .celloWorkbenchDivider {
+    display: none;
+  }
+}

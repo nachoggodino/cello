@@ -305,7 +305,7 @@ describe("session-backed editor views", () => {
       );
     });
 
-    expect(getButton("Visual editor").getAttribute("aria-selected")).toBe("true");
+    expect(getButton("Source + Preview").getAttribute("aria-selected")).toBe("true");
   });
 });
 
