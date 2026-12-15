@@ -4,7 +4,7 @@ import { hasEditorVerticalMerges, reconcileSheetTableViewState } from "../../../
 import type { ComputedCellValues, EditorSheet, SheetTableViewState, ViewColumnRule } from "../../../editor-core/src/internal.js";
 import { createCellSelection } from "../selection.js";
 import type { GridSelection } from "../selection.js";
-import type { ProjectEditorView } from "../../../editor-core/src/execute-command.js";
+import type { ProjectEditorView } from "../../../editor-core/src/session-model.js";
 import { reconcileSelectionWithDisplayedRows, withoutViewRuleKey } from "../table-view-selection.js";
 
 interface TableViewOptions {

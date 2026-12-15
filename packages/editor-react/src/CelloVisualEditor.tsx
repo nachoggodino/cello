@@ -100,7 +100,7 @@ const fallbackSheet: EditorSheet = { name: DEFAULT_SHEET_NAME, format: { kind: "
 const inlineStrikeMarker = "~~";
 
 type GridMode = "navigate" | "edit";
-import type { ProjectEditorView } from "../../editor-core/src/execute-command.js";
+import type { ProjectEditorView } from "../../editor-core/src/session-model.js";
 import { evaluateNativeSemanticWorkbook } from "../../editor-core/src/semantic-evaluation.js";
 
 interface InternalCelloVisualEditorProps extends Omit<SessionCelloVisualEditorProps,"session"> {
