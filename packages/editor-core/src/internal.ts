@@ -23,4 +23,4 @@ export {
 } from "../../core/src/internal.js";
 export { hasEditorVerticalMerges } from "./table-view.js";
 export { cloneTableViewState, getInitialSheetTableViewState, reconcileSheetTableViewState } from "./table-view-state.js";
-export { findDefaultView, parseViewFilter } from "../../core/src/internal.js";
+export { findDefaultView } from "../../core/src/internal.js";

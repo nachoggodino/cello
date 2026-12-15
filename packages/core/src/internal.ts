@@ -56,5 +56,5 @@ export {
   getToneClasses
 } from "./shared/presentation.js";
 export type { PresentationStyle } from "./shared/presentation.js";
-export { canonicalizeViewColumns, findDefaultView, hasVerticalMerges, parseViewFilter } from "./shared/table-view.js";
-export type { ParsedViewFilter, TableViewCellValue, TableViewProjection, TableViewRow } from "./shared/table-view.js";
+export { findDefaultView } from "./shared/table-view.js";
+export type { TableViewCellValue, TableViewProjection, TableViewRow } from "./shared/table-view.js";

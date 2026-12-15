@@ -8,7 +8,7 @@ describe("host utilities", () => {
   });
 
   it("escapes HTML special characters", () => {
-    expect(escapeHtml(`a&b<c>"'`)).toBe("&"+"amp;b&lt;c&gt;&quot;&#39;");
+    expect(escapeHtml(`a&b<c>"'`)).toBe("a&amp;b&lt;c&gt;&quot;&#39;");
   });
 });
 

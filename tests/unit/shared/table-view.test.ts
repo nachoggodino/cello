@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { parse } from "../../native-core.js";
 import {
-  canonicalizeViewColumns,
   type TableViewCellValue,
   type TableViewRow
 } from "../../../packages/core/src/shared/table-view.js";
@@ -47,9 +47,9 @@ describe("table views", () => {
     expect(matchesViewFilter(text("a".repeat(512)), "a*".repeat(100) + "z")).toBe(false);
   });
 
-  it("canonicalizes semantically empty trailing view columns", () => {
-    expect(canonicalizeViewColumns([{ filter: "mad" }, {}, {}])).toEqual([{ filter: "mad" }]);
-    expect(canonicalizeViewColumns([{}, { sort: "asc" }, {}])).toEqual([{}, { sort: "asc" }]);
+  it("canonicalizes saved view rules through the native parser", () => {
+    const source = "@sheet S\n@view One | @where mad | | |\n@view Two | | @sort asc | |\n| Madrid | 1 |";
+    expect(parse(source).sheets[0].views.map(view => view.columns)).toEqual([[{ filter: "mad" }], [{}, { sort: "asc" }]]);
   });
 
   it("keeps headers fixed and stably sorts each repeated-header section with blanks last", () => {
