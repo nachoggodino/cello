@@ -1,5 +1,21 @@
 export type IconName =
-  "book" | "check" | "chevron" | "column" | "collapse" | "copy" | "download" | "external" | "format" | "mergeLeft" | "mergeUp" | "paint" | "reset" | "row" | "sheet" | "trash" | "x";
+  | "book"
+  | "check"
+  | "chevron"
+  | "column"
+  | "collapse"
+  | "copy"
+  | "download"
+  | "external"
+  | "format"
+  | "mergeLeft"
+  | "mergeUp"
+  | "paint"
+  | "reset"
+  | "row"
+  | "sheet"
+  | "trash"
+  | "x";
 
 const paths: Record<IconName, string> = {
   book: "M4 6.5h7a3 3 0 0 1 3 3v9a3 3 0 0 0-3-3H4zM20 6.5h-7a3 3 0 0 0-3 3v9a3 3 0 0 1 3-3h7z",

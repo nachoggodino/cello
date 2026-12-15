@@ -111,7 +111,7 @@ test("edits the simplified foreign-format grid without normalizing its storage f
 test("resizes the preview iframe for the mobile panel", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#editor");
-  await page.getByRole("tab", { name: "Preview" }).click();
+  await page.getByRole("tab", { name: "Preview", exact: true }).click();
 
   const iframe = page.locator('iframe[title="Rendered Cello workbook"]');
   await expect(iframe).toBeVisible();
@@ -362,6 +362,7 @@ test("keeps fit widths stable across a title and repeated headers", async ({ pag
   await openWorkbook(page, "@sheet D\n| Title | < |\n@header | Name[width:80px] | Id |\n| test | 1 |\n@header | Name[fit] | Id |\n| alpha beta gamma delta epsilon | 2 |");
   await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
   const target = page.getByRole("gridcell", { name: "B5", exact: true });
+  await target.scrollIntoViewIfNeeded();
   const before = await target.boundingBox();
   await target.click();
   await expect(target).toHaveClass(/activeCell/);

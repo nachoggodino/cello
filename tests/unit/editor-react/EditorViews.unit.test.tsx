@@ -17,6 +17,8 @@ function createEditorSession(options: CreateEditorSessionOptions) {
   return session;
 }
 import { CelloHtmlPreview, CelloSourceEditor, CelloVisualEditor, CelloWorkbench } from "../../../packages/editor-react/src/index.js";
+import { useClipboardStatus } from "../../../packages/editor-react/src/useClipboardStatus.js";
+import { getWorkbenchDiagnostics } from "../../../packages/editor-react/src/workbenchPanes.js";
 import { synchronizePreviewSheet } from "../../../packages/editor-react/src/previewDom.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -42,6 +44,7 @@ afterEach(async () => {
   for (const dispose of disposers.splice(0)) dispose();
   document.body.replaceChildren();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("session-backed editor views", () => {
@@ -307,7 +310,225 @@ describe("session-backed editor views", () => {
 
     expect(getButton("Source + Preview").getAttribute("aria-selected")).toBe("true");
   });
+  it("formats, collapses and copies the shared workbench source", async () => {
+    const session = createEditorSession({ source: "@sheet Report\n| A | 1 |\n| Longer | 22 |" });
+    const writeText = vi.fn(async () => {});
+    const restore = replaceProperty(navigator, "clipboard", { writeText });
+    try {
+      await renderView(<CelloWorkbench session={session} fileName="report.cel" />);
+      clickButton("Format");
+      expect(session.getSnapshot().source).toBe("@sheet Report\n| A      | 1  |\n| Longer | 22 |");
+      clickButton("Collapse");
+      expect(session.getSnapshot().source).toBe("@sheet Report\n|A|1|\n|Longer|22|");
+      await act(async () => {
+        document.querySelector<HTMLButtonElement>('[aria-label="Copy .cel source"]')?.click();
+      });
+      expect(writeText).toHaveBeenCalledWith(session.getSnapshot().source);
+      expect(document.querySelector(".diagnosticSummary")?.textContent).toContain(".cel source copied.");
+    } finally {
+      restore();
+    }
+  });
+
+  it("downloads source and the current standalone HTML under the document filename", async () => {
+    const session = createEditorSession({ source: "| A |" });
+    const blobs: Blob[] = [];
+    const createUrl = vi.fn((blob: Blob) => {
+      blobs.push(blob);
+      return "blob:workbook";
+    });
+    const revokeUrl = vi.fn();
+    const restoreCreate = replaceProperty(URL, "createObjectURL", createUrl);
+    const restoreRevoke = replaceProperty(URL, "revokeObjectURL", revokeUrl);
+    const filenames: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      filenames.push(this.download);
+    });
+    try {
+      await renderView(<CelloWorkbench session={session} fileName="report.cel" htmlPreviewProps={{ renderSource: async () => "<p>A</p>" }} />);
+      clickAriaButton("Download .cel");
+      expect(filenames).toEqual(["report.cel"]);
+      expect(blobs[0]?.type).toBe("text/plain;charset=utf-8");
+      clickButton("Preview");
+      await flushTimer();
+      const button = document.querySelector<HTMLButtonElement>('[aria-label="Download HTML"]');
+      expect(button?.disabled).toBe(false);
+      await act(async () => {
+        button?.click();
+        await vi.waitFor(() => expect(filenames).toEqual(["report.cel", "report.html"]));
+      });
+      expect(blobs[1]?.type).toBe("text/html");
+      await flushTimer();
+      expect(revokeUrl).toHaveBeenCalledWith("blob:workbook");
+    } finally {
+      restoreCreate();
+      restoreRevoke();
+    }
+  });
+
+  it("resizes the split with keyboard and pointer while clamping both edges", async () => {
+    const session = createEditorSession({ source: "| A |" });
+    await renderView(<CelloWorkbench session={session} defaultActiveView="split" />);
+    const divider = document.querySelector<HTMLDivElement>('[role="separator"]')!;
+    const container = divider.parentElement!;
+    expect(divider.getAttribute("aria-valuenow")).toBe("50");
+    const key = (value: string) => {
+      act(() => {
+        divider.dispatchEvent(new KeyboardEvent("keydown", { key: value, bubbles: true }));
+      });
+    };
+    key("ArrowLeft");
+    expect(divider.getAttribute("aria-valuenow")).toBe("46");
+    key("ArrowRight");
+    expect(divider.getAttribute("aria-valuenow")).toBe("50");
+    key("Home");
+    expect(divider.getAttribute("aria-valuenow")).toBe("32");
+    key("End");
+    expect(divider.getAttribute("aria-valuenow")).toBe("68");
+    key("Home");
+    Object.defineProperty(container, "clientWidth", { value: 1000 });
+    const capture = vi.fn();
+    Object.defineProperty(divider, "setPointerCapture", { value: capture });
+    const pointer = (type: string, clientX: number) => {
+      const event = new MouseEvent(type, { bubbles: true, clientX });
+      Object.defineProperty(event, "pointerId", { value: 1 });
+      act(() => {
+        divider.dispatchEvent(event);
+      });
+    };
+    pointer("pointermove", 300);
+    expect(divider.getAttribute("aria-valuenow")).toBe("32");
+    pointer("pointerdown", 100);
+    expect(capture).toHaveBeenCalledWith(1);
+    pointer("pointermove", 300);
+    expect(divider.getAttribute("aria-valuenow")).toBe("52");
+    pointer("pointermove", 900);
+    expect(divider.getAttribute("aria-valuenow")).toBe("68");
+    pointer("pointerup", 900);
+    pointer("pointermove", 0);
+    expect(divider.getAttribute("aria-valuenow")).toBe("68");
+  });
+
+  it("reports renderer diagnostics alongside parse diagnostics", () => {
+    const diagnostic = { severity: "warning" as const, message: "Warning" };
+    expect(getWorkbenchDiagnostics([diagnostic], { revision: 1, html: "", status: "error", error: "render error" })).toEqual([
+      diagnostic,
+      { severity: "error", message: "Render failed: render error" }
+    ]);
+    expect(getWorkbenchDiagnostics([], { revision: 1, html: "", status: "ready", diagnostics: [diagnostic] })).toEqual([diagnostic]);
+  });
+
+  it("copies rich and plain payloads and reports unavailable clipboard access", async () => {
+    let clipboard: ReturnType<typeof useClipboardStatus> | undefined;
+    function Probe() {
+      clipboard = useClipboardStatus();
+      return <output>{clipboard.actionMessage}</output>;
+    }
+    const writeText = vi.fn(async () => {});
+    const write = vi.fn(async () => {});
+    const restore = replaceProperty(navigator, "clipboard", { writeText, write });
+    const payload = { html: "<table><tbody><tr><td>A</td></tr></tbody></table>", plainText: "A" };
+    try {
+      vi.stubGlobal(
+        "ClipboardItem",
+        class {
+          constructor(public readonly data: Record<string, Blob>) {}
+        }
+      );
+      await renderView(<Probe />);
+      vi.useFakeTimers();
+      await act(async () => {
+        await clipboard?.copyPayload(payload, "Table");
+      });
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(clipboard?.copiedTarget).toBe("Table");
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(clipboard?.copiedTarget).toBe("");
+      vi.stubGlobal("ClipboardItem", undefined);
+      await act(async () => {
+        await clipboard?.copyPayload(payload, "Table");
+      });
+      expect(writeText).toHaveBeenCalledWith("A");
+      writeText.mockRejectedValueOnce(new Error("denied"));
+      await act(async () => {
+        await clipboard?.copyText("A", "Source");
+      });
+      expect(clipboard?.actionMessage).toBe("Copy failed: denied");
+      writeText.mockRejectedValueOnce(new Error("denied"));
+      await act(async () => {
+        await clipboard?.copyPayload(payload, "Table");
+      });
+      expect(clipboard?.actionMessage).toBe("Copy failed: denied");
+    } finally {
+      vi.useRealTimers();
+      restore();
+    }
+  });
+
+  it("falls back to rich copy and restores the original DOM selection", async () => {
+    let clipboard: ReturnType<typeof useClipboardStatus> | undefined;
+    function Probe() {
+      clipboard = useClipboardStatus();
+      return <output>{clipboard.actionMessage}</output>;
+    }
+    const restoreClipboard = replaceProperty(navigator, "clipboard", {});
+    const exec = vi.fn(() => {
+      const event = new Event("copy", { cancelable: true });
+      const setData = vi.fn();
+      Object.defineProperty(event, "clipboardData", { value: { setData } });
+      document.dispatchEvent(event);
+      expect(setData).toHaveBeenCalledWith("text/plain", "A");
+      expect(setData).toHaveBeenCalledWith("text/html", "<b>A</b>");
+      return true;
+    });
+    const restoreExec = replaceProperty(document, "execCommand", exec);
+    try {
+      vi.stubGlobal("ClipboardItem", undefined);
+      await renderView(<Probe />);
+      vi.useFakeTimers();
+      const selection = window.getSelection()!;
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector("output")!);
+      selection.addRange(range);
+      await act(async () => {
+        await clipboard?.copyPayload({ html: "<b>A</b>", plainText: "A" }, "Table");
+      });
+      expect(exec).toHaveBeenCalledWith("copy");
+      expect(clipboard?.actionMessage).toBe("Table copied.");
+      expect(document.querySelector('[contenteditable="true"]')).toBeNull();
+      expect(selection.rangeCount).toBe(1);
+      act(() => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(clipboard?.copiedTarget).toBe("");
+      selection.removeAllRanges();
+    } finally {
+      vi.useRealTimers();
+      restoreExec();
+      restoreClipboard();
+    }
+  });
+
 });
+
+function replaceProperty(target: object, key: PropertyKey, value: unknown): () => void {
+  const original = Object.getOwnPropertyDescriptor(target, key);
+  Object.defineProperty(target, key, { configurable: true, value });
+  return () => {
+    if (original) Object.defineProperty(target, key, original);
+    else Reflect.deleteProperty(target, key);
+  };
+}
+
+function clickAriaButton(label: string): void {
+  act(() => {
+    const button = document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+    expect(button).toBeTruthy();
+    button?.click();
+  });
+}
 
 async function renderView(node: ReactNode): Promise<void> {
   const container = document.createElement("div");

@@ -280,4 +280,3 @@ function SyntaxBlock({ title, code, onCopy, copiedTarget }: { title: string; cod
     </section>
   );
 }
-

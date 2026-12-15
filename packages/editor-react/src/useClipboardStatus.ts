@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
-const copiedStatusMs = 1500;
 import type { ClipboardPayload } from "./previewClipboard.js";
+
+const copiedStatusMs = 1500;
 
 export function useClipboardStatus() {
   const [actionMessage, setActionMessage] = useState("");
