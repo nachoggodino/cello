@@ -85,9 +85,9 @@ export function App({ session, initialState }: { session: EditorSession; initial
     session.replaceExternalSource(current.source);
   };
 
-  const formatSource = () => {
-    const result = session.format("pretty");
-    setActionMessage(result.ok ? "Source formatted." : `Format failed: ${result.message}`);
+  const formatSource = (layout: "pretty" | "compact") => {
+    const result = session.format(layout);
+    setActionMessage(result.ok ? (layout === "pretty" ? "Source formatted." : "Source collapsed.") : `Format failed: ${result.message}`);
   };
 
   const navigateToPage = (nextPage: PlaygroundPage) => {
@@ -305,7 +305,7 @@ function EditorPane({
   source: string;
   onChooseExample: (exampleId: string) => void;
   onCopy: (value: string, label: string) => void;
-  onFormat: () => void;
+  onFormat: (layout: "pretty" | "compact") => void;
   onReset: () => void;
 }) {
   const sourceLabel = ".cel source";
@@ -374,9 +374,13 @@ function EditorPane({
           </div>
         </div>
         <div className="paneActions editorActions">
-          <button type="button" className="glassButton iconTextButton primaryAction" onClick={onFormat}>
+          <button type="button" className="glassButton iconTextButton primaryAction" onClick={() => onFormat("pretty")}>
             <ToolbarIcon name="format" />
             <span>Format</span>
+          </button>
+          <button type="button" className="glassButton iconTextButton" onClick={() => onFormat("compact")}>
+            <ToolbarIcon name="collapse" />
+            <span>Collapse</span>
           </button>
           <div className="editorUtilityActions">
             <button type="button" className="glassButton iconButton" aria-label="Reset example" title="Reset example" onClick={onReset}>

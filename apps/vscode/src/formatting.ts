@@ -11,16 +11,19 @@ export function registerFormatting(context: vscode.ExtensionContext): void {
       }
     }),
     vscode.commands.registerCommand("cello.formatDocument", async (uri?: vscode.Uri) => {
-      await formatDocument(uri);
+      await formatDocument(uri, "pretty");
+    }),
+    vscode.commands.registerCommand("cello.collapseDocument", async (uri?: vscode.Uri) => {
+      await formatDocument(uri, "compact");
     })
   );
 }
 
-export function buildFormattingEdits(document: Pick<vscode.TextDocument, "getText" | "positionAt">): vscode.TextEdit[] {
+export function buildFormattingEdits(document: Pick<vscode.TextDocument, "getText" | "positionAt">, layout: "pretty" | "compact" = "pretty"): vscode.TextEdit[] {
   const source = document.getText();
   let formatted: string;
   try {
-    formatted = getRustRuntime().formatSource(source, { layout: "pretty" });
+    formatted = getRustRuntime().formatSource(source, { layout });
   } catch {
     // Incomplete input cannot be safely formatted; keep the original text.
     return [];
@@ -33,14 +36,14 @@ export function buildFormattingEdits(document: Pick<vscode.TextDocument, "getTex
   return [vscode.TextEdit.replace(fullRange, formatted)];
 }
 
-async function formatDocument(uri: vscode.Uri | undefined): Promise<void> {
+async function formatDocument(uri: vscode.Uri | undefined, layout: "pretty" | "compact"): Promise<void> {
   const document = await resolveFormatDocument(uri);
   if (!document || document.languageId !== "cel") {
     void vscode.window.showWarningMessage("Open a .cel file before formatting with Cello.");
     return;
   }
 
-  const edits = buildFormattingEdits(document);
+  const edits = buildFormattingEdits(document, layout);
   if (edits.length === 0) {
     return;
   }

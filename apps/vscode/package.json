@@ -46,7 +46,8 @@
     "onLanguage:cel",
     "onCommand:cello.openPreview",
     "onCommand:cello.openPreviewToSide",
-    "onCommand:cello.formatDocument"
+    "onCommand:cello.formatDocument",
+    "onCommand:cello.collapseDocument"
   ],
   "main": "./dist/extension.js",
   "scripts": {
@@ -106,6 +107,12 @@
         "title": "Cello: Format Document",
         "category": "Cello",
         "icon": "$(symbol-keyword)"
+      },
+      {
+        "command": "cello.collapseDocument",
+        "title": "Cello: Collapse Document",
+        "category": "Cello",
+        "icon": "$(fold)"
       }
     ],
     "menus": {
@@ -119,11 +126,21 @@
           "command": "cello.formatDocument",
           "when": "resourceLangId == cel",
           "group": "navigation"
+        },
+        {
+          "command": "cello.collapseDocument",
+          "when": "resourceLangId == cel",
+          "group": "navigation"
         }
       ],
       "editor/context": [
         {
           "command": "cello.formatDocument",
+          "when": "resourceLangId == cel",
+          "group": "1_modification"
+        },
+        {
+          "command": "cello.collapseDocument",
           "when": "resourceLangId == cel",
           "group": "1_modification"
         },
@@ -145,6 +162,11 @@
           "group": "navigation@1"
         },
         {
+          "command": "cello.collapseDocument",
+          "when": "resourceExtname == .cel",
+          "group": "navigation@1"
+        },
+        {
           "command": "cello.openPreviewToSide",
           "when": "resourceExtname == .cel",
           "group": "navigation"
@@ -161,6 +183,10 @@
         },
         {
           "command": "cello.formatDocument",
+          "when": "editorLangId == cel"
+        },
+        {
+          "command": "cello.collapseDocument",
           "when": "editorLangId == cel"
         }
       ]

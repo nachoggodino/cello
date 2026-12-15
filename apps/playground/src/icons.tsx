@@ -1,11 +1,12 @@
 export type IconName =
-  "book" | "check" | "chevron" | "column" | "copy" | "download" | "external" | "format" | "mergeLeft" | "mergeUp" | "paint" | "reset" | "row" | "sheet" | "trash" | "x";
+  "book" | "check" | "chevron" | "column" | "collapse" | "copy" | "download" | "external" | "format" | "mergeLeft" | "mergeUp" | "paint" | "reset" | "row" | "sheet" | "trash" | "x";
 
 const paths: Record<IconName, string> = {
   book: "M4 6.5h7a3 3 0 0 1 3 3v9a3 3 0 0 0-3-3H4zM20 6.5h-7a3 3 0 0 0-3 3v9a3 3 0 0 1 3-3h7z",
   check: "M5 13l4 4L19 7",
   chevron: "M7 10l5 5 5-5",
   column: "M5 4h14M7 8h4v12H7zM13 8h4v12h-4z",
+  collapse: "M4 5h16M4 19h16M12 5v6m-3-3 3 3 3-3M12 19v-6m-3 3 3-3 3 3",
   copy: "M9 9h9v11H9zM6 15H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v1",
   download: "M12 4v9m0 0 4-4m-4 4-4-4M5 18h14",
   external: "M14 4h6v6M20 4l-9 9M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5",
