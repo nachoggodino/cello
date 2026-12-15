@@ -160,6 +160,11 @@ pub fn external_text<'a>(format: &Format, path: &str, inputs: &[ExternalInput<'a
 }
 
 fn delimited(line: &str, delimiter: char) -> (Vec<Cow<'_, str>>,bool) {
+    // Unquoted fields can borrow directly from the source; keep the quote
+    // state machine for all rows containing quotes.
+    if !line.as_bytes().contains(&b'"') {
+        return (line.split(delimiter).map(|field| Cow::Borrowed(trim(field))).collect(), false);
+    }
     let mut values = Vec::new();
     let mut start = 0;
     let mut quoted = false;

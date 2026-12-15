@@ -32,7 +32,9 @@ export async function createCelloRuntime(bytes: BufferSource) {
     return parsed;
   }
   function parse(source: string, options: ParseOptions = {}): WorkbookAst {
-    return parseDocument(source, options).workbook;
+    const workbook = withExternalInputs(source, options, (inputs) => host.parseWorkbook(source, inputs, options));
+    checkStrict(workbook.diagnostics, options);
+    return workbook;
   }
   function formatSource(source: string, options: FormatSourceOptions = {}): string {
     return host.formatSource(source, options.layout ?? "compact", options.range);
@@ -53,7 +55,10 @@ export async function createCelloRuntime(bytes: BufferSource) {
       for (const [sheetIndex, sheet] of evaluated.sheets.entries()) {
         for (const row of sheet.rows) {
           for (const cell of row.cells) {
-            if (cell.computed !== undefined) ast.sheets[sheetIndex]!.rows[row.index - 1]!.cells[cell.col - 1]!.computed = cell.computed;
+            if (cell.computed === undefined) continue;
+            const target = ast.sheets[sheetIndex]?.rows[row.index - 1]?.cells[cell.col - 1];
+            if (!target) throw new Error("Invalid canonical calculation address");
+            target.computed = cell.computed;
           }
         }
       }

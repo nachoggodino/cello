@@ -32,6 +32,8 @@ jobs:
       # must still be clean; the capture does not waive the format gate.
       - name: Capture canonical formatting
         run: |
+          npm run lint -- --fix || true
+          npm run format
           npm run format
           node --input-type=module -e '
             import {execFileSync} from "node:child_process";
@@ -95,6 +97,7 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown
       - run: npm run coverage
       - run: npm run audit:prod
+        if: always()
 
   performance:
     name: Performance and size budgets

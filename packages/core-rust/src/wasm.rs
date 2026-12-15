@@ -16,6 +16,25 @@ pub unsafe extern "C" fn parse_native_document(ptr: *const u8, len: usize) -> u6
     packed_string(document.json())
 }
 
+/// Workbook-only projection: do not construct source locations for callers
+/// that do not request them. Both projections use the same semantic parser.
+#[no_mangle]
+pub unsafe extern "C" fn parse_workbook(ptr: *const u8, len: usize) -> u64 {
+    let Ok(source) = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) else { return 0; };
+    let Ok(workbook) = crate::semantic::parse(source) else { return 0; };
+    packed_string(workbook.json())
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn parse_workbook_external(ptr:*const u8,len:usize,external_ptr:*const u8,external_len:usize)->u64{
+    let Ok(source)=std::str::from_utf8(std::slice::from_raw_parts(ptr,len))else{return 0;};
+    let Ok(values)=crate::foreign::decode_external_inputs(std::slice::from_raw_parts(external_ptr,external_len))else{return 0;};
+    let external:Vec<_>=values.external.iter().filter_map(|input|input.borrowed()).collect();
+    let failures:Vec<_>=values.external.iter().filter_map(|input|input.failure()).collect();
+    let Ok(workbook)=crate::semantic::parse_with_policy(source,&external,&failures,&values.policy)else{return 0;};
+    packed_string(workbook.json())
+}
+
 /// The host explicitly supplies the already authorized file contents.
 /// No filesystem or network capability is imported into WASM.
 #[no_mangle]

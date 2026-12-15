@@ -59,6 +59,8 @@ const packedExports = [
   "format_semantic",
   "format_semantic_range",
   "parse_native_document",
+  "parse_workbook",
+  "parse_workbook_external",
   "parse_document_external",
   "external_requests",
   "document_revision",
@@ -252,17 +254,18 @@ export async function createWasmHost(bytes: BufferSource) {
       const col = rules.findIndex((rule) => rule.sort);
       if (col < 0) return evaluated ? json(input(JSON.stringify(rules), (ptr, len) => e.document_project_evaluated(id, sheet, ptr, len))) : project(sheet, rules);
       const rev = revision();
-      const key = rev + ":" + sheet + ":" + col + ":" + evaluated;
+      const key = `${rev}:${sheet}:${col}:${String(evaluated)}`;
       let ranks: Record<string, number> | null = null;
       if (cachedSort !== key) {
         const keys = json<string[]>(e.document_sort_keys(id, sheet, col, Number(evaluated)));
         keys.sort(collator.compare);
         ranks = Object.create(null) as Record<string, number>;
         let rank = 0;
-        for (let i = 0; i < keys.length; i++) {
-          const value = keys[i]!;
-          if (i && collator.compare(keys[i - 1]!, value) !== 0) rank++;
+        let previous: string | undefined;
+        for (const value of keys) {
+          if (previous !== undefined && collator.compare(previous, value) !== 0) rank++;
           ranks[value] = rank;
+          previous = value;
         }
       }
       const result = json<TableViewProjection>(input(JSON.stringify({ rules, ranks, evaluated }), (ptr, len) => e.document_project_collated(id, sheet, rev, ptr, len)));
@@ -474,6 +477,10 @@ export async function createWasmHost(bytes: BufferSource) {
     },
     externalRequests(source: string): string[] {
       return json(input(source, e.external_requests));
+    },
+    parseWorkbook(source: string, external: readonly WasmExternalInput[] = [], policy: ParsePolicy = {}) {
+      if (external.length === 0 && !hasPolicy(policy)) return json<WorkbookAst>(input(source, e.parse_workbook));
+      return json<WorkbookAst>(externalInput(source, external, policy, e.parse_workbook_external));
     },
     parseDocument(source: string, external: readonly WasmExternalInput[] = [], policy: ParsePolicy = {}) {
       if (external.length === 0 && !hasPolicy(policy)) return json<ParsedCelloDocument>(input(source, e.parse_native_document));

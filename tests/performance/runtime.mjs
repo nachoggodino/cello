@@ -41,11 +41,11 @@ const report = {
   metrics: measurements
 };
 
+console.log(JSON.stringify(report, null, 2));
+
 if (checkBudgets) {
   checkRuntimeBudgets(report, JSON.parse(readFileSync(budgetPath, "utf8")));
 }
-
-console.log(JSON.stringify(report, null, 2));
 
 function measureStartup() {
   const scenarios = {

@@ -16,7 +16,7 @@ export async function createEditorRuntime(bytes: BufferSource) {
       });
       try {
         const session = createNativeSession(options, backend);
-        return { session, dispose: () => backend.dispose() };
+        return { session, dispose: () => { backend.dispose(); } };
       } catch (error) {
         backend.dispose();
         throw error;
