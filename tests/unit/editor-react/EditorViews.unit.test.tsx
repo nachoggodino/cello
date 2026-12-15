@@ -18,7 +18,7 @@ function createEditorSession(options: CreateEditorSessionOptions) {
 }
 import { CelloHtmlPreview, CelloSourceEditor, CelloVisualEditor, CelloWorkbench } from "../../../packages/editor-react/src/index.js";
 import { useClipboardStatus } from "../../../packages/editor-react/src/useClipboardStatus.js";
-import { getWorkbenchDiagnostics } from "../../../packages/editor-react/src/workbenchPanes.js";
+import { getWorkbenchDiagnostics } from "../../../packages/editor-react/src/workbenchActions.js";
 import { synchronizePreviewSheet } from "../../../packages/editor-react/src/previewDom.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

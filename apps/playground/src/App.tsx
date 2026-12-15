@@ -90,7 +90,9 @@ export function App({ session, initialState }: { session: EditorSession; initial
     <div className="appShell workbenchApp" data-rust-engine="ready">
       <header className="topbar">
         <div className="brand">
-          <button type="button" className="brandHome" aria-label="Cello home" onClick={() => navigate("home")}>
+          <button type="button" className="brandHome" aria-label="Cello home" onClick={() => {
+            navigate("home");
+          }}>
             <span className="brandLogo" style={{ "--logo-url": `url("${logoUrl}")` } as CSSProperties} />
           </button>
           <p>plain text and LLM friendly spreadsheets</p>
@@ -99,7 +101,9 @@ export function App({ session, initialState }: { session: EditorSession; initial
           {page === "editor" && !localFileName ? (
             <div className="exampleNav">
               <ExampleSelector selectedExampleId={selectedExampleId} onChooseExample={chooseExample} />
-              <button type="button" className="glassButton iconButton" aria-label="Reset example" title="Reset example" onClick={() => chooseExample(selectedExampleId)}>
+              <button type="button" className="glassButton iconButton" aria-label="Reset example" title="Reset example" onClick={() => {
+                chooseExample(selectedExampleId);
+              }}>
                 <ToolbarIcon name="reset" />
               </button>
             </div>
@@ -112,7 +116,9 @@ export function App({ session, initialState }: { session: EditorSession; initial
           <button
             type="button"
             className={`glassButton iconTextButton topbarSyntaxToggle ${syntaxOpen ? "active" : ""}`}
-            onClick={() => setSyntaxOpen((open) => !open)}
+            onClick={() => {
+              setSyntaxOpen((open) => !open);
+            }}
             aria-expanded={syntaxOpen}
           >
             <ToolbarIcon name="book" />
@@ -143,7 +149,9 @@ export function App({ session, initialState }: { session: EditorSession; initial
         )}
         {syntaxOpen && (
           <aside className="syntaxPanel open mobileVisible" aria-label="Syntax reference">
-            <SyntaxPanel onClose={() => setSyntaxOpen(false)} onCopy={(value, label) => void copyText(value, label)} copiedTarget={copiedTarget} />
+            <SyntaxPanel onClose={() => {
+              setSyntaxOpen(false);
+            }} onCopy={(value, label) => void copyText(value, label)} copiedTarget={copiedTarget} />
           </aside>
         )}
       </main>
@@ -195,7 +203,9 @@ function Landing({ onOpenFile, error }: { onOpenFile: (file: File) => void; erro
             event.currentTarget.value = "";
           }}
         />
-        <button type="button" className="glassButton iconTextButton primaryAction" onClick={() => inputRef.current?.click()}>
+        <button type="button" className="glassButton iconTextButton primaryAction" onClick={() => {
+          inputRef.current?.click();
+        }}>
           <ToolbarIcon name="folder" />
           <span>Browse files</span>
         </button>

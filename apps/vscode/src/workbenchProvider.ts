@@ -129,9 +129,14 @@ class WorkbenchDocument {
   }
 
   private async exportFile(format: "cel" | "html", content: string): Promise<void> {
-    const suggested = this.document.uri.with({ path: this.document.uri.path.replace(/\.cel$/i, "") + "." + format });
+    const suggested = this.document.uri.with({ path: this.document.uri.path.replace(/\.cel$/i, "") + (format === "cel" ? "-copy.cel" : ".html") });
     const target = await vscode.window.showSaveDialog({ defaultUri: suggested, filters: format === "cel" ? { "Cello source": ["cel"] } : { HTML: ["html"] } });
-    if (target) await vscode.workspace.fs.writeFile(target, new TextEncoder().encode(content));
+    if (!target) return;
+    if (target.toString() === this.document.uri.toString()) {
+      void vscode.window.showWarningMessage("Use Save to update the open document, or select a different export path.");
+      return;
+    }
+    await vscode.workspace.fs.writeFile(target, new TextEncoder().encode(content));
   }
 }
 

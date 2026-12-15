@@ -22,7 +22,7 @@ async function start(wasmUrl: string) {
   const runtime = await createEditorRuntime(await response.arrayBuffer());
   let controller: WorkbenchHost | undefined;
   window.addEventListener("message", (event: MessageEvent<DocumentSnapshot>) => {
-    if (event.data.type !== "snapshot") return;
+    if (!event.data || event.data.type !== "snapshot") return;
     if (controller) controller.receive(event.data);
     else controller = new WorkbenchHost(runtime, event.data);
   });
@@ -135,7 +135,9 @@ class WorkbenchHost {
             <button type="button" onClick={() => { this.reload(); }}>Discard draft and reload</button>
           </div>
         )}
-        <CelloWorkbench session={this.session} fileName={this.sync.snapshot.fileName} activeView={this.view} onActiveViewChange={(view) => {
+        <CelloWorkbench session={this.session} fileName={this.sync.snapshot.fileName} activeView={this.view} onExport={(format, content) => {
+          api.postMessage({ type: "export", format, content });
+        }} onActiveViewChange={(view) => {
           this.view = view;
           this.render();
         }} />
