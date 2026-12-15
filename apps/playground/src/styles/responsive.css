@@ -196,3 +196,37 @@
     gap: var(--space-5);
   }
 }
+
+@media (max-width: 860px) {
+  .workbenchApp .topbarNav {
+    flex-wrap: wrap;
+  }
+
+  .workbenchApp .topbarNav > :not(.topbarPageLink) {
+    display: inline-flex;
+  }
+
+  .workbenchApp .topbarSyntaxToggle {
+    height: var(--control-height);
+    font-size: var(--font-size-control);
+  }
+
+  .workbenchApp .topbarSyntaxToggle svg {
+    width: var(--icon-size);
+    height: var(--icon-size);
+  }
+
+  .playgroundMain {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  .playgroundLanding {
+    padding: var(--space-14);
+  }
+
+  .workbenchApp .syntaxHeaderActions {
+    display: flex;
+  }
+}

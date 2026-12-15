@@ -1,66 +1,44 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { renderRetainedEditorHtml } from "../../../packages/editor-core/src/session-render.js";
-import type { Diagnostic } from "@cello/core";
 import type { EditorSession } from "@cello/editor-core";
-import { CelloHtmlPreview, CelloSourceEditor, CelloVisualEditor, useEditorSession } from "@cello/editor-react";
-import type { CelloPreviewState } from "@cello/editor-react";
+import { CelloWorkbench, useEditorSession } from "@cello/editor-react";
+import type { CelloWorkbenchView } from "@cello/editor-react";
+import { ToolbarIcon } from "../../../packages/editor-react/src/workbenchToolbarIcons";
+import { CopyButton } from "../../../packages/editor-react/src/workbenchPanes";
+import { useClipboardStatus } from "../../../packages/editor-react/src/useClipboardStatus";
 import "@cello/editor-react/styles.css";
 import logoUrl from "./assets/cello-logo.svg?url";
 import { examples, getExample } from "./examples";
-import { ToolbarIcon } from "./icons";
-import { bylawsUrl, githubUrl, previewDownloadFileName, renderDebounceMs } from "./playgroundConfig";
-import { saveStoredState } from "./playgroundState";
+import { bylawsUrl, githubUrl } from "./playgroundConfig";
+import { loadStoredState, saveStoredState } from "./playgroundState";
 import type { StoredState } from "./playgroundState";
 import { syntaxExamples } from "./syntaxReference";
-import { useClipboardStatus } from "./useClipboardStatus";
-import { usePreviewFrame } from "./usePreviewFrame";
-import { useResizableSplit } from "./useResizableSplit";
 
-type MobilePanel = "editor" | "preview" | "syntax";
-type PlaygroundPage = "source" | "visual";
+type PlaygroundPage = "home" | "editor";
 
-const mobilePanels: Array<{ id: MobilePanel; label: string }> = [
-  { id: "editor", label: "Editor" },
-  { id: "preview", label: "Preview" },
-  { id: "syntax", label: "Syntax" }
-];
-
-const initialPreviewState: CelloPreviewState = {
-  revision: -1,
-  html: "",
-  status: "idle"
-};
+function getPageFromHash(hash: string): PlaygroundPage {
+  return ["#editor", "#playground", "#editor/visual"].includes(hash) ? "editor" : "home";
+}
 
 export function App({ session, initialState }: { session: EditorSession; initialState: StoredState }) {
   const snapshot = useEditorSession(session);
-  const [page, setPage] = useState<PlaygroundPage>(() => getPageFromHash(window.location.hash));
+  const [page, setPage] = useState(() => getPageFromHash(window.location.hash));
+  const [view, setView] = useState<CelloWorkbenchView>(window.location.hash === "#editor/visual" ? "visual" : "split");
   const [selectedExampleId, setSelectedExampleId] = useState(initialState.exampleId);
-  const [previewState, setPreviewState] = useState<CelloPreviewState>(initialPreviewState);
+  const [localFileName, setLocalFileName] = useState<string | null>(null);
   const [syntaxOpen, setSyntaxOpen] = useState(false);
-  const [mobilePanel, setMobilePanel] = useState<MobilePanel>("editor");
-  const { actionMessage, copiedTarget, copyPayload, copyText, setActionMessage } = useClipboardStatus();
-  const { canDownload, downloadHtml } = useDownloadWorkbook(session, snapshot.revision, previewState, setActionMessage);
-  const { editorBasis, onDividerKeyDown, onDividerPointerDown, onDividerPointerMove, splitPane, stopDrag } = useResizableSplit();
+  const [fileError, setFileError] = useState("");
+  const { copiedTarget, copyText } = useClipboardStatus();
 
   useEffect(() => {
-    saveStoredState(window.localStorage, { exampleId: selectedExampleId, source: snapshot.source });
-  }, [selectedExampleId, snapshot.source]);
-
-  useEffect(() => {
-    if (!snapshot.activeSheetName) {
-      return;
-    }
-    try {
-      window.localStorage.setItem(`cello:active-sheet:${window.location.pathname}`, snapshot.activeSheetName);
-    } catch {
-      // Best effort only; the preview frame is still synchronized directly.
-    }
-  }, [snapshot.activeSheetName]);
+    // Local files are intentionally not saved in browser storage.
+    if (!localFileName) saveStoredState(window.localStorage, { exampleId: selectedExampleId, source: snapshot.source });
+  }, [localFileName, selectedExampleId, snapshot.source]);
 
   useEffect(() => {
     const handleHashChange = () => {
       setPage(getPageFromHash(window.location.hash));
+      if (window.location.hash === "#editor/visual") setView("visual");
     };
     window.addEventListener("hashchange", handleHashChange);
     return () => {
@@ -68,270 +46,151 @@ export function App({ session, initialState }: { session: EditorSession; initial
     };
   }, []);
 
-  const selectedExample = getExample(selectedExampleId);
-  const diagnostics = previewState.revision === snapshot.revision ? getPlaygroundDiagnostics(snapshot.document.diagnostics, previewState) : snapshot.document.diagnostics;
-  const issueCount = diagnostics.length;
-  const hasErrors = diagnostics.some((diagnostic) => diagnostic.severity === "error");
+  const navigate = (nextPage: PlaygroundPage) => {
+    setPage(nextPage);
+    window.location.hash = nextPage === "editor" ? "editor" : "";
+  };
 
   const chooseExample = (exampleId: string) => {
     const next = getExample(exampleId);
     setSelectedExampleId(next.id);
+    setLocalFileName(null);
     session.replaceExternalSource(next.source);
-    setMobilePanel("editor");
   };
 
-  const resetExample = () => {
-    const current = getExample(selectedExampleId);
-    session.replaceExternalSource(current.source);
+  const openExamples = () => {
+    if (localFileName) {
+      const stored = loadStoredState(window.localStorage);
+      setSelectedExampleId(stored.exampleId);
+      setLocalFileName(null);
+      session.replaceExternalSource(stored.source);
+    }
+    setView("split");
+    navigate("editor");
   };
 
-  const formatSource = (layout: "pretty" | "compact") => {
-    const result = session.format(layout);
-    setActionMessage(result.ok ? (layout === "pretty" ? "Source formatted." : "Source collapsed.") : `Format failed: ${result.message}`);
-  };
-
-  const navigateToPage = (nextPage: PlaygroundPage) => {
-    setPage(nextPage);
-    window.location.hash = nextPage === "visual" ? "editor" : "playground";
+  const openFile = async (file: File) => {
+    setFileError("");
+    if (!file.name.toLowerCase().endsWith(".cel")) {
+      setFileError("Choose a .cel file.");
+      return;
+    }
+    try {
+      const source = await file.text();
+      setLocalFileName(file.name);
+      session.replaceExternalSource(source);
+      setView("split");
+      navigate("editor");
+    } catch {
+      setFileError("Could not read the file.");
+    }
   };
 
   return (
-    <div className="appShell" data-rust-engine="ready">
-      <Topbar
-        currentPage={page}
-        syntaxOpen={syntaxOpen}
-        onNavigate={navigateToPage}
-        onToggleSyntax={() => {
-          setSyntaxOpen((open) => !open);
-        }}
-      />
-
-      {page === "source" ? (
-        <div className="mobileControls">
-          <MobileSwitch activePanel={mobilePanel} onChange={setMobilePanel} />
+    <div className="appShell workbenchApp" data-rust-engine="ready">
+      <header className="topbar">
+        <div className="brand">
+          <button type="button" className="brandHome" aria-label="Cello home" onClick={() => navigate("home")}>
+            <span className="brandLogo" style={{ "--logo-url": `url("${logoUrl}")` } as CSSProperties} />
+          </button>
+          <p>plain text and LLM friendly spreadsheets</p>
         </div>
-      ) : null}
-
-      {page === "source" ? (
-        <>
-          <main className={`workbench ${mobilePanel === "preview" ? "mobilePreviewActive" : ""}`}>
-            <div className={`workspace ${syntaxOpen ? "syntaxVisible" : ""}`}>
-              <EditorPane
-                copiedTarget={copiedTarget}
-                editorBasis={editorBasis}
-                mobileVisible={mobilePanel === "editor"}
-                selectedExampleId={selectedExampleId}
-                selectedExampleFileName={selectedExample.fileName}
-                session={session}
-                source={snapshot.source}
-                onChooseExample={chooseExample}
-                onCopy={(value, label) => void copyText(value, label)}
-                onFormat={formatSource}
-                onReset={resetExample}
-              />
-
-              <div
-                className="divider"
-                role="separator"
-                aria-orientation="vertical"
-                aria-label="Resize editor and preview panes"
-                aria-valuemin={splitPane.min}
-                aria-valuemax={splitPane.max}
-                aria-valuenow={Math.round(editorBasis)}
-                tabIndex={0}
-                onPointerDown={onDividerPointerDown}
-                onPointerMove={onDividerPointerMove}
-                onPointerUp={stopDrag}
-                onPointerCancel={stopDrag}
-                onKeyDown={onDividerKeyDown}
-              />
-
-              <PreviewPane
-                copiedTarget={copiedTarget}
-                mobileVisible={mobilePanel === "preview"}
-                previewState={previewState}
-                session={session}
-                onCopyPayload={(payload, label) => void copyPayload(payload, label)}
-                canDownload={canDownload}
-                onDownload={() => void downloadHtml()}
-                onPreviewStateChange={setPreviewState}
-                setActionMessage={setActionMessage}
-              />
-
-              <aside
-                id="panel-syntax"
-                role="tabpanel"
-                aria-labelledby="tab-syntax"
-                className={`syntaxPanel ${syntaxOpen ? "open" : ""} ${mobilePanel === "syntax" ? "mobileVisible" : ""}`}
-              >
-                <SyntaxPanel
-                  onClose={() => {
-                    setSyntaxOpen(false);
-                    setMobilePanel("editor");
-                  }}
-                  onCopy={(value, label) => void copyText(value, label)}
-                  copiedTarget={copiedTarget}
-                />
-              </aside>
+        <nav className="topbarNav" aria-label="Playground navigation">
+          {page === "editor" && !localFileName ? (
+            <div className="exampleNav">
+              <ExampleSelector selectedExampleId={selectedExampleId} onChooseExample={chooseExample} />
+              <button type="button" className="glassButton iconButton" aria-label="Reset example" title="Reset example" onClick={() => chooseExample(selectedExampleId)}>
+                <ToolbarIcon name="reset" />
+              </button>
             </div>
+          ) : (
+            <button type="button" className="glassButton iconTextButton topbarSyntaxToggle" onClick={openExamples}>
+              <ToolbarIcon name="file" />
+              <span>Examples</span>
+            </button>
+          )}
+          <button type="button" className={`glassButton iconTextButton topbarSyntaxToggle ${syntaxOpen ? "active" : ""}`} onClick={() => setSyntaxOpen((open) => !open)} aria-expanded={syntaxOpen}>
+            <ToolbarIcon name="book" />
+            <span>Syntax</span>
+          </button>
+          <a className="glassButton iconTextButton topbarSyntaxToggle" href={bylawsUrl} target="_blank" rel="noreferrer">
+            <ToolbarIcon name="sheet" />
+            <span>BYLAWS</span>
+          </a>
+          <a className="glassButton iconTextButton topbarSyntaxToggle" href={githubUrl} target="_blank" rel="noreferrer">
+            <ToolbarIcon name="github" />
+            <span>GitHub</span>
+          </a>
+        </nav>
+      </header>
 
-            <DiagnosticsBar actionMessage={actionMessage} diagnostics={diagnostics} hasErrors={hasErrors} issueCount={issueCount} />
-          </main>
-        </>
-      ) : (
-        <CelloVisualEditor
-          session={session}
-          onCommandFailure={(failure) => {
-            setActionMessage(failure.message);
-          }}
-          onRequestSourceView={() => {
-            navigateToPage("source");
-          }}
-        />
-      )}
+      <main className="playgroundMain">
+        {page === "home" ? <Landing onOpenFile={(file) => void openFile(file)} error={fileError} /> : (
+          <CelloWorkbench session={session} fileName={localFileName ?? getExample(selectedExampleId).fileName} activeView={view} onActiveViewChange={setView} />
+        )}
+        {syntaxOpen && (
+          <aside className="syntaxPanel open mobileVisible" aria-label="Syntax reference">
+            <SyntaxPanel onClose={() => setSyntaxOpen(false)} onCopy={(value, label) => void copyText(value, label)} copiedTarget={copiedTarget} />
+          </aside>
+        )}
+      </main>
 
       <footer className="siteFooter">
         <span>BYLAWS-first syntax for durable plain text spreadsheets.</span>
         <span>Render live, copy HTML, keep the source reviewable.</span>
-        <a href={bylawsUrl} target="_blank" rel="noreferrer">
-          Read the BYLAWS
-        </a>
+        <a href={bylawsUrl} target="_blank" rel="noreferrer">Read the BYLAWS</a>
       </footer>
     </div>
   );
 }
 
-function getPageFromHash(hash: string): PlaygroundPage {
-  return hash.replace(/^#/, "") === "editor" ? "visual" : "source";
-}
-
-function Topbar({
-  currentPage,
-  syntaxOpen,
-  onNavigate,
-  onToggleSyntax
-}: {
-  currentPage: PlaygroundPage;
-  syntaxOpen: boolean;
-  onNavigate: (page: PlaygroundPage) => void;
-  onToggleSyntax: () => void;
-}) {
+function Landing({ onOpenFile, error }: { onOpenFile: (file: File) => void; error: string }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
   return (
-    <header className="topbar">
-      <div className="brand">
-        <div className="brandLogo" aria-label="cello" style={{ "--logo-url": `url("${logoUrl}")` } as CSSProperties} />
-        <p>plain text and LLM friendly spreadsheets</p>
+    <section className="playgroundLanding">
+      <h1>Cello Playground</h1>
+      <p>Open a plain-text spreadsheet to edit, preview and explore it.</p>
+      <div className={`fileDrop ${dragging ? "dragging" : ""}`}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          const file = event.dataTransfer.files[0];
+          if (file) onOpenFile(file);
+        }}
+      >
+        <ToolbarIcon name="file" />
+        <strong>Drag &amp; drop a .cel file</strong>
+        <span>or choose a file from your device</span>
+        <input ref={inputRef} type="file" accept=".cel" aria-label="Choose a .cel file" hidden onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          if (file) onOpenFile(file);
+          event.currentTarget.value = "";
+        }} />
+        <button type="button" className="glassButton iconTextButton primaryAction" onClick={() => inputRef.current?.click()}>
+          <ToolbarIcon name="folder" />
+          <span>Browse files</span>
+        </button>
+        {error && <p role="alert">{error}</p>}
       </div>
-      <nav className="topbarNav" aria-label="Playground navigation">
-        <button
-          type="button"
-          className={`glassButton topbarPageLink ${currentPage === "source" ? "active" : ""}`}
-          onClick={() => {
-            onNavigate("source");
-          }}
-        >
-          Source
-        </button>
-        <button
-          type="button"
-          className={`glassButton topbarPageLink ${currentPage === "visual" ? "active" : ""}`}
-          onClick={() => {
-            onNavigate("visual");
-          }}
-        >
-          Visual editor
-        </button>
-        <a className="navLink" href={bylawsUrl} target="_blank" rel="noreferrer">
-          BYLAWS
-        </a>
-        <a className="navLink" href={githubUrl} target="_blank" rel="noreferrer">
-          GitHub
-        </a>
-        <button
-          type="button"
-          className={`glassButton iconTextButton topbarSyntaxToggle ${syntaxOpen ? "active" : ""}`}
-          onClick={onToggleSyntax}
-          disabled={currentPage !== "source"}
-        >
-          <ToolbarIcon name="book" />
-          <span>Syntax</span>
-        </button>
-      </nav>
-    </header>
+    </section>
   );
 }
 
-function MobileSwitch({ activePanel, onChange }: { activePanel: MobilePanel; onChange: (panel: MobilePanel) => void }) {
-  return (
-    <div className="mobileSwitch" role="tablist" aria-label="Playground panels">
-      {mobilePanels.map((panel) => (
-        <button
-          key={panel.id}
-          id={`tab-${panel.id}`}
-          role="tab"
-          aria-controls={`panel-${panel.id}`}
-          aria-selected={activePanel === panel.id}
-          className={activePanel === panel.id ? "active" : ""}
-          onClick={() => {
-            onChange(panel.id);
-          }}
-        >
-          {panel.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function EditorPane({
-  copiedTarget,
-  editorBasis,
-  mobileVisible,
-  selectedExampleFileName,
-  selectedExampleId,
-  session,
-  source,
-  onChooseExample,
-  onCopy,
-  onFormat,
-  onReset
-}: {
-  copiedTarget: string;
-  editorBasis: number;
-  mobileVisible: boolean;
-  selectedExampleFileName: string;
-  selectedExampleId: string;
-  session: EditorSession;
-  source: string;
-  onChooseExample: (exampleId: string) => void;
-  onCopy: (value: string, label: string) => void;
-  onFormat: (layout: "pretty" | "compact") => void;
-  onReset: () => void;
-}) {
-  const sourceLabel = ".cel source";
+function ExampleSelector({ selectedExampleId, onChooseExample }: { selectedExampleId: string; onChooseExample: (id: string) => void }) {
   const [exampleMenuOpen, setExampleMenuOpen] = useState(false);
   const selectedExample = getExample(selectedExampleId);
-
-  const chooseExampleFromMenu = (exampleId: string) => {
-    onChooseExample(exampleId);
+  const chooseExampleFromMenu = (id: string) => {
+    onChooseExample(id);
     setExampleMenuOpen(false);
   };
-
   return (
-    <section
-      id="panel-editor"
-      role="tabpanel"
-      aria-labelledby="tab-editor"
-      className={`pane editorPane ${mobileVisible ? "mobileVisible" : ""}`}
-      style={{ flexBasis: `${editorBasis}%` }}
-    >
-      <div className="paneHeader">
-        <div className="paneTitle">
-          <span>Source</span>
-          <strong className="sourceFileName">{selectedExampleFileName}</strong>
-        </div>
-        <div className="paneActions paneActionsStart">
-          <div
+    <div
             className="exampleSelect"
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) {
@@ -372,146 +231,6 @@ function EditorPane({
               </div>
             )}
           </div>
-        </div>
-        <div className="paneActions editorActions">
-          <button type="button" className="glassButton iconTextButton primaryAction" onClick={() => onFormat("pretty")}>
-            <ToolbarIcon name="format" />
-            <span>Format</span>
-          </button>
-          <button type="button" className="glassButton iconTextButton" onClick={() => onFormat("compact")}>
-            <ToolbarIcon name="collapse" />
-            <span>Collapse</span>
-          </button>
-          <div className="editorUtilityActions">
-            <button type="button" className="glassButton iconButton" aria-label="Reset example" title="Reset example" onClick={onReset}>
-              <ToolbarIcon name="reset" />
-            </button>
-            <CopyButton
-              label={sourceLabel}
-              copiedTarget={copiedTarget}
-              onCopy={() => {
-                onCopy(source, sourceLabel);
-              }}
-            />
-          </div>
-        </div>
-      </div>
-      <CelloSourceEditor ariaLabel="Cello source" className="playgroundSourceEditor" session={session} showToolbar={false} />
-    </section>
-  );
-}
-
-function useDownloadWorkbook(session: EditorSession, sourceRevision: number, previewState: CelloPreviewState, setActionMessage: (message: string) => void) {
-  const [downloading, setDownloading] = useState(false);
-  const canDownload = !downloading && previewState.status === "ready" && previewState.revision === sourceRevision;
-  const downloadHtml = async () => {
-    if (!canDownload) {
-      return;
-    }
-    const { source, revision } = session.getSnapshot();
-    if (revision !== sourceRevision) return;
-    setDownloading(true);
-    try {
-      // The script-free iframe is hosted by React; a downloaded workbook needs its own controls.
-      const { strict, baseDir, readExternalSource } = session.getDocumentOptions();
-      const options = {
-        ...(strict === undefined ? {} : { strict }),
-        ...(baseDir === undefined ? {} : { baseDir }),
-        ...(readExternalSource === undefined ? {} : { readExternalSource })
-      };
-      const retained = await renderRetainedEditorHtml(session, source, revision, options, true);
-      const { html } = retained;
-      if (!session.isCurrentRevision(revision)) {
-        return;
-      }
-      const blob = new Blob([html], { type: "text/html" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = previewDownloadFileName;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => {
-        URL.revokeObjectURL(url);
-      }, 0);
-      setActionMessage("HTML download started.");
-    } catch {
-      setActionMessage("Download failed: could not render the workbook.");
-    } finally {
-      setDownloading(false);
-    }
-  };
-  return { canDownload, downloadHtml };
-}
-
-function PreviewPane({
-  copiedTarget,
-  mobileVisible,
-  previewState,
-  session,
-  onCopyPayload,
-  canDownload,
-  onDownload,
-  onPreviewStateChange,
-  setActionMessage
-}: {
-  copiedTarget: string;
-  mobileVisible: boolean;
-  previewState: CelloPreviewState;
-  session: EditorSession;
-  onCopyPayload: (payload: { html: string; plainText: string }, label: string) => void;
-  canDownload: boolean;
-  onDownload: () => void;
-  onPreviewStateChange: (state: CelloPreviewState) => void;
-  setActionMessage: (message: string) => void;
-}) {
-  const previewTitle = previewState.status === "rendering" ? "Rendering" : previewState.status === "error" ? "Last good render" : "Live render";
-  const { copyVisibleTable, onFrameLoad } = usePreviewFrame({
-    html: previewState.html,
-    mobileVisible,
-    onCopyPayload,
-    setActionMessage
-  });
-
-  return (
-    <div className="previewRegion">
-      <section id="panel-preview" role="tabpanel" aria-labelledby="tab-preview" className={`pane previewPane ${mobileVisible ? "mobileVisible" : ""}`}>
-        <div className="paneHeader previewHeader">
-          <div className="paneTitle">
-            <span>{previewTitle}</span>
-            <strong>Preview</strong>
-          </div>
-          <div className="paneActions">
-            <CopyButton label="Table" copiedTarget={copiedTarget} disabled={!previewState.html} onCopy={copyVisibleTable} />
-            <button type="button" className="glassButton iconButton exportAction" aria-label="Download HTML" title="Download HTML" onClick={onDownload} disabled={!canDownload}>
-              <ToolbarIcon name="download" />
-            </button>
-          </div>
-        </div>
-        <div className="previewFrameWrap">
-          {previewState.status === "rendering" && <div className="previewOverlay">Rendering...</div>}
-          <CelloHtmlPreview
-            className="playgroundHtmlPreview"
-            debounceMs={renderDebounceMs}
-            iframeTitle="Rendered Cello workbook"
-            onFrameLoad={onFrameLoad}
-            onStateChange={onPreviewStateChange}
-            session={session}
-          />
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function CopyButton({ copiedTarget, disabled = false, label, onCopy }: { copiedTarget: string; disabled?: boolean; label: string; onCopy: () => void }) {
-  const copied = copiedTarget === label;
-
-  return (
-    <button type="button" className={`glassButton iconButton ${copied ? "success" : ""}`} aria-label={`Copy ${label}`} title={`Copy ${label}`} onClick={onCopy} disabled={disabled}>
-      <ToolbarIcon name={copied ? "check" : "copy"} />
-    </button>
   );
 }
 
@@ -562,44 +281,3 @@ function SyntaxBlock({ title, code, onCopy, copiedTarget }: { title: string; cod
   );
 }
 
-type DisplayDiagnostic = Pick<Diagnostic, "severity" | "sheet" | "line" | "message">;
-
-function DiagnosticsBar({
-  actionMessage,
-  diagnostics,
-  hasErrors,
-  issueCount
-}: {
-  actionMessage: string;
-  diagnostics: readonly DisplayDiagnostic[];
-  hasErrors: boolean;
-  issueCount: number;
-}) {
-  return (
-    <footer className={`diagnostics ${hasErrors ? "hasErrors" : issueCount > 0 ? "hasWarnings" : ""}`}>
-      <div className="diagnosticSummary">
-        <strong>{issueCount === 0 ? "No issues" : `${issueCount} ${issueCount === 1 ? "issue" : "issues"}`}</strong>
-        <span>{issueCount === 0 ? actionMessage || "The workbook parsed and rendered cleanly." : "Review diagnostics below."}</span>
-      </div>
-      {issueCount > 0 && (
-        <ol className="diagnosticList" aria-label="Diagnostics">
-          {diagnostics.map((diagnostic, index) => (
-            <li key={`${diagnostic.severity}-${diagnostic.sheet ?? ""}-${diagnostic.line ?? ""}-${index}`}>{formatDiagnostic(diagnostic)}</li>
-          ))}
-        </ol>
-      )}
-    </footer>
-  );
-}
-
-function getPlaygroundDiagnostics(diagnostics: readonly DisplayDiagnostic[], previewState: CelloPreviewState): readonly DisplayDiagnostic[] {
-  if (!previewState.error) {
-    return [...diagnostics, ...(previewState.diagnostics ?? [])];
-  }
-  return [...diagnostics, { severity: "error", message: `Render failed: ${previewState.error}` }];
-}
-
-function formatDiagnostic(diagnostic: DisplayDiagnostic): string {
-  const location = [diagnostic.sheet, diagnostic.line ? `line ${diagnostic.line}` : ""].filter(Boolean).join(", ");
-  return `${diagnostic.severity.toUpperCase()}${location ? ` (${location})` : ""}: ${diagnostic.message}`;
-}

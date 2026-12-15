@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it } from "vitest";
-import { buildActiveSheetClipboardPayload } from "./previewClipboard";
+import { buildActiveSheetClipboardPayload } from "../../../packages/editor-react/src/previewClipboard.js";
 
 describe("preview clipboard", () => {
   it("preserves table content and merged cells but removes presentation indexes", () => {
