@@ -13,50 +13,53 @@ export function executeNativeCommand(
   locked: (sheetName: string) => boolean,
   backend: RustCommandBackend & { onAccepted?(): void }
 ): EditorCommandResult {
-  // Rust proves that only the addressed unstyled scalar changes. The host can
-  // publish metadata plus a local UI delta without loading either full AST.
-  if (document.summary && !document.diagnostics.length && options.sourceLayout && command.type === "update-cell" && backend?.tryVerifiedScalar) {
-    const source = backend.tryVerifiedScalar(document.source, command, options.sourceLayout);
-    if (source !== undefined) {
-      const cached = document.cachedProjection?.();
-      const candidate =
-        source === document.source
-          ? document
-          : createNativeDocument(source, options, backend.tryDescribe, cached && applyVerifiedScalarProjection(cached, command.address, command.source));
-      backend.onAccepted?.();
-      return { ok: true, source, document: candidate };
-    }
-  }
-  let candidate: EditorDocument | undefined;
-  if (options.sourceLayout && document.summary) {
-    try {
-      const source = backend.tryCommand(document.source, command, options.sourceLayout);
-      if (source !== undefined) {
-        candidate = source === document.source ? document : createNativeDocument(source, options, backend.tryDescribe);
-      }
-    } catch {
-      backend.tryDescribe(document.source, true);
-    }
-  }
+  const scalar = executeVerifiedScalar(document, command, options, backend);
+  if (scalar) return scalar;
+  const candidate = executeCandidate(document, command, options, backend);
   if (!candidate) {
     const failure = backend.commandFailure();
     return { ok: false, reason: failure?.reason ?? "unsupported-source-region", message: failure?.message ?? "The native engine rejected this command.", document };
   }
-  // The host alone owns active UI view state. The native engine owns all
-  // document validation; the projection is loaded only for this UI policy.
-  const lockedNames = document.summary?.sheets.filter((sheet) => locked(sheet.name)) ?? [];
-  for (const { name } of lockedNames) {
-    const index = document.workbook.sheets.findIndex((sheet) => sheet.name === name);
-    const sheet = document.workbook.sheets[index];
-    if (!sheet || hasEditorVerticalMerges(sheet)) continue;
-    const next = candidate.workbook.sheets[index];
-    if (next && next !== sheet && structureChanged(sheet, next)) {
-      backend.tryDescribe(document.source, true);
-      return { ok: false, reason: "invalid-command", message: "Turn off the active table view before inserting rows or columns or changing merges.", document };
-    }
+  if (violatesViewLock(document, candidate, locked)) {
+    backend.tryDescribe(document.source, true);
+    return { ok: false, reason: "invalid-command", message: "Turn off the active table view before inserting rows or columns or changing merges.", document };
   }
   backend.onAccepted?.();
   return { ok: true, source: candidate.source, document: candidate };
+}
+
+function executeVerifiedScalar(document: EditorDocument, command: EditorDocumentCommand, options: CreateEditorWorkbookOptions, backend: RustCommandBackend & { onAccepted?(): void }): EditorCommandResult | undefined {
+  if (!document.summary || document.diagnostics.length || !options.sourceLayout || command.type !== "update-cell") return undefined;
+  const source = backend.tryVerifiedScalar(document.source, command, options.sourceLayout);
+  if (source === undefined) return undefined;
+  const cached = document.cachedProjection?.();
+  const candidate = source === document.source ? document : createNativeDocument(source, options, backend.tryDescribe, cached && applyVerifiedScalarProjection(cached, command.address, command.source));
+  backend.onAccepted?.();
+  return { ok: true, source, document: candidate };
+}
+
+function executeCandidate(document: EditorDocument, command: EditorDocumentCommand, options: CreateEditorWorkbookOptions, backend: RustCommandBackend): EditorDocument | undefined {
+  if (!options.sourceLayout || !document.summary) return undefined;
+  try {
+    const source = backend.tryCommand(document.source, command, options.sourceLayout);
+    if (source === undefined) return undefined;
+    return source === document.source ? document : createNativeDocument(source, options, backend.tryDescribe);
+  } catch {
+    backend.tryDescribe(document.source, true);
+    return undefined;
+  }
+}
+
+function violatesViewLock(document: EditorDocument, candidate: EditorDocument, locked: (sheetName: string) => boolean): boolean {
+  const names = document.summary?.sheets.filter(sheet => locked(sheet.name)) ?? [];
+  for (const { name } of names) {
+    const index = document.workbook.sheets.findIndex(sheet => sheet.name === name);
+    const sheet = document.workbook.sheets[index];
+    if (!sheet || hasEditorVerticalMerges(sheet)) continue;
+    const next = candidate.workbook.sheets[index];
+    if (next && next !== sheet && structureChanged(sheet, next)) return true;
+  }
+  return false;
 }
 
 function structureChanged(before: EditorSheet, after: EditorSheet): boolean {
@@ -65,12 +68,7 @@ function structureChanged(before: EditorSheet, after: EditorSheet): boolean {
     const original = before.rows[index];
     if (!original || original.kind !== row.kind) return true;
     if (original === row || before.format.kind !== "cello") return false;
-    return row.cells.some((cell, col) => {
-      const previous = original.cells[col];
-      const a = previous?.span;
-      const b = cell.span;
-      return a?.hidden !== b?.hidden || a?.colspan !== b?.colspan || a?.rowspan !== b?.rowspan || (b?.hidden === true && previous?.raw !== cell.raw);
-    });
+    return row.cells.some((cell, col) => geometryChanged(original.cells[col], cell));
   });
 }
 
@@ -89,4 +87,10 @@ function applyVerifiedScalarProjection(workbook: EditorWorkbook, address: CellAd
   const sheets = [...workbook.sheets];
   sheets[sheetIndex] = { ...sheet, rows };
   return { ...workbook, sheets };
+}
+
+function geometryChanged(previous: EditorSheet["rows"][number]["cells"][number] | undefined, cell: EditorSheet["rows"][number]["cells"][number]): boolean {
+  const a = previous?.span;
+  const b = cell.span;
+  return a?.hidden !== b?.hidden || a?.colspan !== b?.colspan || a?.rowspan !== b?.rowspan || (b?.hidden === true && previous?.raw !== cell.raw);
 }

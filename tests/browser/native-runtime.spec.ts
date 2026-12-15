@@ -82,9 +82,8 @@ test("the actual playground adapter connects structural and token commands and r
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
   const results = await page.evaluate(async () => {
     const modulePath = "/src/rustFormatter.ts";
-    const { loadRustCommandBackend } = await import(modulePath);
+    const { loadRustCommandBackend } = (await import(modulePath)) as typeof import("../../apps/playground/src/rustFormatter.js");
     const backend = await loadRustCommandBackend();
-    if (!backend) throw new Error("Rust adapter unavailable");
     const initial = "@sheet S\n@header | A | B |\n| 1 | 2 |";
     let source = initial;
     const run = (command: import("../../packages/editor-core/src/document-command-model.js").EditorDocumentCommand) => {

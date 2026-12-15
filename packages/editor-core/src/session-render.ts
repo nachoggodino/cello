@@ -17,13 +17,8 @@ export async function renderRetainedEditorHtml(
   const document = session.getSnapshot().document;
   if (!document.summary) throw new Error("Native session required.");
   checkStrict(document.diagnostics, options);
-  const interactive = options.interactive !== false;
-  const hosted = interactive && !embedScript;
   if (options.evaluate === false) {
-    const body = session.renderBody?.(source, {}, interactive, hosted);
-    if (body === undefined) throw new Error("Native render unavailable.");
-    onComputed?.({}, hosted);
-    return { html: await wrapWorkbookHtml(body, options, embedScript), diagnostics: document.diagnostics };
+    return await renderProjection(session, source, {}, options, embedScript, document.diagnostics, onComputed);
   }
   const evaluation = session.getSemanticEvaluation?.(revision, evaluateNativeSemanticWorkbook);
   if (!evaluation) throw new Error("Native render unavailable.");
@@ -32,6 +27,12 @@ export async function renderRetainedEditorHtml(
     throw new Error("Stale workbook revision.");
   }
   if (ambiguous) throw new Error("Cannot render a workbook with ambiguous sheet or alias identities.");
+  return await renderProjection(session, source, values, options, embedScript, diagnostics, onComputed);
+}
+
+async function renderProjection(session: EditorSession, source: string, values: ComputedCellValues, options: RenderOptions, embedScript: boolean, diagnostics: readonly import("../../core/src/shared/types.js").Diagnostic[], onComputed?: (values: ComputedCellValues, hosted: boolean) => void) {
+  const interactive = options.interactive !== false;
+  const hosted = interactive && !embedScript;
   const body = session.renderBody?.(source, values, interactive, hosted);
   if (body === undefined) throw new Error("Native render unavailable.");
   onComputed?.(values, hosted);

@@ -28,10 +28,10 @@ export function createNativeDocument(
 ): EditorDocument {
   const retained = describe(source, retainInputs);
   if (!retained) throw new Error("Native document unavailable.");
-  const { summary, materialize } = retained;
+  const { summary } = retained;
   let parsed: ParsedCelloDocument | undefined;
   const load = () => {
-    parsed ??= materialize();
+    parsed ??= retained.materialize();
     if (parsed.source !== source) throw new Error("Native document unavailable.");
     return parsed;
   };
@@ -40,11 +40,7 @@ export function createNativeDocument(
     return map.sheets.length ? map : { sheets: [createImplicitSheetLocation()] };
   };
   if (summary.hasExternalSources) {
-    const map = sourceMap();
-    const diagnostics = collectEditorDiagnostics(load().workbook.diagnostics, map.sheets, options.readExternalSource !== undefined);
-    const workbook = retained.materializeWorkbook();
-    applyExternalSourceMetadata(workbook, map.sheets, options.readExternalSource !== undefined);
-    return { source, summary, workbook, sourceMap: map, diagnostics };
+    return externalDocument(source, retained, load(), sourceMap(), options.readExternalSource !== undefined);
   }
   if (!summary.sheets.length) summary.sheets.push({ name: options.anonymousSheetName ?? DEFAULT_SHEET_NAME, views: [] });
   const document: EditorDocument = {
@@ -102,4 +98,11 @@ function applyExternalSourceMetadata(workbook: EditorWorkbook, sourceSheets: rea
       ...(externalSupported ? {} : { message: "External sources are not available in this editor host." })
     };
   }
+}
+
+function externalDocument(source: string, retained: NonNullable<ReturnType<DescribeEditorDocument>>, parsed: ParsedCelloDocument, map: EditorDocument["sourceMap"], supported: boolean): EditorDocument {
+  const diagnostics = collectEditorDiagnostics(parsed.workbook.diagnostics, map.sheets, supported);
+  const workbook = retained.materializeWorkbook();
+  applyExternalSourceMetadata(workbook, map.sheets, supported);
+  return { source, summary: retained.summary, workbook, sourceMap: map, diagnostics };
 }

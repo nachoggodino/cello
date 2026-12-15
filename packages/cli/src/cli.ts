@@ -148,7 +148,9 @@ async function runRustCalculationHost(deps: CliDeps): Promise<number> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of process.stdin) {
-    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    const value: unknown = chunk;
+    if (typeof value !== "string" && !Buffer.isBuffer(value)) throw new Error("Invalid calculation input chunk");
+    const bytes = typeof value === "string" ? Buffer.from(value) : Buffer.from(value);
     size += bytes.length;
     if (size > 128 * 1024 * 1024) throw new Error("Rust calculation input exceeds 128 MiB");
     chunks.push(bytes);
@@ -159,7 +161,7 @@ async function runRustCalculationHost(deps: CliDeps): Promise<number> {
 }
 
 function decodeRustCalculation(json: string): CalculationInput {
-  const input = JSON.parse(json) as CalculationInput;
+  const input = JSON.parse(json) as CalculationInput | null;
   if (
     !input ||
     typeof input.ambiguous !== "boolean" ||

@@ -193,6 +193,19 @@ fn value(raw: &str) -> Result<(&'static str, Value<'_>), &'static str> {
 /// Shared ECMAScript finite numeric grammar for values and view operands.
 pub(crate) fn finite_number(raw:&str)->Option<f64>{
     if raw.is_empty(){return None;}
+    // Common CSV and native scalar: parse small decimal integers directly.
+    // The bound guarantees exact integer conversion and correctly rounded division.
+    let bytes=raw.as_bytes();
+    if bytes.len()<=15 {
+        let (negative,digits)=if bytes.first()==Some(&b'-'){(true,&bytes[1..])}else{(false,bytes)};
+        let mut n=0u64;let mut scale=1u64;let mut point=false;let mut count=0;
+        for &b in digits {
+            if b.is_ascii_digit(){n=n*10+u64::from(b-b'0');count+=1;if point{scale*=10;}}
+            else if b==b'.'&&!point{point=true;}
+            else{count=0;break;}
+        }
+        if count>0{let value=n as f64/scale as f64;return Some(if negative{-value}else{value});}
+    }
     if let Some(radix)=match raw.as_bytes().get(..2){
         Some(b"0x"|b"0X")=>Some(16),
         Some(b"0o"|b"0O")=>Some(8),
@@ -1148,6 +1161,7 @@ fn write_cell_json(out:&mut String,cell:&Cell<'_>,row:usize,col:usize,calculatio
             Value::Text(s) => string(out, s),
             Value::Number(n) => {
                 if *n==0.0 && n.is_sign_negative(){out.push_str("-0");}
+                else if json_number_token(&cell.raw) && finite_number(&cell.raw)==Some(*n){out.push_str(&cell.raw);}
                 else{out.push_str(ryu_js::Buffer::new().format(*n));}
             },
             Value::Boolean(b) => write!(out, "{b}").unwrap(),

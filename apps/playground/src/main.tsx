@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App, createPlaygroundSession } from "./App";
+import { App } from "./App";
+import { createPlaygroundSession } from "./createPlaygroundSession";
 import { loadStoredState } from "./playgroundState";
 import "./styles.css";
 

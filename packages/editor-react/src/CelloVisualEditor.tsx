@@ -122,14 +122,14 @@ export function CelloVisualEditor({ session, className, labels, onActiveSheetCha
       if (source !== snapshot.source) return undefined;
       return session.getSemanticEvaluation?.(snapshot.revision, evaluateNativeSemanticWorkbook)?.then((result) => result.values);
     },
-    [session, snapshot.source, snapshot.revision, snapshot.document]
+    [session, snapshot.source, snapshot.revision]
   );
   const projectView: ProjectEditorView = useCallback(
     (source, sheet, rules, computed) => {
       if (source !== snapshot.source) return undefined;
       return session.projectView?.(source, sheet, rules, computed);
     },
-    [session, snapshot.source, snapshot.document]
+    [session, snapshot.source]
   );
   return (
     <VisualGrid
