@@ -51,14 +51,18 @@ function hostApi(transport: WasmTransport, initializationMs: number) {
       return transport.json(transport.input(source, e.external_requests)) as string[];
     },
     parseWorkbook(source: string, external: readonly WasmExternalInput[] = [], policy: ParsePolicy = {}) {
-      return decodeWorkbook(transport.json(
-        external.length || hasPolicy(policy) ? transport.externalInput(source, external, policy, e.parse_workbook_external) : transport.input(source, e.parse_workbook)
-      ));
+      return decodeWorkbook(
+        transport.json(
+          external.length || hasPolicy(policy) ? transport.externalInput(source, external, policy, e.parse_workbook_external) : transport.input(source, e.parse_workbook)
+        )
+      );
     },
     parseDocument(source: string, external: readonly WasmExternalInput[] = [], policy: ParsePolicy = {}) {
-      return decodeDocument(transport.json(
-        external.length || hasPolicy(policy) ? transport.externalInput(source, external, policy, e.parse_document_external) : transport.input(source, e.parse_native_document)
-      ));
+      return decodeDocument(
+        transport.json(
+          external.length || hasPolicy(policy) ? transport.externalInput(source, external, policy, e.parse_document_external) : transport.input(source, e.parse_native_document)
+        )
+      );
     }
   };
 }

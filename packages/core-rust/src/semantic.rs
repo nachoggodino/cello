@@ -1148,7 +1148,7 @@ impl Workbook<'_> {
                 if !calculation { out.push_str(r#","modifiers":"#); modifiers(out, &row.modifiers); }
                 out.push_str(r#","cells":"#);
                 array(out, &row.cells, |out, c, cell| {
-                    if compact {write_wire_cell(out,cell,r+1+row_offset,c+1);}
+                    if compact {write_wire_cell(out,cell);}
                     else{write_cell_json(out,cell,r+1+row_offset,c+1,calculation,visual&&!row.header&&matches!(&self.sheets[index].format,Format::Native));}
                 });
                 out.push('}');
@@ -1200,11 +1200,23 @@ fn write_cell_value(out:&mut String,value:&Value<'_>){
 
 /// Internal wire representation. All fields are native values; the host merely
 /// attaches the public AST property names. CLI and retained JSON stay canonical.
-fn write_wire_cell(out:&mut String,cell:&Cell<'_>,row:usize,col:usize){
-    out.push('[');decimal(out,row);out.push(',');decimal(out,col);out.push(',');
-    string(out,&cell.raw);out.push(',');string(out,cell.kind);out.push(',');string(out,cell.inferred);out.push(',');
-    write_cell_value(out,&cell.value);out.push(',');
-    modifiers(out,&cell.modifiers);out.push(',');
+fn write_wire_cell(out:&mut String,cell:&Cell<'_>){
+    // Five consecutive fields per cell, without a nested allocation for
+    // common literals. Row and column are the enclosing row index and
+    // position in the canonical row, exactly as in write_cell_json.
+    string(out,&cell.raw);out.push(',');
+    let kind=match cell.kind{"value"=>0,"formula"=>1,"merge-left"=>2,"merge-up"=>3,"empty"=>4,_=>unreachable!("cell kind")};
+    let inferred=match cell.inferred{"number"=>0,"date"=>1,"boolean"=>2,"text"=>3,"empty"=>4,_=>unreachable!("cell type")};
+    decimal(out,kind);out.push(',');decimal(out,inferred);out.push(',');
+    // Null represents the identical raw string only for textual values.
+    if matches!(&cell.value,Value::Text(text) if text.as_ref()==cell.raw.as_ref()){
+        out.push_str("null");
+    }else{write_cell_value(out,&cell.value);}
+    out.push(',');
+    if cell.modifiers.is_empty()&&cell.colspan==1&&cell.rowspan==1&&cell.formula.is_none(){
+        out.push_str("null");return;
+    }
+    out.push('[');modifiers(out,&cell.modifiers);out.push(',');
     decimal(out,cell.colspan);out.push(',');decimal(out,cell.rowspan);
     if let Some(formula)=cell.formula{
         out.push(',');string(out,formula);out.push(',');

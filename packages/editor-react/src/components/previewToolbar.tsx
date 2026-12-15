@@ -82,13 +82,7 @@ interface PreviewFiltersProps {
   filterValid: PreviewToolbarProps["filterValid"];
 }
 
-function PreviewFilters({
-  sheet,
-  state,
-  onChange,
-  projectSheet,
-  filterValid
-}: PreviewFiltersProps) {
+function PreviewFilters({ sheet, state, onChange, projectSheet, filterValid }: PreviewFiltersProps) {
   const enabled = state.enabled && !sheet.disabled;
   const projection = useMemo(() => {
     const rules = enabled ? state.columns : [];
@@ -155,12 +149,7 @@ interface PreviewColumnRulesProps {
   filterValid: (source: string) => boolean;
 }
 
-function PreviewColumnRules({
-  columns,
-  rules,
-  onChange,
-  filterValid
-}: PreviewColumnRulesProps) {
+function PreviewColumnRules({ columns, rules, onChange, filterValid }: PreviewColumnRulesProps) {
   const [index, setIndex] = useState(0);
   const rule = rules[index];
   const label = columnLetter(index + 1);
