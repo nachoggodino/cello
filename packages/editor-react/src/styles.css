@@ -1414,3 +1414,55 @@
     display: none;
   }
 }
+
+.celloWorkbench {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.celloWorkbench .pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.celloWorkbench .previewRegion {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.celloWorkbench .editorPane {
+  border-right: 0;
+  flex: 1;
+}
+
+.celloWorkbench .paneHeader {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.celloWorkbench .editorActions {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 860px) {
+  .celloWorkbenchPanes {
+    min-height: 500px;
+  }
+
+  .celloWorkbenchSplit .celloWorkbenchSourcePane {
+    flex: 1 1 0 !important;
+    min-height: 350px;
+  }
+
+  .celloWorkbenchSplit .celloWorkbenchPreviewPane {
+    min-height: 350px;
+  }
+
+  .celloWorkbench .paneHeader {
+    grid-template-columns: 1fr;
+  }
+}
