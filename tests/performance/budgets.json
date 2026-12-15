@@ -128,13 +128,15 @@
         "maxBytes": 2250000
       },
       "vscode.vsix.bytes": {
-        "baseline": 1083884,
+        "baseline": 1084086,
         "maxBytes": 1150000
       },
       "vscode.native.vsix.bytes": {
+        "baseline": 652361,
         "maxBytes": 860000
       },
       "vscode.workbench.vsix.increment.bytes": {
+        "baseline": 431725,
         "maxBytes": 450000
       },
       "browser.core.entry.bytes": {
