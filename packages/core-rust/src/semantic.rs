@@ -418,6 +418,34 @@ fn json_cell<'a>(input:&serde_json::Value)->Result<Cell<'a>,&'static str>{
     Ok(Cell { raw: Cow::Owned(raw), kind: if inferred == "empty" { "empty" } else { "value" }, inferred, value, modifiers: vec![], formula: None, formula_headers: vec![], colspan: 1, rowspan: 1 })
 }
 
+// JSON number grammar, independent of representability as a finite f64.
+fn json_number_token(raw:&str)->bool{
+    let bytes=raw.as_bytes();
+    let mut i=usize::from(bytes.first()==Some(&b'-'));
+    match bytes.get(i){
+        Some(b'0')=>i+=1,
+        Some(b'1'..=b'9')=>{
+            i+=1;
+            while bytes.get(i).is_some_and(u8::is_ascii_digit){i+=1;}
+        },
+        _=>return false,
+    }
+    if bytes.get(i)==Some(&b'.'){
+        i+=1;
+        let start=i;
+        while bytes.get(i).is_some_and(u8::is_ascii_digit){i+=1;}
+        if i==start{return false;}
+    }
+    if matches!(bytes.get(i),Some(b'e'|b'E')){
+        i+=1;
+        if matches!(bytes.get(i),Some(b'+'|b'-')){i+=1;}
+        let start=i;
+        while bytes.get(i).is_some_and(u8::is_ascii_digit){i+=1;}
+        if i==start{return false;}
+    }
+    i==bytes.len()
+}
+
 fn append_json<'a>(sheet: &mut Sheet<'a>, raw: &str,policy:&ParsePolicy) -> Result<(), JsonError> {
     if raw.is_empty() { return Ok(()); }
     let parsed: serde_json::Value = serde_json::from_str(raw).map_err(|error|{
@@ -839,7 +867,7 @@ impl Workbook<'_> {
     pub fn requires_evaluation_host(&self)->bool{
         self.ambiguous_identity() || self.has_formulas()
     }
-    fn ambiguous_identity(&self)->bool{
+    pub(crate) fn ambiguous_identity(&self)->bool{
         self.diagnostics.iter().any(|d|matches!(d.location,DiagnosticLocation::Identity{..}))
     }
     fn has_formulas(&self)->bool{
@@ -1075,7 +1103,7 @@ fn write_cell_json(out:&mut String,cell:&Cell<'_>,row:usize,col:usize,calculatio
         out.push_str(r#","value":"#);
         match &cell.value {
             Value::Text(s) => string(out, s),
-            Value::Number(n) => write!(out, "{}", if *n == 0.0 { 0.0 } else { *n }).unwrap(),
+            Value::Number(n) => write!(out, "{n}").unwrap(),
             Value::Boolean(b) => write!(out, "{b}").unwrap(),
             Value::Null => out.push_str("null"),
         }
@@ -1447,10 +1475,15 @@ impl<'a> Workbook<'a> {
             if edit.row==0||!sheet.rows.first().is_some_and(|r|r.header){return Err("JSON structure cannot be changed visually");}
             let key=sheet.rows[0].cells.get(edit.col).ok_or("column address")?.raw.to_string();
             let target=sheet.rows.get_mut(edit.row).and_then(|r|r.cells.get_mut(edit.col)).ok_or("cell address")?;
-            if target.raw==edit.replacement{continue;}
+            if target.raw==edit.replacement && !matches!(&target.value,Value::Number(n) if *n==0.0&&n.is_sign_negative()){continue;}
             let raw=edit.replacement;
             let encoded=match &target.value{
-                Value::Number(_) if serde_json::from_str::<serde_json::Value>(raw).is_ok_and(|v|v.is_number())=>raw.to_owned(),
+                Value::Number(_) if json_number_token(raw)=>{
+                    // A syntactically valid numeric edit must stay numeric;
+                    // overflow is a rejected edit, not an implicit string.
+                    if !raw.parse::<f64>().is_ok_and(|n|n.is_finite()){return Err("unsupported JSON number");}
+                    raw.to_owned()
+                },
                 Value::Boolean(_) if matches!(raw,"true"|"false")=>raw.to_owned(),
                 Value::Text(_)=>serde_json::to_string(raw).map_err(|_|"JSON scalar encoding")?,
                 _ if raw.is_empty()=>"null".into(),
@@ -1546,6 +1579,7 @@ impl<'a> Workbook<'a> {
     }
 
     fn expected_scalar<'b>(&self, sheet: usize, row: usize, col: usize, replacement: &'b str) -> Result<Cell<'b>, &'static str> {
+        if self.ambiguous_identity(){return Err("ambiguous workbook identity");}
         let sheet = self.sheets.get(sheet).ok_or("sheet address")?;
         if sheet.format != Format::Native { return Err("foreign editing unsupported"); }
         let row = sheet.rows.get(row).ok_or("row address")?;

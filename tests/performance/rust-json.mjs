@@ -17,7 +17,16 @@ const cases=[
   ["csv-escaped", '@sheet Data [csv]\nname,notes\n"Ana, Luis","quote ""here"""\nA"bc"d,"  x  "']
 ];
 for(const [name,source] of cases){
-  const expected=JSON.parse(JSON.stringify(parseDocument(source)));
+  const original=parseDocument(source);
+  const expected=JSON.parse(JSON.stringify(original));
+  // JSON.stringify normalizes negative zero; the native ABI must not.
+  for(const [si,sheet] of original.workbook.sheets.entries()){
+    for(const [ri,row] of sheet.rows.entries()){
+      for(const [ci,cell] of row.cells.entries()){
+        if(Object.is(cell.value,-0))expected.workbook.sheets[si].rows[ri].cells[ci].value=-0;
+      }
+    }
+  }
   const native=spawnSync("packages/core-rust/target/release/cello-document",["parse"],{input:source,encoding:"utf8"});
   assert.equal(native.status,0,name+": "+native.stderr);
   assert.deepEqual(JSON.parse(native.stdout),expected,name);

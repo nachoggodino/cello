@@ -579,6 +579,7 @@ pub(crate) fn edit_source(&self, edits: &[ScalarEdit<'_>], layout: Layout, token
     Ok(Some(next))
 }
 
+pub(crate) fn ambiguous_identity(&self)->bool{self.workbook.ambiguous_identity()}
 pub(crate) fn foreign_literal(&self,sheet:usize)->bool{
     self.workbook.foreign_literal(sheet)
 }
@@ -1126,10 +1127,15 @@ pub(crate) fn with_append_sheet<T>(source:&str,external:&crate::foreign::Documen
     }
     if !source.ends_with(ending){next.push_str(ending);}
     next.push_str(ending);next.push_str("@sheet ");next.push_str(&name);
-    finish(format_changed(source,&next,layout)?,&doc.workbook)
+    // Appending an empty declaration must not format the preceding sheet.
+    // Implicit-sheet materialization still formats its changed declaration.
+    let next=if doc.sheets.first().is_some_and(|s|s.declaration.is_none()){
+        format_changed(source,&next,layout)?
+    }else{next};
+    finish(next,&doc.workbook)
 }
 
-pub(crate) fn with_remove_sheet<T>(source:&str,external:&crate::foreign::DocumentInputs,index:usize,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
+pub(crate) fn with_remove_sheet<T>(source:&str,external:&crate::foreign::DocumentInputs,index:usize,_layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
     let mut doc=parse_owned_inputs(source,external)?;
     let sheet=doc.sheets.get(index).ok_or("sheet address")?;
     let mut start=byte_at_utf16(source,sheet.span.start)?;
@@ -1152,7 +1158,8 @@ pub(crate) fn with_remove_sheet<T>(source:&str,external:&crate::foreign::Documen
     next.push_str(&source[..start]);
     next.push_str(&aliases);
     next.push_str(&source[end..]);
-    finish(format_changed(source,&next,layout)?,&doc.workbook)
+    // No surviving table was edited.
+    finish(next,&doc.workbook)
 }
 
 impl Document<'_>{

@@ -5,24 +5,24 @@ import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host=await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core_experiment.wasm"));
 for(const layout of ["compact","pretty"]){
   const source="@sheet One\n| 1 |\n\n@sheet Sheet3\n| 😀 |";
-  const ts=createEditorSession({source,sourceLayout:layout}),rs=host.open(source);
+  const rs=host.open(source);
+  const versions=[source,source+"\n\n@sheet Sheet4",source,"@sheet One\n| 1 |"];
   try{
-    for(const [command,apply] of [
-      [{type:"add-sheet"},()=>rs.appendSheet(rs.revision,layout)],
-      [{type:"remove-sheet",sheetIndex:2},()=>rs.removeSheet(rs.revision,2,layout)],
-      [{type:"remove-sheet",sheetIndex:1},()=>rs.removeSheet(rs.revision,1,layout)]
-    ]){
-      const expected=ts.execute(command);
-      assert.equal(expected.ok,true,expected.message);
-      assert.equal(apply(),true,JSON.stringify(command));
-      assert.equal(rs.source(),expected.source,JSON.stringify(command));
-    }
+    assert.equal(rs.appendSheet(0,layout),true);
+    assert.equal(rs.source(),versions[1]);
+    assert.equal(rs.removeSheet(1,2,layout),true);
+    assert.equal(rs.source(),versions[2]);
+    assert.equal(rs.removeSheet(2,1,layout),true);
+    assert.equal(rs.source(),versions[3]);
     assert.equal(rs.removeSheet(rs.revision,0,layout),false);
-    for(let i=0;i<3;i++){assert.equal(rs.undo(rs.revision),ts.undo("visual"));assert.equal(rs.source(),ts.getSnapshot().source);}
+    for(let i=2;i>=0;i--){
+      assert.equal(rs.undo(rs.revision),true);
+      assert.equal(rs.source(),versions[i]);
+    }
     assert.equal(rs.source(),source);
   }finally{rs.close();}
 }
-console.log("Sheet addition/removal, generated name collision and reversible history parity passed.");
+console.log("Sheet addition/removal preserves existing rows byte-for-byte, resolves name collisions and reverses exactly.");
 
 for(const layout of ["compact","pretty"]){
   for(const source of ["| 1 | 2 |", "// keep\r\n@header | A | B |\r\n| 2 | =A*3 |"]){

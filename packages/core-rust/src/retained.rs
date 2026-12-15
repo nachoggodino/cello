@@ -298,6 +298,7 @@ impl Session {
         }
         self.ensure_full()?;
         let before=self.document.full()?;
+        if before.ambiguous_identity(){return Err("ambiguous workbook identity");}
         if token&&edits.iter().all(|e|before.foreign_literal(e.sheet)){
             return self.apply_structure(expected,|source,inputs|crate::document::with_foreign_rows(source,inputs,edits,|next,expected|verified_document(next,expected,inputs)));
         }
@@ -615,7 +616,13 @@ impl Session{
     fn apply_structure(&mut self,expected:u32,build:impl FnOnce(&str,&std::sync::Arc<crate::foreign::DocumentInputs>)->Result<OwnedDocument,&'static str>)->Result<(),&'static str>{
         if expected!=self.revision{return Err("stale revision");}
         let empty=Default::default();
-        let external=match &self.document{Storage::Full(doc)=>&doc.borrow_owner().inputs,Storage::Partitioned(_)=>&empty};
+        let external=match &self.document{
+            Storage::Full(doc)=>{
+                if doc.borrow_dependent().ambiguous_identity(){return Err("ambiguous workbook identity");}
+                &doc.borrow_owner().inputs
+            },
+            Storage::Partitioned(_)=>&empty
+        };
         let document=build(self.source().as_ref(),external)?;
         self.commit_visual(document)
     }
@@ -750,5 +757,32 @@ mod storage_tests{
         session.replace(5,source.clone()).unwrap();
         assert_eq!(session.parsed_blocks(),3);
         assert_eq!(session.source(),source);
+    }
+}
+
+#[cfg(test)]
+mod cleanup_regressions {
+    use super::*;
+    #[test]
+    fn ambiguous_workbooks_reject_every_visual_edit() {
+        let source="@sheet Duplicate\n| A |\n@sheet Duplicate\n| B |";
+        let mut session=Session::open_incremental(source.into()).unwrap();
+        assert!(session.edit_cell(0,0,0,0,"X",1,Layout::Compact).is_err());
+        assert!(session.edit_tokens(0,&[ScalarEdit{sheet:0,row:0,col:0,replacement:"X"}],Layout::Compact).is_err());
+        assert_eq!(session.revision(),0);
+        assert_eq!(session.source(),source);
+    }
+    #[test]
+    fn json_edits_keep_signed_zero_and_reject_overflow() {
+        let mut session=Session::open("@sheet D [json]\n[{\"qty\":5}]".into()).unwrap();
+        session.edit_cell(0,0,1,0,"-0",1,Layout::Compact).unwrap();
+        assert!(session.source().contains("\"qty\":-0"));
+        let workbook:serde_json::Value=serde_json::from_str(&session.workbook_json()).unwrap();
+        assert!(workbook["sheets"][0]["rows"][1]["cells"][0]["value"].as_f64().unwrap().is_sign_negative());
+        assert!(session.edit_cell(1,0,1,0,"1e999",1,Layout::Compact).is_err());
+        assert_eq!(session.revision(),1);
+        assert!(session.source().contains("\"qty\":-0"));
+        session.edit_cell(1,0,1,0,"0",1,Layout::Compact).unwrap();
+        assert!(session.source().contains("\"qty\":0"));
     }
 }
