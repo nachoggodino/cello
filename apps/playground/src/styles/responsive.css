@@ -50,11 +50,11 @@
 
   .brand > p {
     max-width: var(--brand-copy-mobile-width);
-    margin-bottom: 0;
+    margin-bottom: var(--space-3);
     font-size: var(--font-size-label);
     line-height: 1.08;
     white-space: normal;
-    transform: translateY(0.13em);
+    transform: none;
   }
 
   .topbarNav {
