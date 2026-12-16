@@ -1420,7 +1420,49 @@
 
 .celloPreviewFrame {
   grid-row: 3;
+  grid-column: 1;
 }
+
+.celloPreviewColumnOverlay {
+  position: relative;
+  z-index: 1;
+  grid-row: 3;
+  grid-column: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.celloPreviewColumnAnchor {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  pointer-events: auto;
+}
+
+.celloPreviewColumnAnchor .celloVisualColumnFilter {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid #d1d5db;
+  color: #475569;
+  background: #fff;
+  backdrop-filter: none;
+}
+
+.celloPreviewColumnAnchor .celloVisualColumnFilter.active {
+  color: var(--orange-dark, #a93f1e);
+  border-color: var(--orange-border, #e7662f);
+}
+
+.celloPreviewColumnAnchor .celloVisualColumnFilter svg {
+  width: 12px;
+  height: 12px;
+}
+
 
 .celloPreviewToolbar {
   grid-row: 2;
@@ -1466,9 +1508,10 @@
   padding-block: 2px;
 }
 
-.celloPreviewSheetTabs button {
+.celloPreviewToolbar .celloPreviewSheetTabs button {
   box-sizing: border-box;
   flex: 0 0 auto;
+  min-width: 0;
   max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;

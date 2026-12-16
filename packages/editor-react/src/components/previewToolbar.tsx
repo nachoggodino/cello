@@ -1,15 +1,12 @@
 import { useLayoutEffect, useMemo } from "react";
-import { createPortal } from "react-dom";
 import { readTableViewRows } from "../../../core/src/renderer/table-view-rows.js";
 import type { TableViewProjection } from "../../../core/src/shared/table-view-engine.js";
 import type { SheetView, ViewColumnRule } from "../../../core/src/shared/types.js";
-import { columnLetter } from "../../../core/src/shared/utils.js";
 import { getInitialSheetTableViewState } from "../../../editor-core/src/table-view-state.js";
 import type { SheetTableViewState } from "../../../editor-core/src/model.js";
-import { ColumnViewButton } from "./tableViews.js";
+import { PreviewColumnFilters } from "./previewColumnFilters.js";
 import { EditorIcon } from "../icons.js";
 import { defaultLabels } from "../labels.js";
-import { updateColumnViewRules } from "../table-view-selection.js";
 
 interface PreviewToolbarProps {
   document: Document;
@@ -106,7 +103,7 @@ function PreviewFilters({ sheet, state, onChange, projectSheet, filterValid }: P
       <PreviewSavedViews sheet={sheet} selected={enabled ? (state.selectedSavedView ?? "") : ""} onChange={onChange} />
       {enabled && (
         <PreviewColumnFilters
-          sheet={sheet}
+          headers={sheet.headers}
           rules={state.columns}
           filterValid={filterValid}
           onChange={(columns) => {
@@ -178,56 +175,6 @@ function PreviewSavedViews({ sheet, selected, onChange }: { sheet: PreviewSheet;
         ))}
       </select>
     </label>
-  );
-}
-
-const columnFilterStyles = `
-  .celloVisualColumnFilter { display:inline-flex; vertical-align:middle; align-items:center; justify-content:center; margin-left:4px; padding:2px; border:1px solid #d1d5db; border-radius:4px; background:transparent; color:inherit; cursor:pointer; }
-  .celloVisualColumnFilter svg { width:12px; height:12px; }
-  .celloVisualColumnFilter.active { color:#e7662f; border-color:#e7662f; }
-  .celloVisualFilterPopover { position:fixed; z-index:40; display:grid; gap:8px; box-sizing:border-box; width:min(260px,calc(100vw - 24px)); max-height:calc(100vh - 16px); overflow:auto; padding:10px; border:1px solid #d1d5db; border-radius:6px; color:#111827; background:#fff; box-shadow:0 6px 8px rgba(17,24,39,.14); font:12px system-ui,sans-serif; }
-  .celloVisualFilterPopover label { display:grid; gap:5px; font-weight:600; }
-  .celloVisualFilterPopover input { box-sizing:border-box; width:100%; min-height:34px; padding:6px 8px; border:1px solid #d1d5db; border-radius:4px; }
-  .celloVisualFilterSort { display:flex; gap:5px; }
-  .celloVisualFilterSort button { flex:1; min-height:30px; border:1px solid #d1d5db; border-radius:4px; background:#fff; cursor:pointer; font:inherit; }
-  .celloVisualFilterSort button.active { border-color:#e7662f; color:#a93f1e; background:#fff7ed; }
-  .celloVisualFilterError { color:#a93f1e; }
-  .celloVisualFilterPopover :is(button,input):focus-visible, .celloVisualColumnFilter:focus-visible { outline:2px solid #e7662f; outline-offset:2px; }
-`;
-
-function PreviewColumnFilters({
-  sheet,
-  rules,
-  filterValid,
-  onChange
-}: {
-  sheet: PreviewSheet;
-  rules: readonly ViewColumnRule[];
-  filterValid: PreviewToolbarProps["filterValid"];
-  onChange: (rules: ViewColumnRule[]) => void;
-}) {
-  return (
-    <>
-      {createPortal(<style>{columnFilterStyles}</style>, sheet.element.ownerDocument.head)}
-      {sheet.headers.map((header, index) =>
-        createPortal(
-          <ColumnViewButton
-            colIndex={index}
-            columnLabel={columnLetter(index + 1)}
-            enabled
-            labels={defaultLabels}
-            portalDocument={sheet.element.ownerDocument}
-            rule={rules[index]}
-            filterValid={filterValid}
-            onChange={(rule) => {
-              onChange(updateColumnViewRules(rules, index, rule));
-            }}
-          />,
-          header,
-          index.toString()
-        )
-      )}
-    </>
   );
 }
 

@@ -200,7 +200,9 @@ function SampleEditorToolbar() {
     <>
       <div className="landingSampleFormula">
         <span>Deals!H3</span>
-        <span className="landingFormulaText"><i>ƒx</i> =Units*Price</span>
+        <span className="landingFormulaText">
+          <i>ƒx</i> =Units*Price
+        </span>
       </div>
       <div className="landingSampleTools" aria-hidden="true">
         <b>B</b>
@@ -241,7 +243,8 @@ function SampleEditingCell() {
   return (
     <td className="landingSelectedCell">
       <span className="landingEditingValue">
-        =Units*Price<span className="landingEditCaret" aria-hidden="true" />
+        =Units*Price
+        <span className="landingEditCaret" aria-hidden="true" />
       </span>
     </td>
   );

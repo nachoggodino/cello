@@ -56,14 +56,14 @@ interface ColumnViewButtonProps {
   columnLabel: string;
   enabled: boolean;
   labels: CelloVisualEditorLabels;
-  portalDocument?: Document;
+  anchorKey?: string;
   rule: ViewColumnRule | undefined;
   filterValid: (source: string) => boolean;
   onChange: (rule: ViewColumnRule) => void;
 }
 
-export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, portalDocument = document, rule, filterValid, onChange }: ColumnViewButtonProps) {
-  const { open, popoverId, triggerRef, popoverRef, position, toggle, close } = useColumnFilterPopover();
+export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, anchorKey, rule, filterValid, onChange }: ColumnViewButtonProps) {
+  const { open, popoverId, triggerRef, popoverRef, position, toggle, close } = useColumnFilterPopover(anchorKey);
   const active = Boolean(rule?.filter || rule?.sort);
   if (!enabled) return null;
   return (
@@ -92,19 +92,19 @@ export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, porta
               onChange={onChange}
               onClose={close}
             />,
-            portalDocument.body
+            document.body
           )
         : null}
     </>
   );
 }
 
-function useColumnFilterPopover() {
+function useColumnFilterPopover(anchorKey?: string) {
   const [open, setOpen] = useState(false);
   const popoverId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
-  const position = useFilterPopoverPosition(open, triggerRef, popoverRef);
+  const position = useFilterPopoverPosition(open, triggerRef, popoverRef, anchorKey);
   useDismissFilterPopover(open, triggerRef, popoverRef, setOpen);
   const toggle = () => {
     setOpen((current) => !current);
@@ -162,7 +162,12 @@ function ColumnFilterPopover({ columnLabel, labels, popoverId, popoverRef, posit
   );
 }
 
-function useFilterPopoverPosition(open: boolean, triggerRef: RefObject<HTMLButtonElement | null>, popoverRef: RefObject<HTMLDivElement | null>): { left: number; top: number } {
+function useFilterPopoverPosition(
+  open: boolean,
+  triggerRef: RefObject<HTMLButtonElement | null>,
+  popoverRef: RefObject<HTMLDivElement | null>,
+  anchorKey?: string
+): { left: number; top: number } {
   const [position, setPosition] = useState({ left: 12, top: 12 });
   useLayoutEffect(() => {
     if (!open) return;
@@ -171,30 +176,20 @@ function useFilterPopoverPosition(open: boolean, triggerRef: RefObject<HTMLButto
       const popover = popoverRef.current?.getBoundingClientRect();
       if (!trigger || !popover) return;
       const gutter = 8;
-      const viewport = triggerRef.current?.ownerDocument.defaultView ?? window;
-      const left = Math.max(gutter, Math.min(trigger.left, viewport.innerWidth - popover.width - gutter));
+      const left = Math.max(gutter, Math.min(trigger.left, window.innerWidth - popover.width - gutter));
       const below = trigger.bottom + 5;
       const above = trigger.top - popover.height - 5;
-      const top = below + popover.height <= viewport.innerHeight - gutter ? below : Math.max(gutter, above);
+      const top = below + popover.height <= window.innerHeight - gutter ? below : Math.max(gutter, above);
       setPosition({ left, top });
     };
     updatePosition();
     window.addEventListener("resize", updatePosition);
-    const triggerWindow = triggerRef.current?.ownerDocument.defaultView;
     window.addEventListener("scroll", updatePosition, { capture: true, passive: true });
-    if (triggerWindow !== window) {
-      triggerWindow?.addEventListener("resize", updatePosition);
-      triggerWindow?.addEventListener("scroll", updatePosition, { capture: true, passive: true });
-    }
     return () => {
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
-      if (triggerWindow !== window) {
-        triggerWindow?.removeEventListener("resize", updatePosition);
-        triggerWindow?.removeEventListener("scroll", updatePosition, true);
-      }
     };
-  }, [open, popoverRef, triggerRef]);
+  }, [open, popoverRef, triggerRef, anchorKey]);
   return position;
 }
 
@@ -248,12 +243,9 @@ function useDismissFilterPopover(
       const target = event.target as Node;
       if (!triggerRef.current?.contains(target) && !popoverRef.current?.contains(target)) onOpenChange(false);
     };
-    const triggerDocument = triggerRef.current?.ownerDocument;
     document.addEventListener("mousedown", close);
-    if (triggerDocument !== document) triggerDocument?.addEventListener("mousedown", close);
     return () => {
       document.removeEventListener("mousedown", close);
-      if (triggerDocument !== document) triggerDocument?.removeEventListener("mousedown", close);
     };
   }, [open, onOpenChange, triggerRef, popoverRef]);
 }
@@ -270,7 +262,6 @@ interface ColumnFilterTriggerProps {
 }
 
 function ColumnFilterTrigger({ colIndex, columnLabel, labels, active, open, popoverId, triggerRef, onToggle }: ColumnFilterTriggerProps) {
-  useNativeFrameTrigger(triggerRef, onToggle);
   return (
     <button
       ref={triggerRef}
@@ -287,29 +278,12 @@ function ColumnFilterTrigger({ colIndex, columnLabel, labels, active, open, popo
       }}
       onClick={(event) => {
         event.stopPropagation();
-        if (event.currentTarget.ownerDocument === document) onToggle();
+        onToggle();
       }}
     >
       <EditorIcon name="filter" />
     </button>
   );
-}
-
-// The preview is a scriptless, same-origin frame. Use a native listener attached
-// by the host rather than relying on cross-document React click delegation.
-function useNativeFrameTrigger(triggerRef: RefObject<HTMLButtonElement | null>, onToggle: () => void): void {
-  useLayoutEffect(() => {
-    const trigger = triggerRef.current;
-    if (!trigger || trigger.ownerDocument === document) return;
-    const toggle = (event: MouseEvent) => {
-      event.stopPropagation();
-      onToggle();
-    };
-    trigger.addEventListener("click", toggle);
-    return () => {
-      trigger.removeEventListener("click", toggle);
-    };
-  }, [triggerRef, onToggle]);
 }
 
 function FilterInput({ columnLabel, labels, rule, invalid, onChange }: Pick<ColumnFilterPopoverProps, "columnLabel" | "labels" | "rule" | "onChange"> & { invalid: boolean }) {

@@ -133,8 +133,8 @@ test("applies saved table views in the rendered browser preview", async ({ page 
   await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "2", "3", "4"]);
   const controls = page.getByRole("group", { name: "Preview controls" });
   await controls.getByRole("button", { name: "Filter & sort" }).click();
-  await preview.getByRole("button", { name: "Filter column A", exact: true }).click();
-  await page.frameLocator('iframe[title="Rendered Cello workbook"]').locator(".celloVisualFilterPopover input").fill("Bilbao");
+  await page.getByRole("group", { name: "Preview column filters" }).getByRole("button", { name: "Filter column A", exact: true }).click();
+  await page.getByRole("dialog", { name: "Filter column A" }).getByRole("textbox").fill("Bilbao");
   await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "3"]);
   await expect(page.locator('iframe[title="Rendered Cello workbook"]')).toHaveAttribute("sandbox", "allow-same-origin");
 });
