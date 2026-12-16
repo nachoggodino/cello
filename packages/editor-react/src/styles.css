@@ -1467,6 +1467,7 @@
 }
 
 .celloPreviewSheetTabs button {
+  box-sizing: border-box;
   flex: 0 0 auto;
   max-width: 160px;
   overflow: hidden;
@@ -2259,4 +2260,13 @@
     display: inline-flex;
     font-size: 10px;
   }
+}
+
+.celloWorkbench .diagnosticSummary .celloSelectionCount {
+  flex: 0 0 auto;
+  width: auto;
+  padding-right: var(--space-8);
+  border-right: 1px solid currentColor;
+  color: var(--white-warm);
+  font-variant-numeric: tabular-nums;
 }

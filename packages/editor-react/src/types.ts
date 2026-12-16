@@ -70,7 +70,14 @@ export interface CelloVisualEditorLabels {
   verticalMergeViewWarning: string;
 }
 
+export interface VisualSelectionSummary {
+  cells: number;
+  rows: number;
+  columns: number;
+}
+
 interface CelloVisualEditorBaseProps {
+  onSelectionChange?: (summary: VisualSelectionSummary) => void;
   className?: string;
   labels?: Partial<CelloVisualEditorLabels>;
   onRequestSourceView?: () => void;

@@ -9,7 +9,7 @@ import type { WorkbenchExport } from "./workbenchActions.js";
 import type { CelloHtmlPreviewProps, CelloPreviewState } from "./CelloHtmlPreview.js";
 import type { CelloSourceEditorProps } from "./CelloSourceEditor.js";
 import { CelloVisualEditor } from "./CelloVisualEditor.js";
-import type { SessionCelloVisualEditorProps } from "./types.js";
+import type { SessionCelloVisualEditorProps, VisualSelectionSummary } from "./types.js";
 import { WorkbenchIcon } from "./workbenchIcons.js";
 import { useResizableSplit } from "./useResizableSplit.js";
 
@@ -44,17 +44,27 @@ export function CelloWorkbench(props: CelloWorkbenchProps) {
   const fileName = props.fileName ?? "workbook.cel";
   const { views, selectedView, selectView } = useWorkbenchView(props);
   const actions = useWorkbenchActions(props, fileName);
+  const [selection, setSelection] = useState<VisualSelectionSummary>();
+  const hostSelectionChange = props.visualEditorProps?.onSelectionChange;
+  const onSelectionChange = useCallback(
+    (summary: VisualSelectionSummary) => {
+      setSelection(summary);
+      hostSelectionChange?.(summary);
+    },
+    [hostSelectionChange]
+  );
   return (
     <section className={["celloWorkbench", props.className].filter(Boolean).join(" ")}>
       <WorkbenchTabs id={id} fileName={fileName} views={views} selectedView={selectedView} labels={props.labels ?? defaultLabels} selectView={selectView} />
       <div aria-labelledby={`${id}-tab-${selectedView}`} className="celloWorkbenchPanel" id={`${id}-panel-${selectedView}`} role="tabpanel">
-        <WorkbenchContent props={props} view={selectedView} fileName={fileName} actions={actions} selectView={selectView} />
+        <WorkbenchContent props={props} view={selectedView} fileName={fileName} actions={actions} selectView={selectView} onSelectionChange={onSelectionChange} />
       </div>
       <DiagnosticsBar
         actionMessage={actions.actionMessage}
         diagnostics={actions.diagnostics}
         hasErrors={actions.diagnostics.some((diagnostic) => diagnostic.severity === "error")}
         issueCount={actions.diagnostics.length}
+        selection={selectedView === "visual" ? selection : undefined}
       />
     </section>
   );
@@ -150,13 +160,15 @@ function WorkbenchContent({
   view,
   fileName,
   actions,
-  selectView
+  selectView,
+  onSelectionChange
 }: {
   props: CelloWorkbenchProps;
   view: CelloWorkbenchView;
   fileName: string;
   actions: WorkbenchActions;
   selectView: (view: CelloWorkbenchView) => void;
+  onSelectionChange: (summary: VisualSelectionSummary) => void;
 }) {
   const split = useResizableSplit();
   if (view === "visual") {
@@ -164,6 +176,7 @@ function WorkbenchContent({
       <CelloVisualEditor
         {...props.visualEditorProps}
         session={props.session}
+        onSelectionChange={onSelectionChange}
         onRequestSourceView={() => {
           selectView("source");
           props.visualEditorProps?.onRequestSourceView?.();

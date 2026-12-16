@@ -75,6 +75,7 @@ import {
 } from "./selection.js";
 import type { GridSelection } from "./selection.js";
 import { defaultLabels } from "./labels.js";
+import { useSelectionSummary } from "./hooks/useSelectionSummary.js";
 import { setHeadingPrefix, toggleWrappedText } from "./inline-formatting.js";
 import { useTableView } from "./hooks/useTableView.js";
 import {
@@ -115,7 +116,7 @@ interface InternalCelloVisualEditorProps extends Omit<SessionCelloVisualEditorPr
   onTableViewStateChange: (state: SheetTableViewState) => void;
 }
 
-export function CelloVisualEditor({ session, className, labels, onActiveSheetChange, onRequestSourceView, onCommandFailure, onDiagnosticsChange }: CelloVisualEditorProps) {
+export function CelloVisualEditor({ session, className, labels, onActiveSheetChange, onRequestSourceView, onCommandFailure, onDiagnosticsChange, onSelectionChange }: CelloVisualEditorProps) {
   const snapshot = useEditorSession(session);
   const getSemanticEvaluation = useCallback(
     (source: string) => {
@@ -160,6 +161,7 @@ export function CelloVisualEditor({ session, className, labels, onActiveSheetCha
       {...(onRequestSourceView === undefined ? {} : { onRequestSourceView })}
       {...(onCommandFailure === undefined ? {} : { onCommandFailure })}
       {...(onDiagnosticsChange === undefined ? {} : { onDiagnosticsChange })}
+      {...(onSelectionChange === undefined ? {} : { onSelectionChange })}
     />
   );
 }
@@ -171,6 +173,7 @@ function VisualGrid({
   onActiveSheetChange,
   onCommandFailure,
   onDiagnosticsChange,
+  onSelectionChange,
   document: providedDocument,
   getSemanticEvaluation,
   projectView,
@@ -290,6 +293,7 @@ function VisualGrid({
   const selectedViewRowIndices = tableViewEnabled
     ? getSelectedViewRowIndices(resolvedSelection, displayedRowIndices)
     : Array.from({ length: selectedRange.endRow - selectedRange.startRow + 1 }, (_, offset) => selectedRange.startRow + offset);
+  useSelectionSummary(onSelectionChange, selectedDefaultCol === null ? selectedViewRowIndices.length : 0, selectedRange.endCol - selectedRange.startCol + 1);
   const selectedViewRowSet = new Set(selectedViewRowIndices);
   const modifierScope = resolveModifierScope(resolvedSelection, logicalSelectedRange, activeSheet, displayedRowIndices.length, visibleColumnCount, selectedViewRowIndices);
   const selectedTextColor = getScopedColorValue(activeSheet, selected, modifierScope, "color", defaultTextColor);

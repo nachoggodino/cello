@@ -476,10 +476,7 @@ test("keeps preview sheets in a horizontally scrolling strip beside filter contr
 
 test("preserves preview toolbar geometry across sheets and filtering states", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await openWorkbook(
-    page,
-    "@sheet One\n@header | Item |\n| A |\n@sheet Two\n@view Long saved view [default] | @where A |\n| A |\n| B |\n@sheet Three\n| Madrid | 1 |\n| ^ | 2 |"
-  );
+  await openWorkbook(page, "@sheet One\n@header | Item |\n| A |\n@sheet Two\n@view Long saved view [default] | @where A |\n| A |\n| B |\n@sheet Three\n| Madrid | 1 |\n| ^ | 2 |");
   await page.getByRole("tab", { name: "Preview", exact: true }).click();
   const tabs = page.getByRole("tablist", { name: "Preview sheets" });
   const controls = page.getByRole("group", { name: "Preview controls" });
@@ -506,4 +503,28 @@ test("preserves preview toolbar geometry across sheets and filtering states", as
   await expect(filter).toHaveAttribute("title", /vertical merges/);
   expect(await geometry()).toEqual(initial);
   expect(await tabs.boundingBox()).toEqual(tabPosition);
+});
+
+test("reports the visual selection dimensions in the workbench status bar", async ({ page }) => {
+  await openWorkbook(page, "@sheet One\n| A | B | C |\n| D | E | F |");
+  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
+  const summary = page.locator(".celloSelectionCount");
+  await page.getByRole("gridcell", { name: "A1", exact: true }).click();
+  await expect(summary).toHaveCount(0);
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect(summary).toHaveText("2 cells · 2 columns");
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(summary).toHaveText("4 cells · 2 rows · 2 columns");
+  await page.getByRole("gridcell", { name: "B2", exact: true }).click();
+  await expect(summary).toHaveCount(0);
+  await page.getByRole("tab", { name: "Preview", exact: true }).click();
+  await expect(summary).toHaveCount(0);
+});
+
+test("shows the landing showcase and opens its example", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByText("Welcome to", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Discover Cello" })).toBeVisible();
+  await page.getByRole("button", { name: "Try this example" }).click();
+  await expect(page.getByText("regional_plan.cel", { exact: true })).toBeVisible();
 });

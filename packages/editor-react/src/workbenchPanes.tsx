@@ -7,6 +7,7 @@ import type { CelloSourceEditorProps } from "./CelloSourceEditor.js";
 import { useEditorSession } from "./useEditorSession.js";
 import { ToolbarIcon } from "./workbenchToolbarIcons.js";
 import { usePreviewFrame } from "./usePreviewFrame.js";
+import type { VisualSelectionSummary } from "./types.js";
 
 export function SourcePane({
   session,
@@ -162,16 +163,19 @@ export function DiagnosticsBar({
   actionMessage,
   diagnostics,
   hasErrors,
-  issueCount
+  issueCount,
+  selection
 }: {
   actionMessage: string;
   diagnostics: readonly DisplayDiagnostic[];
   hasErrors: boolean;
   issueCount: number;
+  selection?: VisualSelectionSummary | undefined;
 }) {
   return (
     <footer className={`diagnostics ${hasErrors ? "hasErrors" : issueCount > 0 ? "hasWarnings" : ""}`}>
       <div className="diagnosticSummary">
+        {selection && selection.cells > 1 && <SelectionCount selection={selection} />}
         <strong>{issueCount === 0 ? "No issues" : `${issueCount} ${issueCount === 1 ? "issue" : "issues"}`}</strong>
         <span>{issueCount === 0 ? actionMessage || "The workbook parsed and rendered cleanly." : "Review diagnostics below."}</span>
       </div>
@@ -183,6 +187,15 @@ export function DiagnosticsBar({
         </ol>
       )}
     </footer>
+  );
+}
+
+function SelectionCount({ selection }: { selection: VisualSelectionSummary }) {
+  const { cells, rows, columns } = selection;
+  return (
+    <span className="celloSelectionCount" aria-label="Selection summary" aria-live="polite">
+      {cells} cells{rows > 1 ? ` · ${rows} rows` : ""}{columns > 1 ? ` · ${columns} columns` : ""}
+    </span>
   );
 }
 

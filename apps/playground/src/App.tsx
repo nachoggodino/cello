@@ -13,6 +13,7 @@ import { bylawsUrl, githubUrl } from "./playgroundConfig";
 import { loadStoredState, saveStoredState } from "./playgroundState";
 import type { StoredState } from "./playgroundState";
 import { syntaxExamples } from "./syntaxReference";
+import { LandingShowcase } from "./LandingShowcase";
 
 type PlaygroundPage = "home" | "editor";
 
@@ -100,7 +101,7 @@ export function App({ session, initialState }: { session: EditorSession; initial
           >
             <span className="brandLogo" style={{ "--logo-url": `url("${logoUrl}")` } as CSSProperties} />
           </button>
-          <p>plain text, lightweight and llm friendly spreadsheets</p>
+          <p className="landingSubtitle">plain text, lightweight and llm friendly spreadsheets</p>
         </div>
         <nav className="topbarNav" aria-label="Playground navigation">
           {page === "editor" && !localFileName ? (
@@ -148,7 +149,16 @@ export function App({ session, initialState }: { session: EditorSession; initial
 
       <main className="playgroundMain">
         {page === "home" ? (
-          <Landing onOpenFile={(file) => void openFile(file)} onExamples={openExamples} error={fileError} />
+          <Landing
+            onOpenFile={(file) => void openFile(file)}
+            onExamples={openExamples}
+            onShowcase={() => {
+              chooseExample("regional-plan");
+              setView("split");
+              navigate("editor");
+            }}
+            error={fileError}
+          />
         ) : (
           <CelloWorkbench
             session={session}
@@ -182,11 +192,12 @@ export function App({ session, initialState }: { session: EditorSession; initial
   );
 }
 
-function Landing({ onOpenFile, onExamples, error }: { onOpenFile: (file: File) => void; onExamples: () => void; error: string }) {
+function Landing({ onOpenFile, onExamples, onShowcase, error }: { onOpenFile: (file: File) => void; onExamples: () => void; onShowcase: () => void; error: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   return (
     <section className="playgroundLanding">
+      <span className="landingEyebrow">Welcome to</span>
       <h1 className="landingTitle" aria-label="Cello">
         <span className="brandLogo" style={{ "--logo-url": `url("${logoUrl}")` } as CSSProperties} />
       </h1>
@@ -239,6 +250,7 @@ function Landing({ onOpenFile, onExamples, error }: { onOpenFile: (file: File) =
           take a look at our examples
         </button>
       </p>
+      <LandingShowcase onOpen={onShowcase} />
     </section>
   );
 }
