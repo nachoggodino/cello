@@ -541,6 +541,7 @@ test("centers the logo and docks the navbar tabs on the main panel", async ({ pa
   if (!logoBox || !navbarBox) throw new Error("Missing navbar layout");
   expect(Math.abs(logoBox.y + logoBox.height / 2 - navbarBox.y - navbarBox.height / 2)).toBeLessThan(1);
   expect(logoBox.width).toBeCloseTo(133, 0);
+  expect(navbarBox.height - logoBox.height).toBeGreaterThanOrEqual(12);
   const tab = await page.getByRole("button", { name: "Examples", exact: true }).boundingBox();
   const panel = await page.locator(".playgroundLanding").boundingBox();
   if (!tab || !panel) throw new Error("Missing docked navigation");
@@ -553,6 +554,9 @@ test("places landing features above the three compact examples and adapts their 
   await page.goto("/");
   const samples = page.locator(".landingExamplePanes > section");
   await expect(samples).toHaveCount(3);
+  await expect(samples.first().locator(".landingCodeLine")).toHaveCount(12);
+  await expect(samples.last().locator(".landingEditingValue")).toHaveText("=Units*Price");
+  await expect(samples.last().locator(".landingEditCaret")).toBeVisible();
   const positions = () => samples.evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().top)));
   const wide = await positions();
   expect(new Set(wide).size).toBe(1);

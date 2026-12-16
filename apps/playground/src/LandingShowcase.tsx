@@ -63,33 +63,53 @@ function LandingFeatures() {
   );
 }
 
+const sourceLines = [
+  "// Commercial showcase",
+  "@sheet Deals",
+  "@header | Region | Stage | Units[0d] | Price[€] | Revenue[€][2d] |",
+  "@defaults | | Closed[tone:ok] | | | =Units*Price |",
+  "[bold][bg:#111827][#ffffff] | ## Deals | < | < | < | < |",
+  "| North[bg:#dbeafe] | | 18 | 140 | |",
+  "| South[bg:#dcfce7] | | 11 | 210 | |",
+  "| East[bg:#fef3c7] | Proposed[tone:info] | 8 | 180 | |",
+  "| West[bg:#fae8ff] | | 14 | 160 | |",
+  "[bold] | TOTAL | < | =SUM(Units) | < | =SUM(Revenue) |",
+  "@sheet Summary",
+  "| Revenue | =SUM(Deals!Revenue[3:6]) |"
+];
+
 function SampleSource() {
   return (
     <div className="landingSampleSource">
       <span>feature_showcase.cel</span>
       <pre>
         <code>
-          <span className="landingCodeDirective">@sheet Deals</span>
-          {"\n"}
-          <span className="landingCodeDirective">@header</span>
-          {" | Region | Product | Owner | Stage | Units[0d] | Price[€][2d] | Revenue[€][2d] |\n"}
-          <span className="landingCodeDirective">@defaults</span>
-          {" | | | | Closed[tone:ok] | | | "}
-          <span className="landingCodeFormula">=Units*Price</span>
-          {" |\n"}
-          {"| North"}
-          <span className="landingCodeModifier">[bg:#dbeafe][#1d4ed8]</span>
-          {" | Atlas | Ana | | 18 | 140 | |\n"}
-          {"| South"}
-          <span className="landingCodeModifier">[bg:#dcfce7][#166534]</span>
-          {" | Beacon | Bea | | 11 | 210 | |\n"}
-          {"| East"}
-          <span className="landingCodeModifier">[bg:#fef3c7][#92400e]</span>
-          {" | Cinder | Chen | Proposed[tone:info] | 8 | 180 | |"}
+          {sourceLines.map((line, index) => (
+            <span className="landingCodeLine" key={line}>
+              <span className="landingCodeNumber" aria-hidden="true">{index + 1}</span>
+              <SourceTokens line={line} />
+            </span>
+          ))}
         </code>
       </pre>
     </div>
   );
+}
+
+function SourceTokens({ line }: { line: string }) {
+  const tokens = line.split(/(\/\/.*|@[a-z]+|\[[^\]]+\]|=[^|]+|##? [^|]+)/g);
+  return tokens.map((token, index) => (
+    <span key={index} className={sourceTokenClass(token)}>{token}</span>
+  ));
+}
+
+function sourceTokenClass(token: string): string | undefined {
+  if (token.startsWith("//")) return "landingCodeComment";
+  if (token.startsWith("@")) return "landingCodeDirective";
+  if (token.startsWith("[")) return "landingCodeModifier";
+  if (token.startsWith("=")) return "landingCodeFormula";
+  if (token.startsWith("#")) return "landingCodeHeading";
+  return undefined;
 }
 
 function SamplePreview() {
@@ -132,37 +152,35 @@ function SamplePreview() {
   );
 }
 
+const editorNumbers = [
+  [18, 140],
+  [11, 210],
+  [8, 180],
+  [14, 160],
+  [21, 130],
+  [9, 260],
+  [7, 240]
+] as const;
+
 function SampleEditor() {
   return (
     <div className="landingSampleEditor">
-      <div className="landingSampleFormula">
-        <span>Deals!B3</span>
-        <span>North</span>
-      </div>
-      <div className="landingSampleSheets">
-        <span>Deals</span>
-        <span>Summary</span>
-        <span>Pipeline</span>
-      </div>
+      <SampleEditorToolbar />
       <table>
         <thead>
           <tr>
-            {["", "A", "B", "C", "D"].map((column) => (
-              <th key={column}>{column}</th>
+            {["", "E", "F", "G", "H"].map((column) => (
+              <th key={column} className={column === "H" ? "landingActiveColumn" : undefined}>{column}</th>
             ))}
           </tr>
         </thead>
         <tbody>
           <tr>
             <th scope="row">1</th>
-            <th>Week</th>
-            <th>Region</th>
-            <th>Product</th>
-            <th>Owner</th>
-          </tr>
-          <tr className="landingSampleBanner">
-            <th scope="row">2</th>
-            <td colSpan={4}>Commercial showcase</td>
+            <th>Stage</th>
+            <th>Units</th>
+            <th>Price</th>
+            <th>Revenue</th>
           </tr>
           <SampleEditorRows />
         </tbody>
@@ -171,17 +189,41 @@ function SampleEditor() {
   );
 }
 
+function SampleEditorToolbar() {
+  return (
+    <>
+      <div className="landingSampleFormula">
+        <span>Deals!H3</span>
+        <span className="landingFormulaText"><i>ƒx</i> =Units*Price</span>
+      </div>
+      <div className="landingSampleTools" aria-hidden="true">
+        <b>B</b><i>I</i><s>S</s><span>H1</span><span>H2</span><ToolbarIcon name="paint" /><ToolbarIcon name="column" /><ToolbarIcon name="row" />
+      </div>
+      <div className="landingSampleSheets">
+        <span>Deals</span>
+        <span>Summary</span>
+        <span>Pipeline</span>
+      </div>
+    </>
+  );
+}
+
 function SampleEditorRows() {
-  const owners = ["Ana", "Bea", "Chen", "Diego", "Eva", "Faye", "Gus"];
-  return deals.map(([region, product], index) => (
+  return deals.map(([, product, stage, revenue], index) => (
     <tr key={product}>
       <th scope="row">{index + 3}</th>
-      <td>{Math.floor(index / 4) + 1}</td>
-      <td data-region={region} className={index === 0 ? "landingSelectedCell" : undefined}>
-        {region}
-      </td>
-      <td>{product}</td>
-      <td>{owners[index]}</td>
+      <td><span className="landingStage" data-stage={stage}>{stage}</span></td>
+      <td className="landingNumber landingFormulaOperand">{editorNumbers[index]?.[0]}</td>
+      <td className="landingNumber landingFormulaOperand">{editorNumbers[index]?.[1]}</td>
+      {index === 0 ? <SampleEditingCell /> : <td className="landingNumber">{revenue}</td>}
     </tr>
   ));
+}
+
+function SampleEditingCell() {
+  return (
+    <td className="landingSelectedCell">
+      <span className="landingEditingValue">=Units*Price<span className="landingEditCaret" aria-hidden="true" /></span>
+    </td>
+  );
 }

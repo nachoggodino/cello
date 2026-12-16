@@ -193,6 +193,10 @@
     flex-wrap: wrap;
   }
 
+  .workbenchApp .brand {
+    padding-block: 4px;
+  }
+
   .workbenchApp .topbarNav > :not(.topbarPageLink) {
     display: inline-flex;
   }
