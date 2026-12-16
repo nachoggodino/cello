@@ -86,7 +86,9 @@ function SampleSource() {
         <code>
           {sourceLines.map((line, index) => (
             <span className="landingCodeLine" key={line}>
-              <span className="landingCodeNumber" aria-hidden="true">{index + 1}</span>
+              <span className="landingCodeNumber" aria-hidden="true">
+                {index + 1}
+              </span>
               <SourceTokens line={line} />
             </span>
           ))}
@@ -99,7 +101,9 @@ function SampleSource() {
 function SourceTokens({ line }: { line: string }) {
   const tokens = line.split(/(\/\/.*|@[a-z]+|\[[^\]]+\]|=[^|]+|##? [^|]+)/g);
   return tokens.map((token, index) => (
-    <span key={index} className={sourceTokenClass(token)}>{token}</span>
+    <span key={index} className={sourceTokenClass(token)}>
+      {token}
+    </span>
   ));
 }
 
@@ -170,7 +174,9 @@ function SampleEditor() {
         <thead>
           <tr>
             {["", "E", "F", "G", "H"].map((column) => (
-              <th key={column} className={column === "H" ? "landingActiveColumn" : undefined}>{column}</th>
+              <th key={column} className={column === "H" ? "landingActiveColumn" : undefined}>
+                {column}
+              </th>
             ))}
           </tr>
         </thead>
@@ -197,7 +203,14 @@ function SampleEditorToolbar() {
         <span className="landingFormulaText"><i>ƒx</i> =Units*Price</span>
       </div>
       <div className="landingSampleTools" aria-hidden="true">
-        <b>B</b><i>I</i><s>S</s><span>H1</span><span>H2</span><ToolbarIcon name="paint" /><ToolbarIcon name="column" /><ToolbarIcon name="row" />
+        <b>B</b>
+        <i>I</i>
+        <s>S</s>
+        <span>H1</span>
+        <span>H2</span>
+        <ToolbarIcon name="paint" />
+        <ToolbarIcon name="column" />
+        <ToolbarIcon name="row" />
       </div>
       <div className="landingSampleSheets">
         <span>Deals</span>
@@ -212,7 +225,11 @@ function SampleEditorRows() {
   return deals.map(([, product, stage, revenue], index) => (
     <tr key={product}>
       <th scope="row">{index + 3}</th>
-      <td><span className="landingStage" data-stage={stage}>{stage}</span></td>
+      <td>
+        <span className="landingStage" data-stage={stage}>
+          {stage}
+        </span>
+      </td>
       <td className="landingNumber landingFormulaOperand">{editorNumbers[index]?.[0]}</td>
       <td className="landingNumber landingFormulaOperand">{editorNumbers[index]?.[1]}</td>
       {index === 0 ? <SampleEditingCell /> : <td className="landingNumber">{revenue}</td>}
@@ -223,7 +240,9 @@ function SampleEditorRows() {
 function SampleEditingCell() {
   return (
     <td className="landingSelectedCell">
-      <span className="landingEditingValue">=Units*Price<span className="landingEditCaret" aria-hidden="true" /></span>
+      <span className="landingEditingValue">
+        =Units*Price<span className="landingEditCaret" aria-hidden="true" />
+      </span>
     </td>
   );
 }
