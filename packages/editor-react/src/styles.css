@@ -1933,3 +1933,12 @@
   margin-left: var(--cello-visual-space-6);
   padding-left: var(--cello-visual-space-8);
 }
+
+.celloVisualDataGroup {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.celloVisualDataGroup .celloVisualViewCount {
+  white-space: nowrap;
+}

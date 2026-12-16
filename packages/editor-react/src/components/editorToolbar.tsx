@@ -40,7 +40,6 @@ export interface EditorToolbarModel {
   rowLayoutDisabled: boolean;
   selectedRowWrap: boolean;
   selectedRowHeight: string | undefined;
-  showSourceButton: boolean;
 }
 
 export interface EditorToolbarActions {
@@ -61,10 +60,9 @@ export interface EditorToolbarActions {
   setColumnWidth: (value: string | undefined) => void;
   toggleRowWrap: () => void;
   setRowHeight: (value: string | undefined) => void;
-  requestSourceView: () => void;
 }
 
-export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarActions; model: EditorToolbarModel }) {
+export function EditorToolbarRows({ actions, model, dataControls }: { actions: EditorToolbarActions; model: EditorToolbarModel; dataControls: React.ReactNode }) {
   const { labels } = model;
 
   return (
@@ -195,6 +193,7 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
             type="button"
             className={["celloVisualButton", model.selectedColumnResolvedFit ? "active" : ""].filter(Boolean).join(" ")}
             aria-label={labels.fit}
+            title={labels.fit}
             aria-pressed={model.selectedColumnResolvedFit}
             disabled={model.controlsDisabled}
             onClick={actions.toggleColumnFit}
@@ -220,6 +219,7 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
             type="button"
             className={["celloVisualButton", model.selectedRowWrap ? "active" : ""].filter(Boolean).join(" ")}
             aria-label={labels.wrap}
+            title={labels.wrap}
             aria-pressed={model.selectedRowWrap}
             disabled={model.rowLayoutDisabled}
             onClick={actions.toggleRowWrap}
@@ -242,18 +242,7 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
           />
         </div>
 
-        {model.showSourceButton ? (
-          <button
-            type="button"
-            className="celloVisualButton celloVisualIconTextButton celloVisualSourceButton"
-            aria-label={labels.source}
-            disabled={model.controlsDisabled}
-            onClick={actions.requestSourceView}
-          >
-            <EditorIcon name="format" />
-            <span>{labels.source}</span>
-          </button>
-        ) : null}
+        {dataControls}
       </div>
     </>
   );

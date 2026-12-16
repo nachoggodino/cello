@@ -159,6 +159,7 @@ export function ValueMenu({
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={ariaLabel}
+        title={ariaLabel}
         disabled={disabled}
         onClick={() => {
           setOpen((current) => !current);
@@ -173,6 +174,7 @@ export function ValueMenu({
               key={option.value}
               type="button"
               role="menuitemradio"
+              title={option.label}
               aria-checked={value === option.value}
               className={[option.className, value === option.value ? "active" : ""].filter(Boolean).join(" ")}
               onClick={() => {

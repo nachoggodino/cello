@@ -3,6 +3,7 @@ import type { RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { SheetView, ViewColumnRule } from "../../../editor-core/src/internal.js";
 import { SaveViewControl } from "./saveViewControl.js";
+import { IconButton } from "./controls.js";
 import { EditorIcon } from "../icons.js";
 import type { CelloVisualEditorLabels } from "../types.js";
 
@@ -22,17 +23,18 @@ interface TableViewBarProps {
 
 export function TableViewBar({ disabled, enabled, hiddenRowCount, labels, selectedSavedView, totalDataRows, views, onClear, onSave, onSelect, onToggle }: TableViewBarProps) {
   return (
-    <div className="celloVisualViewBar">
+    <div className="celloVisualToolbarGroup celloVisualLabeledGroup celloVisualDataGroup">
+      <span className="celloVisualGroupLabel">Data</span>
       <button
         type="button"
-        className={["celloVisualButton", "celloVisualViewToggle", enabled ? "active" : ""].filter(Boolean).join(" ")}
+        className={["celloVisualButton", "celloVisualIconButton", "celloVisualViewToggle", enabled ? "active" : ""].filter(Boolean).join(" ")}
+        aria-label={labels.filterAndSort}
         aria-pressed={enabled}
         disabled={disabled}
         title={disabled ? labels.verticalMergeViewWarning : labels.filterAndSort}
         onClick={onToggle}
       >
         <EditorIcon name="filter" />
-        <span>{labels.filterAndSort}</span>
       </button>
       <SavedViewPicker disabled={disabled} labels={labels} selectedSavedView={selectedSavedView} views={views} onSelect={onSelect} />
       {enabled && onSave ? <SaveViewControl labels={labels} onSave={onSave} /> : null}
@@ -40,9 +42,7 @@ export function TableViewBar({ disabled, enabled, hiddenRowCount, labels, select
         {enabled ? `${totalDataRows - hiddenRowCount} of ${totalDataRows} ${labels.rows}` : `${totalDataRows} ${labels.rows}`}
       </span>
       {enabled ? (
-        <button type="button" className="celloVisualViewClear" onClick={onClear}>
-          {labels.clearView}
-        </button>
+        <IconButton label={labels.clearView} icon="clear" onClick={onClear} />
       ) : null}
       {disabled ? (
         <span className="celloVisualViewWarning" role="status">
@@ -204,11 +204,12 @@ function SavedViewPicker({
   views,
   onSelect
 }: Pick<TableViewBarProps, "disabled" | "labels" | "views" | "onSelect"> & { selectedSavedView: string | undefined }) {
-  if (views.length === 0) return null;
   return (
     <label className="celloVisualSavedView">
       <span>{labels.savedView}</span>
       <select
+        aria-label={labels.savedView}
+        title={labels.savedView}
         value={selectedSavedView ?? ""}
         disabled={disabled}
         onChange={(event) => {
@@ -263,6 +264,7 @@ function ColumnFilterTrigger({ colIndex, columnLabel, labels, active, open, popo
       type="button"
       className={["celloVisualColumnFilter", active ? "active" : ""].filter(Boolean).join(" ")}
       aria-label={`${labels.filterColumn} ${columnLabel}${active ? `, ${labels.activeFilter}` : ""}`}
+      title={`${labels.filterColumn} ${columnLabel}`}
       aria-expanded={open}
       aria-haspopup="dialog"
       aria-controls={popoverId}
@@ -320,6 +322,7 @@ function SortControls({ labels, rule, onChange, onClose }: Pick<ColumnFilterPopo
           key={value}
           type="button"
           className={(rule?.sort ?? "") === value ? "active" : ""}
+          title={label}
           onClick={() => {
             onChange(updateRule(rule, "sort", value || undefined));
             onClose();
