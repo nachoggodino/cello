@@ -654,9 +654,10 @@
 }
 
 .celloVisualViewToggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--cello-visual-space-5);
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  gap: 0;
 }
 
 .celloVisualViewToggle svg,
@@ -1432,12 +1433,26 @@
 }
 
 .celloPreviewFilterControls {
+  --preview-view-width: 128px;
+  --preview-count-width: 112px;
   display: flex;
-  flex: 0 1 auto;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-6, 8px);
   min-width: 0;
+}
+
+.celloPreviewSavedView select {
+  box-sizing: border-box;
+  width: var(--preview-view-width);
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.celloPreviewFilterControls button[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.42;
 }
 
 .celloPreviewSheetTabs {
@@ -1470,6 +1485,13 @@
   .celloPreviewToolbar {
     flex-direction: column;
     align-items: stretch;
+    gap: 4px;
+  }
+
+  .celloPreviewFilterControls {
+    --preview-view-width: 104px;
+    --preview-count-width: 96px;
+    flex-wrap: wrap;
     gap: 4px;
   }
 
@@ -2013,8 +2035,13 @@
 }
 
 .celloPreviewToolbar .cello-view-count {
-  margin-left: auto;
+  box-sizing: border-box;
+  flex: 0 0 var(--preview-count-width);
+  width: var(--preview-count-width);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .celloHtmlPreview {

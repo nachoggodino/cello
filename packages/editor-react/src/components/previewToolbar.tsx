@@ -87,7 +87,8 @@ interface PreviewFiltersProps {
 }
 
 function PreviewFilters({ sheet, state, onChange, projectSheet, filterValid }: PreviewFiltersProps) {
-  const enabled = state.enabled && !sheet.disabled;
+  const enabled = state.enabled && !sheet.disabled && sheet.headers.length > 0;
+  const disabledReason = sheet.disabled ? defaultLabels.verticalMergeViewWarning : sheet.headers.length === 0 ? "Filtering is unavailable for this sheet." : undefined;
   const projection = useMemo(() => projectSheet?.(sheet.index, enabled ? state.columns : []), [enabled, sheet, state.columns, projectSheet]);
   useLayoutEffect(() => {
     if (!sheet.disabled && projection) sheet.table.apply(projection);
@@ -96,7 +97,7 @@ function PreviewFilters({ sheet, state, onChange, projectSheet, filterValid }: P
     <>
       <PreviewToggle
         enabled={enabled}
-        disabled={sheet.disabled || !sheet.headers.length}
+        disabledReason={disabledReason}
         onToggle={() => {
           onChange({ ...state, enabled: !state.enabled });
         }}
@@ -112,32 +113,42 @@ function PreviewFilters({ sheet, state, onChange, projectSheet, filterValid }: P
               onChange({ enabled: true, columns });
             }}
           />
-          <ClearPreviewFilters
-            onClear={() => {
-              onChange({ enabled: true, columns: [] });
-            }}
-          />
         </>
       )}
-      <span className="cello-view-count" aria-live="polite">
+      <ClearPreviewFilters
+        disabled={!enabled}
+        onClear={() => {
+          onChange({ enabled: true, columns: [] });
+        }}
+      />
+      <span className="cello-view-count" aria-live="polite" title={enabled ? `${sheet.table.total - (projection?.hiddenRowCount ?? 0)} of ${sheet.table.total} rows` : `${sheet.table.total} rows`}>
         {enabled ? `${sheet.table.total - (projection?.hiddenRowCount ?? 0)} of ${sheet.table.total} rows` : `${sheet.table.total} rows`}
       </span>
-      {sheet.disabled ? <span>Filters unavailable: vertical merges</span> : null}
     </>
   );
 }
 
-function PreviewToggle({ enabled, disabled, onToggle }: { enabled: boolean; disabled: boolean; onToggle: () => void }) {
+function PreviewToggle({ enabled, disabledReason, onToggle }: { enabled: boolean; disabledReason: string | undefined; onToggle: () => void }) {
   return (
-    <button type="button" className="celloVisualIconButton" aria-label="Filter & sort" title="Filter & sort" aria-pressed={enabled} disabled={disabled} onClick={onToggle}>
+    <button
+      type="button"
+      className="celloVisualIconButton"
+      aria-label="Filter & sort"
+      title={disabledReason ?? "Filter & sort"}
+      aria-pressed={enabled}
+      aria-disabled={Boolean(disabledReason)}
+      onClick={() => {
+        if (!disabledReason) onToggle();
+      }}
+    >
       <EditorIcon name="filter" />
     </button>
   );
 }
 
-function ClearPreviewFilters({ onClear }: { onClear: () => void }) {
+function ClearPreviewFilters({ disabled, onClear }: { disabled: boolean; onClear: () => void }) {
   return (
-    <button type="button" className="celloVisualIconButton" aria-label="Clear filters" title="Clear filters" onClick={onClear}>
+    <button type="button" className="celloVisualIconButton" aria-label="Clear filters" title="Clear filters" disabled={disabled} onClick={onClear}>
       <EditorIcon name="clear" />
     </button>
   );
@@ -145,12 +156,12 @@ function ClearPreviewFilters({ onClear }: { onClear: () => void }) {
 
 function PreviewSavedViews({ sheet, selected, onChange }: { sheet: PreviewSheet; selected: string; onChange: (state: SheetTableViewState) => void }) {
   return (
-    <label>
+    <label className="celloPreviewSavedView">
       View
       <select
         aria-label="Saved view"
         title="Saved view"
-        disabled={sheet.disabled}
+        disabled={sheet.disabled || !sheet.headers.length}
         value={selected}
         onChange={(event) => {
           const view = sheet.views.find((candidate) => candidate.name === event.target.value);
