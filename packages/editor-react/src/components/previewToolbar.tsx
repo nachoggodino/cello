@@ -64,15 +64,17 @@ function readPreviewSheets(document: Document): PreviewSheet[] {
     const table = element.querySelector("table");
     const body = table?.tBodies.item(0);
     if (!name || !body) return [];
-    return [{
-      name,
-      index,
-      element,
-      table: readTableViewRows(body),
-      headers: Array.from(table?.querySelectorAll<HTMLTableCellElement>("thead .cello-column-index") ?? []),
-      disabled: Boolean(body.querySelector("[rowspan]")),
-      views: element.dataset.views ? (JSON.parse(element.dataset.views) as SheetView[]) : []
-    }];
+    return [
+      {
+        name,
+        index,
+        element,
+        table: readTableViewRows(body),
+        headers: Array.from(table?.querySelectorAll<HTMLTableCellElement>("thead .cello-column-index") ?? []),
+        disabled: Boolean(body.querySelector("[rowspan]")),
+        views: element.dataset.views ? (JSON.parse(element.dataset.views) as SheetView[]) : []
+      }
+    ];
   });
 }
 
@@ -92,16 +94,29 @@ function PreviewFilters({ sheet, state, onChange, projectSheet, filterValid }: P
   }, [projection, sheet]);
   return (
     <>
-      <PreviewToggle enabled={enabled} disabled={sheet.disabled || !sheet.headers.length} onToggle={() => {
-        onChange({ ...state, enabled: !state.enabled });
-      }} />
-      <PreviewSavedViews sheet={sheet} selected={enabled ? state.selectedSavedView ?? "" : ""} onChange={onChange} />
+      <PreviewToggle
+        enabled={enabled}
+        disabled={sheet.disabled || !sheet.headers.length}
+        onToggle={() => {
+          onChange({ ...state, enabled: !state.enabled });
+        }}
+      />
+      <PreviewSavedViews sheet={sheet} selected={enabled ? (state.selectedSavedView ?? "") : ""} onChange={onChange} />
       {enabled && (
         <>
-          <PreviewColumnFilters sheet={sheet} rules={state.columns} filterValid={filterValid} onChange={(columns) => { onChange({ enabled: true, columns }); }} />
-          <ClearPreviewFilters onClear={() => {
-            onChange({ enabled: true, columns: [] });
-          }} />
+          <PreviewColumnFilters
+            sheet={sheet}
+            rules={state.columns}
+            filterValid={filterValid}
+            onChange={(columns) => {
+              onChange({ enabled: true, columns });
+            }}
+          />
+          <ClearPreviewFilters
+            onClear={() => {
+              onChange({ enabled: true, columns: [] });
+            }}
+          />
         </>
       )}
       <span className="cello-view-count" aria-live="polite">
@@ -132,21 +147,34 @@ function PreviewSavedViews({ sheet, selected, onChange }: { sheet: PreviewSheet;
   return (
     <label>
       View
-      <select aria-label="Saved view" title="Saved view" disabled={sheet.disabled} value={selected}
+      <select
+        aria-label="Saved view"
+        title="Saved view"
+        disabled={sheet.disabled}
+        value={selected}
         onChange={(event) => {
           const view = sheet.views.find((candidate) => candidate.name === event.target.value);
           onChange(view ? { enabled: true, columns: view.columns, selectedSavedView: view.name } : { enabled: false, columns: [] });
-        }}>
+        }}
+      >
         <option value="">All rows</option>
-        {sheet.views.map((view) => <option key={view.name}>{view.name}</option>)}
+        {sheet.views.map((view) => (
+          <option key={view.name}>{view.name}</option>
+        ))}
       </select>
     </label>
   );
 }
 
-const columnFilterStyles = ".celloVisualColumnFilter{display:inline-flex;vertical-align:middle;align-items:center;justify-content:center;margin-left:4px;padding:2px;border:1px solid #d1d5db;border-radius:4px;background:transparent;color:inherit;cursor:pointer}.celloVisualColumnFilter svg{width:12px;height:12px}.celloVisualColumnFilter.active{color:#e7662f;border-color:#e7662f}";
+const columnFilterStyles =
+  ".celloVisualColumnFilter{display:inline-flex;vertical-align:middle;align-items:center;justify-content:center;margin-left:4px;padding:2px;border:1px solid #d1d5db;border-radius:4px;background:transparent;color:inherit;cursor:pointer}.celloVisualColumnFilter svg{width:12px;height:12px}.celloVisualColumnFilter.active{color:#e7662f;border-color:#e7662f}";
 
-function PreviewColumnFilters({ sheet, rules, filterValid, onChange }: {
+function PreviewColumnFilters({
+  sheet,
+  rules,
+  filterValid,
+  onChange
+}: {
   sheet: PreviewSheet;
   rules: readonly ViewColumnRule[];
   filterValid: PreviewToolbarProps["filterValid"];
@@ -155,12 +183,23 @@ function PreviewColumnFilters({ sheet, rules, filterValid, onChange }: {
   return (
     <>
       {createPortal(<style>{columnFilterStyles}</style>, sheet.element.ownerDocument.head)}
-      {sheet.headers.map((header, index) => createPortal(
-        <ColumnViewButton colIndex={index} columnLabel={columnLetter(index + 1)} enabled labels={defaultLabels} rule={rules[index]} filterValid={filterValid}
-          onChange={(rule) => { onChange(updateColumnViewRules(rules, index, rule)); }} />,
-        header,
-        index.toString()
-      ))}
+      {sheet.headers.map((header, index) =>
+        createPortal(
+          <ColumnViewButton
+            colIndex={index}
+            columnLabel={columnLetter(index + 1)}
+            enabled
+            labels={defaultLabels}
+            rule={rules[index]}
+            filterValid={filterValid}
+            onChange={(rule) => {
+              onChange(updateColumnViewRules(rules, index, rule));
+            }}
+          />,
+          header,
+          index.toString()
+        )
+      )}
     </>
   );
 }
@@ -169,7 +208,16 @@ function PreviewSheetTabs({ sheets, active, onChange }: { sheets: PreviewSheet[]
   return (
     <div className="celloPreviewSheetTabs" role="tablist" aria-label="Preview sheets" aria-orientation="vertical">
       {sheets.map((sheet) => (
-        <button key={sheet.name} type="button" role="tab" aria-selected={sheet.name === active} title={sheet.name} onClick={() => { onChange(sheet.name); }}>
+        <button
+          key={sheet.name}
+          type="button"
+          role="tab"
+          aria-selected={sheet.name === active}
+          title={sheet.name}
+          onClick={() => {
+            onChange(sheet.name);
+          }}
+        >
           {sheet.name}
         </button>
       ))}

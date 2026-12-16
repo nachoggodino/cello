@@ -716,30 +716,30 @@ function VisualGrid({
 
   const dataControls = (
     <TableViewBar
-          disabled={tableViewDisabled}
-          enabled={tableViewEnabled}
-          hiddenRowCount={tableProjection.hiddenRowCount}
-          labels={labels}
-          {...(tableViewState.selectedSavedView === undefined ? {} : { selectedSavedView: tableViewState.selectedSavedView })}
-          totalDataRows={activeSheet.rows.filter((row) => row.kind === "data").length}
-          views={activeSheet.views}
-          onClear={() => {
-            updateTableViewState({ enabled: true, columns: [] });
-          }}
-          {...(activeSheet.format.kind === "cello" && !activeSheet.externalSource && tableViewState.columns.some((rule) => rule.filter || rule.sort)
-            ? {
-                onSave: (name: string) => {
-                  if (!commit({ type: "save-view", sheetIndex: activeSheetIndex, name, columns: tableViewState.columns })) return false;
-                  updateTableViewState({ ...tableViewState, selectedSavedView: name.trim() });
-                  return true;
-                }
-              }
-            : {})}
-          onSelect={selectSavedView}
-          onToggle={() => {
-            updateTableViewState({ ...tableViewState, enabled: !tableViewState.enabled });
-          }}
-        />
+      disabled={tableViewDisabled}
+      enabled={tableViewEnabled}
+      hiddenRowCount={tableProjection.hiddenRowCount}
+      labels={labels}
+      {...(tableViewState.selectedSavedView === undefined ? {} : { selectedSavedView: tableViewState.selectedSavedView })}
+      totalDataRows={activeSheet.rows.filter((row) => row.kind === "data").length}
+      views={activeSheet.views}
+      onClear={() => {
+        updateTableViewState({ enabled: true, columns: [] });
+      }}
+      {...(activeSheet.format.kind === "cello" && !activeSheet.externalSource && tableViewState.columns.some((rule) => rule.filter || rule.sort)
+        ? {
+            onSave: (name: string) => {
+              if (!commit({ type: "save-view", sheetIndex: activeSheetIndex, name, columns: tableViewState.columns })) return false;
+              updateTableViewState({ ...tableViewState, selectedSavedView: name.trim() });
+              return true;
+            }
+          }
+        : {})}
+      onSelect={selectSavedView}
+      onToggle={() => {
+        updateTableViewState({ ...tableViewState, enabled: !tableViewState.enabled });
+      }}
+    />
   );
   const toolbarModel: EditorToolbarModel = {
     labels,
