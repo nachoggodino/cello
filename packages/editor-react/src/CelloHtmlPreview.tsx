@@ -109,6 +109,10 @@ export function CelloHtmlPreview({
           <PreviewToolbar
             document={frameDocument}
             activeSheet={snapshot.activeSheetName}
+            tableViews={snapshot.tableViews}
+            onViewChange={(name, next) => {
+              if (session.isCurrentRevision(state.revision)) session.setSheetTableViewState(name, next);
+            }}
             filterValid={(source) => session.filterValid?.(source) ?? false}
             {...(projectSheet ? { projectSheet } : {})}
             onSheetChange={(name) => {

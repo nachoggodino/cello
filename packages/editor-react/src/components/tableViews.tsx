@@ -168,7 +168,7 @@ function useFilterPopoverPosition(open: boolean, triggerRef: RefObject<HTMLButto
   useLayoutEffect(() => {
     if (!open) return;
     const updatePosition = () => {
-      const trigger = triggerRef.current?.getBoundingClientRect();
+      const trigger = getHostTriggerRect(triggerRef.current);
       const popover = popoverRef.current?.getBoundingClientRect();
       if (!trigger || !popover) return;
       const gutter = 8;
@@ -180,13 +180,23 @@ function useFilterPopoverPosition(open: boolean, triggerRef: RefObject<HTMLButto
     };
     updatePosition();
     window.addEventListener("resize", updatePosition);
+    const triggerWindow = triggerRef.current?.ownerDocument.defaultView;
     window.addEventListener("scroll", updatePosition, { capture: true, passive: true });
+    if (triggerWindow !== window) triggerWindow?.addEventListener("scroll", updatePosition, { capture: true, passive: true });
     return () => {
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
+      if (triggerWindow !== window) triggerWindow?.removeEventListener("scroll", updatePosition, true);
     };
   }, [open, popoverRef, triggerRef]);
   return position;
+}
+
+function getHostTriggerRect(element: HTMLButtonElement | null) {
+  if (!element) return undefined;
+  const rect = element.getBoundingClientRect();
+  const frame = element.ownerDocument.defaultView?.frameElement?.getBoundingClientRect();
+  return { left: rect.left + (frame?.left ?? 0), top: rect.top + (frame?.top ?? 0), bottom: rect.bottom + (frame?.top ?? 0) };
 }
 
 function updateRule(rule: ViewColumnRule | undefined, key: "filter" | "sort", value: string | undefined): ViewColumnRule {
@@ -239,9 +249,12 @@ function useDismissFilterPopover(
       const target = event.target as Node;
       if (!triggerRef.current?.contains(target) && !popoverRef.current?.contains(target)) onOpenChange(false);
     };
+    const triggerDocument = triggerRef.current?.ownerDocument;
     document.addEventListener("mousedown", close);
+    if (triggerDocument !== document) triggerDocument?.addEventListener("mousedown", close);
     return () => {
       document.removeEventListener("mousedown", close);
+      if (triggerDocument !== document) triggerDocument?.removeEventListener("mousedown", close);
     };
   }, [open, onOpenChange, triggerRef, popoverRef]);
 }

@@ -103,6 +103,7 @@ function WorkbenchTabs({
           <button
             aria-controls={`${id}-panel-${view}`}
             aria-selected={selectedView === view}
+            title={labels[view] ?? defaultLabels[view]}
             id={`${id}-tab-${view}`}
             key={view}
             onKeyDown={(event) => {

@@ -133,7 +133,8 @@ test("applies saved table views in the rendered browser preview", async ({ page 
   await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "2", "3", "4"]);
   const controls = page.getByRole("group", { name: "Preview controls" });
   await controls.getByRole("button", { name: "Filter & sort" }).click();
-  await controls.getByRole("textbox", { name: "Filter column A" }).fill("Bilbao");
+  await preview.getByRole("button", { name: "Filter column A", exact: true }).click();
+  await page.locator(".celloVisualFilterPopover input").fill("Bilbao");
   await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "3"]);
   await expect(page.locator('iframe[title="Rendered Cello workbook"]')).toHaveAttribute("sandbox", "allow-same-origin");
 });
@@ -168,9 +169,9 @@ test("downloads a standalone HTML workbook with its default view and working con
 test("selects the sheet from the preview toolbar without scripting the iframe", async ({ page }) => {
   await openWorkbook(page, "@sheet One\n| First |\n@sheet Two\n| Second |");
   const frame = page.frameLocator('iframe[title="Rendered Cello workbook"]');
-  const selector = page.getByRole("combobox", { name: "Preview sheet" });
-  await expect(selector).toHaveValue("One");
-  await selector.selectOption("Two");
+  const tabs = page.getByRole("tablist", { name: "Preview sheets" });
+  await expect(tabs.getByRole("tab", { name: "One" })).toHaveAttribute("aria-selected", "true");
+  await tabs.getByRole("tab", { name: "Two" }).click();
   await expect(frame.locator(".cello-sheet.active")).toContainText("Second");
   await expect(frame.locator("script")).toHaveCount(0);
 });
@@ -376,7 +377,7 @@ test("keeps fit widths stable across a title and repeated headers", async ({ pag
 
 test("opens local files and examples from the landing page", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Cello Playground" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Cello" })).toBeVisible();
   await page.getByRole("button", { name: "Examples" }).click();
   await expect(page.getByRole("button", { name: "Choose example" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset example" })).toBeVisible();

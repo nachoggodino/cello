@@ -1942,3 +1942,42 @@
 .celloVisualDataGroup .celloVisualViewCount {
   white-space: nowrap;
 }
+
+.celloHtmlPreview:has(.celloPreviewSheetTabs) {
+  grid-template-columns: minmax(72px, auto) minmax(0, 1fr);
+}
+
+.celloPreviewSheetTabs {
+  grid-row: 3;
+  grid-column: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  overflow: auto;
+  border-right: 1px solid var(--line);
+}
+
+.celloPreviewSheetTabs button {
+  text-align: left;
+}
+
+.celloPreviewSheetTabs button[aria-selected="true"] {
+  color: var(--white-warm);
+  background: var(--orange);
+}
+
+.celloHtmlPreview:has(.celloPreviewSheetTabs) .celloPreviewFrame {
+  grid-column: 2;
+}
+
+.celloHtmlPreview .celloPreviewToolbar,
+.celloHtmlPreview .celloPreviewError {
+  grid-column: 1 / -1;
+}
+
+.celloPreviewToolbar .celloVisualIconButton svg {
+  width: 16px;
+  height: 16px;
+}
