@@ -160,19 +160,28 @@ function SampleEditor() {
             <th>Product</th>
             <th>Owner</th>
           </tr>
-          {deals.map(([region, product], index) => (
-            <tr key={product}>
-              <th scope="row">{index + 3}</th>
-              <td>{Math.floor(index / 4) + 1}</td>
-              <td data-region={region} className={index === 0 ? "landingSelectedCell" : undefined}>
-                {region}
-              </td>
-              <td>{product}</td>
-              <td>{["Ana", "Bea", "Chen", "Diego", "Eva", "Faye", "Gus"][index]}</td>
-            </tr>
-          ))}
+          <tr className="landingSampleBanner">
+            <th scope="row">2</th>
+            <td colSpan={4}>Commercial showcase</td>
+          </tr>
+          <SampleEditorRows />
         </tbody>
       </table>
     </div>
   );
+}
+
+function SampleEditorRows() {
+  const owners = ["Ana", "Bea", "Chen", "Diego", "Eva", "Faye", "Gus"];
+  return deals.map(([region, product], index) => (
+    <tr key={product}>
+      <th scope="row">{index + 3}</th>
+      <td>{Math.floor(index / 4) + 1}</td>
+      <td data-region={region} className={index === 0 ? "landingSelectedCell" : undefined}>
+        {region}
+      </td>
+      <td>{product}</td>
+      <td>{owners[index]}</td>
+    </tr>
+  ));
 }
