@@ -14,13 +14,7 @@ describe("preview column geometry", () => {
       });
       const headers = Array.from({ length: 5 }, () => doc.createElement("th"));
       const markers = createColumnAnchors(headers);
-      const rects = [
-        new DOMRect(30, 12, 22, 22),
-        new DOMRect(195, 12, 22, 22),
-        new DOMRect(-8, 12, 22, 22),
-        new DOMRect(30, 90, 22, 22),
-        new DOMRect(0, 0, 0, 0)
-      ];
+      const rects = [new DOMRect(30, 12, 22, 22), new DOMRect(195, 12, 22, 22), new DOMRect(-8, 12, 22, 22), new DOMRect(30, 90, 22, 22), new DOMRect(0, 0, 0, 0)];
       markers.forEach((marker, index) => {
         expect(headers[index]!.contains(marker)).toBe(true);
         expect(marker.getAttribute("aria-hidden")).toBe("true");
