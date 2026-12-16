@@ -526,11 +526,12 @@ test("shows the landing showcase and opens its example", async ({ page }) => {
   await expect(page.getByText("Welcome to", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: /plain text, lightweight/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Discover Cello" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "One file. Three ways to work." })).toBeVisible();
   await page.getByRole("button", { name: "Try this example" }).click();
   await expect(page.getByText("feature_showcase.cel", { exact: true })).toBeVisible();
 });
 
-test("centers the smaller logo and docks the navbar tabs on the main panel", async ({ page }) => {
+test("centers the logo and docks the navbar tabs on the main panel", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   const logo = page.getByRole("button", { name: "Cello home" }).locator(".brandLogo");
@@ -539,10 +540,27 @@ test("centers the smaller logo and docks the navbar tabs on the main panel", asy
   const navbarBox = await page.locator(".topbar").boundingBox();
   if (!logoBox || !navbarBox) throw new Error("Missing navbar layout");
   expect(Math.abs(logoBox.y + logoBox.height / 2 - navbarBox.y - navbarBox.height / 2)).toBeLessThan(1);
-  expect(logoBox.width).toBeLessThanOrEqual(100);
+  expect(logoBox.width).toBeCloseTo(133, 0);
   const tab = await page.getByRole("button", { name: "Examples", exact: true }).boundingBox();
   const panel = await page.locator(".playgroundLanding").boundingBox();
   if (!tab || !panel) throw new Error("Missing docked navigation");
   expect(Math.abs(tab.y + tab.height - panel.y)).toBeLessThan(2);
   expect(tab.height).toBeCloseTo(42.5, 0);
+});
+
+test("places landing features above the three compact examples and adapts their columns", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const samples = page.locator(".landingExamplePanes > section");
+  await expect(samples).toHaveCount(3);
+  const positions = () => samples.evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().top)));
+  const wide = await positions();
+  expect(new Set(wide).size).toBe(1);
+  const features = await page.locator(".landingFeatures").boundingBox();
+  const example = await page.locator(".landingExample").boundingBox();
+  if (!features || !example) throw new Error("Missing landing layout");
+  expect(features.y + features.height).toBeLessThanOrEqual(example.y);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(new Set(await positions()).size).toBe(3);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(392);
 });

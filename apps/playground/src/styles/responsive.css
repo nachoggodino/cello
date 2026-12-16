@@ -44,7 +44,7 @@
   }
 
   .brandLogo {
-    width: calc(var(--brand-logo-mobile-width) * 0.75);
+    width: var(--brand-logo-mobile-width);
     height: auto;
   }
 
