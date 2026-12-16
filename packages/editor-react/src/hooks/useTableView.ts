@@ -5,7 +5,7 @@ import type { ComputedCellValues, EditorSheet, SheetTableViewState, ViewColumnRu
 import { createCellSelection } from "../selection.js";
 import type { GridSelection } from "../selection.js";
 import type { ProjectEditorView } from "../../../editor-core/src/session-model.js";
-import { reconcileSelectionWithDisplayedRows, withoutViewRuleKey } from "../table-view-selection.js";
+import { reconcileSelectionWithDisplayedRows, updateColumnViewRules } from "../table-view-selection.js";
 
 interface TableViewOptions {
   activeSheet: EditorSheet;
@@ -40,7 +40,7 @@ export function useTableView(options: TableViewOptions) {
     options.onTableViewStateChange(state);
   };
   const updateColumnViewRule = (colIndex: number, rule: ViewColumnRule) => {
-    updateTableViewState({ enabled: true, columns: updateColumns(tableViewState.columns, colIndex, rule) });
+    updateTableViewState({ enabled: true, columns: updateColumnViewRules(tableViewState.columns, colIndex, rule) });
   };
   const selectSavedView = (name: string) => {
     updateTableViewState(savedViewState(activeSheet, tableViewState, name));
@@ -71,13 +71,6 @@ function updateSelectionForView(options: TableViewOptions, state: SheetTableView
     setSelection(createCellSelection({ ...selection.active, rowIndex }));
     clearEditingDraft();
   }
-}
-
-function updateColumns(current: readonly ViewColumnRule[], colIndex: number, rule: ViewColumnRule): ViewColumnRule[] {
-  const columns = current.map((candidate) => (rule.sort ? withoutViewRuleKey(candidate, "sort") : { ...candidate }));
-  while (columns.length <= colIndex) columns.push({});
-  columns[colIndex] = rule;
-  return columns;
 }
 
 function savedViewState(sheet: EditorSheet, current: SheetTableViewState, name: string): SheetTableViewState {

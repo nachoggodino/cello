@@ -206,9 +206,9 @@ pub(crate) fn view_bar(views:&[(&str,bool,String)],disabled:bool)->String{
     let default=views.iter().position(|v|v.1);
     let active=default.is_some()&&!disabled;
     let disabled_attr=if disabled{" disabled"}else{""};
-    let mut html=format!(r#"<div class="cello-viewbar"><button type="button" class="cello-view-button{}" aria-pressed="{active}"{disabled_attr}>Filter &amp; sort</button>"#,if active{" active"}else{""});
-    if !views.is_empty(){
-        write!(html,r#"<select class="cello-view-select" aria-label="Saved view"{disabled_attr}><option value="">All rows</option>"#).unwrap();
+    let mut html=format!(r#"<div class="cello-viewbar"><button type="button" class="cello-view-button{}" aria-label="Filter &amp; sort" title="Filter &amp; sort" aria-pressed="{active}"{disabled_attr}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12l-4.7 5.3v3.8l-2.6 1.3V8.3L2 3z"/></svg></button>"#,if active{" active"}else{""});
+    {
+        write!(html,r#"<select class="cello-view-select" aria-label="Saved view" title="Saved view"{disabled_attr}><option value="">All rows</option>"#).unwrap();
         for (i,(name,_,rules)) in views.iter().enumerate(){
             let name=escape(name);
             write!(html,r#"<option value="{name}" data-rules="{}"{}>{name}</option>"#,escape(rules),if default==Some(i){" selected"}else{""}).unwrap();
@@ -221,5 +221,5 @@ pub(crate) fn view_bar(views:&[(&str,bool,String)],disabled:bool)->String{
     html
 }
 pub(crate) fn column_filter(col:usize,label:&str)->String{
-    format!(r#"<span class="cello-column-index-inner"><span>{label}</span><button type="button" class="cello-column-filter" data-col="{col}" data-label="{label}" aria-label="Set filter and sort for column {label}" aria-expanded="false" aria-haspopup="dialog"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12l-4.7 5.3v3.8l-2.6 1.3V8.3L2 3z"/></svg></button></span>"#)
+    format!(r#"<span class="cello-column-index-inner"><span>{label}</span><button type="button" class="cello-column-filter" data-col="{col}" data-label="{label}" aria-label="Set filter and sort for column {label}" title="Filter and sort column {label}" aria-expanded="false" aria-haspopup="dialog"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12l-4.7 5.3v3.8l-2.6 1.3V8.3L2 3z"/></svg></button></span>"#)
 }

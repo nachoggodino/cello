@@ -36,14 +36,12 @@ export function TableViewBar({ disabled, enabled, hiddenRowCount, labels, select
       >
         <EditorIcon name="filter" />
       </button>
-      <SavedViewPicker disabled={disabled} labels={labels} selectedSavedView={selectedSavedView} views={views} onSelect={onSelect} />
+      <SavedViewPicker disabled={disabled} labels={labels} selectedSavedView={enabled ? selectedSavedView : undefined} views={views} onSelect={onSelect} />
       {enabled && onSave ? <SaveViewControl labels={labels} onSave={onSave} /> : null}
       <span className="celloVisualViewCount" aria-live="polite">
         {enabled ? `${totalDataRows - hiddenRowCount} of ${totalDataRows} ${labels.rows}` : `${totalDataRows} ${labels.rows}`}
       </span>
-      {enabled ? (
-        <IconButton label={labels.clearView} icon="clear" onClick={onClear} />
-      ) : null}
+      {enabled ? <IconButton label={labels.clearView} icon="clear" onClick={onClear} /> : null}
       {disabled ? (
         <span className="celloVisualViewWarning" role="status">
           {labels.verticalMergeViewWarning}
