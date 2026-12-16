@@ -87,12 +87,13 @@ interface PreviewFiltersProps {
 }
 
 function PreviewFilters({ sheet, state, onChange, projectSheet, filterValid }: PreviewFiltersProps) {
-  const enabled = state.enabled && !sheet.disabled && sheet.headers.length > 0;
-  const disabledReason = sheet.disabled ? defaultLabels.verticalMergeViewWarning : sheet.headers.length === 0 ? "Filtering is unavailable for this sheet." : undefined;
+  const disabledReason = filterDisabledReason(sheet);
+  const enabled = state.enabled && !disabledReason;
   const projection = useMemo(() => projectSheet?.(sheet.index, enabled ? state.columns : []), [enabled, sheet, state.columns, projectSheet]);
   useLayoutEffect(() => {
     if (!sheet.disabled && projection) sheet.table.apply(projection);
   }, [projection, sheet]);
+  const count = enabled ? `${sheet.table.total - (projection?.hiddenRowCount ?? 0)} of ${sheet.table.total} rows` : `${sheet.table.total} rows`;
   return (
     <>
       <PreviewToggle
@@ -104,16 +105,14 @@ function PreviewFilters({ sheet, state, onChange, projectSheet, filterValid }: P
       />
       <PreviewSavedViews sheet={sheet} selected={enabled ? (state.selectedSavedView ?? "") : ""} onChange={onChange} />
       {enabled && (
-        <>
-          <PreviewColumnFilters
-            sheet={sheet}
-            rules={state.columns}
-            filterValid={filterValid}
-            onChange={(columns) => {
-              onChange({ enabled: true, columns });
-            }}
-          />
-        </>
+        <PreviewColumnFilters
+          sheet={sheet}
+          rules={state.columns}
+          filterValid={filterValid}
+          onChange={(columns) => {
+            onChange({ enabled: true, columns });
+          }}
+        />
       )}
       <ClearPreviewFilters
         disabled={!enabled}
@@ -121,11 +120,16 @@ function PreviewFilters({ sheet, state, onChange, projectSheet, filterValid }: P
           onChange({ enabled: true, columns: [] });
         }}
       />
-      <span className="cello-view-count" aria-live="polite" title={enabled ? `${sheet.table.total - (projection?.hiddenRowCount ?? 0)} of ${sheet.table.total} rows` : `${sheet.table.total} rows`}>
-        {enabled ? `${sheet.table.total - (projection?.hiddenRowCount ?? 0)} of ${sheet.table.total} rows` : `${sheet.table.total} rows`}
+      <span className="cello-view-count" aria-live="polite" title={count}>
+        {count}
       </span>
     </>
   );
+}
+
+function filterDisabledReason(sheet: PreviewSheet): string | undefined {
+  if (sheet.disabled) return defaultLabels.verticalMergeViewWarning;
+  return sheet.headers.length === 0 ? "Filtering is unavailable for this sheet." : undefined;
 }
 
 function PreviewToggle({ enabled, disabledReason, onToggle }: { enabled: boolean; disabledReason: string | undefined; onToggle: () => void }) {

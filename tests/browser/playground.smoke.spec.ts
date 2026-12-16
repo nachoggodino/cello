@@ -448,9 +448,12 @@ test("shows only the active ribbon section in a narrow visual editor", async ({ 
 test("keeps preview sheets in a horizontally scrolling strip beside filter controls on desktop", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const names = Array.from({ length: 20 }, (_, index) => `Long sheet name number ${index + 1}`);
-  await page.addInitScript((source) => {
-    if (window === window.top) localStorage.setItem("cello-playground:v1", JSON.stringify({ source }));
-  }, names.map((name) => `@sheet ${name}\n| Value |`).join("\n"));
+  await page.addInitScript(
+    (source) => {
+      if (window === window.top) localStorage.setItem("cello-playground:v1", JSON.stringify({ source }));
+    },
+    names.map((name) => `@sheet ${name}\n| Value |`).join("\n")
+  );
   await page.goto("/#editor");
   await page.getByRole("tab", { name: "Preview", exact: true }).click();
   const tabs = page.getByRole("tablist", { name: "Preview sheets" });
@@ -473,16 +476,20 @@ test("keeps preview sheets in a horizontally scrolling strip beside filter contr
 
 test("preserves preview toolbar geometry across sheets and filtering states", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await openWorkbook(page, "@sheet One\n@header | Item |\n| A |\n@sheet Two\n@view Long saved view [default] | @where A |\n| A |\n| B |");
+  await openWorkbook(
+    page,
+    "@sheet One\n@header | Item |\n| A |\n@sheet Two\n@view Long saved view [default] | @where A |\n| A |\n| B |\n@sheet Three\n| Madrid | 1 |\n| ^ | 2 |"
+  );
   await page.getByRole("tab", { name: "Preview", exact: true }).click();
   const tabs = page.getByRole("tablist", { name: "Preview sheets" });
   const controls = page.getByRole("group", { name: "Preview controls" });
-  const geometry = () => controls.locator("button, select, .cello-view-count").evaluateAll((elements) =>
-    elements.map((element) => {
-      const { x, y, width, height } = element.getBoundingClientRect();
-      return [x, y, width, height].map(Math.round);
-    })
-  );
+  const geometry = () =>
+    controls.locator("button, select, .cello-view-count").evaluateAll((elements) =>
+      elements.map((element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return [x, y, width, height].map(Math.round);
+      })
+    );
   await expect(tabs.getByRole("tab", { name: "One", exact: true })).toHaveAttribute("aria-selected", "true");
   const initial = await geometry();
   const tabPosition = await tabs.boundingBox();
@@ -491,6 +498,12 @@ test("preserves preview toolbar geometry across sheets and filtering states", as
   expect(await geometry()).toEqual(initial);
   expect(await tabs.boundingBox()).toEqual(tabPosition);
   await controls.getByRole("button", { name: "Filter & sort" }).click();
+  expect(await geometry()).toEqual(initial);
+  expect(await tabs.boundingBox()).toEqual(tabPosition);
+  await tabs.getByRole("tab", { name: "Three", exact: true }).click();
+  const filter = controls.getByRole("button", { name: "Filter & sort" });
+  await expect(filter).toHaveAttribute("aria-disabled", "true");
+  await expect(filter).toHaveAttribute("title", /vertical merges/);
   expect(await geometry()).toEqual(initial);
   expect(await tabs.boundingBox()).toEqual(tabPosition);
 });
