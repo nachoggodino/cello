@@ -312,7 +312,7 @@ test("hosted HTML filters reuse the retained evaluated Rust projection", async (
   await controls.getByRole("button", { name: "Filter & sort" }).click();
   await iframe.getByRole("button", { name: "Filter column B", exact: true }).click();
   const before = Number(await page.locator("html").getAttribute("data-rust-projection-count"));
-  await page.locator(".celloVisualFilterPopover input").fill(">1");
+  await iframe.locator(".celloVisualFilterPopover input").fill(">1");
   const visible = iframe.locator(".cello-sheet.active tbody tr:not([hidden])");
   await expect(visible).toHaveCount(3);
   await expect(visible.filter({ hasText: "Apple" })).toHaveCount(0);

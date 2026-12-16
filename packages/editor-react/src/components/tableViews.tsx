@@ -181,11 +181,17 @@ function useFilterPopoverPosition(open: boolean, triggerRef: RefObject<HTMLButto
     window.addEventListener("resize", updatePosition);
     const triggerWindow = triggerRef.current?.ownerDocument.defaultView;
     window.addEventListener("scroll", updatePosition, { capture: true, passive: true });
-    if (triggerWindow !== window) triggerWindow?.addEventListener("scroll", updatePosition, { capture: true, passive: true });
+    if (triggerWindow !== window) {
+      triggerWindow?.addEventListener("resize", updatePosition);
+      triggerWindow?.addEventListener("scroll", updatePosition, { capture: true, passive: true });
+    }
     return () => {
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
-      if (triggerWindow !== window) triggerWindow?.removeEventListener("scroll", updatePosition, true);
+      if (triggerWindow !== window) {
+        triggerWindow?.removeEventListener("resize", updatePosition);
+        triggerWindow?.removeEventListener("scroll", updatePosition, true);
+      }
     };
   }, [open, popoverRef, triggerRef]);
   return position;

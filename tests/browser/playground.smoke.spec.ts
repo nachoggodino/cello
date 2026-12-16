@@ -134,7 +134,7 @@ test("applies saved table views in the rendered browser preview", async ({ page 
   const controls = page.getByRole("group", { name: "Preview controls" });
   await controls.getByRole("button", { name: "Filter & sort" }).click();
   await preview.getByRole("button", { name: "Filter column A", exact: true }).click();
-  await page.locator(".celloVisualFilterPopover input").fill("Bilbao");
+  await page.frameLocator('iframe[title="Rendered Cello workbook"]').locator(".celloVisualFilterPopover input").fill("Bilbao");
   await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "3"]);
   await expect(page.locator('iframe[title="Rendered Cello workbook"]')).toHaveAttribute("sandbox", "allow-same-origin");
 });
@@ -401,10 +401,12 @@ test("keeps all four view segments aligned and puts sheet tabs above the mobile 
   await page.getByRole("tab", { name: "Preview", exact: true }).click();
   const tabs = page.getByRole("tablist", { name: "Workbook views" });
   await expect(tabs.getByRole("tab")).toHaveCount(4);
-  const boxes = await tabs.getByRole("tab").evaluateAll((buttons) => buttons.map((button) => {
-    const rect = button.getBoundingClientRect();
-    return { top: rect.top, width: rect.width };
-  }));
+  const boxes = await tabs.getByRole("tab").evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const rect = button.getBoundingClientRect();
+      return { top: rect.top, width: rect.width };
+    })
+  );
   expect(Math.max(...boxes.map((box) => box.top)) - Math.min(...boxes.map((box) => box.top))).toBeLessThan(2);
   expect(Math.max(...boxes.map((box) => box.width)) - Math.min(...boxes.map((box) => box.width))).toBeLessThan(2);
   const sheets = page.getByRole("tablist", { name: "Preview sheets" });
@@ -412,9 +414,8 @@ test("keeps all four view segments aligned and puts sheet tabs above the mobile 
   const frame = page.locator('iframe[title="Rendered Cello workbook"]');
   const sheetBox = await sheets.boundingBox();
   const frameBox = await frame.boundingBox();
-  expect(sheetBox).not.toBeNull();
-  expect(frameBox).not.toBeNull();
-  expect(sheetBox!.y + sheetBox!.height).toBeLessThanOrEqual(frameBox!.y + 2);
-  expect(frameBox!.width).toBeGreaterThan(300);
+  if (!sheetBox || !frameBox) throw new Error("Missing preview layout");
+  expect(sheetBox.y + sheetBox.height).toBeLessThanOrEqual(frameBox.y + 2);
+  expect(frameBox.width).toBeGreaterThan(300);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(392);
 });

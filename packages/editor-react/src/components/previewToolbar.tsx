@@ -177,6 +177,7 @@ const columnFilterStyles = `
   .celloVisualFilterSort button { flex:1; min-height:30px; border:1px solid #d1d5db; border-radius:4px; background:#fff; cursor:pointer; font:inherit; }
   .celloVisualFilterSort button.active { border-color:#e7662f; color:#a93f1e; background:#fff7ed; }
   .celloVisualFilterError { color:#a93f1e; }
+  .celloVisualFilterPopover :is(button,input):focus-visible, .celloVisualColumnFilter:focus-visible { outline:2px solid #e7662f; outline-offset:2px; }
 `;
 
 function PreviewColumnFilters({

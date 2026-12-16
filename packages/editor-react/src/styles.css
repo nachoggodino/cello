@@ -1999,12 +1999,14 @@
 
 .celloHtmlPreview {
   container: cello-preview / inline-size;
+  min-width: 0;
 }
 
 @container cello-preview (max-width: 540px) {
   .celloPreviewSheetTabs {
     grid-column: 1 / -1;
     grid-row: 3;
+    min-width: 0;
     flex-direction: row;
     gap: 4px;
     padding: 4px 6px;
