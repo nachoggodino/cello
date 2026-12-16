@@ -439,14 +439,6 @@
   padding-left: var(--cello-visual-space-8);
 }
 
-.celloVisualLabeledGroup::before {
-  content: "";
-  width: 1px;
-  height: 20px;
-  margin-right: var(--cello-visual-space-2);
-  background: var(--cello-visual-line-strong);
-}
-
 .celloVisualGroupLabel {
   display: inline-flex;
   align-items: center;
@@ -1356,8 +1348,9 @@
 
 .celloWorkbenchTabs {
   display: flex;
-  gap: var(--space-2, 3px);
-  padding: var(--space-2, 3px);
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
   border: 1px solid var(--line, rgba(31, 30, 27, 0.12));
   border-radius: var(--radius-mobile-switch, 6px);
   background: var(--glass-mobile, rgba(255, 255, 255, 0.34));
@@ -1918,4 +1911,25 @@
     height: auto;
     overflow: visible;
   }
+}
+
+.celloWorkbenchTabs button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.celloWorkbenchTabs button + button {
+  border-left: 1px solid var(--line-strong);
+}
+
+.celloWorkbenchTabs button[aria-selected="true"] {
+  background: var(--orange);
+  color: var(--white-warm);
+}
+
+.celloVisualLabeledGroup {
+  margin-left: var(--cello-visual-space-6);
+  padding-left: var(--cello-visual-space-8);
 }

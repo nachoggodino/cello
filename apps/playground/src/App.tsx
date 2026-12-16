@@ -100,7 +100,7 @@ export function App({ session, initialState }: { session: EditorSession; initial
           >
             <span className="brandLogo" style={{ "--logo-url": `url("${logoUrl}")` } as CSSProperties} />
           </button>
-          <p>plain text and LLM friendly spreadsheets</p>
+          <p>plain text and llm friendly spreadsheets</p>
         </div>
         <nav className="topbarNav" aria-label="Playground navigation">
           {page === "editor" && !localFileName ? (
@@ -119,14 +119,14 @@ export function App({ session, initialState }: { session: EditorSession; initial
               </button>
             </div>
           ) : (
-            <button type="button" className="glassButton iconTextButton topbarSyntaxToggle" onClick={openExamples}>
+            <button type="button" className="glassButton iconTextButton topbarNavButton" onClick={openExamples}>
               <ToolbarIcon name="file" />
               <span>Examples</span>
             </button>
           )}
           <button
             type="button"
-            className={`glassButton iconTextButton topbarSyntaxToggle ${syntaxOpen ? "active" : ""}`}
+            className={`glassButton iconTextButton topbarNavButton ${syntaxOpen ? "active" : ""}`}
             onClick={() => {
               setSyntaxOpen((open) => !open);
             }}
@@ -135,11 +135,11 @@ export function App({ session, initialState }: { session: EditorSession; initial
             <ToolbarIcon name="book" />
             <span>Syntax</span>
           </button>
-          <a className="glassButton iconTextButton topbarSyntaxToggle" href={bylawsUrl} target="_blank" rel="noreferrer">
-            <ToolbarIcon name="sheet" />
+          <a className="glassButton iconTextButton topbarNavButton" href={bylawsUrl} target="_blank" rel="noreferrer">
+            <ToolbarIcon name="external" />
             <span>BYLAWS</span>
           </a>
-          <a className="glassButton iconTextButton topbarSyntaxToggle" href={githubUrl} target="_blank" rel="noreferrer">
+          <a className="glassButton iconTextButton topbarNavButton" href={githubUrl} target="_blank" rel="noreferrer">
             <ToolbarIcon name="github" />
             <span>GitHub</span>
           </a>
@@ -148,7 +148,7 @@ export function App({ session, initialState }: { session: EditorSession; initial
 
       <main className="playgroundMain">
         {page === "home" ? (
-          <Landing onOpenFile={(file) => void openFile(file)} error={fileError} />
+          <Landing onOpenFile={(file) => void openFile(file)} onExamples={openExamples} error={fileError} />
         ) : (
           <CelloWorkbench
             session={session}
@@ -182,13 +182,15 @@ export function App({ session, initialState }: { session: EditorSession; initial
   );
 }
 
-function Landing({ onOpenFile, error }: { onOpenFile: (file: File) => void; error: string }) {
+function Landing({ onOpenFile, onExamples, error }: { onOpenFile: (file: File) => void; onExamples: () => void; error: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   return (
     <section className="playgroundLanding">
-      <h1>Cello Playground</h1>
-      <p>Open a plain-text spreadsheet to edit, preview and explore it.</p>
+      <h1 className="landingTitle" aria-label="Cello">
+        <span className="brandLogo" style={{ "--logo-url": `url("${logoUrl}")` } as CSSProperties} />
+      </h1>
+      <p>plain text and llm friendly spreadsheets</p>
       <div
         className={`fileDrop ${dragging ? "dragging" : ""}`}
         onDragOver={(event) => {
@@ -206,8 +208,7 @@ function Landing({ onOpenFile, error }: { onOpenFile: (file: File) => void; erro
         }}
       >
         <ToolbarIcon name="file" />
-        <strong>Drag &amp; drop a .cel file</strong>
-        <span>or choose a file from your device</span>
+        <strong>Drop a .cel file</strong>
         <input
           ref={inputRef}
           type="file"
@@ -232,6 +233,12 @@ function Landing({ onOpenFile, error }: { onOpenFile: (file: File) => void; erro
         </button>
         {error && <p role="alert">{error}</p>}
       </div>
+      <p>
+        or{" "}
+        <button type="button" className="landingExamples" onClick={onExamples}>
+          take a look at our examples
+        </button>
+      </p>
     </section>
   );
 }

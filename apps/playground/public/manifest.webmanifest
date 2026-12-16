@@ -1,7 +1,7 @@
 {
   "name": "Cello Playground",
   "short_name": "Cello",
-  "description": "Plain-text and LLM-friendly spreadsheets.",
+  "description": "Plain-text and llm-friendly spreadsheets.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f6f3ed",

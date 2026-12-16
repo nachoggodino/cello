@@ -236,3 +236,34 @@
   align-items: center;
   gap: var(--space-7);
 }
+
+.topbarNav .topbarNavButton {
+  min-width: 108px;
+  height: var(--control-height);
+  padding-inline: var(--space-8);
+  font: inherit;
+  font-size: var(--font-size-control);
+  font-weight: var(--font-weight-heavy);
+  justify-content: center;
+}
+
+.topbarNavButton svg {
+  width: 16px;
+  height: 16px;
+}
+
+.landingTitle .brandLogo {
+  display: block;
+  width: clamp(180px, 30vw, 320px);
+  height: clamp(90px, 15vw, 160px);
+}
+
+.playgroundLanding .landingExamples {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--orange-dark);
+  font: inherit;
+  text-decoration: underline;
+}
