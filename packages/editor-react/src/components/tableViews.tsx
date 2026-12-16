@@ -56,12 +56,13 @@ interface ColumnViewButtonProps {
   columnLabel: string;
   enabled: boolean;
   labels: CelloVisualEditorLabels;
+  portalDocument?: Document;
   rule: ViewColumnRule | undefined;
   filterValid: (source: string) => boolean;
   onChange: (rule: ViewColumnRule) => void;
 }
 
-export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, rule, filterValid, onChange }: ColumnViewButtonProps) {
+export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, portalDocument = document, rule, filterValid, onChange }: ColumnViewButtonProps) {
   const { open, popoverId, triggerRef, popoverRef, position, toggle, close } = useColumnFilterPopover();
   const active = Boolean(rule?.filter || rule?.sort);
   if (!enabled) return null;
@@ -91,7 +92,7 @@ export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, rule,
               onChange={onChange}
               onClose={close}
             />,
-            triggerRef.current?.ownerDocument.body ?? document.body
+            portalDocument.body
           )
         : null}
     </>

@@ -255,7 +255,7 @@ export function EditorToolbarRows({ actions, model, dataControls }: { actions: E
 
 function RibbonSections({ labels, section, onSelect }: { labels: CelloVisualEditorLabels; section: RibbonSection; onSelect: (section: RibbonSection) => void }) {
   const sections: ReadonlyArray<readonly [RibbonSection, string]> = [
-    ["cell", labels.cellScope],
+    ["cell", labels.cellGroup],
     ["text", labels.textGroup],
     ["table", labels.tableGroup],
     ["data", labels.dataGroup]

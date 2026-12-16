@@ -201,6 +201,7 @@ function PreviewColumnFilters({
             columnLabel={columnLetter(index + 1)}
             enabled
             labels={defaultLabels}
+            portalDocument={sheet.element.ownerDocument}
             rule={rules[index]}
             filterValid={filterValid}
             onChange={(rule) => {

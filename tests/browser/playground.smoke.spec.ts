@@ -434,7 +434,7 @@ test("shows only the active ribbon section in a narrow visual editor", async ({ 
   await sections.getByRole("button", { name: "Data", exact: true }).click();
   await expect(page.getByRole("button", { name: "Filter & sort", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "New row", exact: true })).toBeHidden();
-  await sections.getByRole("button", { name: "cell", exact: true }).click();
+  await sections.getByRole("button", { name: "Cell", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Modifiers", exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Selected cell source", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Filter & sort", exact: true })).toBeHidden();

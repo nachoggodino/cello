@@ -32,6 +32,7 @@ export const defaultLabels: CelloVisualEditorLabels = {
   tableGroup: "Table",
   textColor: "Text color",
   textGroup: "Text",
+  cellGroup: "Cell",
   dataGroup: "Data",
   toolbarSections: "Toolbar sections",
   tone: "Tone",

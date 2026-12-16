@@ -33,6 +33,7 @@ export interface CelloVisualEditorLabels {
   tableGroup: string;
   textColor: string;
   textGroup: string;
+  cellGroup: string;
   dataGroup: string;
   toolbarSections: string;
   tone: string;

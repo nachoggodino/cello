@@ -2176,12 +2176,15 @@
   }
 
   .celloVisualRibbon .celloVisualToolbarTopRow {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px;
+    display: contents;
+  }
+
+  .celloVisualRibbonSections {
+    order: -1;
   }
 
   .celloVisualRibbon .celloVisualToolbarIdentity {
+    order: -2;
     flex: 1 1 100%;
     flex-wrap: nowrap;
     min-width: 0;
