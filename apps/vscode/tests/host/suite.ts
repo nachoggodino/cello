@@ -3,6 +3,10 @@ import { existsSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as vscode from "vscode";
+import { WorkbenchDocument } from "../../src/workbenchDocument.js";
+import { hydrateSnapshot } from "../../src/workbenchProtocol.js";
+import type { DocumentSnapshot } from "../../src/workbenchProtocol.js";
+import { DocumentSync } from "../../webview/documentSync.js";
 
 const extensionId = "nachoggodino.cello-vscode";
 
@@ -22,6 +26,7 @@ export async function run(): Promise<void> {
   await runFormattingCase(editor, report);
   await runPreviewCase(report, reportUri);
   await runWorkbenchCase(report);
+  await runWorkbenchBridgeCase(report);
   await runExternalSourceCase(workspace);
   await runSymlinkDenialCase(workspace);
 }
@@ -121,6 +126,51 @@ async function runWorkbenchCase(report: vscode.TextDocument): Promise<void> {
     await closeTab(findWorkbench());
     await vscode.window.showTextDocument(report);
     assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), report.uri.toString());
+  });
+}
+
+async function runWorkbenchBridgeCase(report: vscode.TextDocument): Promise<void> {
+  await runCase("synchronizes Workbench edits with a real VS Code document and saves them", async () => {
+    const original = report.getText();
+    let snapshot: (DocumentSnapshot & { inputsVersion: number }) | undefined;
+    let sync: DocumentSync | undefined;
+    let local = original;
+    const webview = { postMessage(message: unknown) {
+      const next = hydrateSnapshot(message, snapshot);
+      assert.ok(next);
+      snapshot = next;
+      if (sync?.receive(next, local) === "replace") local = next.source;
+      return Promise.resolve(true);
+    } } as unknown as vscode.Webview;
+    const bridge = new WorkbenchDocument(report, webview);
+    const subscription = vscode.workspace.onDidChangeTextDocument((event) => {
+      if (event.document === report && event.contentChanges.length) bridge.changed();
+    });
+    try {
+      bridge.receive({ type: "ready" });
+      await waitFor(() => snapshot !== undefined);
+      assert.ok(snapshot);
+      local = snapshot.source;
+      sync = new DocumentSync(snapshot, (message) => { bridge.receive(message); });
+      local += "\n| Workbench bridge |";
+      sync.flush(local);
+      await waitFor(() => sync?.snapshot.source === local);
+      assert.equal(report.getText(), local);
+      sync.requestSave(local);
+      await waitFor(() => !report.isDirty);
+      assert.equal(new TextDecoder().decode(await vscode.workspace.fs.readFile(report.uri)), local);
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(report.uri, fullDocumentRange(report), original);
+      assert.equal(await vscode.workspace.applyEdit(edit), true);
+      await waitFor(() => local === original);
+    } finally {
+      subscription.dispose();
+      bridge.dispose();
+      const restore = new vscode.WorkspaceEdit();
+      restore.replace(report.uri, fullDocumentRange(report), original);
+      await vscode.workspace.applyEdit(restore);
+      await report.save();
+    }
   });
 }
 

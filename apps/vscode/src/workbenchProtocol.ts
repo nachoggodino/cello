@@ -14,9 +14,11 @@ export interface DocumentSnapshot {
   rejected?: boolean;
 }
 
+export type SnapshotMessage = Omit<DocumentSnapshot, "inputs"> & { inputsVersion: number; inputs?: ExternalInput[] };
+
 export type ClientMessage =
   | { type: "ready" }
-  | { type: "edit"; version: number; source: string; requestId: number }
+  | { type: "edit"; version: number; source: string; requestId: number; inputsVersion?: number }
   | { type: "save"; version: number }
   | { type: "export"; format: "cel" | "html"; content: string };
 
@@ -39,7 +41,8 @@ export function parseClientMessage(value: unknown): ClientMessage | undefined {
 function parseEdit(value: object): ClientMessage | undefined {
   if (!("version" in value) || !("source" in value) || !("requestId" in value)) return undefined;
   if (typeof value.source !== "string" || !isVersion(value.version) || !isVersion(value.requestId)) return undefined;
-  return { type: "edit", version: value.version, source: value.source, requestId: value.requestId };
+  if ("inputsVersion" in value && !isVersion(value.inputsVersion)) return undefined;
+  return { type: "edit", version: value.version, source: value.source, requestId: value.requestId, ...("inputsVersion" in value && isVersion(value.inputsVersion) ? { inputsVersion: value.inputsVersion } : {}) };
 }
 
 function parseExport(value: object): ClientMessage | undefined {
@@ -75,6 +78,23 @@ function commonPrefix(before: string, after: string): number {
   let start = 0;
   while (start < before.length && start < after.length && before[start] === after[start]) start += 1;
   return splitsCharacter(before, start) || splitsCharacter(after, start) ? start - 1 : start;
+}
+
+export function sameInputs(left: readonly ExternalInput[], right: readonly ExternalInput[]): boolean {
+  return left.length === right.length && left.every((input, index) => {
+    const other = right[index];
+    return other !== undefined && input.path === other.path && input.text === other.text && input.error === other.error;
+  });
+}
+
+/** An edit acknowledgement can omit inputs only if the client advertised this exact version. */
+export function hydrateSnapshot(value: unknown, previous?: { inputsVersion: number; inputs: ExternalInput[] }): (DocumentSnapshot & { inputsVersion: number }) | undefined {
+  if (!value || typeof value !== "object" || !("inputsVersion" in value) || !isVersion(value.inputsVersion)) return undefined;
+  const inputsVersion = value.inputsVersion;
+  const inputs = "inputs" in value ? value.inputs : previous?.inputsVersion === inputsVersion ? previous.inputs : undefined;
+  const snapshot = { ...value, inputs };
+  if (!isDocumentSnapshot(snapshot)) return undefined;
+  return { ...snapshot, inputsVersion };
 }
 
 export function isDocumentSnapshot(value: unknown): value is DocumentSnapshot {

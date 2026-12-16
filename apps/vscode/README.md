@@ -37,7 +37,7 @@ Preview rendering supports workspace-relative external sources:
 -> ./data/sales.csv
 ```
 
-External files are resolved from the containing workspace folder. Reads outside that preview root are blocked. The Workbench receives only the external inputs requested by the canonical Rust parser through the same resolver. Inputs refresh on document edits and when opening the Workbench. Unchanged files are reused after checking their filesystem metadata; individual Workbench imports are limited to 10 MiB. The CLI resolves relative imports from the workbook directory, so check the base directory when opening a nested workbook.
+External files are resolved from the containing workspace folder. Reads outside that preview root are blocked. The Workbench receives only the external inputs requested by the canonical Rust parser through the same resolver. Inputs refresh on document edits and when opening the Workbench. Unchanged files are reused after checking their filesystem metadata and are not resent for acknowledged edits; individual Workbench imports are limited to 10 MiB. The CLI resolves relative imports from the workbook directory, so check the base directory when opening a nested workbook.
 
 ## Settings
 

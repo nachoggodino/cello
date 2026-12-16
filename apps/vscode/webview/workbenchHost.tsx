@@ -3,7 +3,8 @@ import type { createEditorRuntime } from "../../../packages/editor-core/src/nati
 import { CelloWorkbench } from "../../../packages/editor-react/src/index.js";
 import type { CelloWorkbenchView } from "../../../packages/editor-react/src/index.js";
 import type { EditorSession } from "../../../packages/editor-core/src/session-model.js";
-import type { ClientMessage, DocumentSnapshot } from "../src/workbenchProtocol.js";
+import { sameInputs } from "../src/workbenchProtocol.js";
+import type { ClientMessage, DocumentSnapshot, ExternalInput } from "../src/workbenchProtocol.js";
 import { DocumentSync } from "./documentSync.js";
 
 type Runtime = Awaited<ReturnType<typeof createEditorRuntime>>;
@@ -13,7 +14,7 @@ export class WorkbenchHost {
   private session: EditorSession;
   private release: () => void;
   private unsubscribe: () => void;
-  private inputKey: string;
+  private inputs: ExternalInput[];
   private view: CelloWorkbenchView = "visual";
   private updating = false;
 
@@ -26,7 +27,7 @@ export class WorkbenchHost {
     this.sync = new DocumentSync(initial, (message) => {
       this.send(message);
     });
-    this.inputKey = JSON.stringify(initial.inputs);
+    this.inputs = initial.inputs;
     const state = this.createSession(initial, initial.source);
     this.session = state.session;
     this.release = state.dispose;
@@ -76,16 +77,15 @@ export class WorkbenchHost {
   }
 
   private updateSession(snapshot: DocumentSnapshot, source: string): void {
-    const key = JSON.stringify(snapshot.inputs);
     this.updating = true;
     try {
-      if (key !== this.inputKey) {
+      if (!sameInputs(this.inputs, snapshot.inputs)) {
         const next = this.createSession(snapshot, source);
         this.dispose();
         this.session = next.session;
         this.release = next.dispose;
         this.unsubscribe = this.listen();
-        this.inputKey = key;
+        this.inputs = snapshot.inputs;
       } else {
         this.session.replaceExternalSource(source);
       }

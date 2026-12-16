@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { DocumentSync } from "../webview/documentSync.js";
-import { isDocumentSnapshot, minimalTextEdit, normalizeSource, parseClientMessage } from "../src/workbenchProtocol.js";
+import { hydrateSnapshot, isDocumentSnapshot, minimalTextEdit, normalizeSource, parseClientMessage } from "../src/workbenchProtocol.js";
 import type { DocumentSnapshot } from "../src/workbenchProtocol.js";
 
 function snapshot(source: string, version: number, extra: Partial<DocumentSnapshot> = {}): DocumentSnapshot {
@@ -67,6 +67,16 @@ describe("workbench host protocol", () => {
     expect(isDocumentSnapshot({ ...snapshot("A", 1), inputs: [{ path: 0 }] })).toBe(false);
     expect(isDocumentSnapshot({ ...snapshot("A", 1), rejected: "yes" })).toBe(false);
     expect(isDocumentSnapshot(null)).toBe(false);
+  });
+
+  it("reuses external inputs only for the exact advertised version", () => {
+    const inputs = [{ path: "data.csv", text: "A" }];
+    const first = hydrateSnapshot({ ...snapshot("A", 1, { inputs }), inputsVersion: 1 });
+    expect(first?.inputs).toEqual(inputs);
+    const delta = { type: "snapshot", source: "B", version: 2, fileName: "report.cel", requestId: 1, inputsVersion: 1 };
+    expect(hydrateSnapshot(delta, first)?.inputs).toBe(first?.inputs);
+    expect(hydrateSnapshot({ ...delta, inputsVersion: 2 }, first)).toBeUndefined();
+    expect(hydrateSnapshot({ ...delta, inputsVersion: 2, inputs: [] }, first)?.inputs).toEqual([]);
   });
 
   it("validates requests and rejects unknown messages", () => {
