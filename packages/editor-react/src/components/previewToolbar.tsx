@@ -166,8 +166,18 @@ function PreviewSavedViews({ sheet, selected, onChange }: { sheet: PreviewSheet;
   );
 }
 
-const columnFilterStyles =
-  ".celloVisualColumnFilter{display:inline-flex;vertical-align:middle;align-items:center;justify-content:center;margin-left:4px;padding:2px;border:1px solid #d1d5db;border-radius:4px;background:transparent;color:inherit;cursor:pointer}.celloVisualColumnFilter svg{width:12px;height:12px}.celloVisualColumnFilter.active{color:#e7662f;border-color:#e7662f}";
+const columnFilterStyles = `
+  .celloVisualColumnFilter { display:inline-flex; vertical-align:middle; align-items:center; justify-content:center; margin-left:4px; padding:2px; border:1px solid #d1d5db; border-radius:4px; background:transparent; color:inherit; cursor:pointer; }
+  .celloVisualColumnFilter svg { width:12px; height:12px; }
+  .celloVisualColumnFilter.active { color:#e7662f; border-color:#e7662f; }
+  .celloVisualFilterPopover { position:fixed; z-index:40; display:grid; gap:8px; box-sizing:border-box; width:min(260px,calc(100vw - 24px)); max-height:calc(100vh - 16px); overflow:auto; padding:10px; border:1px solid #d1d5db; border-radius:6px; color:#111827; background:#fff; box-shadow:0 6px 8px rgba(17,24,39,.14); font:12px system-ui,sans-serif; }
+  .celloVisualFilterPopover label { display:grid; gap:5px; font-weight:600; }
+  .celloVisualFilterPopover input { box-sizing:border-box; width:100%; min-height:34px; padding:6px 8px; border:1px solid #d1d5db; border-radius:4px; }
+  .celloVisualFilterSort { display:flex; gap:5px; }
+  .celloVisualFilterSort button { flex:1; min-height:30px; border:1px solid #d1d5db; border-radius:4px; background:#fff; cursor:pointer; font:inherit; }
+  .celloVisualFilterSort button.active { border-color:#e7662f; color:#a93f1e; background:#fff7ed; }
+  .celloVisualFilterError { color:#a93f1e; }
+`;
 
 function PreviewColumnFilters({
   sheet,

@@ -292,16 +292,15 @@ describe("CelloVisualEditor", () => {
     expect(screenButton("Width").textContent).toBe("fit: 158px");
   });
 
-  it("renames sheets and calls optional source-view action", async () => {
+  it("renames sheets without a redundant source-view button", async () => {
     const onSourceChange = vi.fn();
     const onRequestSourceView = vi.fn();
     await renderEditor("@sheet Report\n| Ada |", onSourceChange, { onRequestSourceView });
 
     changeInput(screenInput("Rename active sheet"), "Planning");
-    clickButton("Source");
-
+    expect(document.querySelector('button[aria-label="Source"]')).toBeNull();
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Planning\n| Ada |");
-    expect(onRequestSourceView).toHaveBeenCalledTimes(1);
+    expect(onRequestSourceView).not.toHaveBeenCalled();
   });
 
   it("uses custom labels and host class names", async () => {
@@ -327,8 +326,8 @@ describe("CelloVisualEditor", () => {
     expect(document.querySelector("[aria-label='Sheets list']")).toBeTruthy();
     expect(document.body.textContent).toContain("Heading");
     expect(document.body.textContent).toContain("No modifiers");
-    clickButton("Open source");
-    expect(onRequestSourceView).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('button[aria-label="Open source"]')).toBeNull();
+    expect(onRequestSourceView).not.toHaveBeenCalled();
   });
 
   it("uses host-provided external source resolver for evaluation display", async () => {
@@ -747,7 +746,7 @@ describe("CelloVisualEditor", () => {
     expect(document.querySelector(".celloVisualViewCount")?.textContent).toBe("1 of 2 rows");
     expect(onSourceChange).not.toHaveBeenCalled();
 
-    clickTab("Clear view");
+    clickButton("Clear view");
     expect(screenCellText("A3")).toBe("Bilbao");
     expect(onSourceChange).not.toHaveBeenCalled();
   });
@@ -758,7 +757,7 @@ describe("CelloVisualEditor", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     await renderEditor("@sheet Sales\n| Madrid | 2 |\n| Bilbao | 3 |\n| Malaga | 1 |", onSourceChange);
 
-    clickTab("Filter & sort");
+    clickButton("Filter & sort");
     clickButton("Filter column A");
     const filterInput = document.querySelector<HTMLInputElement>(".celloVisualFilterPopover input");
     expect(filterInput).toBeTruthy();
@@ -791,7 +790,7 @@ describe("CelloVisualEditor", () => {
     const onSourceChange = vi.fn();
     await renderEditor(source, onSourceChange);
 
-    clickTab("Filter & sort");
+    clickButton("Filter & sort");
     clickButton("Filter column A");
     const filterInput = document.querySelector<HTMLInputElement>(".celloVisualFilterPopover input");
     expect(filterInput).toBeTruthy();
@@ -842,7 +841,7 @@ describe("CelloVisualEditor", () => {
     const onSourceChange = vi.fn();
     await renderEditor("@sheet Sales\n| Madrid |\n| Malaga |", onSourceChange);
 
-    clickTab("Filter & sort");
+    clickButton("Filter & sort");
     clickButton("Filter column A");
     const filterInput = document.querySelector<HTMLInputElement>(".celloVisualFilterPopover input");
     expect(filterInput).toBeTruthy();
@@ -863,7 +862,7 @@ describe("CelloVisualEditor", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    clickTab("Filter & sort");
+    clickButton("Filter & sort");
     clickButton("Filter column B");
     const filterInput = document.querySelector<HTMLInputElement>(".celloVisualFilterPopover input");
     expect(filterInput).toBeTruthy();
@@ -885,7 +884,7 @@ describe("CelloVisualEditor", () => {
     const onSourceChange = vi.fn();
     await renderEditor("@sheet Sales\n| Madrid |", onSourceChange);
 
-    clickTab("Filter & sort");
+    clickButton("Filter & sort");
     clickButton("Filter column A");
     const filterInput = document.querySelector<HTMLInputElement>(".celloVisualFilterPopover input");
     expect(filterInput).toBeTruthy();
@@ -905,7 +904,7 @@ describe("CelloVisualEditor", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText } });
     await renderEditor("@sheet Sales\n| Keep one | A |\n| Hide | < |\n| Keep two | C |", onSourceChange);
 
-    clickTab("Filter & sort");
+    clickButton("Filter & sort");
     clickButton("Filter column A");
     const filterInput = document.querySelector<HTMLInputElement>(".celloVisualFilterPopover input");
     expect(filterInput).toBeTruthy();
@@ -936,7 +935,7 @@ describe("CelloVisualEditor", () => {
     });
     await renderEditor("@sheet Sales\n| Madrid |", vi.fn());
 
-    clickTab("Filter & sort");
+    clickButton("Filter & sort");
     clickButton("Filter column A");
     const popover = document.querySelector<HTMLElement>(".celloVisualFilterPopover");
     expect(popover?.style.left).toBe("8px");

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { IconButton } from "./controls.js";
 import { EditorIcon } from "../icons.js";
 import type { CelloVisualEditorLabels } from "../types.js";
 
@@ -30,16 +31,12 @@ export function SaveViewControl({ labels, onSave }: { labels: CelloVisualEditorL
       </button>
     </form>
   ) : (
-    <button
-      type="button"
-      className="celloVisualButton celloVisualIconButton"
-      aria-label={labels.saveAsView}
-      title={labels.saveAsView}
+    <IconButton
+      label={labels.saveAsView}
+      icon="save"
       onClick={() => {
         setOpen(true);
       }}
-    >
-      <EditorIcon name="save" />
-    </button>
+    />
   );
 }

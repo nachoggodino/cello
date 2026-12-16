@@ -125,9 +125,7 @@ export function ValueMenu({
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) {
-      return;
-    }
+    if (!open) return;
     const closeMenu = (event: MouseEvent) => {
       if (!ref.current?.contains(event.target as Node)) {
         setOpen(false);
@@ -140,9 +138,7 @@ export function ValueMenu({
   }, [open]);
 
   const commitCustom = () => {
-    if (disabled) {
-      return;
-    }
+    if (disabled) return;
     const nextValue = customValue.trim();
     if (nextValue) {
       onChange(nextValue);

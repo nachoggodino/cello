@@ -247,7 +247,8 @@ describe("render", () => {
     const html = await render("@sheet Simple\n| 2 | =A1+1 |");
     expect(html).toContain('data-sheet="Simple"');
     expect(html).toContain(">3</span>");
-    expect(html).not.toContain('class="cello-view-select"');
+    expect(html).toContain('class="cello-view-select"');
+    expect(html).toContain('<option value="">All rows</option>');
   });
 
   it("filters rendered plain text and compares original numbers after horizontal spans", async () => {
@@ -279,8 +280,8 @@ describe("render", () => {
   it("disables interactive table views when a vertical merge is present", async () => {
     const html = await render("@sheet Sales\n@view All [default] | @where nomatch |\n| Madrid | 1 |\n| ^ | 2 |");
 
-    expect(html).toContain('class="cello-view-button" aria-pressed="false" disabled');
-    expect(html).toContain('class="cello-view-select" aria-label="Saved view" disabled');
+    expect(html).toContain('class="cello-view-button" aria-label="Filter &amp; sort" title="Filter &amp; sort" aria-pressed="false" disabled');
+    expect(html).toContain('class="cello-view-select" aria-label="Saved view" title="Saved view" disabled');
     expect(html).toContain("Filters unavailable: vertical merges");
     const dom = await interactiveDom(html);
     expect(Array.from(dom.window.document.querySelectorAll<HTMLTableRowElement>("tbody tr")).every((row) => !row.hidden)).toBe(true);

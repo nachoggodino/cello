@@ -91,7 +91,7 @@ export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, rule,
               onChange={onChange}
               onClose={close}
             />,
-            document.body
+            triggerRef.current?.ownerDocument.body ?? document.body
           )
         : null}
     </>
@@ -166,14 +166,15 @@ function useFilterPopoverPosition(open: boolean, triggerRef: RefObject<HTMLButto
   useLayoutEffect(() => {
     if (!open) return;
     const updatePosition = () => {
-      const trigger = getHostTriggerRect(triggerRef.current);
+      const trigger = triggerRef.current?.getBoundingClientRect();
       const popover = popoverRef.current?.getBoundingClientRect();
       if (!trigger || !popover) return;
       const gutter = 8;
-      const left = Math.max(gutter, Math.min(trigger.left, window.innerWidth - popover.width - gutter));
+      const viewport = triggerRef.current?.ownerDocument.defaultView ?? window;
+      const left = Math.max(gutter, Math.min(trigger.left, viewport.innerWidth - popover.width - gutter));
       const below = trigger.bottom + 5;
       const above = trigger.top - popover.height - 5;
-      const top = below + popover.height <= window.innerHeight - gutter ? below : Math.max(gutter, above);
+      const top = below + popover.height <= viewport.innerHeight - gutter ? below : Math.max(gutter, above);
       setPosition({ left, top });
     };
     updatePosition();
@@ -188,13 +189,6 @@ function useFilterPopoverPosition(open: boolean, triggerRef: RefObject<HTMLButto
     };
   }, [open, popoverRef, triggerRef]);
   return position;
-}
-
-function getHostTriggerRect(element: HTMLButtonElement | null) {
-  if (!element) return undefined;
-  const rect = element.getBoundingClientRect();
-  const frame = element.ownerDocument.defaultView?.frameElement?.getBoundingClientRect();
-  return { left: rect.left + (frame?.left ?? 0), top: rect.top + (frame?.top ?? 0), bottom: rect.bottom + (frame?.top ?? 0) };
 }
 
 function updateRule(rule: ViewColumnRule | undefined, key: "filter" | "sort", value: string | undefined): ViewColumnRule {
