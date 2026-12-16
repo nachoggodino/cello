@@ -44,17 +44,8 @@
   }
 
   .brandLogo {
-    width: var(--brand-logo-mobile-width);
+    width: calc(var(--brand-logo-mobile-width) * 0.75);
     height: auto;
-  }
-
-  .brand > p {
-    max-width: var(--brand-copy-mobile-width);
-    margin-bottom: var(--space-3);
-    font-size: var(--font-size-label);
-    line-height: 1.08;
-    white-space: normal;
-    transform: none;
   }
 
   .topbarNav {
@@ -239,15 +230,15 @@
   .workbenchApp .topbarNav .topbarNavButton {
     flex: 1 1 0;
     min-width: 0;
-    height: 36px;
+    height: calc(var(--control-height) * 1.25);
     padding-inline: 4px;
     font-size: 11px;
     gap: 4px;
   }
 
   .workbenchApp .topbarNav .topbarNavButton svg {
-    width: 13px;
-    height: 13px;
+    width: 16px;
+    height: 16px;
     flex-shrink: 0;
   }
 
@@ -272,12 +263,11 @@
 }
 
 @media (max-width: 680px) {
-  .landingExamplePanes,
   .landingFeatures {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .landingExampleHeader h2 {
-    font-size: var(--font-size-panel-title);
+    font-size: 22px;
   }
 }

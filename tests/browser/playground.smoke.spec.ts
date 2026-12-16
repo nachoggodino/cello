@@ -377,7 +377,7 @@ test("keeps fit widths stable across a title and repeated headers", async ({ pag
 
 test("opens local files and examples from the landing page", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Cello" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /plain text, lightweight/ })).toBeVisible();
   await page.getByRole("button", { name: "Examples", exact: true }).click();
   await expect(page.getByRole("button", { name: "Choose example" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset example" })).toBeVisible();
@@ -524,13 +524,13 @@ test("reports the visual selection dimensions in the workbench status bar", asyn
 test("shows the landing showcase and opens its example", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Welcome to", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Cello", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /plain text, lightweight/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Discover Cello" })).toBeVisible();
   await page.getByRole("button", { name: "Try this example" }).click();
-  await expect(page.getByText("regional_plan.cel", { exact: true })).toBeVisible();
+  await expect(page.getByText("feature_showcase.cel", { exact: true })).toBeVisible();
 });
 
-test("centers the logo vertically in the desktop navbar", async ({ page }) => {
+test("centers the smaller logo and docks the navbar tabs on the main panel", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   const logo = page.getByRole("button", { name: "Cello home" }).locator(".brandLogo");
@@ -539,5 +539,10 @@ test("centers the logo vertically in the desktop navbar", async ({ page }) => {
   const navbarBox = await page.locator(".topbar").boundingBox();
   if (!logoBox || !navbarBox) throw new Error("Missing navbar layout");
   expect(Math.abs(logoBox.y + logoBox.height / 2 - navbarBox.y - navbarBox.height / 2)).toBeLessThan(1);
-  expect(navbarBox.height).toBeLessThanOrEqual(logoBox.height + 1);
+  expect(logoBox.width).toBeLessThanOrEqual(100);
+  const tab = await page.getByRole("button", { name: "Examples", exact: true }).boundingBox();
+  const panel = await page.locator(".playgroundLanding").boundingBox();
+  if (!tab || !panel) throw new Error("Missing docked navigation");
+  expect(Math.abs(tab.y + tab.height - panel.y)).toBeLessThan(2);
+  expect(tab.height).toBeCloseTo(42.5, 0);
 });

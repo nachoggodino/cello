@@ -27,12 +27,12 @@
 .brand {
   align-items: flex-end;
   gap: var(--space-13);
-  min-width: var(--brand-min-width);
+  min-width: 0;
 }
 
 .brandLogo {
   display: block;
-  width: var(--brand-logo-width);
+  width: calc(var(--brand-logo-width) * 0.75);
   height: auto;
   aspect-ratio: 826 / 322;
   flex: 0 0 auto;
@@ -47,15 +47,6 @@
   font-weight: 500;
   line-height: var(--line-height-tight);
   text-transform: lowercase;
-}
-
-.brand > p {
-  color: var(--muted);
-  font-size: var(--font-size-heading);
-  font-weight: 500;
-  line-height: 1.08;
-  white-space: nowrap;
-  transform: translateY(-0.14em);
 }
 
 .topbarNav {
@@ -157,6 +148,44 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
+.workbenchApp .topbar {
+  position: relative;
+  z-index: 5;
+  margin-bottom: calc(-1 * var(--space-8));
+  padding-inline: 0;
+}
+
+.workbenchApp .topbarNav {
+  align-self: flex-end;
+  gap: var(--space-3);
+}
+
+.workbenchApp .topbarNavButton,
+.workbenchApp .exampleNav > .iconButton,
+.workbenchApp .exampleSelectButton {
+  height: calc(var(--control-height) * 1.25);
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  border-color: var(--line-strong);
+  background: var(--glass-control);
+  font-size: calc(var(--font-size-control) * 1.25);
+}
+
+.workbenchApp .topbarNavButton:hover,
+.workbenchApp .topbarNavButton.active,
+.workbenchApp .exampleSelectButton:hover {
+  background: var(--glass-strong);
+  border-color: var(--orange-border);
+}
+
+.workbenchApp .exampleNav {
+  gap: var(--space-3);
+}
+
+.workbenchApp .exampleNav > .iconButton {
+  width: calc(var(--control-height) * 1.25);
+  min-width: calc(var(--control-height) * 1.25);
+}
+
 .brandHome {
   display: inline-flex;
   height: auto;
@@ -196,9 +225,21 @@
   text-align: center;
 }
 
-.playgroundLanding h1 {
-  font-size: clamp(26px, 5vw, 48px);
+.playgroundLanding .landingTitle {
+  margin: clamp(16px, 4vw, 58px) 0 clamp(12px, 2vw, 32px);
   color: var(--ink);
+  font-size: clamp(20px, 5.3vw, 82px);
+  font-weight: var(--font-weight-heavy);
+  letter-spacing: -0.045em;
+  line-height: 1.08;
+}
+
+.landingTitle span {
+  display: block;
+}
+
+.landingTitle span:first-child {
+  color: var(--orange);
 }
 
 .playgroundLanding > p {
@@ -242,22 +283,16 @@
 }
 
 .topbarNav .topbarNavButton {
-  min-width: 108px;
-  height: var(--control-height);
-  padding-inline: var(--space-8);
-  font: inherit;
-  font-size: var(--font-size-control);
+  min-width: 135px;
+  padding-inline: 13px;
   font-weight: var(--font-weight-heavy);
   justify-content: center;
 }
 
-.topbarNavButton svg {
-  width: 16px;
-  height: 16px;
-}
-
-.landingTitle .brandLogo {
-  width: clamp(180px, 30vw, 320px);
+.workbenchApp .topbarNavButton svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
 }
 
 .playgroundLanding .landingExamples {
@@ -278,15 +313,10 @@
   text-transform: uppercase;
 }
 
-.landingTitle,
-.landingSubtitle {
-  margin: 0;
-}
-
 .landingShowcase {
   display: grid;
   gap: var(--space-11);
-  width: min(100%, 980px);
+  width: min(100%, 1240px);
   text-align: left;
 }
 
@@ -304,69 +334,150 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-8);
-  padding: var(--space-11);
+  padding: clamp(16px, 3vw, 32px);
 }
 
 .landingExampleHeader h2 {
   margin: 4px 0 0;
-  font-size: var(--font-size-heading);
+  font-size: clamp(22px, 3vw, 36px);
 }
 
-.landingExamplePanes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.landingSamplePreview,
+.landingSampleSource {
+  min-width: 0;
+  padding: clamp(12px, 2vw, 26px);
+}
+
+.landingSamplePreview {
+  background: #fff;
   border-top: var(--border-strong);
 }
 
-.landingSampleSource,
-.landingSamplePreview {
-  min-width: 0;
-  padding: var(--space-11);
+.landingSampleSheets {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin-bottom: 12px;
+}
+
+.landingSampleSheets span {
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  border-radius: var(--radius-control);
+  background: #f1f5f9;
+  color: #475569;
+  font-size: var(--font-size-control);
+  font-weight: 700;
+}
+
+.landingSampleSheets span:first-child {
+  background: var(--orange);
+  color: #fff;
+}
+
+.landingTableScroll {
+  overflow-x: auto;
+}
+
+.landingSamplePreview table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+  color: #1f2937;
+  font-size: clamp(14px, 1.3vw, 19px);
+  font-variant-numeric: tabular-nums;
+}
+
+.landingSamplePreview :is(th, td) {
+  padding: 12px 16px;
+  border: 1px solid #e2e8f0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.landingSamplePreview thead {
+  background: #e2e8f0;
+}
+
+.landingSamplePreview tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+.landingSamplePreview .landingSampleBanner {
+  background: #111827;
+  color: #fff;
+  font-size: 1.25em;
+}
+
+.landingSamplePreview .landingNumber {
+  text-align: right;
+}
+
+.landingSamplePreview [data-region="North"] {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.landingSamplePreview [data-region="South"] {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.landingSamplePreview [data-region="East"] {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.landingSamplePreview [data-region="West"] {
+  background: #fae8ff;
+  color: #86198f;
+}
+
+.landingStage {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 4px;
+  color: #166534;
+  background: #dcfce7;
+  font-weight: 600;
+}
+
+.landingStage[data-stage="Proposed"] {
+  color: #1d4ed8;
+  background: #dbeafe;
+}
+
+.landingStage[data-stage="At risk"] {
+  color: #92400e;
+  background: #fef3c7;
 }
 
 .landingSampleSource {
-  color: #fffaf4;
-  background: #22201e;
+  color: #e2e8f0;
+  background: #1f2937;
 }
 
-.landingExamplePanes span {
-  font-size: var(--font-size-label);
+.landingSampleSource > span {
   font-weight: var(--font-weight-heavy);
 }
 
 .landingSampleSource pre {
   overflow-x: auto;
   margin-bottom: 0;
-  font-size: var(--font-size-control);
+  font-size: clamp(13px, 1.3vw, 17px);
   line-height: 1.65;
+}
+
+.landingCodeDirective {
   color: #ffba97;
 }
 
-.landingSamplePreview table {
-  width: 100%;
-  margin-top: 10px;
-  border-collapse: collapse;
-  font-size: var(--font-size-control);
-  font-variant-numeric: tabular-nums;
+.landingCodeModifier {
+  color: #a7f3d0;
 }
 
-.landingSamplePreview :is(th, td) {
-  padding: 8px;
-  border: 1px solid var(--line);
-  text-align: right;
-}
-
-.landingSamplePreview th:first-child {
-  text-align: left;
-}
-
-.landingSamplePreview thead {
-  color: #fffaf4;
-  background: #263445;
-}
-
-.landingSamplePreview tbody tr:nth-child(even) {
-  background: var(--orange-soft);
+.landingCodeFormula {
+  color: #fde68a;
 }
 
 .landingFeatures {

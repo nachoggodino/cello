@@ -101,7 +101,6 @@ export function App({ session, initialState }: { session: EditorSession; initial
           >
             <span className="brandLogo" style={{ "--logo-url": `url("${logoUrl}")` } as CSSProperties} />
           </button>
-          <p>plain text, lightweight and llm friendly spreadsheets</p>
         </div>
         <nav className="topbarNav" aria-label="Playground navigation">
           {page === "editor" && !localFileName ? (
@@ -153,7 +152,7 @@ export function App({ session, initialState }: { session: EditorSession; initial
             onOpenFile={(file) => void openFile(file)}
             onExamples={openExamples}
             onShowcase={() => {
-              chooseExample("regional-plan");
+              chooseExample("feature-showcase");
               setView("split");
               navigate("editor");
             }}
@@ -197,10 +196,10 @@ function Landing({ onOpenFile, onExamples, onShowcase, error }: { onOpenFile: (f
   const [dragging, setDragging] = useState(false);
   return (
     <section className="playgroundLanding">
-      <h1 className="landingTitle" aria-label="Cello">
-        <span className="brandLogo" style={{ "--logo-url": `url("${logoUrl}")` } as CSSProperties} />
+      <h1 className="landingTitle">
+        <span>plain text, lightweight</span>
+        <span>and llm friendly spreadsheets</span>
       </h1>
-      <p className="landingSubtitle">plain text, lightweight and llm friendly spreadsheets</p>
       <div
         className={`fileDrop ${dragging ? "dragging" : ""}`}
         onDragOver={(event) => {
