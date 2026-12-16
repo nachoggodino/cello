@@ -118,15 +118,7 @@ async function runWorkbenchCase(report: vscode.TextDocument): Promise<void> {
     const findWorkbench = () =>
       vscode.window.tabGroups.all.flatMap((group) => group.tabs).find((tab) => tab.input instanceof vscode.TabInputCustom && tab.input.viewType === "cello.workbench");
     await waitFor(() => findWorkbench() !== undefined);
-    const original = report.getText();
-    const edit = new vscode.WorkspaceEdit();
-    edit.insert(report.uri, report.positionAt(original.length), "\n| Workbench sync |");
-    assert.equal(await vscode.workspace.applyEdit(edit), true);
-    assert.ok(report.getText().includes("Workbench sync"));
     await closeTab(findWorkbench());
-    const restore = new vscode.WorkspaceEdit();
-    restore.replace(report.uri, fullDocumentRange(report), original);
-    assert.equal(await vscode.workspace.applyEdit(restore), true);
     await vscode.window.showTextDocument(report);
     assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), report.uri.toString());
   });

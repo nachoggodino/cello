@@ -26,7 +26,7 @@ Cello is a readable text format for spreadsheets with sheets, formulas, referenc
 
 You can also use VS Code's built-in **Format Document** command for `.cel` files.
 
-The Workbench edits the same VS Code text document; use Save to persist it. The source and visual views share one Rust-backed session. If the underlying document changes during an unacknowledged edit, the Workbench stops synchronization rather than overwriting either version. Copy or export the draft before reloading the document.
+The Workbench edits the same VS Code text document; use Save to persist it. The source and visual views share one Rust-backed session. If the underlying document changes during an unacknowledged edit, the Workbench stops synchronization rather than overwriting either version. Copy or export the draft before reloading the document. A rejected or failed save is reported by VS Code; review the document and retry. Export dialogs do not block document synchronization.
 
 ## External Sources
 
@@ -37,7 +37,7 @@ Preview rendering supports workspace-relative external sources:
 -> ./data/sales.csv
 ```
 
-External files are resolved from the containing workspace folder. Reads outside that preview root are blocked. The Workbench receives only the external inputs requested by the canonical Rust parser through the same resolver. Inputs refresh on document edits and when opening the Workbench. The CLI resolves relative imports from the workbook directory, so check the base directory when opening a nested workbook.
+External files are resolved from the containing workspace folder. Reads outside that preview root are blocked. The Workbench receives only the external inputs requested by the canonical Rust parser through the same resolver. Inputs refresh on document edits and when opening the Workbench. Unchanged files are reused after checking their filesystem metadata; individual Workbench imports are limited to 10 MiB. The CLI resolves relative imports from the workbook directory, so check the base directory when opening a nested workbook.
 
 ## Settings
 

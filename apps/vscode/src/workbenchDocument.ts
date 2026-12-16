@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { readWorkbenchInputs } from "./workbenchInputs.js";
+import { WorkbenchInputs } from "./workbenchInputs.js";
 import { minimalTextEdit, normalizeSource } from "./workbenchProtocol.js";
 import type { ClientMessage, DocumentSnapshot } from "./workbenchProtocol.js";
 
@@ -7,6 +7,8 @@ export class WorkbenchDocument {
   private queue = Promise.resolve();
   private applying = false;
   private disposed = false;
+  private exporting = false;
+  private readonly inputs = new WorkbenchInputs();
 
   constructor(
     private readonly document: vscode.TextDocument,
@@ -22,6 +24,11 @@ export class WorkbenchDocument {
   }
 
   receive(message: ClientMessage): void {
+    if (this.disposed) return;
+    if (message.type === "export") {
+      void this.runExport(message);
+      return;
+    }
     this.queue = this.queue
       .then(async () => {
         if (!this.disposed) await this.handle(message);
@@ -34,7 +41,7 @@ export class WorkbenchDocument {
       });
   }
 
-  private async handle(message: ClientMessage): Promise<void> {
+  private async handle(message: Exclude<ClientMessage, { type: "export" }>): Promise<void> {
     switch (message.type) {
       case "ready":
         this.publish();
@@ -43,12 +50,31 @@ export class WorkbenchDocument {
         await this.apply(message);
         break;
       case "save":
-        if (this.document.version === message.version) await this.document.save();
-        else this.publish();
+        await this.save(message.version);
         break;
-      case "export":
-        await this.exportFile(message.format, message.content);
-        break;
+    }
+  }
+
+  private async save(version: number): Promise<void> {
+    if (this.document.version !== version) {
+      this.publish();
+      void vscode.window.showWarningMessage("Cello Workbench: The document changed before saving. Review it and save again.");
+      return;
+    }
+    if (!(await this.document.save())) {
+      void vscode.window.showErrorMessage("Cello Workbench: The document could not be saved.");
+    }
+  }
+
+  private async runExport(message: Extract<ClientMessage, { type: "export" }>): Promise<void> {
+    if (this.exporting) return;
+    this.exporting = true;
+    try {
+      await this.exportFile(message.format, message.content);
+    } catch (error) {
+      if (!this.disposed) void vscode.window.showErrorMessage(`Cello Workbench export: ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      this.exporting = false;
     }
   }
 
@@ -83,7 +109,7 @@ export class WorkbenchDocument {
       source,
       version: this.document.version,
       fileName: this.document.fileName.split(/[\\/]/).pop() ?? "workbook.cel",
-      inputs: readWorkbenchInputs(source, { documentUri: this.document.uri, workspaceFolders: vscode.workspace.workspaceFolders }),
+      inputs: this.inputs.read(source, { documentUri: this.document.uri, workspaceFolders: vscode.workspace.workspaceFolders }),
       ...(requestId === undefined ? {} : { requestId }),
       ...(rejected ? { rejected } : {})
     };
@@ -93,7 +119,7 @@ export class WorkbenchDocument {
   private async exportFile(format: "cel" | "html", content: string): Promise<void> {
     const suggested = this.document.uri.with({ path: this.document.uri.path.replace(/\.cel$/i, "") + (format === "cel" ? "-copy.cel" : ".html") });
     const target = await vscode.window.showSaveDialog({ defaultUri: suggested, filters: format === "cel" ? { "Cello source": ["cel"] } : { HTML: ["html"] } });
-    if (!target) return;
+    if (!target || this.disposed) return;
     if (target.toString() === this.document.uri.toString()) {
       void vscode.window.showWarningMessage("Use Save to update the open document, or select a different export path.");
       return;

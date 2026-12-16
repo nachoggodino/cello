@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import type { Uri } from "vscode";
 
@@ -16,7 +16,26 @@ export interface ExternalSourceResolver {
   readExternalSource(path: string, context: { baseDir: string; resolvedPath: string }): string;
 }
 
-export function createExternalSourceResolver(context: ExternalSourceContext): ExternalSourceResolver {
+export type ExternalSourceCache = Map<string, { fingerprint: string; content: string }>;
+
+interface ExternalSourceReadPolicy {
+  maxBytes: number;
+  previous: ExternalSourceCache;
+  current: ExternalSourceCache;
+}
+
+function readBoundedSource(path: string, policy: ExternalSourceReadPolicy): string {
+  const stat = statSync(path);
+  if (!stat.isFile()) throw new Error("External source must be a regular file.");
+  if (stat.size > policy.maxBytes) throw new Error("External source exceeds the size limit.");
+  const fingerprint = [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(":");
+  const cached = policy.current.get(path) ?? policy.previous.get(path);
+  const content = cached?.fingerprint === fingerprint ? cached.content : readFileSync(path, "utf8");
+  policy.current.set(path, { fingerprint, content });
+  return content;
+}
+
+export function createExternalSourceResolver(context: ExternalSourceContext, policy?: ExternalSourceReadPolicy): ExternalSourceResolver {
   const baseDir = getPreviewBaseDir(context);
 
   return {
@@ -27,7 +46,7 @@ export function createExternalSourceResolver(context: ExternalSourceContext): Ex
       if (!isPathInside(resolvedPath, realRoot)) {
         throw new Error(`External source is outside the Cello preview root: ${resolvedPath}`);
       }
-      return readFileSync(resolvedPath, "utf8");
+      return policy ? readBoundedSource(resolvedPath, policy) : readFileSync(resolvedPath, "utf8");
     }
   };
 }
