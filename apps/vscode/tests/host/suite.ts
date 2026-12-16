@@ -165,7 +165,7 @@ async function exerciseWorkbenchBridge(report: vscode.TextDocument): Promise<voi
     await waitFor(() => snapshot !== undefined);
     assert.ok(snapshot);
     sync = new DocumentSync(snapshot, (message) => {
-      bridge.receive(message);
+      bridge.receive(message.type === "edit" && snapshot ? { ...message, inputsVersion: snapshot.inputsVersion } : message);
     });
     local += "\n| Workbench bridge |";
     sync.flush(local);

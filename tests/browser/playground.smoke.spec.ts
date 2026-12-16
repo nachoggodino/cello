@@ -554,6 +554,8 @@ test("places landing features above the three compact examples and adapts their 
   await expect(samples.first()).toContainText("=Units*Price");
   await expect(samples.first()).toContainText("Atlas");
   await expect(samples.nth(1)).toContainText("Atlas");
+  await expect(samples.nth(1)).toContainText("€2,310");
+  await expect(samples.last()).toContainText("€2,310");
   await expect(samples.last().locator(".landingEditingValue")).toHaveText("=Units*Price");
   await expect(samples.last().locator(".landingEditCaret")).toBeVisible();
   const positions = () => samples.evaluateAll((elements) => elements.map((element) => Math.round(element.getBoundingClientRect().top)));

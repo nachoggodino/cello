@@ -2,14 +2,20 @@ import showcaseSource from "../../../docs/examples/feature_showcase.cel?raw";
 import { ToolbarIcon } from "../../../packages/editor-react/src/host.js";
 
 const deals = [
-  ["North", "Atlas", "Closed", "€2,520"],
-  ["South", "Beacon", "Closed", "€2,310"],
-  ["East", "Cinder", "Proposed", "€1,440"],
-  ["West", "Delta", "Closed", "€2,240"],
-  ["North", "Echo", "Won", "€2,730"],
-  ["South", "Flux", "Closed", "€2,340"],
-  ["East", "Grove", "At risk", "€1,680"]
+  ["North", "Atlas", "Closed", 18, 140],
+  ["South", "Beacon", "Closed", 11, 210],
+  ["East", "Cinder", "Proposed", 8, 180],
+  ["West", "Delta", "Closed", 14, 160],
+  ["North", "Echo", "Won", 21, 130],
+  ["South", "Flux", "Closed", 9, 260],
+  ["East", "Grove", "At risk", 7, 240]
 ] as const;
+
+const revenueFormat = new Intl.NumberFormat("en-US", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+
+function formatRevenue(units: number, price: number): string {
+  return revenueFormat.format(units * price);
+}
 
 const features = [
   ["Plain text by design", "Readable .cel files, easy to diff, version and share."],
@@ -70,7 +76,7 @@ const sourceLines = showcaseSource.split("\n").slice(0, 13);
 function SampleSource() {
   return (
     <div className="landingSampleSource">
-      <span>feature_showcase.cel</span>
+      <span>feature_showcase.cel · excerpt</span>
       <pre>
         <code>
           {sourceLines.map((line, index) => (
@@ -125,7 +131,7 @@ function SamplePreview() {
           <tr className="landingSampleBanner">
             <th colSpan={4}>Commercial showcase</th>
           </tr>
-          {deals.map(([region, product, stage, revenue]) => (
+          {deals.map(([region, product, stage, units, price]) => (
             <tr key={product}>
               <th scope="row" data-region={region}>
                 {region}
@@ -136,7 +142,7 @@ function SamplePreview() {
                   {stage}
                 </span>
               </td>
-              <td className="landingNumber">{revenue}</td>
+              <td className="landingNumber">{formatRevenue(units, price)}</td>
             </tr>
           ))}
         </tbody>
@@ -144,16 +150,6 @@ function SamplePreview() {
     </div>
   );
 }
-
-const editorNumbers = [
-  [18, 140],
-  [11, 210],
-  [8, 180],
-  [14, 160],
-  [21, 130],
-  [9, 260],
-  [7, 240]
-] as const;
 
 function SampleEditor() {
   return (
@@ -213,7 +209,7 @@ function SampleEditorToolbar() {
 }
 
 function SampleEditorRows() {
-  return deals.map(([, product, stage, revenue], index) => (
+  return deals.map(([, product, stage, units, price], index) => (
     <tr key={product}>
       <th scope="row">{index + 3}</th>
       <td>
@@ -221,9 +217,9 @@ function SampleEditorRows() {
           {stage}
         </span>
       </td>
-      <td className="landingNumber landingFormulaOperand">{editorNumbers[index]?.[0]}</td>
-      <td className="landingNumber landingFormulaOperand">{editorNumbers[index]?.[1]}</td>
-      {index === 0 ? <SampleEditingCell /> : <td className="landingNumber">{revenue}</td>}
+      <td className="landingNumber landingFormulaOperand">{units}</td>
+      <td className="landingNumber landingFormulaOperand">{price}</td>
+      {index === 0 ? <SampleEditingCell /> : <td className="landingNumber">{formatRevenue(units, price)}</td>}
     </tr>
   ));
 }
