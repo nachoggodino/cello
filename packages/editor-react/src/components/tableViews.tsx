@@ -23,8 +23,8 @@ interface TableViewBarProps {
 
 export function TableViewBar({ disabled, enabled, hiddenRowCount, labels, selectedSavedView, totalDataRows, views, onClear, onSave, onSelect, onToggle }: TableViewBarProps) {
   return (
-    <div className="celloVisualToolbarGroup celloVisualLabeledGroup celloVisualDataGroup">
-      <span className="celloVisualGroupLabel">Data</span>
+    <div className="celloVisualToolbarGroup celloVisualLabeledGroup celloVisualDataGroup" data-ribbon-group="data">
+      <span className="celloVisualGroupLabel">{labels.dataGroup}</span>
       <button
         type="button"
         className={["celloVisualButton", "celloVisualIconButton", "celloVisualViewToggle", enabled ? "active" : ""].filter(Boolean).join(" ")}

@@ -419,3 +419,28 @@ test("keeps all four view segments aligned and puts sheet tabs above the mobile 
   expect(frameBox.width).toBeGreaterThan(300);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(392);
 });
+
+test("shows only the active ribbon section in a narrow visual editor", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#editor/visual");
+  const sections = page.getByRole("group", { name: "Toolbar sections" });
+  await expect(sections).toBeVisible();
+  await expect(sections.getByRole("button", { name: "Text", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Bold", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New row", exact: true })).toBeHidden();
+  await sections.getByRole("button", { name: "Table", exact: true }).click();
+  await expect(page.getByRole("button", { name: "New row", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bold", exact: true })).toBeHidden();
+  await sections.getByRole("button", { name: "Data", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Filter & sort", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New row", exact: true })).toBeHidden();
+  await sections.getByRole("button", { name: "cell", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Modifiers", exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Selected cell source", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Filter & sort", exact: true })).toBeHidden();
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await expect(sections).toBeHidden();
+  await expect(page.getByRole("button", { name: "Bold", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New row", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Filter & sort", exact: true })).toBeVisible();
+});

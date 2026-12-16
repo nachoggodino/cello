@@ -2110,27 +2110,6 @@
     padding: 4px;
   }
 
-  .celloVisualToolbarFormatRow {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: stretch;
-    gap: 6px;
-  }
-
-  .celloVisualLabeledGroup {
-    flex: 1 1 auto;
-    align-content: flex-start;
-    flex-wrap: wrap;
-    padding: 5px;
-    border: 1px solid var(--cello-visual-line);
-    border-radius: 6px;
-  }
-
-  .celloVisualGroupLabel {
-    flex-basis: 100%;
-    font-size: 10px;
-  }
-
   .celloVisualSheetTabs {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -2142,5 +2121,118 @@
 
   .celloVisualSheetNameInput {
     min-width: 110px;
+  }
+}
+
+.celloVisualEditorShell {
+  container: cello-visual / inline-size;
+}
+
+.celloVisualRibbon {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cello-visual-space-8);
+  min-width: 0;
+}
+
+.celloVisualRibbonSections {
+  display: none;
+}
+
+@container cello-visual (max-width: 680px) {
+  .celloVisualToolbar {
+    padding: 6px;
+    gap: 6px;
+  }
+
+  .celloVisualRibbon {
+    gap: 5px;
+  }
+
+  .celloVisualRibbonSections {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--cello-visual-line);
+    border-radius: 7px;
+    background: var(--cello-visual-control);
+  }
+
+  .celloVisualRibbonSections button {
+    min-width: 0;
+    height: 32px;
+    padding-inline: 4px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    text-transform: capitalize;
+  }
+
+  .celloVisualRibbonSections button[aria-pressed="true"] {
+    border-color: var(--orange-border, #e7662f);
+    color: var(--white-warm, #fffaf4);
+    background: var(--cello-visual-accent);
+  }
+
+  .celloVisualRibbon .celloVisualToolbarTopRow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .celloVisualRibbon .celloVisualToolbarIdentity {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .celloVisualRibbon .celloVisualCellAddress {
+    width: auto;
+    min-width: 40px;
+    flex: 0 0 auto;
+  }
+
+  .celloVisualRibbon .celloVisualFormulaEditor {
+    flex: 1 1 0;
+    min-width: 0;
+    width: auto;
+  }
+
+  .celloVisualRibbon .celloVisualModifiersPanel,
+  .celloVisualRibbon .celloVisualInheritedPanel {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .celloVisualRibbon:not([data-section="cell"]) :is(.celloVisualModifiersPanel, .celloVisualInheritedPanel),
+  .celloVisualRibbon[data-section="cell"] .celloVisualToolbarFormatRow,
+  .celloVisualRibbon[data-section="text"] [data-ribbon-group]:not([data-ribbon-group="text"]),
+  .celloVisualRibbon[data-section="table"] [data-ribbon-group]:not([data-ribbon-group="table"]),
+  .celloVisualRibbon[data-section="data"] [data-ribbon-group]:not([data-ribbon-group="data"]) {
+    display: none;
+  }
+
+  .celloVisualRibbon .celloVisualToolbarFormatRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .celloVisualRibbon .celloVisualLabeledGroup {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    padding: 3px;
+  }
+
+  .celloVisualRibbon .celloVisualGroupLabel {
+    display: none;
+  }
+
+  .celloVisualRibbon[data-section="table"] [data-ribbon-group="table"] + [data-ribbon-group="table"] .celloVisualGroupLabel {
+    display: inline-flex;
+    font-size: 10px;
   }
 }
