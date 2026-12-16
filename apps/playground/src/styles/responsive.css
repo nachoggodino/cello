@@ -35,7 +35,7 @@
   }
 
   .brand {
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
     gap: var(--space-10);
     width: 100%;
@@ -45,7 +45,7 @@
 
   .brandLogo {
     width: var(--brand-logo-mobile-width);
-    height: var(--brand-logo-mobile-height);
+    height: auto;
   }
 
   .brand > p {
@@ -54,7 +54,7 @@
     font-size: var(--font-size-label);
     line-height: 1.08;
     white-space: normal;
-    transform: none;
+    transform: translateY(0.13em);
   }
 
   .topbarNav {

@@ -25,14 +25,16 @@
 }
 
 .brand {
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-13);
   min-width: var(--brand-min-width);
 }
 
 .brandLogo {
+  display: block;
   width: var(--brand-logo-width);
-  height: var(--brand-logo-height);
+  height: auto;
+  aspect-ratio: 826 / 322;
   flex: 0 0 auto;
   background: var(--orange);
   mask: var(--logo-url) center / contain no-repeat;
@@ -53,7 +55,7 @@
   font-weight: 500;
   line-height: 1.08;
   white-space: nowrap;
-  transform: none;
+  transform: translateY(0.13em);
 }
 
 .topbarNav {
@@ -255,9 +257,7 @@
 }
 
 .landingTitle .brandLogo {
-  display: block;
   width: clamp(180px, 30vw, 320px);
-  height: clamp(70px, 10vw, 118px);
 }
 
 .playgroundLanding .landingExamples {

@@ -523,8 +523,21 @@ test("reports the visual selection dimensions in the workbench status bar", asyn
 
 test("shows the landing showcase and opens its example", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("Welcome to", { exact: true })).toBeVisible();
+  await expect(page.getByText("Welcome to", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Cello", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Discover Cello" })).toBeVisible();
   await page.getByRole("button", { name: "Try this example" }).click();
   await expect(page.getByText("regional_plan.cel", { exact: true })).toBeVisible();
+});
+
+test("centers the logo vertically in the desktop navbar", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const logo = page.getByRole("button", { name: "Cello home" }).locator(".brandLogo");
+  await expect(logo).toBeVisible();
+  const logoBox = await logo.boundingBox();
+  const navbarBox = await page.locator(".topbar").boundingBox();
+  if (!logoBox || !navbarBox) throw new Error("Missing navbar layout");
+  expect(Math.abs(logoBox.y + logoBox.height / 2 - navbarBox.y - navbarBox.height / 2)).toBeLessThan(1);
+  expect(navbarBox.height).toBeLessThanOrEqual(logoBox.height + 1);
 });
