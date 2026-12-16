@@ -45,13 +45,23 @@ export function LandingShowcase({ onOpen }: { onOpen: () => void }) {
           <span>feature_showcase.cel</span>
           <pre>
             <code>
-              <span className="landingCodeDirective">@sheet Deals</span>{"\n"}
-              <span className="landingCodeDirective">@header</span>{" | Region | Product | Owner | Stage | Units[0d] | Price[€][2d] | Revenue[€][2d] |\n"}
-              <span className="landingCodeDirective">@defaults</span>{" | | | | Closed[tone:ok] | | | "}
-              <span className="landingCodeFormula">=Units*Price</span>{" |\n"}
-              {"| North"}<span className="landingCodeModifier">[bg:#dbeafe][#1d4ed8]</span>{" | Atlas | Ana | | 18 | 140 | |\n"}
-              {"| South"}<span className="landingCodeModifier">[bg:#dcfce7][#166534]</span>{" | Beacon | Bea | | 11 | 210 | |\n"}
-              {"| East"}<span className="landingCodeModifier">[bg:#fef3c7][#92400e]</span>{" | Cinder | Chen | Proposed[tone:info] | 8 | 180 | |"}
+              <span className="landingCodeDirective">@sheet Deals</span>
+              {"\n"}
+              <span className="landingCodeDirective">@header</span>
+              {" | Region | Product | Owner | Stage | Units[0d] | Price[€][2d] | Revenue[€][2d] |\n"}
+              <span className="landingCodeDirective">@defaults</span>
+              {" | | | | Closed[tone:ok] | | | "}
+              <span className="landingCodeFormula">=Units*Price</span>
+              {" |\n"}
+              {"| North"}
+              <span className="landingCodeModifier">[bg:#dbeafe][#1d4ed8]</span>
+              {" | Atlas | Ana | | 18 | 140 | |\n"}
+              {"| South"}
+              <span className="landingCodeModifier">[bg:#dcfce7][#166534]</span>
+              {" | Beacon | Bea | | 11 | 210 | |\n"}
+              {"| East"}
+              <span className="landingCodeModifier">[bg:#fef3c7][#92400e]</span>
+              {" | Cinder | Chen | Proposed[tone:info] | 8 | 180 | |"}
             </code>
           </pre>
         </div>
@@ -85,10 +95,16 @@ function SampleTable() {
         </tr>
         {deals.map(([region, product, owner, stage, units, price, revenue]) => (
           <tr key={product}>
-            <th scope="row" data-region={region}>{region}</th>
+            <th scope="row" data-region={region}>
+              {region}
+            </th>
             <td>{product}</td>
             <td>{owner}</td>
-            <td><span className="landingStage" data-stage={stage}>{stage}</span></td>
+            <td>
+              <span className="landingStage" data-stage={stage}>
+                {stage}
+              </span>
+            </td>
             <td className="landingNumber">{units}</td>
             <td className="landingNumber">{euros.format(price)}</td>
             <td className="landingNumber">{euros.format(revenue)}</td>
