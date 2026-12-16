@@ -1,3 +1,4 @@
+import showcaseSource from "../../../docs/examples/feature_showcase.cel?raw";
 import { ToolbarIcon } from "../../../packages/editor-react/src/workbenchToolbarIcons";
 
 const deals = [
@@ -63,20 +64,8 @@ function LandingFeatures() {
   );
 }
 
-const sourceLines = [
-  "// Commercial showcase",
-  "@sheet Deals",
-  "@header | Region | Stage | Units[0d] | Price[€] | Revenue[€][2d] |",
-  "@defaults | | Closed[tone:ok] | | | =Units*Price |",
-  "[bold][bg:#111827][#ffffff] | ## Deals | < | < | < | < |",
-  "| North[bg:#dbeafe] | | 18 | 140 | |",
-  "| South[bg:#dcfce7] | | 11 | 210 | |",
-  "| East[bg:#fef3c7] | Proposed[tone:info] | 8 | 180 | |",
-  "| West[bg:#fae8ff] | | 14 | 160 | |",
-  "[bold] | TOTAL | < | =SUM(Units) | < | =SUM(Revenue) |",
-  "@sheet Summary",
-  "| Revenue | =SUM(Deals!Revenue[3:6]) |"
-];
+// Show the actual workbook source; the other samples crop the same Deals sheet.
+const sourceLines = showcaseSource.split("\n").slice(0, 13);
 
 function SampleSource() {
   return (

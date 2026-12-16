@@ -55,18 +55,6 @@
     margin-left: 0;
   }
 
-  .topbarNav > :not(.topbarPageLink) {
-    display: none;
-  }
-
-  .mobileSwitch {
-    display: flex;
-  }
-
-  .workspace {
-    display: block;
-  }
-
   .pane,
   .syntaxPanel {
     display: none;
@@ -120,20 +108,8 @@
     min-width: 0;
   }
 
-  .syntaxHeaderActions,
-  .divider {
+  .syntaxHeaderActions {
     display: none;
-  }
-
-  .workbench {
-    border-radius: var(--radius-frame);
-  }
-
-  .workbench.mobilePreviewActive,
-  .workbench.mobilePreviewActive .workspace,
-  .workbench.mobilePreviewActive .previewRegion,
-  .workbench.mobilePreviewActive .previewPane {
-    overflow: visible;
   }
 
   .editorPane {
@@ -143,10 +119,6 @@
   .editorActions {
     justify-content: space-between;
     flex-wrap: nowrap;
-  }
-
-  .editorUtilityActions {
-    margin-left: auto;
   }
 
   .previewFrameWrap {
@@ -195,20 +167,6 @@
 
   .workbenchApp .brand {
     padding-block: 4px;
-  }
-
-  .workbenchApp .topbarNav > :not(.topbarPageLink) {
-    display: inline-flex;
-  }
-
-  .workbenchApp .topbarSyntaxToggle {
-    height: var(--control-height);
-    font-size: var(--font-size-control);
-  }
-
-  .workbenchApp .topbarSyntaxToggle svg {
-    width: var(--icon-size);
-    height: var(--icon-size);
   }
 
   .playgroundMain {
