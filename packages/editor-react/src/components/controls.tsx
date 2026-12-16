@@ -80,7 +80,7 @@ export function IconButton({
   );
 }
 
-export function IconTextButton({ active, disabled, label, onClick }: { active?: boolean; disabled?: boolean; label: string; onClick: () => void }) {
+export function IconTextButton({ active, disabled, label, text = label, onClick }: { active?: boolean; disabled?: boolean; label: string; text?: string; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -90,7 +90,7 @@ export function IconTextButton({ active, disabled, label, onClick }: { active?: 
       disabled={disabled}
       onClick={onClick}
     >
-      {label}
+      {text}
     </button>
   );
 }

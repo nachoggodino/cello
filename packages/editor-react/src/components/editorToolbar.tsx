@@ -114,6 +114,7 @@ export function EditorToolbarRows({ actions, model, dataControls }: { actions: E
               active={model.selectedHeadingPrefix === style.prefix}
               disabled={model.controlsDisabled}
               label={labels[style.labelKey]}
+              text={style.labelKey === "h3" ? "HE" : style.labelKey.toUpperCase()}
               onClick={() => {
                 actions.applyPrefix(style.prefix);
               }}

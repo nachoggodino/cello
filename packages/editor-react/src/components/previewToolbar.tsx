@@ -40,9 +40,8 @@ export function PreviewToolbar({ document, activeSheet, tableViews, onSheetChang
   if (!active) return null;
   const state = tableViews[active.name] ?? getInitialSheetTableViewState(active.views);
   return (
-    <>
-      {sheets.length > 1 && <PreviewSheetTabs sheets={sheets} active={active.name} onChange={onSheetChange} />}
-      <div className="celloPreviewToolbar" role="group" aria-label="Preview controls">
+    <div className="celloPreviewToolbar">
+      <div className="celloPreviewFilterControls" role="group" aria-label="Preview controls">
         <PreviewFilters
           key={active.name}
           sheet={active}
@@ -54,7 +53,8 @@ export function PreviewToolbar({ document, activeSheet, tableViews, onSheetChang
           }}
         />
       </div>
-    </>
+      {sheets.length > 1 && <PreviewSheetTabs sheets={sheets} active={active.name} onChange={onSheetChange} />}
+    </div>
   );
 }
 
@@ -218,7 +218,7 @@ function PreviewColumnFilters({
 
 function PreviewSheetTabs({ sheets, active, onChange }: { sheets: PreviewSheet[]; active: string; onChange: (name: string) => void }) {
   return (
-    <div className="celloPreviewSheetTabs" role="tablist" aria-label="Preview sheets" aria-orientation="vertical">
+    <div className="celloPreviewSheetTabs" role="tablist" aria-label="Preview sheets" aria-orientation="horizontal">
       {sheets.map((sheet) => (
         <button
           key={sheet.name}

@@ -444,3 +444,21 @@ test("shows only the active ribbon section in a narrow visual editor", async ({ 
   await expect(page.getByRole("button", { name: "New row", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Filter & sort", exact: true })).toBeVisible();
 });
+
+test("keeps preview sheets in a horizontally scrolling strip beside filter controls on desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const names = Array.from({ length: 20 }, (_, index) => `Long sheet name number ${index + 1}`);
+  await openWorkbook(page, names.map((name) => `@sheet ${name}\n| Value |`).join("\n"));
+  await page.getByRole("tab", { name: "Preview", exact: true }).click();
+  const tabs = page.getByRole("tablist", { name: "Preview sheets" });
+  const controls = page.getByRole("group", { name: "Preview controls" });
+  await expect(tabs.getByRole("tab")).toHaveCount(names.length);
+  const tabBox = await tabs.boundingBox();
+  const controlBox = await controls.boundingBox();
+  if (!tabBox || !controlBox) throw new Error("Missing preview toolbar");
+  expect(tabBox.x).toBeGreaterThanOrEqual(controlBox.x + controlBox.width - 1);
+  expect(await tabs.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  expect(await tabs.getByRole("tab").first().evaluate((element) => element.getBoundingClientRect().width)).toBeLessThanOrEqual(161);
+  await tabs.getByRole("tab", { name: names[19], exact: true }).click();
+  await expect(tabs.getByRole("tab", { name: names[19], exact: true })).toHaveAttribute("aria-selected", "true");
+});
