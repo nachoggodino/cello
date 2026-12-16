@@ -9,6 +9,9 @@ dist/*
 dist/test/**
 !dist/syntaxes/**
 !dist/extension.js
+!dist/workbench/**
+webview/**
+scripts/**
 !dist/cello-core.wasm
 !dist/cello-rust-licenses.txt
 *.ts

@@ -1,6 +1,9 @@
-export type EditorIconName = "column" | "filter" | "format" | "mergeLeft" | "mergeUp" | "paint" | "row" | "sheet" | "sheetPlus" | "trash";
+export type EditorIconName = "column" | "filter" | "format" | "mergeLeft" | "mergeUp" | "paint" | "row" | "sheet" | "sheetPlus" | "trash" | "save" | "clear" | "close";
 
 const paths: Record<EditorIconName, string> = {
+  save: "M5 3h12l4 4v14H3V3zM7 3v6h10V3M7 21v-8h10v8",
+  clear: "M4 13l9-10 8 8-9 10H8zM8 9l8 8M12 21h9",
+  close: "M6 6l12 12M18 6L6 18",
   column: "M5 4h14M7 8h4v12H7zM13 8h4v12h-4z",
   filter: "M4 5h16l-6 7v5l-4 2v-7z",
   format: "M8 7h8M8 12h6M8 17h10M5 7h.01M5 12h.01M5 17h.01",

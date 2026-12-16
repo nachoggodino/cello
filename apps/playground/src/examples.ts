@@ -31,6 +31,8 @@ const teamScorecard = `
 const regionalPlan = `
 @sheet Regions
 @header | Region | Lead | Revenue[€][0d] | Target[€][0d] | Attainment[%][1d] |
+@view Madrid | @where Madrid | | | | |
+@view Revenue descending | | | @sort desc | | |
 @defaults | | | | | =Revenue/Target |
 | Madrid | Ana | 7200 | 6900 |
 | Barcelona | Luis | 3900 | 4200 |

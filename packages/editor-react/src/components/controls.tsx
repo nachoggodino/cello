@@ -80,7 +80,7 @@ export function IconButton({
   );
 }
 
-export function IconTextButton({ active, disabled, label, onClick }: { active?: boolean; disabled?: boolean; label: string; onClick: () => void }) {
+export function IconTextButton({ active, disabled, label, text = label, onClick }: { active?: boolean; disabled?: boolean; label: string; text?: string; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -90,7 +90,7 @@ export function IconTextButton({ active, disabled, label, onClick }: { active?: 
       disabled={disabled}
       onClick={onClick}
     >
-      {label}
+      {text}
     </button>
   );
 }
@@ -125,9 +125,7 @@ export function ValueMenu({
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) {
-      return;
-    }
+    if (!open) return;
     const closeMenu = (event: MouseEvent) => {
       if (!ref.current?.contains(event.target as Node)) {
         setOpen(false);
@@ -140,9 +138,7 @@ export function ValueMenu({
   }, [open]);
 
   const commitCustom = () => {
-    if (disabled) {
-      return;
-    }
+    if (disabled) return;
     const nextValue = customValue.trim();
     if (nextValue) {
       onChange(nextValue);
@@ -159,6 +155,7 @@ export function ValueMenu({
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={ariaLabel}
+        title={ariaLabel}
         disabled={disabled}
         onClick={() => {
           setOpen((current) => !current);
@@ -173,6 +170,7 @@ export function ValueMenu({
               key={option.value}
               type="button"
               role="menuitemradio"
+              title={option.label}
               aria-checked={value === option.value}
               className={[option.className, value === option.value ? "active" : ""].filter(Boolean).join(" ")}
               onClick={() => {

@@ -75,6 +75,7 @@ import {
 } from "./selection.js";
 import type { GridSelection } from "./selection.js";
 import { defaultLabels } from "./labels.js";
+import { useSelectionSummary } from "./hooks/useSelectionSummary.js";
 import { setHeadingPrefix, toggleWrappedText } from "./inline-formatting.js";
 import { useTableView } from "./hooks/useTableView.js";
 import {
@@ -115,7 +116,16 @@ interface InternalCelloVisualEditorProps extends Omit<SessionCelloVisualEditorPr
   onTableViewStateChange: (state: SheetTableViewState) => void;
 }
 
-export function CelloVisualEditor({ session, className, labels, onActiveSheetChange, onRequestSourceView, onCommandFailure, onDiagnosticsChange }: CelloVisualEditorProps) {
+export function CelloVisualEditor({
+  session,
+  className,
+  labels,
+  onActiveSheetChange,
+  onRequestSourceView,
+  onCommandFailure,
+  onDiagnosticsChange,
+  onSelectionChange
+}: CelloVisualEditorProps) {
   const snapshot = useEditorSession(session);
   const getSemanticEvaluation = useCallback(
     (source: string) => {
@@ -160,6 +170,7 @@ export function CelloVisualEditor({ session, className, labels, onActiveSheetCha
       {...(onRequestSourceView === undefined ? {} : { onRequestSourceView })}
       {...(onCommandFailure === undefined ? {} : { onCommandFailure })}
       {...(onDiagnosticsChange === undefined ? {} : { onDiagnosticsChange })}
+      {...(onSelectionChange === undefined ? {} : { onSelectionChange })}
     />
   );
 }
@@ -169,9 +180,9 @@ function VisualGrid({
   className,
   labels: labelOverrides,
   onActiveSheetChange,
-  onRequestSourceView,
   onCommandFailure,
   onDiagnosticsChange,
+  onSelectionChange,
   document: providedDocument,
   getSemanticEvaluation,
   projectView,
@@ -291,6 +302,7 @@ function VisualGrid({
   const selectedViewRowIndices = tableViewEnabled
     ? getSelectedViewRowIndices(resolvedSelection, displayedRowIndices)
     : Array.from({ length: selectedRange.endRow - selectedRange.startRow + 1 }, (_, offset) => selectedRange.startRow + offset);
+  useSelectionSummary(onSelectionChange, selectedDefaultCol === null ? selectedViewRowIndices.length : 0, selectedRange.endCol - selectedRange.startCol + 1);
   const selectedViewRowSet = new Set(selectedViewRowIndices);
   const modifierScope = resolveModifierScope(resolvedSelection, logicalSelectedRange, activeSheet, displayedRowIndices.length, visibleColumnCount, selectedViewRowIndices);
   const selectedTextColor = getScopedColorValue(activeSheet, selected, modifierScope, "color", defaultTextColor);
@@ -715,6 +727,33 @@ function VisualGrid({
     pasteTextAtSelection(text);
   };
 
+  const dataControls = (
+    <TableViewBar
+      disabled={tableViewDisabled}
+      enabled={tableViewEnabled}
+      hiddenRowCount={tableProjection.hiddenRowCount}
+      labels={labels}
+      {...(tableViewState.selectedSavedView === undefined ? {} : { selectedSavedView: tableViewState.selectedSavedView })}
+      totalDataRows={activeSheet.rows.filter((row) => row.kind === "data").length}
+      views={activeSheet.views}
+      onClear={() => {
+        updateTableViewState({ enabled: true, columns: [] });
+      }}
+      {...(activeSheet.format.kind === "cello" && !activeSheet.externalSource && tableViewState.columns.some((rule) => rule.filter || rule.sort)
+        ? {
+            onSave: (name: string) => {
+              if (!commit({ type: "save-view", sheetIndex: activeSheetIndex, name, columns: tableViewState.columns })) return false;
+              updateTableViewState({ ...tableViewState, selectedSavedView: name.trim() });
+              return true;
+            }
+          }
+        : {})}
+      onSelect={selectSavedView}
+      onToggle={() => {
+        updateTableViewState({ ...tableViewState, enabled: !tableViewState.enabled });
+      }}
+    />
+  );
   const toolbarModel: EditorToolbarModel = {
     labels,
     selectedLabel,
@@ -740,8 +779,7 @@ function VisualGrid({
     selectedColumnWidth,
     rowLayoutDisabled: controlsDisabled || activeSheet.rows[selected.rowIndex]?.kind === "header",
     selectedRowWrap,
-    selectedRowHeight,
-    showSourceButton: onRequestSourceView !== undefined
+    selectedRowHeight
   };
 
   const toolbarActions: EditorToolbarActions = {
@@ -800,8 +838,7 @@ function VisualGrid({
         type: "set-row-height",
         address: selected,
         ...(value === undefined ? {} : { value })
-      }),
-    requestSourceView: () => onRequestSourceView?.()
+      })
   };
 
   return (
@@ -812,7 +849,11 @@ function VisualGrid({
         </div>
       ) : null}
       <section className="celloVisualToolbar" aria-label={labels.toolbar}>
-        {activeSheet.format.kind === "cello" ? <EditorToolbarRows actions={toolbarActions} model={toolbarModel} /> : null}
+        {activeSheet.format.kind === "cello" ? (
+          <EditorToolbarRows actions={toolbarActions} model={toolbarModel} dataControls={dataControls} />
+        ) : (
+          <div className="celloVisualToolbarRow">{dataControls}</div>
+        )}
 
         <SheetTabs
           activeSheetIndex={activeSheetIndex}
@@ -826,31 +867,6 @@ function VisualGrid({
       </section>
 
       <section className="celloVisualWorkbook" aria-label={labels.workbook}>
-        <TableViewBar
-          disabled={tableViewDisabled}
-          enabled={tableViewEnabled}
-          hiddenRowCount={tableProjection.hiddenRowCount}
-          labels={labels}
-          {...(tableViewState.selectedSavedView === undefined ? {} : { selectedSavedView: tableViewState.selectedSavedView })}
-          totalDataRows={activeSheet.rows.filter((row) => row.kind === "data").length}
-          views={activeSheet.views}
-          onClear={() => {
-            updateTableViewState({ enabled: true, columns: [] });
-          }}
-          {...(activeSheet.format.kind === "cello" && !activeSheet.externalSource && tableViewState.columns.some((rule) => rule.filter || rule.sort)
-            ? {
-                onSave: (name: string) => {
-                  if (!commit({ type: "save-view", sheetIndex: activeSheetIndex, name, columns: tableViewState.columns })) return false;
-                  updateTableViewState({ ...tableViewState, selectedSavedView: name.trim() });
-                  return true;
-                }
-              }
-            : {})}
-          onSelect={selectSavedView}
-          onToggle={() => {
-            updateTableViewState({ ...tableViewState, enabled: !tableViewState.enabled });
-          }}
-        />
         <div
           ref={gridRef}
           className="celloVisualGridWrap"

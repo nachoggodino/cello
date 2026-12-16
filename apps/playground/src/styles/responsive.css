@@ -31,11 +31,11 @@
   .topbar {
     align-items: center;
     flex-wrap: wrap;
-    min-height: var(--topbar-mobile-min-height);
+    min-height: 0;
   }
 
   .brand {
-    align-items: end;
+    align-items: flex-end;
     justify-content: space-between;
     gap: var(--space-10);
     width: 100%;
@@ -45,16 +45,7 @@
 
   .brandLogo {
     width: var(--brand-logo-mobile-width);
-    height: var(--brand-logo-mobile-height);
-  }
-
-  .brand > p {
-    max-width: var(--brand-copy-mobile-width);
-    margin-bottom: var(--space-3);
-    font-size: var(--font-size-label);
-    line-height: 1.08;
-    white-space: normal;
-    transform: none;
+    height: auto;
   }
 
   .topbarNav {
@@ -62,18 +53,6 @@
     width: 100%;
     justify-content: flex-start;
     margin-left: 0;
-  }
-
-  .topbarNav > :not(.topbarPageLink) {
-    display: none;
-  }
-
-  .mobileSwitch {
-    display: flex;
-  }
-
-  .workspace {
-    display: block;
   }
 
   .pane,
@@ -129,22 +108,6 @@
     min-width: 0;
   }
 
-  .syntaxHeaderActions,
-  .divider {
-    display: none;
-  }
-
-  .workbench {
-    border-radius: var(--radius-frame);
-  }
-
-  .workbench.mobilePreviewActive,
-  .workbench.mobilePreviewActive .workspace,
-  .workbench.mobilePreviewActive .previewRegion,
-  .workbench.mobilePreviewActive .previewPane {
-    overflow: visible;
-  }
-
   .editorPane {
     border-right: 0;
   }
@@ -152,10 +115,6 @@
   .editorActions {
     justify-content: space-between;
     flex-wrap: nowrap;
-  }
-
-  .editorUtilityActions {
-    margin-left: auto;
   }
 
   .previewFrameWrap {
@@ -194,5 +153,73 @@
     align-items: flex-start;
     flex-direction: column;
     gap: var(--space-5);
+  }
+
+  .workbenchApp .topbarNav {
+    flex-wrap: wrap;
+  }
+
+  .workbenchApp .brand {
+    padding-block: 4px;
+  }
+
+  .playgroundMain {
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  .playgroundLanding {
+    padding: var(--space-14);
+  }
+}
+
+@media (max-width: 540px) {
+  .workbenchApp .topbarNav {
+    gap: 4px;
+  }
+
+  .workbenchApp .topbarNav .topbarNavButton {
+    flex: 1 1 0;
+    min-width: 0;
+    height: calc(var(--control-height) * 1.25);
+    padding-inline: 4px;
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .workbenchApp .topbarNav .topbarNavButton svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+  }
+
+  .workbenchApp .exampleNav {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .workbenchApp .brand {
+    gap: 8px;
+  }
+
+  .playgroundLanding {
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .fileDrop {
+    min-height: 180px;
+    padding: 12px;
+  }
+}
+
+@media (max-width: 680px) {
+  .landingFeatures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .landingExampleHeader h2 {
+    font-size: 22px;
   }
 }

@@ -193,6 +193,8 @@ async function verifyVsix(vsixPath) {
     "extension/readme.md",
     "extension/changelog.md",
     "extension/dist/extension.js",
+    "extension/dist/workbench/workbench.js",
+    "extension/dist/workbench/workbench.css",
     "extension/dist/cello-core.wasm",
     "extension/dist/cello-rust-licenses.txt",
     "extension/dist/syntaxes/cel.tmLanguage.json",
@@ -221,6 +223,7 @@ async function verifyVsix(vsixPath) {
   const rootManifest = JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8"));
   assert.equal(extensionManifest.devDependencies?.["@nachoggodino/cello"], rootManifest.version);
   assert.equal(extensionManifest.engines?.vscode, "^1.125.0");
+  assert.ok(extensionManifest.contributes.customEditors.some((editor) => editor.viewType === "cello.workbench" && editor.priority === "option"));
 }
 
 async function verifyVsixInstall(vsixPath) {

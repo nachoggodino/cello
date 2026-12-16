@@ -19,7 +19,7 @@ test("uses Rust formatting by default, preserves undo and rejects destructive fo
   });
   const source = "@sheet Report\n@header | A | B |\n| 1 | 22 |";
   const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
-  await page.goto("/");
+  await page.goto("/#editor");
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
   await editor.fill(source);
   const before = await page.locator("html").getAttribute("data-rust-parses");
@@ -55,30 +55,30 @@ test("real visual scalar and formula edits use Rust without losing source or his
       });
     });
   });
-  await page.goto("/");
+  await page.goto("/#editor");
   const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
   await editor.fill("@sheet S\n@header | A | B |\n| 1 | 2 |\n// preserve");
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
-  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
   await page.getByRole("gridcell", { name: "A2", exact: true }).dblclick();
   await page.getByRole("textbox", { name: "A2", exact: true }).fill("9");
   await page.getByRole("textbox", { name: "A2", exact: true }).press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-rust-commands", "1");
-  await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
+  await page.getByRole("tab", { name: "Source + Preview", exact: true }).click();
   await expect(editor).toContainText("// preserve");
   await expect(editor).toContainText("|9|2|");
-  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
   await page.getByRole("gridcell", { name: "A2", exact: true }).dblclick();
   await page.getByRole("textbox", { name: "A2", exact: true }).fill("=1+2");
   await page.getByRole("textbox", { name: "A2", exact: true }).press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-rust-commands", "2");
-  await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
+  await page.getByRole("tab", { name: "Source + Preview", exact: true }).click();
   await expect(editor).toContainText("=1+2");
   await expect(editor).toContainText("// preserve");
 });
 
 test("the actual playground adapter connects structural and token commands and resynchronizes its session", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/#editor");
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
   const results = await page.evaluate(async () => {
     const modulePath = "/src/rustFormatter.ts";
@@ -173,7 +173,7 @@ test("the source session transfers metadata and materializes visual snapshots on
       });
     });
   });
-  await page.goto("/");
+  await page.goto("/#editor");
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
   const count = () => page.locator("html").getAttribute("data-rust-parses").then(Number);
   const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
@@ -190,7 +190,7 @@ test("the source session transfers metadata and materializes visual snapshots on
   expect(await count()).toBe(initial);
   const calculationCount = () => page.locator("html").getAttribute("data-rust-calculations").then(Number);
   await expect.poll(calculationCount).toBeGreaterThan(0);
-  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
   await expect(page.getByRole("gridcell", { name: "A2", exact: true })).toContainText("1");
   await expect.poll(() => page.locator("html").getAttribute("data-rust-visual-projections").then(Number)).toBeGreaterThan(0);
   expect(await count()).toBe(initial);
@@ -201,11 +201,11 @@ test("the source session transfers metadata and materializes visual snapshots on
   await expect(page.getByRole("gridcell", { name: "A2", exact: true })).toContainText("8");
   await expect(page.locator("html")).toHaveAttribute("data-rust-scalars", "1");
   expect(await count(), (await page.locator("html").getAttribute("data-rust-parse-stack")) ?? "unexpected snapshot").toBe(before);
-  await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
+  await page.getByRole("tab", { name: "Source + Preview", exact: true }).click();
   await expect(editor).toContainText("|8|2|");
   const priorCalculations = await calculationCount();
   await editor.fill("@sheet Native\n@header |A|B|\n|8|=A*2|");
-  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
   await expect.poll(calculationCount).toBeGreaterThan(priorCalculations);
   await expect(page.getByRole("gridcell", { name: "B2", exact: true })).toContainText("16");
 });
@@ -219,11 +219,11 @@ test("Rust projects actual visual filters and evaluated cells", async ({ page })
       });
     });
   });
-  await page.goto("/");
+  await page.goto("/#editor");
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
   const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
   await editor.fill("@sheet Sales\n@header | Item | Amount |\n@defaults | | 11 |\n| Inherited | |\n| Formula | =6+7 |\n| Small | 2 |");
-  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
   await expect(page.getByRole("gridcell", { name: "B3", exact: true })).toContainText("13");
   await page.getByRole("button", { name: "Filter & sort", exact: true }).click();
   await page.getByRole("button", { name: "Filter column B", exact: true }).click();
@@ -246,7 +246,7 @@ test("Rust renders hosted and downloadable HTML", async ({ page }) => {
       el.dataset.rustCalculation = String(Number(el.dataset.rustCalculation ?? 0) + 1);
     });
   });
-  await page.goto("/");
+  await page.goto("/#editor");
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
   const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
   await editor.fill("@sheet S\n@header | Item | Amount[€][2d] |\n| Apple | =1/3 |\n| Pear | 2 |");
@@ -256,10 +256,10 @@ test("Rust renders hosted and downloadable HTML", async ({ page }) => {
   const before = Number(await page.locator("html").getAttribute("data-rust-render"));
   const calculationTransfers = await page.locator("html").getAttribute("data-rust-calculation");
   expect(Number(calculationTransfers)).toBeGreaterThan(0);
-  await page.getByRole("button", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
   await expect(page.getByRole("gridcell", { name: "B2", exact: true })).toContainText("€0.33");
   await expect(page.locator("html")).toHaveAttribute("data-rust-calculation", calculationTransfers!);
-  await page.getByRole("navigation", { name: "Playground navigation" }).getByRole("button", { name: "Source", exact: true }).click();
+  await page.getByRole("tab", { name: "Source + Preview", exact: true }).click();
   await expect(iframe.locator(".cello-sheet.active tbody")).toContainText("€0.33");
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download HTML" }).click();
@@ -274,7 +274,7 @@ test("Rust history retains incomplete source across parsing and recovery", async
       document.documentElement.dataset.rustHistory = "ready";
     });
   });
-  await page.goto("/");
+  await page.goto("/#editor");
   await expect(page.locator("html")).toHaveAttribute("data-rust-history", "ready");
   const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
   await editor.fill("@sheet S\n|1|");
@@ -299,7 +299,7 @@ test("hosted HTML filters reuse the retained evaluated Rust projection", async (
       el.dataset.rustProjectionCount = String(Number(el.dataset.rustProjectionCount ?? 0) + 1);
     });
   });
-  await page.goto("/");
+  await page.goto("/#editor");
   await expect(page.locator(".appShell")).toHaveAttribute("data-rust-engine", "ready");
   const editor = page.locator('.cm-content[contenteditable="true"][aria-label="Cello source"]');
   await editor.fill("@sheet S\n@header | Item | Amount[€][2d] |\n| Apple | =1/3 |\n| Pear | 2 |\n| Plum | 3 |");
@@ -310,9 +310,9 @@ test("hosted HTML filters reuse the retained evaluated Rust projection", async (
   await expect(iframe.locator(".cello-workbook")).toHaveAttribute("data-cello-preview-revision", /\d+/);
   const controls = page.getByRole("group", { name: "Preview controls" });
   await controls.getByRole("button", { name: "Filter & sort" }).click();
-  await controls.getByLabel("Column", { exact: true }).selectOption("1");
+  await page.getByRole("group", { name: "Preview column filters" }).getByRole("button", { name: "Filter column B", exact: true }).click();
   const before = Number(await page.locator("html").getAttribute("data-rust-projection-count"));
-  await controls.getByRole("textbox", { name: "Filter column B" }).fill(">1");
+  await page.getByRole("dialog", { name: "Filter column B" }).getByRole("textbox").fill(">1");
   const visible = iframe.locator(".cello-sheet.active tbody tr:not([hidden])");
   await expect(visible).toHaveCount(3);
   await expect(visible.filter({ hasText: "Apple" })).toHaveCount(0);
@@ -326,7 +326,7 @@ test("hosted HTML filters reuse the retained evaluated Rust projection", async (
 
 test("does not start a reference editor if the canonical WASM asset fails", async ({ page }) => {
   await page.route("**/cello-core.wasm", (route) => route.abort());
-  await page.goto("/");
+  await page.goto("/#editor");
   await expect(page.getByRole("alert")).toContainText("Could not initialize the Cello engine");
   await expect(page.locator(".cm-content")).toHaveCount(0);
   await expect(page.locator(".appShell")).toHaveCount(0);

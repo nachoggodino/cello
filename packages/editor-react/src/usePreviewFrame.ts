@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
-import { buildActiveSheetClipboardPayload } from "./previewClipboard";
-import { mobileBreakpointPx } from "./playgroundConfig";
+import { buildActiveSheetClipboardPayload } from "./previewClipboard.js";
+const mobileBreakpointPx = 860;
 
 interface UsePreviewFrameOptions {
   html: string;
@@ -49,7 +49,7 @@ function resizePreviewFrame(frame: HTMLIFrameElement, mobileVisible: boolean): v
   if (!documentElement || !body) {
     return;
   }
-  const mobile = mobileVisible && window.matchMedia(`(max-width: ${mobileBreakpointPx}px)`).matches;
+  const mobile = mobileVisible && typeof window.matchMedia === "function" && window.matchMedia(`(max-width: ${mobileBreakpointPx}px)`).matches;
   documentElement.style.overflowY = mobile ? "hidden" : "";
   body.style.overflowY = mobile ? "hidden" : "";
   frame.style.height = mobile ? `${getDocumentHeight(documentElement, body)}px` : "";

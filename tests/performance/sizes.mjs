@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import JSZip from "jszip";
 import { createCelloRuntime } from "../../dist/core/src/runtime.js";
 const { render } = await createCelloRuntime(readFileSync(new URL("../../dist/core/src/cello-core.wasm", import.meta.url)));
 import { PERFORMANCE_SCENARIOS, createNativeWorkbook } from "./fixtures.mjs";
@@ -17,16 +18,16 @@ const temporaryRoot = mkdtempSync(join(tmpdir(), "cello-performance-"));
 try {
   const metrics = {
     ...measureNpmPackage(),
-    ...measureVsix(),
+    ...(await measureVsix()),
     ...(await measureBrowserEntries()),
     ...measurePlayground(),
     ...(await measureRendererGrowth())
   };
   const report = { schemaVersion: 1, metrics };
+  console.log(JSON.stringify(report, null, 2));
   if (checkBudgets) {
     checkSizeBudgets(report, JSON.parse(readFileSync(budgetPath, "utf8")));
   }
-  console.log(JSON.stringify(report, null, 2));
 } finally {
   rmSync(temporaryRoot, { recursive: true, force: true });
 }
@@ -41,10 +42,20 @@ function measureNpmPackage() {
   };
 }
 
-function measureVsix() {
+async function measureVsix() {
   const manifest = JSON.parse(readFileSync(resolve(repositoryRoot, "apps/vscode/package.json"), "utf8"));
   const path = resolve(repositoryRoot, "apps/vscode", `cello-vscode-${manifest.version}.vsix`);
-  return { "vscode.vsix.bytes": statSync(path).size };
+  const bytes = readFileSync(path);
+  const archive = await JSZip.loadAsync(bytes);
+  const workbenchFiles = Object.keys(archive.files).filter((name) => name.startsWith("extension/dist/workbench/") && !archive.files[name].dir);
+  assert.ok(workbenchFiles.length > 0, "The VSIX must contain its optional workbench.");
+  archive.remove("extension/dist/workbench");
+  const nativeOnly = await archive.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  return {
+    "vscode.vsix.bytes": bytes.length,
+    "vscode.native.vsix.bytes": nativeOnly.length,
+    "vscode.workbench.vsix.increment.bytes": Math.max(0, bytes.length - nativeOnly.length)
+  };
 }
 
 async function measureBrowserEntries() {

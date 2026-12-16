@@ -1,7 +1,7 @@
 {
   "name": "cello-vscode",
   "displayName": "Cello",
-  "description": "Syntax highlighting, formatting, file icons, and live HTML previews for Cello .cel workbooks.",
+  "description": "Syntax highlighting, formatting, live previews, and an optional full Cello workbench for .cel workbooks.",
   "version": "0.0.1",
   "publisher": "nachoggodino",
   "license": "GPL-3.0-only",
@@ -46,12 +46,15 @@
     "onLanguage:cel",
     "onCommand:cello.openPreview",
     "onCommand:cello.openPreviewToSide",
-    "onCommand:cello.formatDocument"
+    "onCommand:cello.formatDocument",
+    "onCommand:cello.collapseDocument",
+    "onCustomEditor:cello.workbench",
+    "onCommand:cello.openWorkbench"
   ],
   "main": "./dist/extension.js",
   "scripts": {
     "typecheck": "tsc -p . --noEmit",
-    "compile": "npm run rust:wasm --prefix ../.. -- --output apps/vscode/dist/cello-core.wasm && npm run typecheck && node -e \"const fs=require('node:fs');fs.mkdirSync('dist/syntaxes',{recursive:true});fs.copyFileSync('../../packages/language-support/syntaxes/cel.tmLanguage.json','dist/syntaxes/cel.tmLanguage.json');fs.copyFileSync('../../packages/language-support/syntaxes/cel.language-configuration.json','dist/syntaxes/cel.language-configuration.json')\" && esbuild src/extension.ts --bundle --platform=node --format=esm --target=node20 --external:vscode --alias:@nachoggodino/cello=../../packages/core/src/runtime.ts --outfile=dist/extension.js",
+    "compile": "npm run rust:wasm --prefix ../.. -- --output apps/vscode/dist/cello-core.wasm && npm run typecheck && node -e \"const fs=require('node:fs');fs.mkdirSync('dist/syntaxes',{recursive:true});fs.copyFileSync('../../packages/language-support/syntaxes/cel.tmLanguage.json','dist/syntaxes/cel.tmLanguage.json');fs.copyFileSync('../../packages/language-support/syntaxes/cel.language-configuration.json','dist/syntaxes/cel.language-configuration.json')\" && esbuild src/extension.ts --bundle --platform=node --format=esm --target=node20 --minify --external:vscode --alias:@nachoggodino/cello=../../packages/core/src/runtime.ts --outfile=dist/extension.js && npm run compile:workbench",
     "watch": "tsc -w -p . --noEmit",
     "test": "vitest run",
     "vscode:prepublish": "npm run compile",
@@ -61,7 +64,8 @@
     "compile:host-tests": "esbuild tests/host/suite.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --outfile=dist/test/suite/index.cjs",
     "test:host": "npm run compile && npm run compile:host-tests && node tests/host/run.mjs",
     "pretest": "npm run rust:wasm --prefix ../.. -- --output apps/vscode/dist/cello-core.wasm",
-    "precoverage": "npm run rust:wasm --prefix ../.. -- --output apps/vscode/dist/cello-core.wasm"
+    "precoverage": "npm run rust:wasm --prefix ../.. -- --output apps/vscode/dist/cello-core.wasm",
+    "compile:workbench": "node scripts/build-workbench.mjs"
   },
   "contributes": {
     "languages": [
@@ -106,6 +110,18 @@
         "title": "Cello: Format Document",
         "category": "Cello",
         "icon": "$(symbol-keyword)"
+      },
+      {
+        "command": "cello.collapseDocument",
+        "title": "Cello: Collapse Document",
+        "category": "Cello",
+        "icon": "$(fold)"
+      },
+      {
+        "command": "cello.openWorkbench",
+        "title": "Cello: Open Workbench",
+        "category": "Cello",
+        "icon": "$(table)"
       }
     ],
     "menus": {
@@ -119,11 +135,26 @@
           "command": "cello.formatDocument",
           "when": "resourceLangId == cel",
           "group": "navigation"
+        },
+        {
+          "command": "cello.collapseDocument",
+          "when": "resourceLangId == cel",
+          "group": "navigation"
+        },
+        {
+          "command": "cello.openWorkbench",
+          "when": "resourceLangId == cel && activeCustomEditorId != cello.workbench",
+          "group": "navigation"
         }
       ],
       "editor/context": [
         {
           "command": "cello.formatDocument",
+          "when": "resourceLangId == cel",
+          "group": "1_modification"
+        },
+        {
+          "command": "cello.collapseDocument",
           "when": "resourceLangId == cel",
           "group": "1_modification"
         },
@@ -136,6 +167,11 @@
           "command": "cello.openPreviewToSide",
           "when": "resourceLangId == cel",
           "group": "navigation"
+        },
+        {
+          "command": "cello.openWorkbench",
+          "when": "resourceLangId == cel",
+          "group": "navigation"
         }
       ],
       "explorer/context": [
@@ -145,7 +181,17 @@
           "group": "navigation@1"
         },
         {
+          "command": "cello.collapseDocument",
+          "when": "resourceExtname == .cel",
+          "group": "navigation@1"
+        },
+        {
           "command": "cello.openPreviewToSide",
+          "when": "resourceExtname == .cel",
+          "group": "navigation"
+        },
+        {
+          "command": "cello.openWorkbench",
           "when": "resourceExtname == .cel",
           "group": "navigation"
         }
@@ -162,6 +208,14 @@
         {
           "command": "cello.formatDocument",
           "when": "editorLangId == cel"
+        },
+        {
+          "command": "cello.collapseDocument",
+          "when": "editorLangId == cel"
+        },
+        {
+          "command": "cello.openWorkbench",
+          "when": "editorLangId == cel"
         }
       ]
     },
@@ -176,7 +230,19 @@
           "description": "Delay in milliseconds before refreshing a live Cello preview after edits."
         }
       }
-    }
+    },
+    "customEditors": [
+      {
+        "viewType": "cello.workbench",
+        "displayName": "Cello Workbench",
+        "selector": [
+          {
+            "filenamePattern": "*.cel"
+          }
+        ],
+        "priority": "option"
+      }
+    ]
   },
   "devDependencies": {
     "@nachoggodino/cello": "0.2.0",

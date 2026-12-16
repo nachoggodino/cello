@@ -33,6 +33,9 @@ export interface CelloVisualEditorLabels {
   tableGroup: string;
   textColor: string;
   textGroup: string;
+  cellGroup: string;
+  dataGroup: string;
+  toolbarSections: string;
   tone: string;
   toolbar: string;
   workbook: string;
@@ -67,7 +70,14 @@ export interface CelloVisualEditorLabels {
   verticalMergeViewWarning: string;
 }
 
+export interface VisualSelectionSummary {
+  cells: number;
+  rows: number;
+  columns: number;
+}
+
 interface CelloVisualEditorBaseProps {
+  onSelectionChange?: (summary: VisualSelectionSummary) => void;
   className?: string;
   labels?: Partial<CelloVisualEditorLabels>;
   onRequestSourceView?: () => void;

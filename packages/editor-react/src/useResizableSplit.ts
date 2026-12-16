@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
-import { splitPane } from "./playgroundConfig";
+const splitPane = { min: 32, max: 68, initial: 50, keyboardStep: 4 } as const;
 
 interface DragState {
   startBasis: number;

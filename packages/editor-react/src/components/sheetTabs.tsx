@@ -29,6 +29,7 @@ export function SheetTabs({
           type="button"
           role="tab"
           aria-selected={activeSheetIndex === sheetIndex}
+          title={sheet.name}
           className={activeSheetIndex === sheetIndex ? "active" : ""}
           onClick={() => {
             onActivate(sheetIndex);

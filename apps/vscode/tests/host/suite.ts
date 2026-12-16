@@ -3,6 +3,10 @@ import { existsSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as vscode from "vscode";
+import { WorkbenchDocument } from "../../src/workbenchDocument.js";
+import { hydrateSnapshot } from "../../src/workbenchProtocol.js";
+import type { DocumentSnapshot } from "../../src/workbenchProtocol.js";
+import { DocumentSync } from "../../webview/documentSync.js";
 
 const extensionId = "nachoggodino.cello-vscode";
 
@@ -21,6 +25,8 @@ export async function run(): Promise<void> {
   await runDiagnosticsCase(editor, report);
   await runFormattingCase(editor, report);
   await runPreviewCase(report, reportUri);
+  await runWorkbenchCase(report);
+  await runWorkbenchBridgeCase();
   await runExternalSourceCase(workspace);
   await runSymlinkDenialCase(workspace);
 }
@@ -108,6 +114,79 @@ async function runPreviewCase(report: vscode.TextDocument, reportUri: vscode.Uri
     assert.ok(findPreviewTab("Preview report.cel"));
     await closeTab(findPreviewTab("Preview report.cel"));
   });
+}
+
+async function runWorkbenchCase(report: vscode.TextDocument): Promise<void> {
+  await runCase("opens the optional custom editor without replacing the native text editor", async () => {
+    await vscode.window.showTextDocument(report);
+    await vscode.commands.executeCommand("cello.openWorkbench", report.uri);
+    const findWorkbench = () =>
+      vscode.window.tabGroups.all.flatMap((group) => group.tabs).find((tab) => tab.input instanceof vscode.TabInputCustom && tab.input.viewType === "cello.workbench");
+    await waitFor(() => findWorkbench() !== undefined);
+    await closeTab(findWorkbench());
+    await vscode.window.showTextDocument(report);
+    assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), report.uri.toString());
+  });
+}
+
+async function runWorkbenchBridgeCase(): Promise<void> {
+  await runCase("synchronizes Workbench edits with a real VS Code document and saves them", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "cello-workbench-host-"));
+    const path = join(directory, "bridge.cel");
+    writeFileSync(path, "@sheet Report\n| Original |");
+    try {
+      const report = await vscode.workspace.openTextDocument(vscode.Uri.file(path));
+      await exerciseWorkbenchBridge(report);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+}
+
+async function exerciseWorkbenchBridge(report: vscode.TextDocument): Promise<void> {
+  const original = report.getText();
+  let snapshot: (DocumentSnapshot & { inputsVersion: number }) | undefined;
+  let sync: DocumentSync | undefined;
+  let local = original;
+  const bridge = new WorkbenchDocument(report, {
+    postMessage(message: unknown) {
+      const next = hydrateSnapshot(message, snapshot);
+      assert.ok(next);
+      snapshot = next;
+      if (sync?.receive(next, local) === "replace") local = next.source;
+      return Promise.resolve(true);
+    }
+  });
+  const subscription = vscode.workspace.onDidChangeTextDocument((event) => {
+    if (event.document === report && event.contentChanges.length) bridge.changed();
+  });
+  try {
+    bridge.receive({ type: "ready" });
+    await waitFor(() => snapshot !== undefined);
+    assert.ok(snapshot);
+    sync = new DocumentSync(snapshot, (message) => {
+      bridge.receive(message.type === "edit" && snapshot ? { ...message, inputsVersion: snapshot.inputsVersion } : message);
+    });
+    local += "\n| Workbench bridge |";
+    sync.flush(local);
+    await waitFor(() => sync?.snapshot.source === local);
+    assert.equal(report.getText(), local);
+    sync.requestSave(local);
+    await waitFor(() => !report.isDirty);
+    assert.equal(new TextDecoder().decode(await vscode.workspace.fs.readFile(report.uri)), local);
+    await replaceNativeDocument(report, original);
+    await waitFor(() => local === original);
+    assert.equal(await report.save(), true);
+  } finally {
+    subscription.dispose();
+    bridge.dispose();
+  }
+}
+
+async function replaceNativeDocument(report: vscode.TextDocument, source: string): Promise<void> {
+  const edit = new vscode.WorkspaceEdit();
+  edit.replace(report.uri, fullDocumentRange(report), source);
+  assert.equal(await vscode.workspace.applyEdit(edit), true);
 }
 
 async function runExternalSourceCase(workspace: vscode.WorkspaceFolder): Promise<void> {

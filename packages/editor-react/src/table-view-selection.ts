@@ -11,6 +11,13 @@ export function withoutViewRuleKey(rule: ViewColumnRule, key: keyof ViewColumnRu
   return next;
 }
 
+export function updateColumnViewRules(current: readonly ViewColumnRule[], colIndex: number, rule: ViewColumnRule): ViewColumnRule[] {
+  const columns = current.map((candidate) => (rule.sort ? withoutViewRuleKey(candidate, "sort") : { ...candidate }));
+  while (columns.length <= colIndex) columns.push({});
+  columns[colIndex] = rule;
+  return columns;
+}
+
 export function getSelectedViewRowIndices(selection: GridSelection, displayedRowIndices: readonly number[]): number[] {
   if (selection.kind === "columns") return [...displayedRowIndices];
   const anchor = displayedRowIndices.indexOf(selection.anchor.rowIndex);

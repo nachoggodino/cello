@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { IconButton } from "./controls.js";
+import { EditorIcon } from "../icons.js";
 import type { CelloVisualEditorLabels } from "../types.js";
 
 export function SaveViewControl({ labels, onSave }: { labels: CelloVisualEditorLabels; onSave: (name: string) => boolean }) {
@@ -13,28 +15,28 @@ export function SaveViewControl({ labels, onSave }: { labels: CelloVisualEditorL
       }}
     >
       <input name="name" aria-label={labels.viewName} placeholder={labels.viewName} required autoFocus />
-      <button type="submit" className="celloVisualButton">
-        {labels.saveView}
+      <button type="submit" className="celloVisualButton celloVisualIconButton" aria-label={labels.saveView} title={labels.saveView}>
+        <EditorIcon name="save" />
       </button>
       <button
         type="button"
-        className="celloVisualViewClear"
+        className="celloVisualViewClear celloVisualIconButton"
+        aria-label={labels.cancelSaveView}
+        title={labels.cancelSaveView}
         onClick={() => {
           setOpen(false);
         }}
       >
-        {labels.cancelSaveView}
+        <EditorIcon name="close" />
       </button>
     </form>
   ) : (
-    <button
-      type="button"
-      className="celloVisualButton"
+    <IconButton
+      label={labels.saveAsView}
+      icon="save"
       onClick={() => {
         setOpen(true);
       }}
-    >
-      {labels.saveAsView}
-    </button>
+    />
   );
 }

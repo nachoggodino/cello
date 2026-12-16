@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { CELLO_HEADING_STYLES, ROW_HEIGHT_PRESETS, SHEET_COLUMNS_MODES, SHEET_ROWS_MODES, TEXT_TONES, WIDTH_PRESET_NAMES } from "../../../editor-core/src/internal.js";
 import type { ColorModifierKey, TextTone, ToggleModifierKey } from "../../../editor-core/src/internal.js";
 import { EditorIcon } from "../icons.js";
@@ -40,7 +41,6 @@ export interface EditorToolbarModel {
   rowLayoutDisabled: boolean;
   selectedRowWrap: boolean;
   selectedRowHeight: string | undefined;
-  showSourceButton: boolean;
 }
 
 export interface EditorToolbarActions {
@@ -61,18 +61,21 @@ export interface EditorToolbarActions {
   setColumnWidth: (value: string | undefined) => void;
   toggleRowWrap: () => void;
   setRowHeight: (value: string | undefined) => void;
-  requestSourceView: () => void;
 }
 
-export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarActions; model: EditorToolbarModel }) {
+type RibbonSection = "cell" | "text" | "table" | "data";
+
+export function EditorToolbarRows({ actions, model, dataControls }: { actions: EditorToolbarActions; model: EditorToolbarModel; dataControls: React.ReactNode }) {
   const { labels } = model;
+  const [section, setSection] = useState<RibbonSection>("text");
 
   return (
-    <>
+    <div className="celloVisualRibbon" data-section={section}>
       <EditorToolbarIdentity actions={actions} model={model} />
+      <RibbonSections labels={labels} section={section} onSelect={setSection} />
 
       <div className="celloVisualToolbarRow celloVisualToolbarFormatRow">
-        <div className="celloVisualToolbarGroup celloVisualLabeledGroup">
+        <div className="celloVisualToolbarGroup celloVisualLabeledGroup" data-ribbon-group="text">
           <span className="celloVisualGroupLabel">{labels.textGroup}</span>
           <TextModifierButton
             active={model.boldActive}
@@ -111,6 +114,7 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
               active={model.selectedHeadingPrefix === style.prefix}
               disabled={model.controlsDisabled}
               label={labels[style.labelKey]}
+              text={style.labelKey === "h3" ? "HE" : style.labelKey.toUpperCase()}
               onClick={() => {
                 actions.applyPrefix(style.prefix);
               }}
@@ -155,7 +159,7 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
           />
         </div>
 
-        <div className="celloVisualToolbarGroup celloVisualLabeledGroup">
+        <div className="celloVisualToolbarGroup celloVisualLabeledGroup" data-ribbon-group="table">
           <span className="celloVisualGroupLabel">{labels.tableGroup}</span>
           <ValueMenu
             ariaLabel={labels.columnsMode}
@@ -189,12 +193,13 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
           <IconButton label={labels.newColumn} icon="column" disabled={!model.canAddColumn} onClick={actions.addColumn} />
         </div>
 
-        <div className="celloVisualToolbarGroup celloVisualLabeledGroup">
+        <div className="celloVisualToolbarGroup celloVisualLabeledGroup" data-ribbon-group="table">
           <span className="celloVisualGroupLabel">{labels.selectedColumn}</span>
           <button
             type="button"
             className={["celloVisualButton", model.selectedColumnResolvedFit ? "active" : ""].filter(Boolean).join(" ")}
             aria-label={labels.fit}
+            title={labels.fit}
             aria-pressed={model.selectedColumnResolvedFit}
             disabled={model.controlsDisabled}
             onClick={actions.toggleColumnFit}
@@ -214,12 +219,13 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
           />
         </div>
 
-        <div className="celloVisualToolbarGroup celloVisualLabeledGroup">
+        <div className="celloVisualToolbarGroup celloVisualLabeledGroup" data-ribbon-group="table">
           <span className="celloVisualGroupLabel">{labels.selectedRow}</span>
           <button
             type="button"
             className={["celloVisualButton", model.selectedRowWrap ? "active" : ""].filter(Boolean).join(" ")}
             aria-label={labels.wrap}
+            title={labels.wrap}
             aria-pressed={model.selectedRowWrap}
             disabled={model.rowLayoutDisabled}
             onClick={actions.toggleRowWrap}
@@ -242,20 +248,36 @@ export function EditorToolbarRows({ actions, model }: { actions: EditorToolbarAc
           />
         </div>
 
-        {model.showSourceButton ? (
-          <button
-            type="button"
-            className="celloVisualButton celloVisualIconTextButton celloVisualSourceButton"
-            aria-label={labels.source}
-            disabled={model.controlsDisabled}
-            onClick={actions.requestSourceView}
-          >
-            <EditorIcon name="format" />
-            <span>{labels.source}</span>
-          </button>
-        ) : null}
+        {dataControls}
       </div>
-    </>
+    </div>
+  );
+}
+
+function RibbonSections({ labels, section, onSelect }: { labels: CelloVisualEditorLabels; section: RibbonSection; onSelect: (section: RibbonSection) => void }) {
+  const sections: ReadonlyArray<readonly [RibbonSection, string]> = [
+    ["cell", labels.cellGroup],
+    ["text", labels.textGroup],
+    ["table", labels.tableGroup],
+    ["data", labels.dataGroup]
+  ];
+  return (
+    <div className="celloVisualRibbonSections" role="group" aria-label={labels.toolbarSections}>
+      {sections.map(([key, label]) => (
+        <button
+          key={key}
+          type="button"
+          className="celloVisualButton"
+          title={label}
+          aria-pressed={section === key}
+          onClick={() => {
+            onSelect(key);
+          }}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
   );
 }
 

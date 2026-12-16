@@ -1,7 +1,8 @@
 export const TABLE_VIEW_STYLES = `    .cello-viewbar { display:flex; align-items:center; gap:8px; min-height:36px; margin-bottom:8px; color:#6b7280; font-size:12px; }
     .cello-view-button, .cello-view-select, .cello-column-filter, .cello-filter-popover button, .cello-filter-popover input { font:inherit; }
     .cello-view-button, .cello-view-select, .cello-column-filter, .cello-filter-popover button { border:1px solid #d1d5db; border-radius:4px; color:#374151; background:#fff; cursor:pointer; }
-    .cello-view-button { min-height:30px; padding:5px 9px; font-weight:600; }
+    .cello-view-button { display:inline-flex; align-items:center; justify-content:center; min-height:30px; width:30px; padding:5px; }
+    .cello-view-button svg { width:16px; height:16px; fill:currentColor; }
     .cello-view-button.active, .cello-column-filter.active, .cello-filter-popover button.active { border-color:#e7662f; color:#9a3412; background:#fff7ed; }
     .cello-view-select { min-height:30px; padding:4px 28px 4px 8px; }
     .cello-view-count { margin-left:auto; font-variant-numeric:tabular-nums; }

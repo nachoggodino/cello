@@ -43,7 +43,7 @@ export default tseslint.config(
     languageOptions: { globals: globals.node }
   },
   {
-    files: ["packages/editor-react/src/**/*.{ts,tsx}", "apps/playground/src/**/*.{ts,tsx}"],
+    files: ["packages/editor-react/src/**/*.{ts,tsx}", "apps/playground/src/**/*.{ts,tsx}", "apps/vscode/webview/**/*.{ts,tsx}"],
     languageOptions: { globals: globals.browser }
   },
   {
@@ -92,7 +92,7 @@ export default tseslint.config(
     rules: { complexity: ["error", 20] }
   },
   {
-    files: ["apps/playground/src/useClipboardStatus.ts", "apps/playground/src/useResizableSplit.ts"],
+    files: ["packages/editor-react/src/useClipboardStatus.ts", "packages/editor-react/src/useResizableSplit.ts"],
     rules: { "max-lines-per-function": ["error", { max: 60, skipBlankLines: true, skipComments: true }] }
   },
   {
@@ -120,6 +120,7 @@ export default tseslint.config(
       "packages/editor-react/src/CelloHtmlPreview.tsx",
       "packages/editor-react/src/CelloSourceEditor.tsx",
       "packages/editor-react/src/CelloWorkbench.tsx",
+      "packages/editor-react/src/workbenchPanes.tsx",
       "packages/editor-react/src/CodeMirrorSourceSurface.tsx",
       "packages/editor-react/src/components/controls.tsx"
     ],

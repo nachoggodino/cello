@@ -3,6 +3,7 @@ import type { RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { SheetView, ViewColumnRule } from "../../../editor-core/src/internal.js";
 import { SaveViewControl } from "./saveViewControl.js";
+import { IconButton } from "./controls.js";
 import { EditorIcon } from "../icons.js";
 import type { CelloVisualEditorLabels } from "../types.js";
 
@@ -22,28 +23,25 @@ interface TableViewBarProps {
 
 export function TableViewBar({ disabled, enabled, hiddenRowCount, labels, selectedSavedView, totalDataRows, views, onClear, onSave, onSelect, onToggle }: TableViewBarProps) {
   return (
-    <div className="celloVisualViewBar">
+    <div className="celloVisualToolbarGroup celloVisualLabeledGroup celloVisualDataGroup" data-ribbon-group="data">
+      <span className="celloVisualGroupLabel">{labels.dataGroup}</span>
       <button
         type="button"
-        className={["celloVisualButton", "celloVisualViewToggle", enabled ? "active" : ""].filter(Boolean).join(" ")}
+        className={["celloVisualButton", "celloVisualIconButton", "celloVisualViewToggle", enabled ? "active" : ""].filter(Boolean).join(" ")}
+        aria-label={labels.filterAndSort}
         aria-pressed={enabled}
         disabled={disabled}
         title={disabled ? labels.verticalMergeViewWarning : labels.filterAndSort}
         onClick={onToggle}
       >
         <EditorIcon name="filter" />
-        <span>{labels.filterAndSort}</span>
       </button>
-      <SavedViewPicker disabled={disabled} labels={labels} selectedSavedView={selectedSavedView} views={views} onSelect={onSelect} />
+      <SavedViewPicker disabled={disabled} labels={labels} selectedSavedView={enabled ? selectedSavedView : undefined} views={views} onSelect={onSelect} />
       {enabled && onSave ? <SaveViewControl labels={labels} onSave={onSave} /> : null}
       <span className="celloVisualViewCount" aria-live="polite">
         {enabled ? `${totalDataRows - hiddenRowCount} of ${totalDataRows} ${labels.rows}` : `${totalDataRows} ${labels.rows}`}
       </span>
-      {enabled ? (
-        <button type="button" className="celloVisualViewClear" onClick={onClear}>
-          {labels.clearView}
-        </button>
-      ) : null}
+      {enabled ? <IconButton label={labels.clearView} icon="clear" onClick={onClear} /> : null}
       {disabled ? (
         <span className="celloVisualViewWarning" role="status">
           {labels.verticalMergeViewWarning}
@@ -58,13 +56,14 @@ interface ColumnViewButtonProps {
   columnLabel: string;
   enabled: boolean;
   labels: CelloVisualEditorLabels;
+  anchorKey?: string;
   rule: ViewColumnRule | undefined;
   filterValid: (source: string) => boolean;
   onChange: (rule: ViewColumnRule) => void;
 }
 
-export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, rule, filterValid, onChange }: ColumnViewButtonProps) {
-  const { open, popoverId, triggerRef, popoverRef, position, toggle, close } = useColumnFilterPopover();
+export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, anchorKey, rule, filterValid, onChange }: ColumnViewButtonProps) {
+  const { open, popoverId, triggerRef, popoverRef, position, toggle, close } = useColumnFilterPopover(anchorKey);
   const active = Boolean(rule?.filter || rule?.sort);
   if (!enabled) return null;
   return (
@@ -100,12 +99,12 @@ export function ColumnViewButton({ colIndex, columnLabel, enabled, labels, rule,
   );
 }
 
-function useColumnFilterPopover() {
+function useColumnFilterPopover(anchorKey?: string) {
   const [open, setOpen] = useState(false);
   const popoverId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
-  const position = useFilterPopoverPosition(open, triggerRef, popoverRef);
+  const position = useFilterPopoverPosition(open, triggerRef, popoverRef, anchorKey);
   useDismissFilterPopover(open, triggerRef, popoverRef, setOpen);
   const toggle = () => {
     setOpen((current) => !current);
@@ -163,7 +162,12 @@ function ColumnFilterPopover({ columnLabel, labels, popoverId, popoverRef, posit
   );
 }
 
-function useFilterPopoverPosition(open: boolean, triggerRef: RefObject<HTMLButtonElement | null>, popoverRef: RefObject<HTMLDivElement | null>): { left: number; top: number } {
+function useFilterPopoverPosition(
+  open: boolean,
+  triggerRef: RefObject<HTMLButtonElement | null>,
+  popoverRef: RefObject<HTMLDivElement | null>,
+  anchorKey?: string
+): { left: number; top: number } {
   const [position, setPosition] = useState({ left: 12, top: 12 });
   useLayoutEffect(() => {
     if (!open) return;
@@ -185,7 +189,7 @@ function useFilterPopoverPosition(open: boolean, triggerRef: RefObject<HTMLButto
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [open, popoverRef, triggerRef]);
+  }, [open, popoverRef, triggerRef, anchorKey]);
   return position;
 }
 
@@ -204,11 +208,12 @@ function SavedViewPicker({
   views,
   onSelect
 }: Pick<TableViewBarProps, "disabled" | "labels" | "views" | "onSelect"> & { selectedSavedView: string | undefined }) {
-  if (views.length === 0) return null;
   return (
     <label className="celloVisualSavedView">
       <span>{labels.savedView}</span>
       <select
+        aria-label={labels.savedView}
+        title={labels.savedView}
         value={selectedSavedView ?? ""}
         disabled={disabled}
         onChange={(event) => {
@@ -263,6 +268,7 @@ function ColumnFilterTrigger({ colIndex, columnLabel, labels, active, open, popo
       type="button"
       className={["celloVisualColumnFilter", active ? "active" : ""].filter(Boolean).join(" ")}
       aria-label={`${labels.filterColumn} ${columnLabel}${active ? `, ${labels.activeFilter}` : ""}`}
+      title={`${labels.filterColumn} ${columnLabel}`}
       aria-expanded={open}
       aria-haspopup="dialog"
       aria-controls={popoverId}
@@ -320,6 +326,7 @@ function SortControls({ labels, rule, onChange, onClose }: Pick<ColumnFilterPopo
           key={value}
           type="button"
           className={(rule?.sort ?? "") === value ? "active" : ""}
+          title={label}
           onClick={() => {
             onChange(updateRule(rule, "sort", value || undefined));
             onClose();
