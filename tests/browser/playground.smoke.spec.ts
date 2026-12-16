@@ -378,7 +378,7 @@ test("keeps fit widths stable across a title and repeated headers", async ({ pag
 test("opens local files and examples from the landing page", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Cello" })).toBeVisible();
-  await page.getByRole("button", { name: "Examples" }).click();
+  await page.getByRole("button", { name: "Examples", exact: true }).click();
   await expect(page.getByRole("button", { name: "Choose example" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset example" })).toBeVisible();
   await page.getByRole("button", { name: "Cello home" }).click();
@@ -393,4 +393,28 @@ test("opens local files and examples from the landing page", async ({ page }) =>
   await page.getByRole("tab", { name: "Preview", exact: true }).click();
   await expect(page.locator('iframe[title="Rendered Cello workbook"]')).toBeVisible();
   await expect(sourceEditor(page)).toHaveCount(0);
+});
+
+test("keeps all four view segments aligned and puts sheet tabs above the mobile preview", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#editor");
+  await page.getByRole("tab", { name: "Preview", exact: true }).click();
+  const tabs = page.getByRole("tablist", { name: "Workbook views" });
+  await expect(tabs.getByRole("tab")).toHaveCount(4);
+  const boxes = await tabs.getByRole("tab").evaluateAll((buttons) => buttons.map((button) => {
+    const rect = button.getBoundingClientRect();
+    return { top: rect.top, width: rect.width };
+  }));
+  expect(Math.max(...boxes.map((box) => box.top)) - Math.min(...boxes.map((box) => box.top))).toBeLessThan(2);
+  expect(Math.max(...boxes.map((box) => box.width)) - Math.min(...boxes.map((box) => box.width))).toBeLessThan(2);
+  const sheets = page.getByRole("tablist", { name: "Preview sheets" });
+  await expect(sheets).toBeVisible();
+  const frame = page.locator('iframe[title="Rendered Cello workbook"]');
+  const sheetBox = await sheets.boundingBox();
+  const frameBox = await frame.boundingBox();
+  expect(sheetBox).not.toBeNull();
+  expect(frameBox).not.toBeNull();
+  expect(sheetBox!.y + sheetBox!.height).toBeLessThanOrEqual(frameBox!.y + 2);
+  expect(frameBox!.width).toBeGreaterThan(300);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(392);
 });

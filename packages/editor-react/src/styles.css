@@ -435,8 +435,7 @@
 .celloVisualLabeledGroup {
   position: relative;
   gap: var(--cello-visual-space-6);
-  margin-left: var(--cello-visual-space-2);
-  padding-left: var(--cello-visual-space-8);
+  padding-inline: var(--cello-visual-space-6);
 }
 
 .celloVisualGroupLabel {
@@ -1346,27 +1345,6 @@
   overflow: hidden;
 }
 
-.celloWorkbenchTabs {
-  display: flex;
-  gap: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--line, rgba(31, 30, 27, 0.12));
-  border-radius: var(--radius-mobile-switch, 6px);
-  background: var(--glass-mobile, rgba(255, 255, 255, 0.34));
-}
-
-.celloWorkbenchTabs button {
-  min-height: var(--control-height, 34px);
-  flex: 1;
-}
-
-.celloWorkbenchTabs button[aria-selected="true"] {
-  border-color: var(--orange-border, rgba(231, 102, 47, 0.52));
-  color: var(--white-warm, #fffaf4);
-  background: var(--orange, #e7662f);
-}
-
 .celloWorkbenchPanel,
 .celloWorkbenchPanel > .celloSourceEditor,
 .celloWorkbenchPanel > .celloVisualEditorShell,
@@ -1491,18 +1469,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: var(--font-code, monospace);
-}
-
-.celloWorkbenchTabs {
-  flex-wrap: wrap;
-}
-
-.celloWorkbenchTabs button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-7, 8px);
-  white-space: nowrap;
 }
 
 .celloWorkbenchTabs svg {
@@ -1913,27 +1879,6 @@
   }
 }
 
-.celloWorkbenchTabs button {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  backdrop-filter: none;
-}
-
-.celloWorkbenchTabs button + button {
-  border-left: 1px solid var(--line-strong);
-}
-
-.celloWorkbenchTabs button[aria-selected="true"] {
-  background: var(--orange);
-  color: var(--white-warm);
-}
-
-.celloVisualLabeledGroup {
-  margin-left: var(--cello-visual-space-6);
-  padding-left: var(--cello-visual-space-8);
-}
-
 .celloVisualDataGroup {
   flex-wrap: wrap;
   align-items: center;
@@ -1944,11 +1889,12 @@
 }
 
 .celloHtmlPreview:has(.celloPreviewSheetTabs) {
-  grid-template-columns: minmax(72px, auto) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 112px) minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
 }
 
 .celloPreviewSheetTabs {
-  grid-row: 3;
+  grid-row: 3 / 5;
   grid-column: 1;
   display: flex;
   flex-direction: column;
@@ -1970,6 +1916,7 @@
 
 .celloHtmlPreview:has(.celloPreviewSheetTabs) .celloPreviewFrame {
   grid-column: 2;
+  grid-row: 3 / 5;
 }
 
 .celloHtmlPreview .celloPreviewToolbar,
@@ -1980,4 +1927,218 @@
 .celloPreviewToolbar .celloVisualIconButton svg {
   width: 16px;
   height: 16px;
+}
+
+/* Adapt to the width of the shared workbench, including narrow VS Code editor groups. */
+.celloWorkbench {
+  container: cello-workbench / inline-size;
+}
+
+.celloWorkbenchTabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--glass-mobile);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.celloWorkbenchTabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 34px;
+  height: auto;
+  padding: 5px 10px;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  backdrop-filter: none;
+  font-weight: var(--font-weight-strong);
+}
+
+.celloWorkbenchTabs button:hover {
+  background: var(--glass-strong);
+}
+
+.celloWorkbenchTabs button[aria-selected="true"] {
+  border-color: var(--orange-border);
+  background: var(--orange);
+  color: var(--white-warm);
+}
+
+.celloWorkbenchTabs button:focus-visible {
+  outline-offset: -2px;
+}
+
+.celloPreviewToolbar .celloVisualIconButton {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-height);
+  min-width: var(--control-height);
+  padding: 0;
+}
+
+.celloPreviewToolbar .cello-view-count {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.celloPreviewSheetTabs button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.celloHtmlPreview {
+  container: cello-preview / inline-size;
+}
+
+@container cello-preview (max-width: 540px) {
+  .celloPreviewSheetTabs {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    flex-direction: row;
+    gap: 4px;
+    padding: 4px 6px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+
+  .celloPreviewSheetTabs button {
+    flex: 0 0 auto;
+    max-width: 160px;
+    padding-inline: 8px;
+  }
+
+  .celloHtmlPreview:has(.celloPreviewSheetTabs) .celloPreviewFrame {
+    grid-column: 1 / -1;
+    grid-row: 4;
+  }
+}
+
+@container cello-workbench (max-width: 680px) {
+  .celloWorkbenchToolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .celloWorkbenchTabs {
+    width: 100%;
+  }
+
+  .celloWorkbenchTabs button {
+    flex-direction: column;
+    gap: 3px;
+    min-height: 44px;
+    padding: 4px 2px;
+    font-size: 11px;
+    white-space: normal;
+    line-height: 1.15;
+  }
+
+  .celloWorkbenchFileName {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .celloWorkbenchSplit {
+    flex-direction: column;
+  }
+
+  .celloWorkbenchSplit .celloWorkbenchSourcePane {
+    flex: 1 1 0 !important;
+    min-height: 280px;
+  }
+
+  .celloWorkbenchSplit .celloWorkbenchPreviewPane {
+    min-height: 360px;
+  }
+
+  .celloWorkbenchDivider {
+    display: none;
+  }
+
+  .celloWorkbench .paneHeader {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .celloWorkbench .paneTitle {
+    grid-column: auto;
+    min-width: 0;
+  }
+
+  .celloWorkbench .paneTitle strong {
+    font-size: 14px;
+  }
+
+  .celloWorkbench .paneTitle > span {
+    display: none;
+  }
+
+  .celloWorkbench .paneActions {
+    width: auto;
+    justify-content: flex-end;
+    gap: 4px;
+  }
+
+  .celloWorkbench .editorPane .paneHeader {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .celloWorkbench .editorActions {
+    justify-content: flex-start;
+  }
+
+  .celloWorkbench .previewFrameWrap {
+    padding: 4px;
+  }
+
+  .celloVisualToolbarFormatRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .celloVisualLabeledGroup {
+    flex: 1 1 auto;
+    align-content: flex-start;
+    flex-wrap: wrap;
+    padding: 5px;
+    border: 1px solid var(--cello-visual-line);
+    border-radius: 6px;
+  }
+
+  .celloVisualGroupLabel {
+    flex-basis: 100%;
+    font-size: 10px;
+  }
+
+  .celloVisualSheetTabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .celloVisualSheetTabs > button {
+    flex: 0 0 auto;
+  }
+
+  .celloVisualSheetNameInput {
+    min-width: 110px;
+  }
 }

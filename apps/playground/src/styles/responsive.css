@@ -230,3 +230,43 @@
     display: flex;
   }
 }
+
+@media (max-width: 540px) {
+  .workbenchApp .topbarNav {
+    gap: 4px;
+  }
+
+  .workbenchApp .topbarNav .topbarNavButton {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 36px;
+    padding-inline: 4px;
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .workbenchApp .topbarNav .topbarNavButton svg {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+  }
+
+  .workbenchApp .exampleNav {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .workbenchApp .brand {
+    gap: 8px;
+  }
+
+  .playgroundLanding {
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .fileDrop {
+    min-height: 180px;
+    padding: 12px;
+  }
+}

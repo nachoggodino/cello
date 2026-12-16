@@ -36,6 +36,7 @@ export function SourcePane({
           <button
             type="button"
             className="glassButton iconTextButton primaryAction"
+            title="Format source"
             disabled={sourceProps?.readOnly}
             onClick={() => {
               onFormat("pretty");
@@ -47,6 +48,7 @@ export function SourcePane({
           <button
             type="button"
             className="glassButton iconTextButton"
+            title="Collapse source"
             disabled={sourceProps?.readOnly}
             onClick={() => {
               onFormat("compact");

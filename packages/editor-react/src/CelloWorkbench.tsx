@@ -103,6 +103,7 @@ function WorkbenchTabs({
           <button
             aria-controls={`${id}-panel-${view}`}
             aria-selected={selectedView === view}
+            aria-label={labels[view] ?? defaultLabels[view]}
             title={labels[view] ?? defaultLabels[view]}
             id={`${id}-tab-${view}`}
             key={view}
@@ -117,7 +118,7 @@ function WorkbenchTabs({
             type="button"
           >
             <WorkbenchIcon name={view} />
-            {labels[view] ?? defaultLabels[view]}
+            <span>{labels[view] ?? defaultLabels[view]}</span>
           </button>
         ))}
       </div>
