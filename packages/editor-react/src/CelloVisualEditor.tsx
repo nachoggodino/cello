@@ -116,7 +116,16 @@ interface InternalCelloVisualEditorProps extends Omit<SessionCelloVisualEditorPr
   onTableViewStateChange: (state: SheetTableViewState) => void;
 }
 
-export function CelloVisualEditor({ session, className, labels, onActiveSheetChange, onRequestSourceView, onCommandFailure, onDiagnosticsChange, onSelectionChange }: CelloVisualEditorProps) {
+export function CelloVisualEditor({
+  session,
+  className,
+  labels,
+  onActiveSheetChange,
+  onRequestSourceView,
+  onCommandFailure,
+  onDiagnosticsChange,
+  onSelectionChange
+}: CelloVisualEditorProps) {
   const snapshot = useEditorSession(session);
   const getSemanticEvaluation = useCallback(
     (source: string) => {

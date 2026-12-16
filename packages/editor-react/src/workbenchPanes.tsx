@@ -194,7 +194,8 @@ function SelectionCount({ selection }: { selection: VisualSelectionSummary }) {
   const { cells, rows, columns } = selection;
   return (
     <span className="celloSelectionCount" aria-label="Selection summary" aria-live="polite">
-      {cells} cells{rows > 1 ? ` · ${rows} rows` : ""}{columns > 1 ? ` · ${columns} columns` : ""}
+      {cells} cells{rows > 1 ? ` · ${rows} rows` : ""}
+      {columns > 1 ? ` · ${columns} columns` : ""}
     </span>
   );
 }

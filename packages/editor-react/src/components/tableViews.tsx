@@ -270,6 +270,7 @@ interface ColumnFilterTriggerProps {
 }
 
 function ColumnFilterTrigger({ colIndex, columnLabel, labels, active, open, popoverId, triggerRef, onToggle }: ColumnFilterTriggerProps) {
+  useNativeFrameTrigger(triggerRef, onToggle);
   return (
     <button
       ref={triggerRef}
@@ -286,12 +287,29 @@ function ColumnFilterTrigger({ colIndex, columnLabel, labels, active, open, popo
       }}
       onClick={(event) => {
         event.stopPropagation();
-        onToggle();
+        if (event.currentTarget.ownerDocument === document) onToggle();
       }}
     >
       <EditorIcon name="filter" />
     </button>
   );
+}
+
+// The preview is a scriptless, same-origin frame. Use a native listener attached
+// by the host rather than relying on cross-document React click delegation.
+function useNativeFrameTrigger(triggerRef: RefObject<HTMLButtonElement | null>, onToggle: () => void): void {
+  useLayoutEffect(() => {
+    const trigger = triggerRef.current;
+    if (!trigger || trigger.ownerDocument === document) return;
+    const toggle = (event: MouseEvent) => {
+      event.stopPropagation();
+      onToggle();
+    };
+    trigger.addEventListener("click", toggle);
+    return () => {
+      trigger.removeEventListener("click", toggle);
+    };
+  }, [triggerRef, onToggle]);
 }
 
 function FilterInput({ columnLabel, labels, rule, invalid, onChange }: Pick<ColumnFilterPopoverProps, "columnLabel" | "labels" | "rule" | "onChange"> & { invalid: boolean }) {

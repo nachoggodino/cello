@@ -28,7 +28,7 @@ export function LandingShowcase({ onOpen }: { onOpen: () => void }) {
         </div>
         <div className="landingExamplePanes">
           <div className="landingSampleSource">
-            <span>regional_plan.cel · excerpt</span>
+            <span>regional_plan.cel · simplified example</span>
             <pre>{exampleSource}</pre>
           </div>
           <div className="landingSamplePreview">
