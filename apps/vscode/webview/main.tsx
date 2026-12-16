@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { createEditorRuntime } from "../../../packages/editor-core/src/native-runtime.js";
+import { createEditorRuntime } from "../../../packages/editor-core/src/public.js";
 import { hydrateSnapshot } from "../src/workbenchProtocol.js";
 import type { ClientMessage, DocumentSnapshot } from "../src/workbenchProtocol.js";
 import { WorkbenchHost } from "./workbenchHost.js";

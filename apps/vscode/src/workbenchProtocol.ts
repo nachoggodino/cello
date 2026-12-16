@@ -41,8 +41,9 @@ export function parseClientMessage(value: unknown): ClientMessage | undefined {
 function parseEdit(value: object): ClientMessage | undefined {
   if (!("version" in value) || !("source" in value) || !("requestId" in value)) return undefined;
   if (typeof value.source !== "string" || !isVersion(value.version) || !isVersion(value.requestId)) return undefined;
-  if ("inputsVersion" in value && !isVersion(value.inputsVersion)) return undefined;
-  return { type: "edit", version: value.version, source: value.source, requestId: value.requestId, ...("inputsVersion" in value && isVersion(value.inputsVersion) ? { inputsVersion: value.inputsVersion } : {}) };
+  const edit = { type: "edit" as const, version: value.version, source: value.source, requestId: value.requestId };
+  if (!("inputsVersion" in value)) return edit;
+  return isVersion(value.inputsVersion) ? { ...edit, inputsVersion: value.inputsVersion } : undefined;
 }
 
 function parseExport(value: object): ClientMessage | undefined {
@@ -81,10 +82,13 @@ function commonPrefix(before: string, after: string): number {
 }
 
 export function sameInputs(left: readonly ExternalInput[], right: readonly ExternalInput[]): boolean {
-  return left.length === right.length && left.every((input, index) => {
-    const other = right[index];
-    return other !== undefined && input.path === other.path && input.text === other.text && input.error === other.error;
-  });
+  return (
+    left.length === right.length &&
+    left.every((input, index) => {
+      const other = right[index];
+      return other !== undefined && input.path === other.path && input.text === other.text && input.error === other.error;
+    })
+  );
 }
 
 /** An edit acknowledgement can omit inputs only if the client advertised this exact version. */

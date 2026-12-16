@@ -1,8 +1,8 @@
 import type { Root } from "react-dom/client";
-import type { createEditorRuntime } from "../../../packages/editor-core/src/native-runtime.js";
+import type { createEditorRuntime } from "../../../packages/editor-core/src/public.js";
 import { CelloWorkbench } from "../../../packages/editor-react/src/index.js";
 import type { CelloWorkbenchView } from "../../../packages/editor-react/src/index.js";
-import type { EditorSession } from "../../../packages/editor-core/src/session-model.js";
+import type { EditorSession } from "../../../packages/editor-core/src/public.js";
 import { sameInputs } from "../src/workbenchProtocol.js";
 import type { ClientMessage, DocumentSnapshot, ExternalInput } from "../src/workbenchProtocol.js";
 import { DocumentSync } from "./documentSync.js";

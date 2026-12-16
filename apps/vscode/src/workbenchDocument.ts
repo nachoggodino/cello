@@ -14,7 +14,7 @@ export class WorkbenchDocument {
 
   constructor(
     private readonly document: vscode.TextDocument,
-    private readonly webview: vscode.Webview
+    private readonly webview: Pick<vscode.Webview, "postMessage">
   ) {}
 
   dispose(): void {

@@ -12,6 +12,7 @@ export class WorkbenchInputs {
   read(source: string, context: ExternalSourceContext): ExternalInput[] {
     const nextCache: ExternalSourceCache = new Map();
     const inputs = new Map<string, ExternalInput>();
+    // The literal import marker is required by BYLAWS; skip discovery for ordinary workbooks.
     if (source.includes("->")) {
       try {
         const resolver = createExternalSourceResolver(context, { maxBytes: maxExternalBytes, previous: this.cache, current: nextCache });

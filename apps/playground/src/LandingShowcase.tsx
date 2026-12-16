@@ -1,5 +1,5 @@
 import showcaseSource from "../../../docs/examples/feature_showcase.cel?raw";
-import { ToolbarIcon } from "../../../packages/editor-react/src/workbenchToolbarIcons";
+import { ToolbarIcon } from "../../../packages/editor-react/src/host.js";
 
 const deals = [
   ["North", "Atlas", "Closed", "€2,520"],
