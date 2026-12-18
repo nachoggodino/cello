@@ -1,29 +1,22 @@
 <div align="center">
   <img src="apps/playground/public/cello-logo-bylaws.svg" width="104" alt="" />
   <h1>Cello Bylaws</h1>
-  <p>Three principles for a spreadsheet you can read as text.</p>
 </div>
 
 ## I. Cello is free
 
-Anyone can write, read, share or implement the format without permission, payment or a usage quota. The rules must remain publicly available. The [reference implementation](LICENSE) is licensed separately under GPL-3.0-only.
+Everyone must be free to read, write, share and implement the Cello format. We will keep its specification public and will never require anyone to pay a fee, register an account or ask permission to use the language.
+
+We choose the GNU GPLv3 for our reference implementation because that freedom must extend to the next person who receives the software. Anyone who distributes it, with or without changes, must give recipients access to the corresponding source and preserve their freedom to study, modify and share it. We pass on the same freedoms we receive from HyperFormula under the GPLv3.
 
 ## II. Cello is a format
 
-A workbook belongs to its author. Its meaning travels with the `.cel` source. A text editor, a spreadsheet editor and a command-line tool can all work with the same file. No particular app, account or hosted service is required.
+Cello is the language in which a spreadsheet is written. Its scope ends with the format.
+
+We should build editors, viewers, calculation engines and other tools around Cello, and encourage others to build their own. No application or service may become a prerequisite for understanding a workbook. Even if every Cello tool disappeared, the public specification and the text of a workbook should be enough to build a new one.
 
 ## III. Cello is light
 
-A small table should take only a few lines. Additional features should earn their place by keeping the source readable, changes easy to review and ordinary workbooks inexpensive to process.
+Both the language and the files we write in it must stay lightweight. A small table should take only a few lines. Every addition to the format must justify the complexity it introduces.
 
-## Rules for the format
-
-1. **Start with a table.** A single sheet needs no declaration. Multiple sheets have explicit names.
-2. **Keep calculations visible.** Formulas live alongside the data. A reader can inspect the expression behind a result.
-3. **Preserve the source.** Changing a view must leave the underlying rows intact. Formatting and editing are deliberate operations.
-4. **Make dependencies explicit.** A workbook declares external inputs. The host decides which files it may read. Imported data stays literal.
-5. **Report errors locally.** Identify the failing input or expression and preserve the usable parts of the workbook whenever possible.
-
----
-
-[Write a workbook](docs/SYNTAX.md) · [Read the specification](docs/SPEC.md) · [Check implementation coverage](docs/COMPLIANCE.md)
+A `.cel` file must contain only plain text that people can read and independent tools can interpret. Formulas belong in the file. Executable code, embedded scripts and calculation engines belong in the tools that process it.

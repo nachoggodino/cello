@@ -6,7 +6,7 @@
 
 | Question                                           | Document                                                                              |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| What should remain true as Cello evolves?          | [Bylaws](../BYLAWS.md) — three principles and five basic rules                        |
+| What should remain true as Cello evolves?          | [Bylaws](../BYLAWS.md) — three guiding principles                                     |
 | How do I write a workbook?                         | [Syntax guide](SYNTAX.md) — a worked example with formulas, views, layout and imports |
 | How should an implementation interpret a file?     | [Specification](SPEC.md) — the normative rules for `.cel`                             |
 | Which rules have implementation and test coverage? | [Compliance](COMPLIANCE.md) — code and test references                                |

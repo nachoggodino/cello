@@ -33,7 +33,7 @@ Use Node.js 24 or newer, npm and Rust stable. Run from the repository root.
 - `README.md` — overall project purpose and quickstart.
 - `CONTRIBUTING.md` — repo workflow, test expectations, and change acceptance.
 - `docs/ARCHITECTURE.md` — pipeline and module responsibilities.
-- `BYLAWS.md` — design principles and basic rules.
+- `BYLAWS.md` — three guiding principles of the format.
 - `docs/SPEC.md` — normative format specification.
 - `docs/SYNTAX.md` — practical authoring guide.
 
