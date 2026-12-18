@@ -128,7 +128,10 @@ function verifyInstalledConsumers(tarballPath) {
   run("node", ["consumer.mjs"], consumerRoot);
 
   writeFileSync(join(consumerRoot, "sample.cel"), "@sheet Sample\n| Value |\n| 1 |\n");
-  run(resolve(consumerRoot, "node_modules/.bin/cello"), ["validate", "sample.cel"], consumerRoot);
+  const cli = resolve(consumerRoot, "node_modules/.bin/cello");
+  const manifest = JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8"));
+  assert.equal(run(cli, ["--version"], consumerRoot).trim(), manifest.version);
+  run(cli, ["validate", "sample.cel"], consumerRoot);
 
   writeFileSync(join(consumerRoot, "index.html"), '<!doctype html><html><body><div id="root"></div><script type="module" src="/src.js"></script></body></html>');
   writeFileSync(
@@ -220,8 +223,6 @@ async function verifyVsix(vsixPath) {
   const manifestEntry = archive.file("extension/package.json");
   assert.ok(manifestEntry, "VSIX is missing its extension manifest.");
   const extensionManifest = JSON.parse(await manifestEntry.async("string"));
-  const rootManifest = JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8"));
-  assert.equal(extensionManifest.devDependencies?.["@nachoggodino/cello"], rootManifest.version);
   assert.equal(extensionManifest.engines?.vscode, "^1.125.0");
   assert.ok(extensionManifest.contributes.customEditors.some((editor) => editor.viewType === "cello.workbench" && editor.priority === "option"));
 }
