@@ -1,4 +1,4 @@
-import type { Diagnostic as CelloDiagnostic } from "@nachoggodino/cello";
+import type { Diagnostic as CelloDiagnostic } from "../../../packages/core/src/runtime.js";
 import type { ExtensionContext, TextDocument } from "vscode";
 import * as vscode from "vscode";
 import { createExternalSourceResolver } from "./externalSources.js";

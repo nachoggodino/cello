@@ -1,19 +1,12 @@
 # Cello (.cel) — Specification v1.0
 
-> Markdown, but for spreadsheets. Plain-text tabular data with formulas, designed for humans and AI.
-
-Cello is a plain-text format for tabular data with formulas. It is human-readable, git-friendly, LLM-friendly, and renders to HTML with multiple sheets, named columns, evaluated formulas, and rich formatting. It is not a replacement for Excel — it is to Excel what Markdown is to Word.
-
-The reference implementation is the GPLv3 npm package `@nachoggodino/cello`. Formula evaluation uses HyperFormula under its GPLv3 option.
-
-> Implementation note: this document is the target spec. For exact current behavior status, see `docs/COMPLIANCE.md`.
-
----
+This document defines the syntax and semantics of the Cello 1.0 file format. Sections 2–15 specify the language. Examples illustrate the rules. Section 17 describes the reference implementation. The npm package follows its own release cycle.
 
 ## Table of Contents
 
 1. [Philosophy](#1-philosophy)
-2. [File Structure & Sheets](#2-file-structure--sheets)
+2. [File Structure and Sheets](#2-file-structure-and-sheets)
+   - [Saved table views](#saved-table-views)
 3. [Sheet Input Formats](#3-sheet-input-formats)
 4. [Rows](#4-rows)
 5. [Columns](#5-columns)
@@ -29,29 +22,13 @@ The reference implementation is the GPLv3 npm package `@nachoggodino/cello`. For
 14. [Error Handling](#14-error-handling)
 15. [Reserved Tokens](#15-reserved-tokens)
 16. [Full Example](#16-full-example)
-17. [Implementation Guide](#17-implementation-guide)
-18. [Use Cases](#18-use-cases)
-19. [LLM Integration](#19-llm-integration)
-20. [Out of Scope v1.0](#20-out-of-scope-v10)
-
----
+17. [Reference implementation](#17-reference-implementation)
 
 ## 1. Philosophy
 
-**The core insight:** LLMs are bad at arithmetic but good at knowing which formulas to use. Cello lets a LLM describe calculations without performing them — the format evaluates them correctly every time.
+Cello stores the inputs and expressions for a calculation together as plain text. A workbook can be inspected with a text editor, compared line by line and evaluated by an independent implementation. The Bylaws describe the design principles. This specification resolves questions of syntax and behavior.
 
-**Design principles:**
-
-- **Fail gracefully** — never a total render failure. Unknown syntax degrades to plain text.
-- **Single-pass parseable** — every construct is resolvable line by line with state. No lookahead needed.
-- **LLM-friendly by design** — syntax is minimal, consistent, and easy to generate from a system prompt.
-- **Human-readable** — a `.cel` file opened in any text editor is immediately understandable.
-- **Git-friendly** — plain text, line-oriented diffs, no binary noise.
-- **Format-agnostic data ingestion** — data sheets accept multiple input formats; analysis sheets use Cello syntax.
-
----
-
-## 2. File Structure & Sheets
+## 2. File Structure and Sheets
 
 A `.cel` file contains one or more **sheets**. Each sheet is declared with `@sheet`:
 
@@ -62,7 +39,7 @@ A `.cel` file contains one or more **sheets**. Each sheet is declared with `@she
 - `SheetName` is case-sensitive. Identity comparison normalizes Unicode to NFC; duplicate names and ambiguous aliases are errors.
 - `[format]` is optional — if omitted, the sheet uses native Cello syntax.
 - An optional external source line can be provided immediately after the sheet declaration:
-  - `-> /ruta/al/archivo.ext`
+  - `-> ./exports/sales.csv`
   - The declared sheet format still controls parsing.
 - Everything between two `@sheet` declarations belongs to the first.
 - A file with no `@sheet` is treated as a single anonymous sheet in native Cello format.
@@ -80,6 +57,8 @@ Each cell accepts `@where expression`, `@sort asc`, `@sort desc`, or both. Filte
 
 Use `@whereq "expression"` with a JSON string when the expression contains a literal pipe or rule keyword. For example, `@whereq "Madrid | Bilbao"` stays in a single rule cell. Ordinary `@where` filters continue to treat backslashes as literal characters.
 
+Only one view per sheet may be the default. Activating, changing or clearing an interactive view leaves source rows intact. Editing an `@view` declaration changes the source. Filtering and sorting are unavailable on sheets with vertical merges because either operation can split a merge.
+
 ### Rendering
 
 Sheets render as **horizontal tabs** at the top of the HTML output. The first sheet is active by default. If tabs overflow a single line, they scroll horizontally.
@@ -88,7 +67,7 @@ Sheets render as **horizontal tabs** at the top of the HTML output. The first sh
 
 ## 3. Sheet Input Formats
 
-The `[format]` modifier on `@sheet` defines how the sheet content is parsed. All formats produce the same internal AST — the rest of the pipeline is identical.
+The `[format]` modifier on `@sheet` defines how the sheet content is parsed. Imported sheets treat their values as literal data, even when a value resembles a formula, directive, modifier, merge or alias. Edits to embedded sheets retain their declared format. Referenced files are read-only.
 
 ### 3.1 Native Cello (default)
 
@@ -107,7 +86,7 @@ Any single character can be used as a delimiter:
 
 ```
 @sheet Ventas [,]       ← comma-separated (CSV)
-@sheet Ventas [,noheader]  ← CSV without header row
+@sheet Ventas [csv:noheader]  ← CSV without header row
 @sheet Exports [\t]     ← tab-separated (TSV)
 @sheet EuroData [;]     ← semicolon-separated (Excel European)
 @sheet Custom [|]       ← pipe-separated
@@ -128,24 +107,7 @@ The `noheader` flag is available for all delimited formats:
 @sheet Datos [\t:noheader]
 ```
 
-All delimited formats use a single generic parser with a delimiter parameter. There is no performance difference between them.
-
-### 3.5 External sheet source
-
-You can load a sheet from an external file while keeping the same format declaration:
-
-```
-@sheet Ventas [csv]
--> ./exports/ventas.csv
-```
-
-Rules:
-
-- `-> path` must appear before row content and requires an explicitly declared non-Cello raw-data format.
-- Core parsing performs no filesystem access by default. A host must provide a read capability, base directory, and real-path-contained allowed root.
-- URLs, `.cel` files, unsupported/mismatched extensions, traversal, symlink escapes, nested arrows, and multiple sources are rejected.
-- Reads are bounded by configurable byte, row, column, and cell limits. Failure is an error diagnostic; tolerant parsing continues with the remaining workbook.
-- External sheets are read-only. CLI reads happen per invocation; the VS Code host watches dependencies and refreshes on creation, change, or deletion.
+By default the first row supplies column names. With `:noheader` it is data, addressable by coordinates starting at `A1`.
 
 ### 3.3 Markdown tables
 
@@ -174,7 +136,23 @@ The separator row (`|---|---|`) is ignored. First row is treated as headers. Thi
 - The first object's keys become column headers. Strings, numbers and booleans retain their JSON types. Missing fields and `null` display as empty cells.
 - Foreign-format values are always literal data even when they resemble formulas, directives, modifiers, merges, or aliases.
 - For complex nested JSON, flatten externally first and paste the result.
-- JSONPath selection is planned for v1.1: `[json:$.items]`
+
+### 3.5 External sheet source
+
+You can load a sheet from an external file while keeping the same format declaration:
+
+```
+@sheet Ventas [csv]
+-> ./exports/ventas.csv
+```
+
+Rules:
+
+- `-> path` must immediately follow the sheet declaration and requires an explicitly declared non-Cello raw-data format.
+- Core parsing performs no filesystem access by default. A host must provide a read capability, base directory, and real-path-contained allowed root.
+- URLs, `.cel` files, unsupported/mismatched extensions, traversal, symlink escapes, nested arrows, and multiple sources are rejected.
+- Reads are bounded by configurable byte, row, column, and cell limits. Failure is an error diagnostic; tolerant parsing continues with the remaining workbook.
+- External sheets are read-only. CLI reads happen per invocation; the VS Code host watches dependencies and refreshes on creation, change, or deletion.
 
 ---
 
@@ -182,7 +160,7 @@ The separator row (`|---|---|`) is ignored. First row is treated as headers. Thi
 
 - Every row is a line containing `|` delimiters.
 - Rows are **auto-numbered** starting at 1, top to bottom, per sheet.
-- A **blank line** (no `|`) does not consume a row number and is not rendered.
+- A **blank line** does not consume a row number and is not rendered.
 - Leading and trailing `|` are optional but recommended for readability.
 - Multiple consecutive spaces inside a cell **collapse to one** on render — use spaces freely to align columns in plain text.
 
@@ -238,7 +216,7 @@ Modifier blocks placed **before the first `|`** apply to every cell in that row.
 | Peras    | 0.90 | 30 | =Precio*Cantidad |
 ```
 
-- Row modifiers are parsed and preserved in AST/serialization.
+- Row modifiers apply to all cells on the row.
 - Row-name formula references (for example `Sheet!row_name.Column`) are not supported.
 - Rows are referenceable by number.
 - Only modifier blocks should appear before the first pipe.
@@ -284,7 +262,7 @@ Aliases are project-level and namespace-scoped:
 @height note [height:3]
 ```
 
-They are used as `[tone:notes]`, `[width:description]`, and `[height:note]`; bare alias use is invalid. Precedence is column/row modifier, then sheet default, then renderer/editor default. Height presets are `1`, `2`, `5`, and `auto`.
+They are used as `[tone:notes]`, `[width:description]`, and `[height:note]`; bare alias use is invalid. Precedence is column/row modifier, then sheet default, then renderer/editor default. Height presets are `1`, `2`, `5` and `auto`. A bare height denotes a line count. Explicit pixel heights use `px`. Width presets from `xshort` to `xxlarge` are 3, 6, 12, 36, 60 and 120 `ch` respectively.
 
 ---
 
@@ -310,7 +288,7 @@ Force text type with double quotes:
 
 ## 9. Formulas
 
-Any cell value starting with `=` is a formula. Evaluation is delegated to HyperFormula, with Cello-side translation for supported named column references.
+An unquoted native cell beginning with `=` is a formula. Evaluation is delegated to HyperFormula, with Cello-side translation for supported named column references.
 
 ```
 | =Precio*Cantidad       |
@@ -329,7 +307,7 @@ Both **named references** and **coordinate references** are valid and can be mix
 =SUM(Precio[*])       ← full Precio data column, current sheet
 =SUM(Precio[2:5])     ← rows 2–5 of Precio column
 =Precio[2]            ← row 2 of Precio column
-=AVG(Margen)          ← Margen rows before current formula row
+=AVERAGE(Margen)      ← Margen rows before current formula row
 ```
 
 Same-sheet named column references are context-sensitive:
@@ -364,7 +342,7 @@ values.
 
 ### 9.3 Formula evaluation order
 
-Dependencies are resolved automatically via topological sort (HyperFormula). Circular references are detected and reported as `#CIRCULAR!`.
+Dependencies are resolved automatically via topological sort (HyperFormula). Circular references produce calculation errors.
 
 ---
 
@@ -391,7 +369,7 @@ A cell containing only `^` merges with the cell directly above (extends downward
 
 ### 10.3 Parser resolution
 
-Merge tokens are resolved during the single-pass parse using the previously built AST rows. No lookahead required — `<` looks left in the current row, `^` looks up in the previous row at the same column index.
+Each merge token must occupy its cell alone, without a value or modifiers. No lookahead required — `<` looks left in the current row, `^` looks up in the previous row at the same column index.
 
 ---
 
@@ -412,7 +390,7 @@ Markdown-style inline formatting is supported inside cell content:
 
 ---
 
-## 12. Cell Modifiers `[]`
+## 12. Cell Modifiers
 
 Modifiers control formatting and rendering. They appear after a value with no space:
 
@@ -422,27 +400,23 @@ celda[bold][bg:red]
 
 **Modifier scope and inheritance:**
 
-| Where applied                | Scope                 |
-| ---------------------------- | --------------------- |
-| Column header `@header       | Col[mod]              | `   | All cells in that column |
-| Row name `ref[mod]`          | All cells in that row |
-| Individual cell `value[mod]` | That cell only        |
+| Where applied                          | Scope                    |
+| -------------------------------------- | ------------------------ |
+| Column header `@header \| Col[mod] \|` | All cells in that column |
+| Row prefix `[bold] \| Total \|`        | All cells in that row    |
+| Individual cell `value[mod]`           | That cell only           |
 
 Individual cell modifiers **override** column and row modifiers on conflict. Row modifiers override column modifiers.
 
 ### 12.1 Column defaults
-
-| Modifier   | Meaning |
-| ---------- | ------- |
-| `@defaults | ...     | `   | Fill empty cells in each matching column with a default value or formula |
 
 `default` is a column-only behavior declared in a non-rendered `@defaults` row below the active header. Header, row, and cell-level default modifiers are ignored. Defaults that start with `=` are formulas. Defaults that do not start with `=` are parsed as literal values. Explicit row values and formulas always win over the column default.
 
 ```
 @header   | Status    | Qty | Price | Total[€][2d] |
 @defaults | "Pending" |     |       | =Qty*Price   |
-|         | 2   | 3   |      ← Status becomes Pending; Total renders as €6.00
-| Done    | 4   | 5   | 99   ← explicit values are preserved
+|         | 2   | 3   |     |
+| Done    | 4   | 5   | 99  |
 ```
 
 `@defaults` rows update column metadata only. They do not render and do not consume row numbers.
@@ -461,13 +435,13 @@ These modifiers are parsed, preserved in AST, and applied by the renderer to num
 
 ### 12.3 Color
 
-| Syntax           | Meaning                                |
-| ---------------- | -------------------------------------- |
-| `[#rrggbb]`      | Text color (hex)                       |
-| `[bg:#rrggbb]`   | Background color (hex)                 |
-| `[colorname]`    | Text color (CSS named color)           |
-| `[bg:colorname]` | Background color (CSS named color)     |
-| `[#bg:#fg]`      | Both colors shorthand: background:text |
+| Syntax                  | Meaning                                |
+| ----------------------- | -------------------------------------- |
+| `[#rrggbb]`             | Text color (hex)                       |
+| `[bg:#rrggbb]`          | Background color (hex)                 |
+| `[colorname]`           | Text color (CSS named color)           |
+| `[bg:colorname]`        | Background color (CSS named color)     |
+| `[#bg:#rrggbb:#rrggbb]` | Both colors shorthand: background:text |
 
 Named colors are standard CSS color names (`red`, `blue`, `green`, `orange`, `gold`, etc.).
 
@@ -497,10 +471,9 @@ Tone presets are rendered as CSS classes (`cello-tone-*`) rather than inline col
 ```
 @header | Producto | Precio[€][2d] | Margen[%][1d][bg:#e8f5e9] |
 
-[bold][bg:#f0f0f0] | ## TOTAL | < | =SUM(Precio) | =SUM(Margen) |
-
-| valor crítico[bg:red][#fff] | < | dato |
-| estado[tone:accent] | normal[tone:ok] | atención[tone:warn] |
+| A[tone:accent] | 10 | 0.25 |
+| B[tone:ok] | 20 | 0.40 |
+[bold][bg:#f0f0f0] | ## TOTAL | =SUM(Precio) | |
 ```
 
 ---
@@ -534,162 +507,63 @@ Primary non-strict contract: parsing/evaluation tries to continue and diagnostic
 
 **Strict mode:** `strict: true` propagates parse/evaluate throws; warnings alone do not throw. Ordinary `validate()` fails on every error category and succeeds with warnings. `structuralOnly` explicitly skips formula evaluation; `warningsAsErrors` is available for repository-quality gates.
 
-```javascript
-render(celContent, { strict: true }); // throws when parse/evaluate throw
-render(celContent); // returns HTML, diagnostics on AST/eval path
-```
+Duplicate sheet names or alias identities are ambiguous. The reference renderer rejects such a workbook even in tolerant mode.
 
 ---
 
 ## 15. Reserved Tokens
 
-| Token     | Meaning                              |
-| --------- | ------------------------------------ |
-| `@sheet`  | Sheet declaration                    |
-| `=`       | Formula prefix (start of cell value) |
-| `<`       | Horizontal merge continuation        |
-| `^`       | Vertical merge continuation          |
-| `@header` | Column header row marker             |
-| `//`      | Comment (outside rows only)          |
-| `"..."`   | Force text type                      |
-| `!`       | Cross-sheet reference separator      |
-| `->`      | External sheet source line           |
-| `[n]`     | Single row in column references      |
-| `[n:m]`   | Row range in column references       |
-| `[...]`   | Modifier block                       |
+| Token                                 | Meaning                              |
+| ------------------------------------- | ------------------------------------ |
+| `\|`                                  | Native cell separator                |
+| `@defaults`                           | Column defaults                      |
+| `@tone`, `@width`, `@height`          | Named presentation settings          |
+| `@view`, `@where`, `@whereq`, `@sort` | Saved views and rules                |
+| `!!`                                  | First sheet                          |
+| `[*]`                                 | Full column span                     |
+| `@sheet`                              | Sheet declaration                    |
+| `=`                                   | Formula prefix (start of cell value) |
+| `<`                                   | Horizontal merge continuation        |
+| `^`                                   | Vertical merge continuation          |
+| `@header`                             | Column header row marker             |
+| `//`                                  | Comment (outside rows only)          |
+| `"..."`                               | Force text type                      |
+| `!`                                   | Cross-sheet reference separator      |
+| `->`                                  | External sheet source line           |
+| `[n]`                                 | Single row in column references      |
+| `[n:m]`                               | Row range in column references       |
+| `[...]`                               | Modifier block                       |
 
 ---
 
 ## 16. Full Example
 
-```
-// Q1 Sales Report — generated 2024-01-15
+```cel
+@sheet Data [csv]
+region,units,price
+North,18,140
+South,11,210
 
-@sheet Datos [csv]
-nombre,edad,ciudad,importe
-Ana,25,Madrid,120
-Luis,32,Barcelona,340
-Sara,25,Madrid,89
-Pedro,32,Valencia,210
-Marta,25,Barcelona,95
-
-@sheet Por_Edad
-
-// KPIs grouped by age
-@header | edad[0d] | total[€][2d] | contador[0d] | ticket_medio[€][2d] |
-| 25 | =SUMIF(Datos!edad,25,Datos!importe)  | =COUNTIF(Datos!edad,25) | =total/contador |
-| 32 | =SUMIF(Datos!edad,32,Datos!importe)  | =COUNTIF(Datos!edad,32) | =total/contador |
-
-[bold][bg:#f0f0f0] | ## TOTAL | =SUM(total) | =SUM(contador) | =SUM(total)/SUM(contador) |
-
-@sheet Resumen
-
-@header | Métrica | Valor |
-| Total revenue    | =SUM(Por_Edad!total)      |
-| Total clientes   | =SUM(Por_Edad!contador)   |
-| Ticket medio     | =AVG(Por_Edad!ticket_medio) |
-| Fecha análisis   | 2024-01-15                |
-| Generado por     | "agente-ventas-v2"        |
+@sheet Analysis
+@header | Region | Revenue[€][2d] |
+| North | =Data!units[2]*Data!price[2] |
+| South | =Data!units[3]*Data!price[3] |
+[bold] | Total | =SUM(Revenue) |
 ```
 
----
+Data includes a header at row 1. The calculated amounts are 2,520 and 2,310. The footer sums those two values to 4,830.
 
-## 17. Implementation Guide
+## 17. Reference implementation
 
-### 17.1 Library architecture
+The Rust core parses the workbook, resolves names and translates references. HyperFormula evaluates the resulting calculation graph. The public JavaScript API accepts source text. The implementation and package version can change independently of the format version.
 
-The reference implementation is a TypeScript/JavaScript npm package called `@nachoggodino/cello`. It exposes five core functions:
-
-```typescript
-parse(text: string, options?): AST
-evaluate(ast: AST, options?): Promise<AST>
-formatSource(text: string, options?: { layout?: "compact" | "pretty", range?: { start: number, end: number } }): string
-validate(text: string, options?): Promise<{ valid: boolean, diagnostics: Diagnostic[] }>
-render(input: string | AST, options?: { strict?, title?, baseDir?, evaluate?, format?: "document" | "fragment" }): Promise<string>
-```
-
-The package also exports editor-oriented helpers from `@nachoggodino/cello/editor-core`
-and session-backed source, HTML preview, visual editor, and optional workbench React
-components from `@nachoggodino/cello/editor-react`.
-The source component provides Cello-aware code editing while delegating undo/redo and
-all source changes to the shared editor session. In the visual editor, the
-selected-cell source bar applies a whole edit on Enter or blur while a table
-view is active. Escape discards that draft.
-
-### 17.2 Parser design
-
-The parser processes the file in a **single pass**, line by line. It maintains these state variables:
-
-```javascript
-let currentSheet = null;
-let currentHeaders = [];
-let previousRowByColumn = new Map();
-let jsonBufferBySheet = new Map();
-let consumedDelimitedHeaderBySheet = new Set();
-```
-
-For each line, the parser checks in order:
-
-1. Is it a comment (`//`)? → skip
-2. Is it a `@sheet` declaration? → open new sheet, reset state
-3. Is it a header row (`@header | ... |`)? → update `currentHeaders`
-4. Is it a defaults row (`@defaults | ... |`)? → update active column defaults
-5. Is it a data row (`|`)? → parse as Cello row
-6. Is it a blank line? → ignore (does not consume row number)
-7. Otherwise → handle by active sheet format rules (native/delimited/markdown/json)
-
-Merge tokens are resolved immediately during row parsing:
-
-- `<` → extend the previous cell's `colspan` in the current row
-- `^` → extend the cell above's `rowspan` in `lastRow` at the same column index
-
-### 17.3 Formula evaluation
-
-HyperFormula is used as the formula engine when the workbook contains formulas. Formula-free workbooks skip engine loading. The package is licensed as GPLv3 and configures HyperFormula with `licenseKey: "gpl-v3"`. The integration flow:
-
-```
-AST (with formula strings)
-    ↓
-Translate named refs to coordinates
-  "=SUM(Precio)" → "=SUM(B2:B9)"   // same-sheet footer total excludes current row
-  "=SUM(Precio[*])" → "=SUM(B2:B10)"
-  "=Ventas!Total" → sheet cross-reference
-    ↓
-Feed all sheets to HyperFormula
-    ↓
-HyperFormula resolves dependency graph (topological sort)
-    ↓
-Retrieve computed values cell by cell
-    ↓
-AST with computed values alongside original formulas
-```
-
-The name-to-coordinate translation is the only custom logic needed. HyperFormula handles dependency resolution, error propagation, and all function implementations.
-
-### 17.4 Renderer
-
-The renderer evaluates by default, unless `evaluate: false` is passed. It walks the selected AST and produces HTML in one of two shapes:
-
-```
-<style> /* inline CSS */ </style>
-<div class="cello-workbook">
-  <div class="cello-tabs">
-    <button class="tab active">Datos</button>
-    <button class="tab">Por_Edad</button>
-    <button class="tab">Resumen</button>
-  </div>
-  <div class="cello-sheet active"> ... </div>
-  <div class="cello-sheet hidden"> ... </div>
-  <div class="cello-sheet hidden"> ... </div>
-</div>
-<script> /* inline tab switching JS */ </script>
-```
+### HTML rendering
 
 `format: "document"` is the default and returns a self-contained HTML document (`<!doctype html>`) with `html`, `head`, and `body` wrappers. It includes a restrictive Content Security Policy and a per-render nonce for its optional interaction script. `format: "fragment"` returns inline CSS, the workbook container, and nonce-bearing inline JS for embedding into an appropriately configured parent. All workbook/imported values are context-escaped; raw HTML and unsafe URL execution are unsupported. No external dependencies are required in either format.
 
 Rendered tables include spreadsheet coordinate chrome: a synthetic top row displays column letters (`A`, `B`, `C`...), and a synthetic first column displays semantic row numbers. This chrome is presentation-only; it is not part of the AST or `.cel` source text. Header rows use the same row numbering as formulas, so a header at the top of a sheet is row `1` and the first value row below it is row `2`.
 
-### 17.5 Source-preserving changes
+### Source-preserving changes
 
 The AST is a semantic projection and is not a lossless source representation. The public
 API therefore does not provide an AST-to-`.cel` serializer. Source-authoritative tools
@@ -704,105 +578,3 @@ This preserves comments, unknown or malformed fragments, line endings, spacing o
 the authorized formatting scope, and explicit/omitted/default-derived cell provenance.
 Internal syntax emitters may create individual cells, rows, declarations, or entirely
 new sheets when a document command has no existing source span to patch.
-
-### 17.6 Ecosystem components
-
-| Component                          | Description                                                                            | Priority |
-| ---------------------------------- | -------------------------------------------------------------------------------------- | -------- |
-| `@nachoggodino/cello` (npm)        | GPLv3 core library: parse, evaluate, formatSource, validate, render                    | v1       |
-| `cello` CLI                        | CLI tool: `cello render file.cel > out.html`; `cello serve file.cel` for live previews | v1       |
-| `cello-playground`                 | Web playground: split-view editor + live preview                                       | v1       |
-| `@nachoggodino/cello/editor-core`  | Source-preserving document/session commands and persisted-command schema               | v1       |
-| `@nachoggodino/cello/editor-react` | React source, preview, visual editor, optional workbench, and stylesheet               | v1       |
-| `cello-python`                     | Python port of parser + renderer                                                       | v2       |
-| `cello-vscode`                     | VSCode extension with live preview                                                     | v2       |
-
-### 17.7 Format converters
-
-Converters transform external formats into `.cel` text. They are separate utilities, not part of the core library.
-
-| Converter                  | Input           | Output                    | Notes            |
-| -------------------------- | --------------- | ------------------------- | ---------------- |
-| `fromCSV(csv, sheetName?)` | CSV string      | `@sheet [csv]` block      | Trivial          |
-| `fromXLSX(buffer)`         | Excel binary    | Multi-sheet `.cel`        | Via SheetJS      |
-| `fromMarkdown(md)`         | Markdown tables | `@sheet [markdown]` block |                  |
-| `fromJSON(json, path?)`    | JSON array      | `@sheet [json]` block     | Flat arrays only |
-| `toCSV(cel, sheet)`        | `.cel` text     | CSV string                | Per-sheet export |
-| `toXLSX(cel)`              | `.cel` text     | Excel binary              | Via SheetJS      |
-
----
-
-## 18. Use Cases
-
-### 18.1 Primary pattern: Data sheet + KPI sheets
-
-The dominant pattern for LLM-generated analysis:
-
-```
-@sheet RawData [csv]      ← data, any size, LLM never touches this
-...
-
-@sheet KPIs               ← LLM generates this from schema only
-...formulas referencing RawData...
-
-@sheet Summary            ← LLM generates executive summary sheet
-...
-```
-
-The LLM reads only the first N rows to understand the schema, then generates the analysis sheets with formulas. A tool handles the full data conversion.
-
-### 18.2 Use case examples
-
-**Sales analysis**
-
-```
-"Here's our monthly sales CSV. Group by region, show total and average ticket."
-→ LLM generates KPI sheet with SUMIF/COUNTIF/AVGIF per region
-→ Cello evaluates correctly
-→ Human reads clean tabular render
-```
-
-**Budget vs actuals**
-
-```
-"Here are my actual expenses and my budget plan."
-→ Sheet 1: actuals [csv], Sheet 2: budget [csv]
-→ LLM generates Sheet 3 with variance formulas and color coding
-→ Over-budget cells highlighted in red automatically
-```
-
-**Financial due diligence**
-
-```
-"Here are 3 years of P&L data."
-→ One sheet per year [csv]
-→ LLM generates ratios sheet: CAGR, margins, YoY growth
-→ All calculated by Cello, not inferred by LLM
-```
-
-**Data reconciliation**
-
-```
-"These two CSVs should match. Find discrepancies."
-→ Sheet 1 and Sheet 2 with source data
-→ LLM generates Sheet 3 with VLOOKUP cross-sheet comparisons
-→ Mismatches surface automatically
-```
-
-**Projection modeling**
-
-```
-"If I grow 10% monthly from €1000, show me 12 months."
-→ LLM generates single sheet with growth formula per row
-→ No arithmetic by the LLM — just the formula pattern
-```
-
-**LLM reading back evaluated results**
-
-```
-// Two-step agentic flow:
-Step 1: LLM generates .cel with formulas
-Step 2: cello_evaluate() resolves all formulas to values
-Step 3: cello_to_markdown_table() converts result sheet to plain text
-Step 4: LLM reads plain numbers and generates written ana
-```

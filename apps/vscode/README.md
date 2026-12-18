@@ -49,10 +49,11 @@ GPL-3.0-only. The packaged extension includes the complete license and notice.
 
 ## Requirements
 
-No separate Cello CLI installation is required. The extension bundles the published `@nachoggodino/cello` renderer for local previews.
+The extension bundles the renderer and WebAssembly module built from the same checkout. No separate CLI or Rust installation is required.
 
 ## Learn More
 
 - [Cello on GitHub](https://github.com/nachoggodino/cello)
+- [Syntax guide](https://github.com/nachoggodino/cello/blob/main/docs/SYNTAX.md)
 - [Cello BYLAWS](https://github.com/nachoggodino/cello/blob/main/BYLAWS.md)
 - [Cello Playground](https://playcello.app)

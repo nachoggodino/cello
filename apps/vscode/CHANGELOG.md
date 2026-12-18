@@ -2,11 +2,14 @@
 
 ## Unreleased
 
+- Added the optional Cello Workbench with Source, Split, Preview and Visual views over the same VS Code document.
+- Added Collapse Document alongside Format Document, plus formula diagnostics and refresh of external inputs.
+- Bundled the Rust engine and local renderer directly from the repository. The build no longer depends on a previously published npm version.
+
 - Moved the extension source into `apps/vscode`.
 - Updated the extension build to copy the reusable grammar and language configuration from `packages/language-support`.
 - Added syntax coverage for Cello alias directives and layout modifiers.
-- Joined the root npm workspace and shared lockfile, using the workspace Cello package
-  during development.
+- Joined the root npm workspace and shared lockfile.
 - Updated the VS Code engine, packaging, build, test, coverage, and TypeScript toolchain
   and removed the stale isolated dependency tree.
 - Added live warning/error diagnostics for open Cello documents.

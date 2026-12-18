@@ -7,7 +7,7 @@ import { ToolbarIcon, CopyButton, useClipboardStatus } from "../../../packages/e
 import "@cello/editor-react/styles.css";
 import logoUrl from "./assets/cello-logo.svg?url";
 import { examples, getExample } from "./examples";
-import { bylawsUrl, githubUrl } from "./playgroundConfig";
+import { bylawsUrl, githubUrl, syntaxUrl } from "./playgroundConfig";
 import { loadStoredState, saveStoredState } from "./playgroundState";
 import type { StoredState } from "./playgroundState";
 import { syntaxExamples } from "./syntaxReference";
@@ -179,7 +179,7 @@ export function App({ session, initialState }: { session: EditorSession; initial
       </main>
 
       <footer className="siteFooter">
-        <span>BYLAWS-first syntax for durable plain text spreadsheets.</span>
+        <span>Plain-text spreadsheets with formulas.</span>
         <span>Render live, copy HTML, keep the source reviewable.</span>
         <a href={bylawsUrl} target="_blank" rel="noreferrer">
           Read the BYLAWS
@@ -308,13 +308,13 @@ function SyntaxPanel({ onClose, onCopy, copiedTarget }: { onClose: () => void; o
     <div className="syntaxContent">
       <div className="syntaxHeader">
         <div>
-          <span>BYLAWS reference</span>
+          <span>Cello reference</span>
           <h2>Syntax sheet</h2>
-          <p>Small patterns for authoring readable `.cel` files. The full rules live in the BYLAWS.</p>
+          <p>Copy a pattern below or follow the guide to build a workbook.</p>
         </div>
         <div className="syntaxHeaderActions">
-          <a className="glassButton iconTextButton bylawsButton" href={bylawsUrl} target="_blank" rel="noreferrer" aria-label="Open BYLAWS.md" title="Open BYLAWS.md">
-            <span>BYLAWS</span>
+          <a className="glassButton iconTextButton bylawsButton" href={syntaxUrl} target="_blank" rel="noreferrer" aria-label="Open syntax guide" title="Open syntax guide">
+            <span>Guide</span>
             <ToolbarIcon name="external" />
           </a>
           <button type="button" className="glassButton iconButton" aria-label="Close syntax" title="Close syntax" onClick={onClose}>

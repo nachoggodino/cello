@@ -54,7 +54,7 @@
   "main": "./dist/extension.js",
   "scripts": {
     "typecheck": "tsc -p . --noEmit",
-    "compile": "npm run rust:wasm --prefix ../.. -- --output apps/vscode/dist/cello-core.wasm && npm run typecheck && node -e \"const fs=require('node:fs');fs.mkdirSync('dist/syntaxes',{recursive:true});fs.copyFileSync('../../packages/language-support/syntaxes/cel.tmLanguage.json','dist/syntaxes/cel.tmLanguage.json');fs.copyFileSync('../../packages/language-support/syntaxes/cel.language-configuration.json','dist/syntaxes/cel.language-configuration.json')\" && esbuild src/extension.ts --bundle --platform=node --format=esm --target=node20 --minify --external:vscode --alias:@nachoggodino/cello=../../packages/core/src/runtime.ts --outfile=dist/extension.js && npm run compile:workbench",
+    "compile": "npm run rust:wasm --prefix ../.. -- --output apps/vscode/dist/cello-core.wasm && npm run typecheck && node -e \"const fs=require('node:fs');fs.mkdirSync('dist/syntaxes',{recursive:true});fs.copyFileSync('../../packages/language-support/syntaxes/cel.tmLanguage.json','dist/syntaxes/cel.tmLanguage.json');fs.copyFileSync('../../packages/language-support/syntaxes/cel.language-configuration.json','dist/syntaxes/cel.language-configuration.json')\" && esbuild src/extension.ts --bundle --platform=node --format=esm --target=node20 --minify --external:vscode --outfile=dist/extension.js && npm run compile:workbench",
     "watch": "tsc -w -p . --noEmit",
     "test": "vitest run",
     "vscode:prepublish": "npm run compile",
@@ -245,7 +245,6 @@
     ]
   },
   "devDependencies": {
-    "@nachoggodino/cello": "0.2.0",
     "@types/node": "^24",
     "@types/vscode": "^1.125.0",
     "@vitest/coverage-v8": "^4.1.12",

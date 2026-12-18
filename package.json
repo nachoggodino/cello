@@ -43,6 +43,7 @@
     "docs/README.md",
     "docs/PUBLIC_API.md",
     "docs/SPEC.md",
+    "docs/SYNTAX.md",
     "docs/SYNTAX_HIGHLIGHTING.md",
     "packages/language-support",
     "packages/write-cel-code-skill",

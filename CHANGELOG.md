@@ -6,46 +6,32 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
-- Kept decimal and exponent edits to JSON numbers numeric in formulas.
-- Applied source bar edits once per edit in active table views so filtering
-  cannot redirect keystrokes to another row.
-- Updated Fit and Wrap commands to toggle effective layout settings. See
-  [command replay compatibility](docs/PUBLIC_API.md) for schema-v1 logs.
+### Breaking changes
 
-- Fixed filtered table copies with fitted columns, chained and rectangular merges,
-  empty cell display, and HTML rendering for large sheets.
-- Preserved literal imports and quoted text during evaluation. Bare aggregate
-  arguments now use only preceding data rows, including on the first row.
-- Protected active table views in editor sessions. Visual edits preserve untouched
-  JSON fields and types, and report unsupported multiline CSV and TSV fields.
-- Reduced repeated work when editing large tables and surfaced current formula
-  errors in the Playground and VS Code.
+- Raised the minimum Node.js version from 22 to 24.
+- Replaced standalone core functions with `createCelloRuntime(bytes)`. The package exports the compiled module at `@nachoggodino/cello/cello-core.wasm`. See the [public API](docs/PUBLIC_API.md).
+- Removed whole-workbook serializers and `cello serialize`. Use `formatSource` for layout changes and editor commands for source-preserving edits.
+- Narrowed the public editor exports to runtime, session, command and view APIs. The React views now share an editor session.
 
-- Added saved and transient table filters and sorting, with named views in native
-  Cello source and independent filter state in the visual editor and preview.
-  Applying a view never rewrites table data.
+### Added
 
-- Added a source-authoritative editor session shared by React source, HTML preview, and
-  visual views, with source-preserving commands, scoped Compact/Pretty formatting,
-  independent mode histories, and revision-safe derived output.
-- Removed the public core and editor whole-workbook serializers and the `cello serialize`
-  command. Source changes now use `formatSource` or verified editor document commands.
-- Modernized the repository, runtime, React, browser-test, and VS Code extension
-  dependencies; moved the extension into the root workspace and removed all known npm
-  audit findings.
-- Adopted the TypeScript 7 native compiler while retaining the TypeScript 6 compatibility
-  API required by `typescript-eslint`. Remove the compatibility alias once
-  `typescript-eslint` supports TypeScript 7's programmatic API, as documented in
-  `docs/RELEASE.md`.
-- Added deterministic command-preservation invariants, real-browser Chromium and
-  three-engine release suites, a real VS Code extension-host suite, and clean npm,
-  browser-consumer, CLI, CSP, and VSIX distribution verification.
-- Reduced the public ESM surface to documented core, Node adapter, editor document/session, persisted-command, and React view contracts; added stable structured diagnostic codes and schema-version tests.
-- Added live parser diagnostics to the VS Code extension, including secure
-  workspace-rooted external-source resolution.
-- Added enforced runtime and artifact-size budgets, synchronized canonical authoring
-  references, complete GPL license texts, third-party notices, and release artifact
-  checks for documentation, licensing, deployment headers, and source-map hygiene.
+- Saved `@view` filters and stable sorting, independent transient views and interactive HTML controls. Activating a view preserves the underlying rows.
+- A shared Workbench with source, split, preview and visual editing in the Playground and VS Code. Added scoped formatting, independent undo histories and live diagnostics.
+- Structured diagnostic codes, an explicit Node adapter for external inputs and versioned editor commands.
+- A [syntax guide](docs/SYNTAX.md) with worked examples and a shorter set of [Bylaws](BYLAWS.md).
+
+### Changed
+
+- Moved parsing, source mapping, reference translation, editing, history, views and table rendering into Rust. Browser and Node hosts use WebAssembly. HyperFormula remains the formula evaluator.
+- Fit and Wrap now toggle effective settings, including inherited defaults. See [command replay](docs/PUBLIC_API.md#command-replay).
+- Updated the TypeScript toolchain and consolidated the VS Code workspace lockfile. The extension builds against local sources before npm publication.
+- Added browser, extension-host and isolated package checks, command preservation tests, dependency audits, license verification and performance budgets.
+
+### Fixed
+
+- Preserved quoted text, literal imports and numeric JSON edits including exponent notation. Bare aggregate arguments now include only preceding data rows.
+- Protected edits from row changes during filtering. Preserved untouched JSON fields and reported unsupported multiline delimited fields.
+- Corrected filtered copies, fitted columns, merged ranges and empty cells. Reduced repeated work for large tables and improved HTML rendering.
 
 ## 0.2.0 - 2026-07-28
 

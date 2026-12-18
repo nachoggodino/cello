@@ -7,7 +7,7 @@ description: Author high-quality Cello plain-text spreadsheet files. Use when cr
 
 ## Rule Sources
 
-When this skill is installed standalone, use the bundled compact rule reference first: [references/cello-authoring-reference.md](references/cello-authoring-reference.md). For canonical details or edge cases, load the bundled bylaws: [references/BYLAWS.md](references/BYLAWS.md). For formula choice and syntax, use the curated HyperFormula reference: [references/hyperformula-functions.md](references/hyperformula-functions.md).
+When this skill is installed standalone, use the bundled compact rule reference first: [references/cello-authoring-reference.md](references/cello-authoring-reference.md). For canonical details or edge cases, load the bundled specification: [references/SPEC.md](references/SPEC.md). For formula choice and syntax, use the curated HyperFormula reference: [references/hyperformula-functions.md](references/hyperformula-functions.md).
 
 ## Authoring Workflow
 
@@ -22,7 +22,7 @@ When this skill is installed standalone, use the bundled compact rule reference 
 9. Use `@view` for reusable column filters or a single stable sort without changing source data.
 10. Add formatting with modifiers, keeping source values and formulas readable.
 11. Use comments only outside rows to document data provenance or assumptions.
-12. Validate the final output mentally against the bylaws, then run the project CLI if available.
+12. Validate the final output mentally against the specification, then run the project CLI if available.
 
 ## Quality Rules
 

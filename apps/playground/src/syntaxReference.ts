@@ -18,18 +18,22 @@ export const syntaxExamples: SyntaxExample[] = [
   },
   {
     title: "External Data",
-    code: "@sheet RawData [csv]\n-> ./sales.csv\n\n@sheet Notes [markdown]\n# Imported markdown is rendered as cells"
+    code: "@sheet RawData [csv]\n-> ./sales.csv\n\n@sheet Notes [markdown]\n| Item | Qty |\n| --- | --- |\n| Bow | 2 |"
   },
   {
     title: "Defaults",
     code: "@header | Item | Qty | Price | Total |\n@defaults | | | | =Qty*Price |\n| Bow | 2 | 80 |\n| Strings | 4 | 22 |"
   },
   {
+    title: "Saved views",
+    code: "@header | Item | Qty |\n@view In stock | | @where >0 @sort desc |\n| Bow | 2 |"
+  },
+  {
     title: "Modifiers",
-    code: "[bold] [italic] [bg:#fef3c7] [#7c2d12]\n[€] [$] [2d] [%]"
+    code: "@header | Item | Price[€][2d] |\n[bold] | Bow[bg:#fef3c7] | 80 |"
   },
   {
     title: "Merges And Comments",
-    code: "// comments are ignored\n| ## Title | < | < |\n| ^ | stacked | cells |"
+    code: "// comments are ignored\n| ## Title | < | < |\n| Group | A | B |\n| ^ | C | D |"
   }
 ];

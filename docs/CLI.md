@@ -1,6 +1,14 @@
 # CLI Reference
 
-The package exposes a `cello` CLI binary from `dist/cli/src/cli.js`.
+Install with `npm install @nachoggodino/cello` on Node.js 24 or later. Run the local executable with `npx cello` or use `cello` inside an npm script. The compiled engine ships with the package.
+
+```sh
+npx cello validate trials.cel
+npx cello evaluate trials.cel
+npx cello render trials.cel -o trials.html
+```
+
+Use the [sample workbook](../README.md#a-reproducible-example) to try these commands. Relative imports resolve from the workbook directory. External sheets are read-only.
 
 ## Commands
 
@@ -22,7 +30,7 @@ The package exposes a `cello` CLI binary from `dist/cli/src/cli.js`.
 - `cello validate <file.cel>`
   - Parses and evaluates workbook diagnostics.
   - Prints `{ "valid": boolean, "diagnostics": [...] }` as JSON using the stable contract in [PUBLIC_API.md](./PUBLIC_API.md).
-  - Exits `0` when there are no diagnostics, otherwise exits `1`.
+  - Exits `0` when `valid` is true, including when there are only warnings. Errors cause exit `1`.
 
 - `cello render <file.cel> [-o out.html] [--no-eval] [--format document|fragment]`
   - Renders workbook to self-contained HTML.
@@ -42,12 +50,12 @@ The package exposes a `cello` CLI binary from `dist/cli/src/cli.js`.
 - `cello help [command]`
   - Prints basic CLI help, or command-specific help for `parse`, `evaluate`, `format`, `validate`, `render`, or `serve`.
 
-Strict parsing throws on error diagnostics; tolerant parsing returns them. `warningsAsErrors` changes validation success without changing warning severity.
+Use `validate` for a pass/fail check. `parse` and `evaluate` can print a workbook containing diagnostics and exit successfully. The [runtime options](PUBLIC_API.md#diagnostics) `strict` and `warningsAsErrors` are library options.
 
 ## Exit codes
 
 - `0`: success
-- `1`: invalid arguments, validation diagnostics, or runtime failure
+- `1`: invalid arguments, failed validation, formatting drift under `--check` or runtime failure
 
 ## Build/run notes
 

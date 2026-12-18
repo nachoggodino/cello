@@ -1,5 +1,6 @@
-export const bylawsUrl = "https://github.com/nachoggodino/cello/blob/main/BYLAWS.md";
 export const githubUrl = "https://github.com/nachoggodino/cello";
+export const bylawsUrl = `${githubUrl}/blob/main/BYLAWS.md`;
+export const syntaxUrl = `${githubUrl}/blob/main/docs/SYNTAX.md`;
 
 export const splitPane = {
   min: 32,

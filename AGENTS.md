@@ -1,7 +1,7 @@
 # AGENTS
 
 ## Purpose
-This repository implements `cello`, a Rust semantic engine with a TypeScript API and CLI for parsing, evaluating, rendering, and serializing a plain-text spreadsheet format (`.cel`).
+This repository implements `cello`, a Rust semantic engine with a TypeScript API and CLI for parsing, evaluating, rendering, and editing a plain-text spreadsheet format (`.cel`).
 
 ## Quick orientation
 - `packages/core-rust/src/` is the only semantic engine: parsing, formatting, document commands, history, views and rendering.
@@ -14,7 +14,7 @@ This repository implements `cello`, a Rust semantic engine with a TypeScript API
 - `apps/vscode/src/` contains the VS Code extension.
 
 ## Build & validation
-Use the project scripts defined in `package.json`:
+Use Node.js 24 or newer, npm and Rust stable. Run from the repository root.
 - `rustup target add wasm32-unknown-unknown`
 - `npm ci`
 - `cargo test --locked --manifest-path packages/core-rust/Cargo.toml`
@@ -26,15 +26,16 @@ Use the project scripts defined in `package.json`:
 ## Development conventions
 - Keep implementation changes in the relevant `packages/*/src` or `apps/*/src` boundary.
 - Add tests in `tests/` alongside the relevant module.
-- Prefer small, additive changes and preserve `BYLAWS.md` as the syntax source of truth.
+- Prefer small, additive changes and use `docs/SPEC.md` as the source of truth for syntax and behavior.
 - When behavior changes, update relevant docs in `docs/`, especially `docs/SPEC.md` when public syntax or behavior changes.
 
 ## Important repo docs
 - `README.md` — overall project purpose and quickstart.
 - `CONTRIBUTING.md` — repo workflow, test expectations, and change acceptance.
 - `docs/ARCHITECTURE.md` — pipeline and module responsibilities.
-- `BYLAWS.md` — canonical syntax/behavior rules.
-- `docs/SPEC.md` — public specification alignment.
+- `BYLAWS.md` — three guiding principles of the format.
+- `docs/SPEC.md` — normative format specification.
+- `docs/SYNTAX.md` — practical authoring guide.
 
 ## What agents should avoid
 - Do not edit generated artifacts in `dist/` directly.
