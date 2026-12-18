@@ -50,6 +50,8 @@ function verifyNpmContents({ files, tarballPath }) {
     "dist/editor-react/src/index.js",
     "dist/editor-react/src/styles.css",
     "docs/SPEC.md",
+    "docs/SYNTAX.md",
+    "packages/write-cel-code-skill/references/SPEC.md",
     "docs/examples/basic.cel",
     "packages/language-support/syntaxes/cel.tmLanguage.json",
     "packages/write-cel-code-skill/SKILL.md",
@@ -127,11 +129,19 @@ function verifyInstalledConsumers(tarballPath) {
   );
   run("node", ["consumer.mjs"], consumerRoot);
 
-  writeFileSync(join(consumerRoot, "sample.cel"), "@sheet Sample\n| Value |\n| 1 |\n");
+  const readme = readFileSync(join(consumerRoot, "node_modules/@nachoggodino/cello/README.md"), "utf8");
+  const example = readme.match(/^```cel\r?\n([\s\S]*?)^```/m);
+  assert.ok(example, "README must include a runnable Cello example.");
+  writeFileSync(join(consumerRoot, "sample.cel"), example[1]);
   const cli = resolve(consumerRoot, "node_modules/.bin/cello");
   const manifest = JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8"));
   assert.equal(run(cli, ["--version"], consumerRoot).trim(), manifest.version);
   run(cli, ["validate", "sample.cel"], consumerRoot);
+  const trials = JSON.parse(run(cli, ["evaluate", "sample.cel"], consumerRoot));
+  assert.deepEqual(
+    trials.sheets[0].rows.slice(1).map((row) => row.cells[3].computed),
+    [3, 2.5, 2.7]
+  );
 
   writeFileSync(join(consumerRoot, "index.html"), '<!doctype html><html><body><div id="root"></div><script type="module" src="/src.js"></script></body></html>');
   writeFileSync(

@@ -1,13 +1,27 @@
-# Documentation
+# Cello documentation
 
-Cello documentation has a deliberate hierarchy:
+[Open the Playground](https://playcello.app) · [Run the first example](../README.md#a-reproducible-example) · [Browse a larger workbook](examples/feature_showcase.cel)
 
-1. [`BYLAWS.md`](../BYLAWS.md) is the canonical rulebook for the `.cel` format.
-2. [`SPEC.md`](./SPEC.md) is the readable public specification and implementation guide. It must remain aligned with the bylaws.
-3. [`COMPLIANCE.md`](./COMPLIANCE.md) records implementation and test evidence for each bylaw area.
-4. [`ARCHITECTURE.md`](./ARCHITECTURE.md) describes package boundaries and data flow; [`PUBLIC_API.md`](./PUBLIC_API.md) defines supported package exports.
-5. Focused guides cover the [CLI](./CLI.md), [editor packages](./EDITOR_PACKAGES.md), [error model](./ERROR_MODEL.md), [performance budgets](./PERFORMANCE.md), and [syntax highlighting](./SYNTAX_HIGHLIGHTING.md).
+## The format
 
-Contributor-only release procedure lives in [`RELEASE.md`](./RELEASE.md) and is intentionally excluded from published artifacts. Historical implementation plans are removed after their durable decisions reach the documents above and automated tests.
+| Question                                           | Document                                                                              |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| What should remain true as Cello evolves?          | [Bylaws](../BYLAWS.md) — three principles and five basic rules                        |
+| How do I write a workbook?                         | [Syntax guide](SYNTAX.md) — a worked example with formulas, views, layout and imports |
+| How should an implementation interpret a file?     | [Specification](SPEC.md) — the normative rules for `.cel`                             |
+| Which rules have implementation and test coverage? | [Compliance](COMPLIANCE.md) — code and test references                                |
 
-The installed `write-cel-code` skill contains a byte-for-byte copy of the canonical bylaws plus a curated authoring reference. `npm run docs:check` detects drift; after intentionally changing the bylaws and reviewing the curated reference, run `npm run docs:sync`.
+## Using Cello
+
+- [Command line](CLI.md) — validate, evaluate, format, render and serve files.
+- [Public API](PUBLIC_API.md) — load WebAssembly, call the runtime and grant access to external files.
+- [Diagnostics](ERROR_MODEL.md) — interpret warnings, errors and strict mode.
+- [Editor integrations](EDITOR_PACKAGES.md) — share an editing session between React views.
+- [Syntax highlighting](SYNTAX_HIGHLIGHTING.md) — reuse the TextMate grammar and language configuration.
+- [VS Code](https://github.com/nachoggodino/cello/tree/main/apps/vscode) — edit files, open previews and use the Workbench.
+
+## Maintaining the implementation
+
+[Architecture](ARCHITECTURE.md) · [Contributing](https://github.com/nachoggodino/cello/blob/main/CONTRIBUTING.md) · [Performance](https://github.com/nachoggodino/cello/blob/main/docs/PERFORMANCE.md) · [Release procedure](https://github.com/nachoggodino/cello/blob/main/docs/RELEASE.md)
+
+The standalone authoring package carries a copy of the specification and a shorter reference. After changing the specification, review the authoring reference, run `npm run docs:sync` and verify with `npm run docs:check`.

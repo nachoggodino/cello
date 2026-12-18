@@ -2,11 +2,13 @@
 
 ## Ground rules
 
-- `BYLAWS.md` is the source of truth for syntax/behavior.
-- `docs/SPEC.md` must stay aligned with BYLAWS and implementation status.
+- [BYLAWS.md](BYLAWS.md) describes the design principles.
+- [SPEC.md](docs/SPEC.md) defines syntax and behavior. [SYNTAX.md](docs/SYNTAX.md) teaches the format through worked examples.
 - Prefer additive, test-backed changes.
 
 ## Setup
+
+Use Node.js 24 or later and npm from the repository root. The VS Code workspace builds directly from these sources and shares the root lockfile.
 
 1. Install Rust stable and run `rustup target add wasm32-unknown-unknown`.
 2. `npm ci`
@@ -29,18 +31,14 @@
    - `docs/SPEC.md` (if public behavior changes)
    - `docs/COMPLIANCE.md`
    - Any relevant `docs/*.md`
-   - Run `npm run docs:sync` after changing `BYLAWS.md`, then review both packaged skill references.
+   - Review the authoring reference after editing `docs/SPEC.md`. Run `npm run docs:sync` and `npm run docs:check`.
    - `npm run rust:wasm` builds both the core and the standalone projection from the same Rust engine.
-4. Update release metadata when published behavior changes:
-   - `CHANGELOG.md`
-   - `package.json`
-   - `package-lock.json`
-   - `packages/core/src/version.ts`
+4. Record public changes under `Unreleased` in `CHANGELOG.md`. Reserve version bumps for a [release branch](docs/RELEASE.md).
 
 ## Acceptance checklist
 
 - Tests pass locally.
 - New behavior is covered by tests.
-- BYLAWS compliance checked for affected rules.
-- Changelog and package version are updated when release-facing behavior changes.
+- Specification compliance checked for affected rules.
+- The changelog covers public changes.
 - No unrelated refactors mixed in.

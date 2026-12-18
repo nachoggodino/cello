@@ -9,7 +9,7 @@ description: Author high-quality Cello plain-text spreadsheet files. Use when cr
 
 When this skill is installed standalone, use the bundled compact rule reference as the practical source of truth: [references/cello-authoring-reference.md](references/cello-authoring-reference.md). For formula choice and syntax, use the curated HyperFormula reference: [references/hyperformula-functions.md](references/hyperformula-functions.md).
 
-When working inside the Cello repository, prefer `BYLAWS.md` as the normative syntax guide. Use `docs/SPEC.md` only for additional public-spec context, and preserve implementation caveats documented in `docs/COMPLIANCE.md` and `docs/FORMULA_SUPPORT.md`. For larger changes inside the repository, inspect the current examples in `examples/` and fixtures in `tests/e2e/fixtures/`.
+When working inside the Cello repository, use `docs/SPEC.md` for normative rules, `docs/SYNTAX.md` for worked examples and `docs/COMPLIANCE.md` for implementation coverage. For larger changes inside the repository, inspect the current examples in `docs/examples/` and fixtures in `tests/e2e/fixtures/`.
 
 ## Authoring Workflow
 
@@ -23,7 +23,7 @@ When working inside the Cello repository, prefer `BYLAWS.md` as the normative sy
 8. Use `@defaults` for repeated column formulas or literal fallback values that should fill empty cells.
 9. Add formatting with modifiers, keeping source values and formulas readable.
 10. Use comments only outside rows to document data provenance or assumptions.
-11. Validate the final output mentally against the bylaws, then run the project CLI if available.
+11. Validate the final output mentally against the specification, then run the project CLI if available.
 
 ## Quality Rules
 

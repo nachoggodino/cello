@@ -1,8 +1,8 @@
-<!-- cello-bylaws-sha256: 138ba87782d181b0f520fb0d5edf32ad402f86e048061e5739252ed24286812b -->
+<!-- cello-spec-sha256: e09504df2dae007202a47dd42ce6a686169c84d0d78aa326c70c159ed493cf61 -->
 
 # Cello Authoring Reference
 
-This is the compact installed reference for day-to-day `.cel` authoring. For canonical syntax details and edge cases, read [BYLAWS.md](BYLAWS.md). For formula selection and syntax, read [hyperformula-functions.md](hyperformula-functions.md).
+This is the compact installed reference for day-to-day `.cel` authoring. For canonical syntax details and edge cases, read [SPEC.md](SPEC.md). For formula selection and syntax, read [hyperformula-functions.md](hyperformula-functions.md).
 
 ## Minimal Structure
 

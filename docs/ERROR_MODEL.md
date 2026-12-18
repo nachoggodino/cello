@@ -17,8 +17,8 @@
 
 - `render(text, { strict })` delegates to parser/evaluator strictness.
 - `render(text, { evaluate: false })` skips evaluation and renders formula text.
-- Non-strict render still returns HTML even when diagnostics exist.
-- Strict render throws only when parse/evaluate throw; non-fatal diagnostics alone do not throw.
+- Tolerant rendering can return HTML with recoverable diagnostics. Ambiguous sheet or alias identities prevent rendering even in tolerant mode.
+- In strict mode, parser or evaluation errors also stop rendering. Warnings alone do not.
 
 ## Practical contract
 

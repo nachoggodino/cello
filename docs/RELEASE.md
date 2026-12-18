@@ -4,21 +4,22 @@ Cello uses Semantic Versioning for the npm package `@nachoggodino/cello`. Run re
 
 ## Version Scope
 
-- Patch: bug fixes and documentation-only updates that do not add public syntax, package exports, or CLI/API behavior.
-- Minor: new public syntax, CLI/API options, package exports, editor packages, or rendering behavior that remains backward compatible.
-- Major: incompatible syntax, CLI/API, package export, or rendering changes.
+During initial development (`0.x`), use a patch for compatible fixes and a minor version for new features or incompatible changes. Call out breaking changes in the changelog. From `1.0.0` onward, reserve incompatible public changes for a major release. The format version in the specification is independent of the npm version.
 
-The VS Code extension in `apps/vscode` has its own version stream. Bump it only when publishing a new extension build. During development it consumes the root workspace package; release artifact verification must confirm that the packaged extension contains the intended Cello version.
+The VS Code extension has its own version. Its renderer and engine come from the same checkout. The distribution suite compares the VSIX WebAssembly bytes with those in the npm build. Keep the extension free of a registry dependency on the package being built.
 
-## Files To Update
+## Prepare a release branch
 
-- `CHANGELOG.md`
-- `package.json`
-- `package-lock.json`
-- `packages/core/src/version.ts`
-- Any docs affected by syntax, CLI, API, package contents, or repository layout changes
+Start from an up-to-date `main`. Set `VERSION` to the agreed npm version before running the commands below.
 
-For VS Code extension releases, also update `apps/vscode/CHANGELOG.md` and `apps/vscode/package.json`.
+```sh
+git switch -c "release/${VERSION:?Set VERSION first}"
+npm version "$VERSION" --no-git-tag-version
+```
+
+Update `packages/core/src/version.ts` to match. Verify both root version entries in `package-lock.json` and check the diff for unrelated dependency changes. Move `Unreleased` notes to a dated section in `CHANGELOG.md`, review the public examples and update the package documentation. Commit these changes together and open a pull request.
+
+Only update `apps/vscode/CHANGELOG.md` and the extension version in `apps/vscode/package.json` for a separate extension release. Keep the shared lockfile in sync.
 
 ## Local Verification
 
@@ -72,18 +73,14 @@ Check the `npm pack --dry-run` file list for:
 - `docs/EDITOR_PACKAGES.md`
 - `docs/ERROR_MODEL.md`
 - `docs/SPEC.md`
+- `docs/SYNTAX.md`
 - `docs/SYNTAX_HIGHLIGHTING.md`
 - `packages/language-support/`
-- `packages/write-cel-code-skill/`
-
+- `packages/write-cel-code-skill/references/SPEC.md`
 - `LICENSE`
 - `NOTICE`
 
-The package version, `packages/core/src/version.ts`, root lockfile version, and the
-VS Code extension's Cello development dependency must agree. The extension's own
-version is independent and changes only when an extension build is published. Do
-not turn an unreleased hardening branch into `1.0.0` merely to pass this checklist;
-choose and record the release version when cutting the release candidate.
+The installed CLI must print the root package version. Distribution checks also execute the first README workbook and verify its calculated results.
 
 ## TypeScript 7 Compatibility
 
@@ -120,12 +117,37 @@ No dependency cache is configured until uncached installation has proven stable.
 
 Production dependency findings are evaluated under the severity policy above; consult the current run rather than assuming a historical audit is still valid.
 
-## Publish Order
+## Publish the verified package
 
-1. Merge the release-ready branch.
-2. Publish `@nachoggodino/cello`.
-3. Build and verify the VS Code extension against that release.
-4. Package and publish the VS Code extension.
+The CI workflow runs checks only. After merge, check out the exact green `main` commit in a clean working tree. Verify the SHA and candidate version before packing. The `prepack` hook compiles the package and runs the smoke suite.
+
+```sh
+git rev-parse HEAD
+npm ci
+VERSION=$(node -p "require('./package.json').version")
+TARBALL="./nachoggodino-cello-$VERSION.tgz"
+npm pack
+npm login
+npm whoami
+npm publish "$TARBALL" --access public --tag latest --dry-run
+```
+
+Review the package contents and record the evidence below. For a stable release, publish the same archive with a maintainer account and complete the npm authentication prompt. Do not reuse a published version. Use a separate distribution tag for prereleases.
+
+```sh
+npm publish "$TARBALL" --access public --tag latest
+npm view "@nachoggodino/cello@$VERSION" version dist.integrity
+npm view @nachoggodino/cello dist-tags
+```
+
+After verifying the registry version and integrity against the pack output, tag that same commit and create the GitHub release from the changelog.
+
+```sh
+git tag -a "v$VERSION" -m "Cello $VERSION"
+git push origin "v$VERSION"
+```
+
+If shipping the extension, verify and publish its VSIX separately from its own approved commit.
 
 ## Release Candidate Evidence
 

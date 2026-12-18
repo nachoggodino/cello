@@ -1,11 +1,11 @@
-# Compliance Matrix (BYLAWS vs Current Code)
+# Format compliance
 
-This file maps `BYLAWS.md` expectations to current implementation in `packages/core-rust/src/`, the JavaScript host adapters and `packages/cli/src/` and tests in `tests/`.
+This file maps [format requirements](SPEC.md) to current implementation in `packages/core-rust/src/`, the JavaScript host adapters and `packages/cli/src/` and tests in `tests/`.
 
 This is a release-maintained evidence index, not a historical snapshot. Update it
-with every public behavior change. `npm run docs:check` ensures the canonical bylaws
+with every public behavior change. `npm run docs:check` ensures the canonical specification
 and packaged authoring references remain synchronized; the referenced implementation
-and tests are exercised by the release gates in [`RELEASE.md`](./RELEASE.md).
+and tests are exercised by the release gates in [`RELEASE.md`](https://github.com/nachoggodino/cello/blob/main/docs/RELEASE.md).
 
 Status legend:
 
@@ -56,6 +56,12 @@ Status legend:
 - Code: `packages/core-rust/src/semantic.rs`, `render.rs`, `document.rs`, `command.rs`; CSS adapters in `packages/core/src/shared/layout.ts`
 - Tests: `tests/unit/parser/parse.unit.test.ts`, `tests/unit/formatter/format.unit.test.ts`, `tests/it/renderer/render.test.ts`, `tests/unit/editor-core/editorCore.unit.test.ts`, `tests/unit/editor-react/CelloVisualEditor.unit.test.tsx`
 
+5c. Saved views, filters and stable sorting
+
+- Status: `implemented`
+- Code: `packages/core-rust/src/views.rs`
+- Tests: `tests/unit/shared/table-view.test.ts`, `tests/browser/playground.smoke.spec.ts`
+
 6. Formula parsing + evaluation engine integration
 
 - Status: `implemented`
@@ -79,7 +85,7 @@ Status legend:
 - Status: `implemented`
 - Code: `packages/core-rust/src/semantic.rs` (`row_geometry`), canonical visual projection
 - Tests: `tests/unit/parser/parse.unit.test.ts`, `tests/it/renderer/render.test.ts`
-- Note: orphan merge tokens degrade tolerantly; the bylaws do not assign them a diagnostic.
+- Note: orphan merge tokens degrade tolerantly; the specification do not assign them a diagnostic.
 
 10. Modifiers precedence (column + row + cell)
 
@@ -91,7 +97,7 @@ Status legend:
 
 - Status: `implemented`
 - Code: `packages/core-rust/src/render.rs`, `semantic.rs`
-- Note: `[hidden]` is metadata for tooling; the 1.0 bylaws do not define render-time hiding.
+- Note: `[hidden]` is metadata for tooling; the 1.0 specification do not define render-time hiding.
 
 12. Inline formatting (`*`, `_`, `~~`, `#`, `##`)
 
