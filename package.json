@@ -1,6 +1,6 @@
 {
   "name": "@nachoggodino/cello",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Markdown, but for spreadsheets. Plain-text tabular data with formulas.",
   "type": "module",
   "main": "dist/core/src/runtime.js",

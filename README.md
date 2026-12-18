@@ -61,7 +61,7 @@ For a single run without installing locally, use `npx --package=@nachoggodino/ce
 
 ## JavaScript and TypeScript
 
-This section describes the source in this checkout. See the [npm README](https://www.npmjs.com/package/@nachoggodino/cello) for the published release.
+This example requires `@nachoggodino/cello` 0.3.0 or later.
 
 Initialize the Rust engine once with the bundled WebAssembly module. The runtime accepts source text and delegates formula evaluation to HyperFormula. Save this Node.js example as `report.mjs` beside `trials.cel`.
 
