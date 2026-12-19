@@ -423,7 +423,12 @@ describe("parse (unit-focused edge cases)", () => {
 
   it("rejects Cello files, URLs, duplicate sources, and oversized external data", () => {
     const readExternalSource = () => "a\n1";
-    for (const source of ["@sheet Data [csv]\n-> nested.cel", "@sheet Data [csv]\n-> https://example.test/data.csv", "@sheet Data [csv]\n-> one.csv\n-> two.csv"]) {
+    for (const source of [
+      "@sheet Data [csv]\n-> nested.cel",
+      "@sheet Data [csv]\n-> nested.CELLO",
+      "@sheet Data [csv]\n-> https://example.test/data.csv",
+      "@sheet Data [csv]\n-> one.csv\n-> two.csv"
+    ]) {
       expect(parse(source, { readExternalSource }).diagnostics).toContainEqual(expect.objectContaining({ level: "error", code: "external-source-error" }));
     }
     expect(

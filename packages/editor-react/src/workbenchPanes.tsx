@@ -1,3 +1,4 @@
+import { workbookExtension } from "../../core/src/shared/workbookFile.js";
 import type { Diagnostic } from "../../core/src/shared/types.js";
 import type { EditorSession } from "../../editor-core/src/session-model.js";
 import { CelloHtmlPreview } from "./CelloHtmlPreview.js";
@@ -27,6 +28,8 @@ export function SourcePane({
   onDownload: (source: string, fileName: string) => void;
 }) {
   const snapshot = useEditorSession(session);
+  const extension = workbookExtension(fileName) || ".cel";
+  const sourceLabel = extension + " source";
   return (
     <section className="pane editorPane mobileVisible">
       <div className="paneHeader previewHeader">
@@ -37,6 +40,7 @@ export function SourcePane({
           <button
             type="button"
             className="glassButton iconTextButton primaryAction"
+            aria-label="Format"
             title="Format source"
             disabled={sourceProps?.readOnly}
             onClick={() => {
@@ -49,6 +53,7 @@ export function SourcePane({
           <button
             type="button"
             className="glassButton iconTextButton"
+            aria-label="Collapse"
             title="Collapse source"
             disabled={sourceProps?.readOnly}
             onClick={() => {
@@ -59,17 +64,17 @@ export function SourcePane({
             <span>Collapse</span>
           </button>
           <CopyButton
-            label=".cel source"
+            label={sourceLabel}
             copiedTarget={copiedTarget}
             onCopy={() => {
-              onCopy(snapshot.source, ".cel source");
+              onCopy(snapshot.source, sourceLabel);
             }}
           />
           <button
             type="button"
             className="glassButton iconButton exportAction"
-            aria-label="Download .cel"
-            title="Download .cel"
+            aria-label={`Download ${extension}`}
+            title={`Download ${extension}`}
             onClick={() => {
               onDownload(snapshot.source, fileName);
             }}

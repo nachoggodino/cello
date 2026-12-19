@@ -1,3 +1,4 @@
+import { workbookStem } from "../../core/src/shared/workbookFile.js";
 import { useState } from "react";
 import type { Diagnostic } from "../../core/src/shared/types.js";
 import type { EditorSession } from "../../editor-core/src/session-model.js";
@@ -46,7 +47,7 @@ export function useDownloadWorkbook(
       };
       const { html } = await renderRetainedEditorHtml(session, source, revision, options, true);
       if (!session.isCurrentRevision(revision)) return;
-      exportFile("html", html, fileName.replace(/\.cel$/i, "") + ".html");
+      exportFile("html", html, workbookStem(fileName) + ".html");
       setActionMessage("HTML export requested.");
     } catch {
       setActionMessage("Download failed: could not render the workbook.");

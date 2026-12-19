@@ -1996,6 +1996,23 @@
           "expected": "@sheet Data\n@header | Amount | Units |\n        | 10     | 1     |\n        | 20     | 2     |\n        | 30     | 3     |\n        | 40     | 4     |\n        | 50     | 5     |\n\n@sheet Window\n@header | Metric       | Value               |\n        | Amount slice | =SUM(!!Amount[2:4]) |\n        | Unit slice   | =SUM(!!Units[3:5])  |\n\n@sheet Final\n@header | Metric      | Value                |\n        | Carry       | =Window!B2+Window!B3 |\n        | Amount copy | =Window!B2           |\n"
         }
       }
+    },
+    "fca5d008082879c36b81a5f7e281ad558f4dc4b5787a19ab03a79ee92c5bccc6": {
+      "name": "docs/examples/infrastructure.cel",
+      "sourceHash": "fca5d008082879c36b81a5f7e281ad558f4dc4b5787a19ab03a79ee92c5bccc6",
+      "documentHash": "50173cf3e4de6152a47dc1ea608bf1f5b8fb5adb79bfee89bcced8f40db6dd0c",
+      "workbookHash": "c7794304a07b215a9a76a81b175dcee162d9cc21b8d436b7b835b0681ba46fe8",
+      "source": "@sheet Infrastructure\n@header | Service | Monthly | Annual |\n| Vercel | 20 | =Monthly*12 |\n| Neon   | 15 | =Monthly*12 |\n| R2     |  3 | =Monthly*12 |\n[bold] | Total | =SUM(Monthly) | =SUM(Annual) |\n",
+      "format": {
+        "compact": {
+          "sha256": "87218e803be851ba677e7be5d36e4f506f482fd585baf6ecddd11f8b83aa9b04",
+          "expected": "@sheet Infrastructure\n@header |Service|Monthly|Annual|\n|Vercel|20|=Monthly*12|\n|Neon|15|=Monthly*12|\n|R2|3|=Monthly*12|\n[bold]|Total|=SUM(Monthly)|=SUM(Annual)|\n"
+        },
+        "pretty": {
+          "sha256": "62e89bec38273e2e232545b816b15f00127fa6f7baf3d4027240219b7806e1c1",
+          "expected": "@sheet Infrastructure\n@header | Service | Monthly       | Annual       |\n        | Vercel  | 20            | =Monthly*12  |\n        | Neon    | 15            | =Monthly*12  |\n        | R2      | 3             | =Monthly*12  |\n[bold]  | Total   | =SUM(Monthly) | =SUM(Annual) |\n"
+        }
+      }
     }
   }
 }

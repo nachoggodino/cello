@@ -30,7 +30,7 @@ Cello stores the inputs and expressions for a calculation together as plain text
 
 ## 2. File Structure and Sheets
 
-A `.cel` file contains one or more **sheets**. Each sheet is declared with `@sheet`:
+A Cello file (normally `.cel`, with `.cello` as an equivalent extension) contains one or more **sheets**. Each sheet is declared with `@sheet`:
 
 ```cel
 @sheet SheetName [format]
@@ -150,7 +150,7 @@ Rules:
 
 - `-> path` must immediately follow the sheet declaration and requires an explicitly declared non-Cello raw-data format.
 - Core parsing performs no filesystem access by default. A host must provide a read capability, base directory, and real-path-contained allowed root.
-- URLs, `.cel` files, unsupported/mismatched extensions, traversal, symlink escapes, nested arrows, and multiple sources are rejected.
+- URLs, Cello workbooks (`.cel` or `.cello`), unsupported/mismatched extensions, traversal, symlink escapes, nested arrows, and multiple sources are rejected.
 - Reads are bounded by configurable byte, row, column, and cell limits. Failure is an error diagnostic; tolerant parsing continues with the remaining workbook.
 - External sheets are read-only. CLI reads happen per invocation; the VS Code host watches dependencies and refreshes on creation, change, or deletion.
 
@@ -161,7 +161,7 @@ Rules:
 - Every row is a line containing `|` delimiters.
 - Rows are **auto-numbered** starting at 1, top to bottom, per sheet.
 - A **blank line** does not consume a row number and is not rendered.
-- Leading and trailing `|` are optional but recommended for readability.
+- Native rows start with a `|`, optionally preceded by row-level modifier blocks. The trailing `|` is optional but recommended for readability.
 - Multiple consecutive spaces inside a cell **collapse to one** on render — use spaces freely to align columns in plain text.
 
 ```
@@ -440,6 +440,7 @@ These modifiers are parsed, preserved in AST, and applied by the renderer to num
 | `[#rrggbb]`             | Text color (hex)                       |
 | `[bg:#rrggbb]`          | Background color (hex)                 |
 | `[colorname]`           | Text color (CSS named color)           |
+| `[color:value]`         | Text color (hex or CSS named color)    |
 | `[bg:colorname]`        | Background color (CSS named color)     |
 | `[#bg:#rrggbb:#rrggbb]` | Both colors shorthand: background:text |
 
@@ -451,6 +452,7 @@ Named colors are standard CSS color names (`red`, `blue`, `green`, `orange`, `go
 | ---------- | ------------------------------------------------------------- |
 | `[bold]`   | Bold text                                                     |
 | `[italic]` | Italic text                                                   |
+| `[strike]` | Strikethrough                                                 |
 | `[hidden]` | Parsed metadata flag (render-time hiding not implemented yet) |
 
 ### 12.5 Tone presets

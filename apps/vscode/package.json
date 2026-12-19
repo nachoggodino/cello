@@ -1,8 +1,8 @@
 {
   "name": "cello-vscode",
   "displayName": "Cello",
-  "description": "Syntax highlighting, formatting, live previews, and an optional full Cello workbench for .cel workbooks.",
-  "version": "0.0.1",
+  "description": "Markdown for spreadsheets. Edit .cel and .cello workbooks as source or in a visual grid, with live formulas, diagnostics, and HTML previews.",
+  "version": "0.1.0",
   "publisher": "nachoggodino",
   "license": "GPL-3.0-only",
   "type": "module",
@@ -30,6 +30,10 @@
   "keywords": [
     "cello",
     "spreadsheet",
+    "plain-text",
+    "markdown",
+    "git",
+    "visual editor",
     "preview",
     "syntax",
     "format",
@@ -76,7 +80,8 @@
           "cel"
         ],
         "extensions": [
-          ".cel"
+          ".cel",
+          ".cello"
         ],
         "configuration": "./dist/syntaxes/cel.language-configuration.json",
         "icon": {
@@ -177,22 +182,22 @@
       "explorer/context": [
         {
           "command": "cello.formatDocument",
-          "when": "resourceExtname == .cel",
+          "when": "resourceExtname =~ /^\\.(cel|cello)$/i",
           "group": "navigation@1"
         },
         {
           "command": "cello.collapseDocument",
-          "when": "resourceExtname == .cel",
+          "when": "resourceExtname =~ /^\\.(cel|cello)$/i",
           "group": "navigation@1"
         },
         {
           "command": "cello.openPreviewToSide",
-          "when": "resourceExtname == .cel",
+          "when": "resourceExtname =~ /^\\.(cel|cello)$/i",
           "group": "navigation"
         },
         {
           "command": "cello.openWorkbench",
-          "when": "resourceExtname == .cel",
+          "when": "resourceExtname =~ /^\\.(cel|cello)$/i",
           "group": "navigation"
         }
       ],
@@ -237,7 +242,10 @@
         "displayName": "Cello Workbench",
         "selector": [
           {
-            "filenamePattern": "*.cel"
+            "filenamePattern": "*.[cC][eE][lL]"
+          },
+          {
+            "filenamePattern": "*.[cC][eE][lL][lL][oO]"
           }
         ],
         "priority": "option"

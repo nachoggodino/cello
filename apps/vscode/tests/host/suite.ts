@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import * as vscode from "vscode";
 import { WorkbenchDocument } from "../../src/workbenchDocument.js";
 import { hydrateSnapshot } from "../../src/workbenchProtocol.js";
@@ -26,6 +26,7 @@ export async function run(): Promise<void> {
   await runFormattingCase(editor, report);
   await runPreviewCase(report, reportUri);
   await runWorkbenchCase(report);
+  await runWorkbenchAliasCase();
   await runWorkbenchBridgeCase();
   await runExternalSourceCase(workspace);
   await runSymlinkDenialCase(workspace);
@@ -100,19 +101,20 @@ async function runFormattingCase(editor: vscode.TextEditor, report: vscode.TextD
 }
 
 async function runPreviewCase(report: vscode.TextDocument, reportUri: vscode.Uri): Promise<void> {
+  const previewTitle = "Preview " + basename(reportUri.fsPath);
   await runCase("opens, refreshes, reveals, and closes a preview panel", async () => {
     await vscode.commands.executeCommand("cello.openPreview");
-    await waitFor(() => findPreviewTab("Preview report.cel") !== undefined);
+    await waitFor(() => findPreviewTab(previewTitle) !== undefined);
     await vscode.commands.executeCommand("cello.openPreviewToSide", reportUri);
-    assert.ok(findPreviewTab("Preview report.cel"));
+    assert.ok(findPreviewTab(previewTitle));
 
     const workspaceEdit = new vscode.WorkspaceEdit();
     workspaceEdit.insert(report.uri, report.positionAt(report.getText().length), "\n| Refreshed | 9 |");
     assert.equal(await vscode.workspace.applyEdit(workspaceEdit), true);
 
     await delay(400);
-    assert.ok(findPreviewTab("Preview report.cel"));
-    await closeTab(findPreviewTab("Preview report.cel"));
+    assert.ok(findPreviewTab(previewTitle));
+    await closeTab(findPreviewTab(previewTitle));
   });
 }
 
@@ -127,6 +129,29 @@ async function runWorkbenchCase(report: vscode.TextDocument): Promise<void> {
     await vscode.window.showTextDocument(report);
     assert.equal(vscode.window.activeTextEditor?.document.uri.toString(), report.uri.toString());
   });
+}
+
+async function runWorkbenchAliasCase(): Promise<void> {
+  const directory = mkdtempSync(join(tmpdir(), "cello-alias-host-"));
+  try {
+    for (const filename of ["alias.cello", "alias.CeLLo"]) {
+      const path = join(directory, filename);
+      writeFileSync(path, "@sheet Report\n| A | 1 |");
+      const uri = vscode.Uri.file(path);
+      const document = await vscode.workspace.openTextDocument(uri);
+      assert.equal(document.languageId, "cel");
+      const editor = await vscode.window.showTextDocument(document);
+      await runDiagnosticsCase(editor, document);
+      await runFormattingCase(editor, document);
+      await runPreviewCase(document, uri);
+      await runWorkbenchCase(document);
+      await exerciseWorkbenchBridge(document);
+      assert.equal(document.uri.fsPath, path);
+      await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 }
 
 async function runWorkbenchBridgeCase(): Promise<void> {

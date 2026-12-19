@@ -159,8 +159,8 @@ export function EditorToolbarRows({ actions, model, dataControls }: { actions: E
           />
         </div>
 
-        <div className="celloVisualToolbarGroup celloVisualLabeledGroup" data-ribbon-group="table">
-          <span className="celloVisualGroupLabel">{labels.tableGroup}</span>
+        <div className="celloVisualToolbarGroup celloVisualLabeledGroup celloVisualGlobalLayout" data-ribbon-group="table">
+          <span className="celloVisualGroupLabel">{labels.globalLayout}</span>
           <ValueMenu
             ariaLabel={labels.columnsMode}
             displayValue={`Col: ${formatLayoutValue(model.columnsMode)}`}
@@ -193,59 +193,61 @@ export function EditorToolbarRows({ actions, model, dataControls }: { actions: E
           <IconButton label={labels.newColumn} icon="column" disabled={!model.canAddColumn} onClick={actions.addColumn} />
         </div>
 
-        <div className="celloVisualToolbarGroup celloVisualLabeledGroup" data-ribbon-group="table">
-          <span className="celloVisualGroupLabel">{labels.selectedColumn}</span>
-          <button
-            type="button"
-            className={["celloVisualButton", model.selectedColumnResolvedFit ? "active" : ""].filter(Boolean).join(" ")}
-            aria-label={labels.fit}
-            title={labels.fit}
-            aria-pressed={model.selectedColumnResolvedFit}
-            disabled={model.controlsDisabled}
-            onClick={actions.toggleColumnFit}
-          >
-            {labels.fit}
-          </button>
-          <ValueMenu
-            ariaLabel={labels.width}
-            displayValue={model.selectedWidthDisplay}
-            customPlaceholder={labels.width}
-            options={[{ label: labels.defaultOption, value: "" }, ...WIDTH_PRESET_NAMES.map((value) => ({ label: value, value }))]}
-            value={model.selectedColumnWidth}
-            disabled={model.controlsDisabled}
-            onChange={(value) => {
-              actions.setColumnWidth(value.trim() || undefined);
-            }}
-          />
-        </div>
+        <div className="celloVisualTableSelection" data-ribbon-group="table">
+          <div className="celloVisualToolbarGroup celloVisualLabeledGroup" data-ribbon-group="table">
+            <span className="celloVisualGroupLabel">{labels.selectedColumn}</span>
+            <button
+              type="button"
+              className={["celloVisualButton", model.selectedColumnResolvedFit ? "active" : ""].filter(Boolean).join(" ")}
+              aria-label={labels.fit}
+              title={labels.fit}
+              aria-pressed={model.selectedColumnResolvedFit}
+              disabled={model.controlsDisabled}
+              onClick={actions.toggleColumnFit}
+            >
+              {labels.fit}
+            </button>
+            <ValueMenu
+              ariaLabel={labels.width}
+              displayValue={model.selectedWidthDisplay}
+              customPlaceholder={labels.width}
+              options={[{ label: labels.defaultOption, value: "" }, ...WIDTH_PRESET_NAMES.map((value) => ({ label: value, value }))]}
+              value={model.selectedColumnWidth}
+              disabled={model.controlsDisabled}
+              onChange={(value) => {
+                actions.setColumnWidth(value.trim() || undefined);
+              }}
+            />
+          </div>
 
-        <div className="celloVisualToolbarGroup celloVisualLabeledGroup" data-ribbon-group="table">
-          <span className="celloVisualGroupLabel">{labels.selectedRow}</span>
-          <button
-            type="button"
-            className={["celloVisualButton", model.selectedRowWrap ? "active" : ""].filter(Boolean).join(" ")}
-            aria-label={labels.wrap}
-            title={labels.wrap}
-            aria-pressed={model.selectedRowWrap}
-            disabled={model.rowLayoutDisabled}
-            onClick={actions.toggleRowWrap}
-          >
-            {labels.wrap}
-          </button>
-          <ValueMenu
-            ariaLabel={labels.height}
-            displayValue={model.selectedRowHeight || "auto"}
-            customPlaceholder={labels.height}
-            options={ROW_HEIGHT_PRESETS.map((value) => ({
-              label: value,
-              value
-            }))}
-            value={model.selectedRowHeight || "auto"}
-            disabled={model.rowLayoutDisabled}
-            onChange={(value) => {
-              actions.setRowHeight(value.trim() || undefined);
-            }}
-          />
+          <div className="celloVisualToolbarGroup celloVisualLabeledGroup" data-ribbon-group="table">
+            <span className="celloVisualGroupLabel">{labels.selectedRow}</span>
+            <button
+              type="button"
+              className={["celloVisualButton", model.selectedRowWrap ? "active" : ""].filter(Boolean).join(" ")}
+              aria-label={labels.wrap}
+              title={labels.wrap}
+              aria-pressed={model.selectedRowWrap}
+              disabled={model.rowLayoutDisabled}
+              onClick={actions.toggleRowWrap}
+            >
+              {labels.wrap}
+            </button>
+            <ValueMenu
+              ariaLabel={labels.height}
+              displayValue={model.selectedRowHeight || "auto"}
+              customPlaceholder={labels.height}
+              options={ROW_HEIGHT_PRESETS.map((value) => ({
+                label: value,
+                value
+              }))}
+              value={model.selectedRowHeight || "auto"}
+              disabled={model.rowLayoutDisabled}
+              onChange={(value) => {
+                actions.setRowHeight(value.trim() || undefined);
+              }}
+            />
+          </div>
         </div>
 
         {dataControls}

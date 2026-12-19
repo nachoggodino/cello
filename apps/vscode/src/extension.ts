@@ -49,7 +49,7 @@ async function resolveEditor(uri: vscode.Uri | undefined): Promise<TextEditor | 
 
 async function openPreview(editor: TextEditor | undefined, viewColumn: vscode.ViewColumn, extensionUri: vscode.Uri): Promise<void> {
   if (!editor || editor.document.languageId !== "cel") {
-    void vscode.window.showWarningMessage("Open a .cel file before starting a Cello preview.");
+    void vscode.window.showWarningMessage("Open a .cel or .cello file before starting a Cello preview.");
     return;
   }
 

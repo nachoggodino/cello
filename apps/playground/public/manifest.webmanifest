@@ -1,7 +1,7 @@
 {
   "name": "Cello Playground",
   "short_name": "Cello",
-  "description": "plain text, lightweight and llm friendly spreadsheets",
+  "description": "Markdown for spreadsheets. Write spreadsheets as plain text. Review changes in Git. Edit visually. Share anywhere.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f6f3ed",

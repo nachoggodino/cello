@@ -39,7 +39,7 @@ export function buildFormattingEdits(document: Pick<vscode.TextDocument, "getTex
 async function formatDocument(uri: vscode.Uri | undefined, layout: "pretty" | "compact"): Promise<void> {
   const document = await resolveFormatDocument(uri);
   if (!document || document.languageId !== "cel") {
-    void vscode.window.showWarningMessage("Open a .cel file before formatting with Cello.");
+    void vscode.window.showWarningMessage("Open a .cel or .cello file before formatting with Cello.");
     return;
   }
 

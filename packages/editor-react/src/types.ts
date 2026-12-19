@@ -31,6 +31,7 @@ export interface CelloVisualEditorLabels {
   source: string;
   strike: string;
   tableGroup: string;
+  globalLayout: string;
   textColor: string;
   textGroup: string;
   cellGroup: string;

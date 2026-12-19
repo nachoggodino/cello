@@ -1,6 +1,6 @@
 # Writing a Cello workbook
 
-A `.cel` file is plain text. Paste the examples into the [Playground](https://playcello.app) or save them in a text editor. This guide builds a small table of measurements, then shows how to reuse the same data in another sheet.
+A Cello file is plain text. Use `.cel` by default; `.cello` is an equivalent extension. Paste the examples into the [Playground](https://playcello.app) or save them in a text editor. This guide builds a small table of measurements, then shows how to reuse the same data in another sheet.
 
 [Rows](#rows-and-headers) · [Formulas](#formulas-and-ranges) · [Views](#filtered-views) · [Layout](#layout-and-merges) · [Imports](#imported-data) · [Reference](SPEC.md)
 

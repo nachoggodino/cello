@@ -1,0 +1,6 @@
+@sheet Infrastructure
+@header | Service | Monthly | Annual |
+| Vercel | 20 | =Monthly*12 |
+| Neon   | 15 | =Monthly*12 |
+| R2     |  3 | =Monthly*12 |
+[bold] | Total | =SUM(Monthly) | =SUM(Annual) |

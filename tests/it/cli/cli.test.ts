@@ -42,6 +42,42 @@ async function runCliCase(argv: string[], source = "@sheet S\n| A | 1 |"): Promi
 }
 
 describe("cli", () => {
+  it("accepts both workbook extensions with identical evaluation, formatting and rendering", async () => {
+    const cwd = await makeTempProject();
+    const source = "@sheet S\n| A | =2+3 |\n| B | 1 |";
+    const results = [];
+    for (const filename of ["sample.cel", "sample.cello", "sample.CELLO"]) {
+      await writeFile(join(cwd, filename), source, "utf8");
+      const outputs: string[] = [];
+      for (const command of ["validate", "evaluate", "render", "format"]) {
+        let stdout = "";
+        const code = await runCli(
+          ["node", "cli", command, filename],
+          createCliDeps({
+            cwd,
+            stdoutWrite: (text) => {
+              stdout += text;
+            }
+          })
+        );
+        expect(code).toBe(0);
+        if (command === "render") {
+          // CSP nonces are intentionally random; compare the workbook table.
+          const table = stdout.match(/<table>[\s\S]*?<\/table>/)?.[0];
+          expect(table).toContain("5");
+          outputs.push(table ?? "");
+        } else if (command === "format") {
+          expect(stdout).toContain(filename);
+        } else {
+          outputs.push(stdout);
+        }
+      }
+      results.push({ outputs, formatted: await readFile(join(cwd, filename), "utf8") });
+    }
+    expect(results[1]).toEqual(results[0]);
+    expect(results[2]).toEqual(results[0]);
+  });
+
   it("prints usage and exits 1 when command/arg are missing", async () => {
     const stdout: string[] = [];
     const deps = createCliDeps({
