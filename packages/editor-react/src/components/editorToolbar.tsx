@@ -159,8 +159,8 @@ export function EditorToolbarRows({ actions, model, dataControls }: { actions: E
           />
         </div>
 
-        <div className="celloVisualToolbarGroup celloVisualLabeledGroup" data-ribbon-group="table">
-          <span className="celloVisualGroupLabel">{labels.tableGroup}</span>
+        <div className="celloVisualToolbarGroup celloVisualLabeledGroup celloVisualGlobalLayout" data-ribbon-group="table">
+          <span className="celloVisualGroupLabel">{labels.globalLayout}</span>
           <ValueMenu
             ariaLabel={labels.columnsMode}
             displayValue={`Col: ${formatLayoutValue(model.columnsMode)}`}

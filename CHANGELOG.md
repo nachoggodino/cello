@@ -28,7 +28,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Moved parsing, source mapping, reference translation, editing, history, views and table rendering into Rust. Browser and Node hosts use WebAssembly. HyperFormula remains the formula evaluator.
 - Fit and Wrap now toggle effective settings, including inherited defaults. See [command replay](docs/PUBLIC_API.md#command-replay).
-- Refined the Playground navigation and editor layout for desktop and mobile, with filenames in the example selector and centered view switching.
+- Refined the Playground navigation and editor layout for desktop and mobile, with filenames in the example selector, centered view switching, a concise syntax reference and compact ribbon controls.
 - Updated the TypeScript toolchain and consolidated the VS Code workspace lockfile. The extension builds against local sources before npm publication.
 - Added browser, extension-host and isolated package checks, command preservation tests, dependency audits, license verification and performance budgets.
 

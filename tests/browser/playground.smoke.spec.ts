@@ -211,7 +211,7 @@ test("saves visual rules using effective values without activating the preview v
   await page.getByRole("button", { name: "Save as view", exact: true }).click();
   await page.getByRole("textbox", { name: "View name" }).fill("Big");
   await page.getByRole("button", { name: "Save view", exact: true }).click();
-  await expect(page.getByRole("combobox", { name: "Saved view" })).toHaveValue("Big");
+  await expect(page.getByRole("combobox", { name: "View", exact: true })).toHaveValue("Big");
   await page.getByRole("button", { name: "Filter & sort", exact: true }).click();
   await expect(page.getByRole("button", { name: "New row", exact: true })).toBeEnabled();
   await expect(grid).toContainText("Small");
@@ -292,7 +292,7 @@ test("saves the literal pipe from a visual filter without changing its rule", as
   await page.getByRole("button", { name: "Save as view", exact: true }).click();
   await page.getByRole("textbox", { name: "View name" }).fill("Pipe");
   await page.getByRole("button", { name: "Save view", exact: true }).click();
-  await expect(page.getByRole("combobox", { name: "Saved view" })).toHaveValue("Pipe");
+  await expect(page.getByRole("combobox", { name: "View", exact: true })).toHaveValue("Pipe");
   await navigationButton(page, "Source").click();
   await expect(sourceEditor(page)).toContainText('@whereq "Madrid | Bilbao"');
 });
@@ -458,7 +458,16 @@ test("shows only the active ribbon section in a narrow visual editor", async ({ 
   await sections.getByRole("button", { name: "Table", exact: true }).click();
   await expect(page.getByRole("button", { name: "New row", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Bold", exact: true })).toBeHidden();
-  await sections.getByRole("button", { name: "Data", exact: true }).click();
+  const toolbar = page.getByRole("region", { name: "Visual editor toolbar" });
+  await expect(toolbar.getByText("Global", { exact: true })).toBeVisible();
+  await expect(toolbar.getByText("Col", { exact: true })).toBeVisible();
+  await expect(toolbar.getByText("Row", { exact: true })).toBeVisible();
+  const colFit = await toolbar.getByRole("button", { name: "Fit", exact: true }).boundingBox();
+  const rowWrap = await toolbar.getByRole("button", { name: "Wrap", exact: true }).boundingBox();
+  expect(colFit && rowWrap && Math.abs(colFit.y - rowWrap.y)).toBeLessThan(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await sections.getByRole("button", { name: "Views", exact: true }).click();
+  await expect(toolbar.getByRole("combobox", { name: "View", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Filter & sort", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "New row", exact: true })).toBeHidden();
   await sections.getByRole("button", { name: "Cell", exact: true }).click();
@@ -621,6 +630,7 @@ test("shows the syntax cheat sheet alone on mobile and dismisses it without losi
   await expect(syntax).toHaveAttribute("aria-expanded", "true");
   await expect(syntax).toHaveCSS("background-color", "rgb(231, 102, 47)");
   await expect(panel).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Syntax", exact: true })).toBeVisible();
   await expect(page.locator(".celloWorkbench")).toBeHidden();
   await expect(panel.getByRole("heading", { name: "Saved views, filters and sorting" })).toBeVisible();
   await expect(panel.getByRole("heading", { name: "External data files" })).toBeVisible();

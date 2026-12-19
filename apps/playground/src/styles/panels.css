@@ -37,7 +37,7 @@
   top: calc(var(--space-11) * -1);
   z-index: 2;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-9);
   margin: calc(var(--space-11) * -1) calc(var(--space-11) * -1) 0;
@@ -52,15 +52,6 @@
   font-size: var(--font-size-heading);
   font-weight: var(--font-weight-title);
   line-height: var(--line-height-title);
-}
-
-.syntaxHeader p {
-  max-width: var(--syntax-description-max-width);
-  margin-top: var(--space-5);
-  color: var(--muted);
-  font-size: var(--font-size-control);
-  font-weight: 500;
-  line-height: var(--line-height-copy);
 }
 
 .syntaxBlock {

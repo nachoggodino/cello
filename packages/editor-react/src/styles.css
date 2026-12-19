@@ -137,7 +137,6 @@
   --example-menu-item-block-padding: 9px;
   --pane-header-min-height: 58px;
   --pane-title-column-min: 120px;
-  --syntax-description-max-width: 240px;
   --site-footer-min-height: 32px;
   --diagnostics-min-height: 48px;
   --diagnostics-max-height: 128px;
@@ -2294,8 +2293,27 @@
     display: none;
   }
 
-  .celloVisualRibbon[data-section="table"] [data-ribbon-group="table"] + [data-ribbon-group="table"] .celloVisualGroupLabel {
+  .celloVisualRibbon[data-section="table"] [data-ribbon-group="table"] {
+    flex-wrap: nowrap;
+    padding: 0;
+  }
+
+  .celloVisualRibbon[data-section="table"] .celloVisualGlobalLayout {
+    display: contents;
+  }
+
+  .celloVisualRibbon[data-section="table"] [data-ribbon-group="table"] .celloVisualButton:not(.celloVisualIconButton) {
+    padding-inline: 6px;
+  }
+
+  .celloVisualRibbon[data-section="table"] [data-ribbon-group="table"] .celloVisualIconButton {
+    width: 30px;
+    min-width: 30px;
+  }
+
+  .celloVisualRibbon[data-section="table"] [data-ribbon-group="table"] .celloVisualGroupLabel {
     display: inline-flex;
+    align-self: center;
     font-size: 10px;
   }
 }

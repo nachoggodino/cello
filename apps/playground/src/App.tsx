@@ -334,10 +334,7 @@ function SyntaxPanel({ onClose, onCopy, copiedTarget }: { onClose: () => void; o
   return (
     <div className="syntaxContent">
       <div className="syntaxHeader">
-        <div>
-          <h2>Syntax cheat sheet</h2>
-          <p>Copy a workbook example or open the guide for details.</p>
-        </div>
+        <h2>Syntax</h2>
         <div className="syntaxHeaderActions">
           <a className="glassButton iconTextButton bylawsButton" href={syntaxUrl} target="_blank" rel="noreferrer" aria-label="Open syntax guide" title="Open syntax guide">
             <span>Guide</span>
