@@ -10,7 +10,7 @@ Cello is a readable text format for spreadsheets with sheets, formulas, referenc
 - Live syntax and formula diagnostics in the Problems panel.
 - Live rendered preview with sheet tabs, formulas, merges, colors, tones, defaults, and coordinate chrome.
 - Side-by-side preview command for Markdown-style editing workflows.
-- Optional **Cello Workbench** custom text editor with Source, Source + Preview, Preview and Visual editor views. The default editor remains VS Code's text editor.
+- Optional **Cello Workbench** custom text editor with Source, Preview, Split and Visual views. The default editor remains VS Code's text editor.
 - Dark and light theme-aware preview styling inside VS Code webviews.
 - Document formatting through VS Code's standard **Format Document** command and **Cello: Format Document**.
 - Workspace-relative external source support for imports such as `-> ./data/sales.csv`.
@@ -28,7 +28,7 @@ Create `budget.cel` (or `budget.cello`) and paste:
 [bold] | Total | =SUM(Monthly) | =SUM(Annual) |
 ```
 
-Open the editor title menu for a live preview, or right-click the file and select **Open With… → Cello Workbench**. Switch between Source, Source + Preview, Preview and Visual editor. In the visual grid, edit cells and formulas, select ranges, insert or delete rows and columns, apply formatting, and filter or sort supported sheets. Changes update the same text document, so use VS Code's Save to persist them. Preview supports formulas, multiple sheets and saved views; diagnostics report parsing and calculation problems. Export the workbook source or standalone HTML directly from the Workbench. The original source extension is preserved.
+Open the editor title menu for a live preview, or right-click the file and select **Open With… → Cello Workbench**. Switch between Source, Preview, Split and Visual. In the visual grid, edit cells and formulas, select ranges, insert or delete rows and columns, apply formatting, and filter or sort supported sheets. Changes update the same text document, so use VS Code's Save to persist them. Preview supports formulas, multiple sheets and saved views; diagnostics report parsing and calculation problems. Export the workbook source or standalone HTML directly from the Workbench. The original source extension is preserved.
 
 ## Commands
 

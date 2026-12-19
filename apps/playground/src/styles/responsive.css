@@ -111,8 +111,13 @@
     gap: var(--space-5);
   }
 
+  .workbenchApp {
+    row-gap: var(--space-3);
+  }
+
   .workbenchApp .topbarNav {
     flex-wrap: wrap;
+    gap: var(--space-3);
   }
 
   .workbenchApp .topbarNav .topbarNavButton {
@@ -147,10 +152,6 @@
 }
 
 @media (max-width: 540px) {
-  .workbenchApp .topbarNav {
-    gap: 4px;
-  }
-
   .workbenchApp .topbarNav .topbarNavButton {
     padding-inline: 4px;
     font-size: 11px;

@@ -31,12 +31,12 @@ export interface CelloWorkbenchProps {
   onExport?: WorkbenchExport;
 }
 
-const defaultViews: readonly [CelloWorkbenchView, ...CelloWorkbenchView[]] = ["source", "split", "preview", "visual"];
+const defaultViews: readonly [CelloWorkbenchView, ...CelloWorkbenchView[]] = ["source", "preview", "split", "visual"];
 const defaultLabels: Record<CelloWorkbenchView, string> = {
   source: "Source",
-  split: "Source + Preview",
-  visual: "Visual editor",
-  preview: "Preview"
+  preview: "Preview",
+  split: "Split",
+  visual: "Visual"
 };
 
 /** Shared shell for all four session-backed views. */

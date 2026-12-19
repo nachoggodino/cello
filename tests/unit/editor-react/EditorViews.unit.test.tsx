@@ -276,7 +276,7 @@ describe("session-backed editor views", () => {
     await renderView(<CelloWorkbench session={session} htmlPreviewProps={{ renderSource: async (source) => `<p>${source}</p>` }} />);
 
     changeSourceEditor(getSourceEditor("Cello source"), "@sheet Report\n| B |");
-    clickButton("Visual editor");
+    clickButton("Visual");
     expect(document.querySelector("[role='gridcell']")?.textContent).toContain("B");
 
     clickButton("Preview");
@@ -308,7 +308,11 @@ describe("session-backed editor views", () => {
       );
     });
 
-    expect(getButton("Source + Preview").getAttribute("aria-selected")).toBe("true");
+    expect(getButton("Preview").getAttribute("aria-selected")).toBe("true");
+    await act(async () => {
+      getButton("Preview").dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" }));
+    });
+    expect(getButton("Split").getAttribute("aria-selected")).toBe("true");
   });
   it("formats, collapses and copies the shared workbench source", async () => {
     const session = createEditorSession({ source: "@sheet Report\n| A | 1 |\n| Longer | 22 |" });

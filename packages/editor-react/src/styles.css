@@ -1581,8 +1581,8 @@
 }
 
 .celloWorkbenchTabs svg {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   flex: 0 0 auto;
 }
 
@@ -2045,16 +2045,17 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
-  min-height: 34px;
+  min-height: 30px;
   height: auto;
-  padding: 5px 10px;
+  padding: 4px 8px;
   white-space: nowrap;
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
   backdrop-filter: none;
+  font-size: 12px;
   font-weight: var(--font-weight-strong);
 }
 
@@ -2095,6 +2096,12 @@
   min-width: 0;
 }
 
+@container cello-workbench (max-width: 340px) {
+  .celloWorkbenchTabs button {
+    flex-direction: column;
+  }
+}
+
 @container cello-workbench (max-width: 680px) {
   .celloWorkbenchToolbar {
     display: grid;
@@ -2108,12 +2115,10 @@
   }
 
   .celloWorkbenchTabs button {
-    flex-direction: column;
-    gap: 3px;
-    min-height: 44px;
-    padding: 4px 2px;
+    gap: 4px;
+    min-height: 36px;
+    padding: 3px 2px;
     font-size: 11px;
-    white-space: normal;
     line-height: 1.15;
   }
 
@@ -2263,6 +2268,10 @@
     flex: 1 1 0;
     min-width: 0;
     width: auto;
+  }
+
+  .celloVisualRibbon .celloVisualFormulaInput {
+    min-width: 0;
   }
 
   .celloVisualRibbon .celloVisualModifiersPanel,

@@ -95,8 +95,8 @@ history. Parse options such as `baseDir`, `strict`, and `readExternalSource` are
 configured once on the session and reused by both visual evaluation and preview
 rendering.
 
-The repository playground uses the shared `CelloWorkbench` with four modes: source,
-source plus preview, preview, and visual. The workbench owns the resizable split,
+The repository playground uses the shared `CelloWorkbench` with four modes: Source,
+Preview, Split (source plus preview), and Visual. The workbench owns the resizable split,
 format/collapse actions, copy and download actions, and diagnostics. Hosts supply a
 session and optional `fileName`; set `showFileName={false}` to hide the display name while preserving export filenames. Navigation and file-opening policy remain host concerns.
 The stylesheet includes the shared workbench theme, independent of playground CSS.

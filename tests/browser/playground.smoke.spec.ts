@@ -22,7 +22,7 @@ test("loads CodeMirror lazily and keeps grouped source history separate from vis
   await expect(page.getByRole("grid", { name: "Visual spreadsheet editor" })).toBeVisible();
   expect(sourceModuleRequests).toEqual([]);
 
-  await navigationButton(page, "Source").click();
+  await navigationButton(page, "Split").click();
   const editor = sourceEditor(page);
   await expect(editor).toBeVisible();
   await expect.poll(() => sourceModuleRequests.length).toBeGreaterThan(0);
@@ -39,10 +39,10 @@ test("loads CodeMirror lazily and keeps grouped source history separate from vis
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(finalLine).toContainText("XY");
 
-  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual", exact: true }).click();
   await page.getByRole("gridcell", { name: "A1", exact: true }).click();
   await page.getByRole("textbox", { name: "Selected cell source" }).fill("Visual edit");
-  await navigationButton(page, "Source").click();
+  await navigationButton(page, "Split").click();
   await expect(editor).toContainText("Visual edit");
 
   await editor.click();
@@ -62,7 +62,7 @@ test("rejects stale preview work and exposes invalid source in source and visual
 
   await editor.fill("@sheet Duplicate\n| A |\n@sheet Duplicate\n| B |");
   await expect(page.getByRole("list", { name: "Diagnostics" })).toBeVisible();
-  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual", exact: true }).click();
   await expect(page.getByRole("status")).toContainText(/duplicate/i);
 });
 
@@ -74,9 +74,9 @@ test("copies the selected sheet in preview order without copying filtered-out ro
     "@sheet One\n| First |\n\n@sheet Two [columns:fit]\n@view High [default] | | @where >10 @sort desc |\n@header | City | Amount |\n| Bilbao | 3 |\n| Madrid | 12 |\n| Cadiz | 30 |"
   );
 
-  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual", exact: true }).click();
   await page.getByRole("tab", { name: "Two" }).click();
-  await navigationButton(page, "Source").click();
+  await navigationButton(page, "Split").click();
   await expect(page.frameLocator('iframe[title="Rendered Cello workbook"]').locator('.cello-sheet.active[data-sheet="Two"] tbody tr:not([hidden])')).toHaveText([
     "1CityAmount",
     "4Cadiz30",
@@ -95,7 +95,7 @@ test("copies the selected sheet in preview order without copying filtered-out ro
 
 test("edits the simplified foreign-format grid without normalizing its storage format", async ({ page }) => {
   await openWorkbook(page, "@sheet Raw [csv]\nname,amount\nAda,5");
-  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual", exact: true }).click();
 
   const cell = page.getByRole("gridcell", { name: "A2" });
   await expect(cell).toContainText("Ada");
@@ -103,7 +103,7 @@ test("edits the simplified foreign-format grid without normalizing its storage f
   await page.getByRole("textbox", { name: "A2" }).fill("Grace");
   await page.getByRole("textbox", { name: "A2" }).press("Enter");
 
-  await navigationButton(page, "Source").click();
+  await navigationButton(page, "Split").click();
   await expect(sourceEditor(page)).toContainText("@sheet Raw [csv]");
   await expect(sourceEditor(page)).toContainText("Grace,5");
 });
@@ -190,12 +190,12 @@ function sourceEditor(page: import("@playwright/test").Page) {
 }
 
 function navigationButton(page: import("@playwright/test").Page, name: string) {
-  return page.getByRole("tablist", { name: "Workbook views" }).getByRole("tab", { name: name === "Source" ? "Source + Preview" : name, exact: true });
+  return page.getByRole("tablist", { name: "Workbook views" }).getByRole("tab", { name: name, exact: true });
 }
 
 test("saves visual rules using effective values without activating the preview view", async ({ page }) => {
   await openWorkbook(page, "@sheet Sales\n@header | Item | Amount |\n@defaults | | 11 |\n| Inherited | |\n| Formula | =6+7 |\n| Small | 2 |");
-  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual", exact: true }).click();
   await page.getByRole("button", { name: "Filter & sort", exact: true }).click();
   await page.getByRole("button", { name: "Filter column B", exact: true }).click();
   const filter = page.locator(".celloVisualFilterPopover input");
@@ -215,7 +215,7 @@ test("saves visual rules using effective values without activating the preview v
   await page.getByRole("button", { name: "Filter & sort", exact: true }).click();
   await expect(page.getByRole("button", { name: "New row", exact: true })).toBeEnabled();
   await expect(grid).toContainText("Small");
-  await navigationButton(page, "Source").click();
+  await navigationButton(page, "Split").click();
   await expect(sourceEditor(page)).toContainText("@view Big");
   const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]').locator('.cello-sheet[data-sheet="Sales"]');
   await expect(page.getByRole("group", { name: "Preview controls" }).locator(".cello-view-count")).toHaveText("3 rows");
@@ -232,7 +232,7 @@ for (const [format, body] of [
   test(`filters a ${format} sheet without changing the source`, async ({ page }) => {
     const source = `@sheet Data [${format}]\n${body}`;
     await openWorkbook(page, source);
-    await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
+    await page.getByRole("tab", { name: "Visual", exact: true }).click();
     await page.getByRole("button", { name: "Filter & sort", exact: true }).click();
     await page.getByRole("button", { name: "Filter column B", exact: true }).click();
     await page.locator(".celloVisualFilterPopover input").fill(">10");
@@ -240,14 +240,14 @@ for (const [format, body] of [
     await expect(grid).toContainText("Ada[42]");
     await expect(grid).not.toContainText("^");
     await expect(page.getByRole("button", { name: "Save as view", exact: true })).toHaveCount(0);
-    await navigationButton(page, "Source").click();
+    await navigationButton(page, "Split").click();
     await expect(sourceEditor(page).locator(".cm-line")).toHaveText(source.split("\n"));
   });
 }
 
 test("keeps a filtered source edit on its original cell until commit", async ({ page }) => {
   await openWorkbook(page, "@sheet D\n@view Yes [default] | @where =yes | |\n@header | Flag | Name |\n| yes | Alice |\n| yes | Bob |");
-  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual", exact: true }).click();
   const first = page.getByRole("gridcell", { name: "A2", exact: true });
   await first.click();
   const bar = page.getByRole("textbox", { name: "Selected cell source" });
@@ -261,7 +261,7 @@ test("keeps a filtered source edit on its original cell until commit", async ({ 
   await page.getByRole("gridcell", { name: "B3", exact: true }).click();
   await expect(first).toHaveCount(0);
   await expect(page.getByRole("gridcell", { name: "A3", exact: true }).locator(".celloVisualCellDisplay")).toHaveText("yes");
-  await navigationButton(page, "Source").click();
+  await navigationButton(page, "Split").click();
   await expect(sourceEditor(page).locator(".cm-line").nth(3)).toHaveText(/\|\s*no\s*\|\s*Alice\s*\|/);
 });
 
@@ -270,7 +270,7 @@ test("uses visible text for exact matching and rejects merge markers in the visu
   const preview = page.frameLocator('iframe[title="Rendered Cello workbook"]').locator('.cello-sheet[data-sheet="Sales"]');
   await expect(page.getByRole("group", { name: "Preview controls" }).locator(".cello-view-count")).toHaveText("2 of 3 rows");
   await expect(preview.locator("tbody tr:not([hidden]) .cello-row-index")).toHaveText(["1", "2", "3"]);
-  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual", exact: true }).click();
   await expect(page.locator(".celloVisualViewCount")).toHaveText("2 of 3 rows");
 
   await page.getByRole("gridcell", { name: "B2", exact: true }).click();
@@ -283,7 +283,7 @@ test("uses visible text for exact matching and rejects merge markers in the visu
 
 test("saves the literal pipe from a visual filter without changing its rule", async ({ page }) => {
   await openWorkbook(page, "@sheet Sales\n@header | City |\n| Madrid |\n| Bilbao |");
-  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual", exact: true }).click();
   await page.getByRole("button", { name: "Filter & sort", exact: true }).click();
   await page.getByRole("button", { name: "Filter column A", exact: true }).click();
   const filter = page.locator(".celloVisualFilterPopover input");
@@ -293,7 +293,7 @@ test("saves the literal pipe from a visual filter without changing its rule", as
   await page.getByRole("textbox", { name: "View name" }).fill("Pipe");
   await page.getByRole("button", { name: "Save view", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "View", exact: true })).toHaveValue("Pipe");
-  await navigationButton(page, "Source").click();
+  await navigationButton(page, "Split").click();
   await expect(sourceEditor(page)).toContainText('@whereq "Madrid | Bilbao"');
 });
 
@@ -309,7 +309,7 @@ test("reports only current formula errors alongside parse diagnostics", async ({
 
 test("keeps a single click on the intended cell when leaving a wrapped header", async ({ page }) => {
   await openWorkbook(page, (await readFile("docs/examples/layout_controls.cel", "utf8")).trimEnd());
-  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual", exact: true }).click();
   const cell = (name: string) => page.getByRole("gridcell", { name, exact: true });
   const header = await cell("A1").boundingBox();
   await cell("C2").click();
@@ -339,7 +339,7 @@ test("sizes rows from displayed values and preserves fixed widths in preview", a
     .last()
     .evaluate((el) => el.getBoundingClientRect().width);
   expect(width).toBeCloseTo(116, -1);
-  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual", exact: true }).click();
   const formula = page.getByRole("gridcell", { name: "B2", exact: true });
   await expect(formula.locator(".celloVisualCellDisplay")).toHaveText("78");
   const rows = page.locator("tbody tr[role=row]");
@@ -361,7 +361,7 @@ test("sizes rows from displayed values and preserves fixed widths in preview", a
 
 test("keeps fit widths stable across a title and repeated headers", async ({ page }) => {
   await openWorkbook(page, "@sheet D\n| Title | < |\n@header | Name[width:80px] | Id |\n| test | 1 |\n@header | Name[fit] | Id |\n| alpha beta gamma delta epsilon | 2 |");
-  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual", exact: true }).click();
   const target = page.getByRole("gridcell", { name: "B5", exact: true });
   await target.scrollIntoViewIfNeeded();
   const before = await target.boundingBox();
@@ -370,7 +370,7 @@ test("keeps fit widths stable across a title and repeated headers", async ({ pag
   expect(await target.boundingBox()).toEqual(before);
   await page.keyboard.press("ArrowLeft");
   await page.getByRole("button", { name: "Fit", exact: true }).click();
-  await navigationButton(page, "Source").click();
+  await navigationButton(page, "Split").click();
   await expect(sourceEditor(page)).toContainText("Name[width:80px]");
   await expect(sourceEditor(page)).not.toContainText("Name[fit]");
 });
@@ -427,7 +427,7 @@ test("keeps all four view segments aligned and puts sheet tabs above the mobile 
   await page.goto("/#editor");
   await page.getByRole("tab", { name: "Preview", exact: true }).click();
   const tabs = page.getByRole("tablist", { name: "Workbook views" });
-  await expect(tabs.getByRole("tab")).toHaveCount(4);
+  await expect(tabs.getByRole("tab")).toHaveText(["Source", "Preview", "Split", "Visual"]);
   const boxes = await tabs.getByRole("tab").evaluateAll((buttons) =>
     buttons.map((button) => {
       const rect = button.getBoundingClientRect();
@@ -543,7 +543,7 @@ test("preserves preview toolbar geometry across sheets and filtering states", as
 
 test("reports the visual selection dimensions in the workbench status bar", async ({ page }) => {
   await openWorkbook(page, "@sheet One\n| A | B | C |\n| D | E | F |");
-  await page.getByRole("tab", { name: "Visual editor", exact: true }).click();
+  await page.getByRole("tab", { name: "Visual", exact: true }).click();
   const summary = page.locator(".celloSelectionCount");
   await page.getByRole("gridcell", { name: "A1", exact: true }).click();
   await expect(summary).toHaveCount(0);
@@ -679,11 +679,21 @@ test("centers the mode switch, keeps source actions beside the title, and puts m
     if (width === 390) {
       const exampleBox = await example.boundingBox();
       const syntaxBox = await page.getByRole("button", { name: "Syntax", exact: true }).boundingBox();
-      if (!exampleBox || !syntaxBox) throw new Error("Missing mobile navigation");
-      expect(exampleBox.y).toBeGreaterThan(syntaxBox.y + syntaxBox.height);
+      const bylawsBox = await page.getByRole("link", { name: "BYLAWS", exact: true }).boundingBox();
+      if (!exampleBox || !syntaxBox || !bylawsBox) throw new Error("Missing mobile navigation");
+      const buttonGap = bylawsBox.x - syntaxBox.x - syntaxBox.width;
+      const exampleGap = exampleBox.y - syntaxBox.y - syntaxBox.height;
+      const panelGap = workbenchBox.y - exampleBox.y - exampleBox.height;
+      expect(buttonGap).toBeGreaterThan(0);
+      expect(Math.abs(exampleGap - buttonGap)).toBeLessThan(2);
+      expect(Math.abs(panelGap - buttonGap)).toBeLessThan(2);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
   }
+  await page.setViewportSize({ width: 320, height: 844 });
+  await tabs.getByRole("tab", { name: "Visual", exact: true }).click();
+  await expect(page.getByRole("grid", { name: "Visual spreadsheet editor" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
 test("places landing features above the three compact examples and adapts their columns", async ({ page }) => {
