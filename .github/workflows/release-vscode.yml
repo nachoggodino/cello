@@ -56,7 +56,7 @@ jobs:
   publish:
     needs: select
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     environment: vscode-publish
     permissions:
       contents: read

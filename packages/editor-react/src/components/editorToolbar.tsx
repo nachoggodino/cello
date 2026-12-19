@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CELLO_HEADING_STYLES, ROW_HEIGHT_PRESETS, SHEET_COLUMNS_MODES, SHEET_ROWS_MODES, TEXT_TONES, WIDTH_PRESET_NAMES } from "../../../editor-core/src/internal.js";
 import type { ColorModifierKey, TextTone, ToggleModifierKey } from "../../../editor-core/src/internal.js";
 import { EditorIcon } from "../icons.js";
 import type { CelloVisualEditorLabels } from "../types.js";
-import { FormulaEditor, IconButton, IconTextButton, ValueMenu } from "./controls.js";
+import { DraftInput, FormulaEditor, IconButton, IconTextButton, ValueMenu } from "./controls.js";
 
 const headingStyles = CELLO_HEADING_STYLES.map((heading) => ({
   labelKey: heading.level,
@@ -45,7 +45,7 @@ export interface EditorToolbarModel {
 
 export interface EditorToolbarActions {
   changeContent: (value: string) => void;
-  changeModifiers: (value: string) => void;
+  changeModifiers: (value: string) => boolean;
   toggleModifier: (key: ToggleModifierKey) => void;
   toggleInlineStrike: () => void;
   applyPrefix: (prefix: string) => void;
@@ -114,34 +114,14 @@ export function EditorToolbarRows({ actions, model, dataControls }: { actions: E
               active={model.selectedHeadingPrefix === style.prefix}
               disabled={model.controlsDisabled}
               label={labels[style.labelKey]}
-              text={style.labelKey === "h3" ? "HE" : style.labelKey.toUpperCase()}
+              text={style.labelKey.toUpperCase()}
               onClick={() => {
                 actions.applyPrefix(style.prefix);
               }}
             />
           ))}
-          <label className="celloVisualColorTool" title={labels.textColor} aria-label={labels.textColor}>
-            <span style={{ color: model.selectedTextColor }}>A</span>
-            <input
-              type="color"
-              value={model.selectedTextColor}
-              disabled={model.controlsDisabled}
-              onChange={(event) => {
-                actions.setColor("color", event.target.value);
-              }}
-            />
-          </label>
-          <label className="celloVisualColorTool" title={labels.fillColor} aria-label={labels.fillColor} style={{ background: model.selectedFillColor }}>
-            <EditorIcon name="paint" />
-            <input
-              type="color"
-              value={model.selectedFillColor}
-              disabled={model.controlsDisabled}
-              onChange={(event) => {
-                actions.setColor("bg", event.target.value);
-              }}
-            />
-          </label>
+          <ColorTool label={labels.textColor} value={model.selectedTextColor} disabled={model.controlsDisabled} onCommit={(value) => actions.setColor("color", value)} />
+          <ColorTool fill label={labels.fillColor} value={model.selectedFillColor} disabled={model.controlsDisabled} onCommit={(value) => actions.setColor("bg", value)} />
           <ValueMenu
             ariaLabel={labels.tone}
             buttonClassName={model.selectedTone ? `celloVisualTone celloVisualTone-${model.selectedTone}` : ""}
@@ -301,14 +281,13 @@ function EditorToolbarIdentity({ actions, model }: { actions: EditorToolbarActio
 
       <label className="celloVisualModifiersPanel">
         <span>{labels.modifiers}</span>
-        <input
+        <DraftInput
+          key={model.selectedLabel}
           aria-label={labels.modifiers}
           value={model.selectionUnavailable ? "" : model.selectedModifierText}
           disabled={model.selectionUnavailable}
           placeholder={model.modifiersMixed ? "Mixed" : undefined}
-          onChange={(event) => {
-            actions.changeModifiers(event.target.value);
-          }}
+          onCommit={actions.changeModifiers}
         />
       </label>
 
@@ -366,4 +345,27 @@ function formatLayoutValue(value: string): string {
 
 function formatInheritedModifier(modifier: { key: string; raw: string; value?: string }): string {
   return modifier.key === "default" && modifier.value ? `[${modifier.value}]` : `[${modifier.raw}]`;
+}
+
+function ColorTool({ label, value, fill = false, disabled, onCommit }: { label: string; value: string; fill?: boolean; disabled: boolean; onCommit: (color: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<string>();
+  // React maps color onChange to intermediate input events. Only the native
+  // change event confirms a choice in the system dialog.
+  useEffect(() => {
+    const node = input.current!;
+    const confirm = () => {
+      setPreview(undefined);
+      if (node.value !== value) onCommit(node.value);
+    };
+    node.addEventListener("change", confirm);
+    return () => node.removeEventListener("change", confirm);
+  }, [value, onCommit]);
+  const color = preview ?? value;
+  return (
+    <label className="celloVisualColorTool" title={label} style={fill ? { background: color } : undefined}>
+      {fill ? <EditorIcon name="paint" /> : <span style={{ color }}>A</span>}
+      <input ref={input} type="color" aria-label={label} value={color} disabled={disabled} onInput={(event) => setPreview(event.currentTarget.value)} onChange={() => {}} />
+    </label>
+  );
 }

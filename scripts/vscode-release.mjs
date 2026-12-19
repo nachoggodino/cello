@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import { checkRegistry } from "./registry-check.mjs";
 
 const [mode, directory] = process.argv.slice(2);
 const candidate = resolve(directory);
@@ -64,7 +64,7 @@ function verify(manifest) {
 }
 
 function marketplaceState(manifest) {
-  const metadata = JSON.parse(npmTool("@vscode/vsce@4.1.1", ["vsce", "show", extensionId, "--json"]));
+  const metadata = JSON.parse(npmTool("@vscode/vsce@4.1.1", ["vsce", "show", extensionId, "--json"], { timeout: 45000 }));
   assert.equal(metadata.publisher.publisherName, "nachoggodino");
   assert.equal(metadata.extensionName, "cello-vscode");
   const versions = metadata.versions;
@@ -84,7 +84,7 @@ function marketplaceState(manifest) {
 }
 
 async function publish(manifest) {
-  if (marketplaceState(manifest)) {
+  if (await checkRegistry("Marketplace metadata", 60000, () => marketplaceState(manifest))) {
     console.log(`Verified existing Marketplace version ${manifest.version}; no upload necessary.`);
     return;
   }
@@ -94,12 +94,6 @@ async function publish(manifest) {
     // A successful upload can outlive a failed client connection. Confirm before retrying.
     console.error("Marketplace publish did not report success; checking registry before failing.");
   }
-  for (let attempt = 0; attempt < 18; attempt++) {
-    if (marketplaceState(manifest)) {
-      console.log(`Verified Marketplace version ${manifest.version} and VSIX checksum ${manifest.sha256}.`);
-      return;
-    }
-    await delay(10000);
-  }
-  throw new Error("Marketplace did not confirm the candidate; rerun the failed job with the same CI artifact.");
+  await checkRegistry("Marketplace version and checksum", 600000, () => marketplaceState(manifest) || undefined);
+  console.log(`Verified Marketplace version ${manifest.version} and VSIX checksum ${manifest.sha256}.`);
 }

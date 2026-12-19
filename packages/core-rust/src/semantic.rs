@@ -143,7 +143,7 @@ fn transform_modifiers(current:&[Modifier],op:&str,key:&str,value:&str,sheet_row
         },
         "set" if matches!(key,"bg"|"color"|"tone"|"height")=>{
             if value.contains(['[',']'])||trim(value)!=value{return Err("invalid modifier value");}
-            let remove=key=="height"&&value.is_empty()||key=="tone"&&next.iter().any(|m|m.key==key&&m.value.as_deref()==Some(value));
+            let remove=matches!(key,"height"|"color"|"bg")&&value.is_empty()||key=="tone"&&next.iter().any(|m|m.key==key&&m.value.as_deref()==Some(value));
             next.retain(|m|m.key!=key);
             if !remove{next.push(modifier(&format!("{key}:{value}")));}
         },

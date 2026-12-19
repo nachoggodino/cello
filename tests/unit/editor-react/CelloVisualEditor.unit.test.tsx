@@ -56,7 +56,13 @@ describe("CelloVisualEditor", () => {
     changeInput(screenTextArea("Selected cell source"), "Ada Lovelace");
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada Lovelace|5|");
 
-    changeInput(screenInput("Modifiers"), "[bold][color:#123456]");
+    const modifiers = screenInput("Modifiers");
+    focusInput(modifiers);
+    changeInput(modifiers, "[");
+    expect(modifiers.value).toBe("[");
+    expect(onSourceChange).toHaveBeenCalledTimes(1);
+    changeInput(modifiers, "[bold][color:#123456]");
+    pressKey(modifiers, "Enter");
 
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada Lovelace[bold][color:#123456]|5|");
   });
@@ -78,7 +84,15 @@ describe("CelloVisualEditor", () => {
 
     clickElement(screenCell("B1"));
     clickButton("Bold");
-    changeInput(screenColorInput(1), "#abcdef");
+    const color = screenColorInput(1);
+    const before = onSourceChange.mock.calls.length;
+    act(() => {
+      setNativeValue(color, "#123456");
+      color.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(onSourceChange).toHaveBeenCalledTimes(before);
+    changeInput(color, "#abcdef");
+    expect(onSourceChange).toHaveBeenCalledTimes(before + 1);
     clickButton("Merge with left");
 
     expect(onSourceChange).toHaveBeenCalledWith("@sheet Report\n|Ada|5[bold]|\n|Ops|2|");
@@ -221,7 +235,12 @@ describe("CelloVisualEditor", () => {
     clickElement(document.querySelector<HTMLButtonElement>(".celloVisualValueOptions .celloVisualTone-ok"));
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |Name[italic]|Total|\n@defaults |Pending|=Qty*Price|\n|Ada|=Total[1:1]|");
 
-    changeInput(screenInput("Defaults A"), "Queued");
+    const defaults = screenInput("Defaults A");
+    focusInput(defaults);
+    pressKey(defaults, "Q");
+    expect(document.activeElement).toBe(defaults);
+    changeInput(defaults, "Queued");
+    act(() => defaults.blur());
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |Name[italic]|Total|\n@defaults |Queued|=Qty*Price|\n|Ada|=Total[1:1]|");
   });
 
@@ -684,7 +703,12 @@ describe("CelloVisualEditor", () => {
     act(() => header.blur());
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |Name|");
 
-    changeInput(screenInput("Defaults A"), "Pending");
+    const defaults = screenInput("Defaults A");
+    focusInput(defaults);
+    pressKey(defaults, "Q");
+    expect(document.activeElement).toBe(defaults);
+    changeInput(defaults, "Pending");
+    act(() => defaults.blur());
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |Name|\n@defaults |Pending|");
   });
 

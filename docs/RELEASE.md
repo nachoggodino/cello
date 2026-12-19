@@ -171,3 +171,5 @@ smoke pass against the produced artifacts:
 - Install the VSIX into an empty VS Code profile; open a `.cel` file and confirm highlighting, formatting, diagnostics, preview refresh, and safe external-source failure.
 - Inspect the npm tarball and VSIX lists for `LICENSE` and `NOTICE`, and for absence of plans, lockfiles, TypeScript sources, VSIX source maps, and development directories.
 - Confirm the deployed playground serves the security headers in `vercel.json` and publishes no source maps.
+
+After upload, verification polls npm for up to five minutes and Marketplace for up to ten minutes, with progressive delays capped at thirty seconds. Transient read failures can be retried. Integrity mismatches fail immediately. A verification timeout never triggers another upload.

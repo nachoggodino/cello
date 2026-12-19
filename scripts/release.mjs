@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
+import { checkRegistry } from "./registry-check.mjs";
 
 const [mode, directory] = process.argv.slice(2);
 const { GITHUB_SHA: sha, GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: runId, GITHUB_HEAD_REF: branch, RUNNER_TEMP: temp } = process.env;
@@ -49,7 +49,7 @@ if (mode === "prepare") {
   assert.equal(repo, "nachoggodino/cello");
   const expected = integrity();
   assert.deepEqual(JSON.parse(read(manifest)), { name, version, sha, integrity: expected });
-  const metadata = await registryMetadata();
+  const metadata = await checkRegistry("npm metadata", 60000, registryMetadata);
   const existing = metadata.versions[version];
   if (existing) {
     assert.equal(existing.dist.integrity, expected, "A different archive already exists for this version");
@@ -59,14 +59,12 @@ if (mode === "prepare") {
     publish([]);
   }
 
-  for (let attempt = 0; ; attempt++) {
+  await checkRegistry("npm version and latest tag", 300000, async () => {
     const result = await registryMetadata();
     const published = result.versions[version];
     if (published) assert.equal(published.dist.integrity, expected);
-    if (published && result["dist-tags"].latest === version) break;
-    assert.ok(attempt < 12, "Registry did not confirm the expected version and latest tag");
-    await delay(5000);
-  }
+    return published && result["dist-tags"].latest === version ? true : undefined;
+  });
   verifyInstall(expected);
 } else {
   throw new Error("Expected prepare or publish and a candidate directory");
@@ -78,6 +76,7 @@ function publish(flags) {
 
 async function registryMetadata() {
   const result = await fetch(`${registry}/${name.replace("/", "%2f")}`, { cache: "no-store", signal: AbortSignal.timeout(20000) });
+  if (result.status === 429 || result.status >= 500) throw new Error("HTTP " + result.status);
   assert.ok(result.ok, `Registry returned HTTP ${result.status}`);
   return result.json();
 }

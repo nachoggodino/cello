@@ -95,7 +95,7 @@ fn execute_leaf(session:&mut Session,v:&Value,layout:Layout)->Result<()>{
                 "set-color"=>{
                     let key=string(v,"key")?;
                     if !matches!(key,"bg"|"color"){return Err("invalid color modifier");}
-                    ("set",key,nonempty(string(v,"value")?)?)
+                    ("set",key,string(v,"value")?)
                 },
                 _=>{
                     let value=string(v,"value")?;

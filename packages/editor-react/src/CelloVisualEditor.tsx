@@ -444,12 +444,14 @@ function VisualGrid({
 
   const commitScopedCommand = (createCommand: (target: EditorCommandTarget) => EditorDocumentCommand) => {
     if (controlsDisabled) {
-      return;
+      return false;
     }
     const addsHeader = modifierScope === "column" && !activeSheet.rows.some((row) => row.kind === "header");
-    if (commit(createCommand(getViewCommandTarget(modifierScope, selected, selectedRange, selectedViewRowIndices, activeSheetIndex))) && addsHeader) {
+    const ok = commit(createCommand(getViewCommandTarget(modifierScope, selected, selectedRange, selectedViewRowIndices, activeSheetIndex)));
+    if (ok && addsHeader) {
       setSelection((currentSelection) => shiftSelectionRows(currentSelection, 1));
     }
+    return ok;
   };
 
   const handleToggleModifier = (key: ToggleModifierKey) => {
@@ -479,17 +481,16 @@ function VisualGrid({
   };
 
   const handleModifierSourceChange = (value: string) => {
-    if (selectionUnavailable) return;
+    if (selectionUnavailable) return false;
     if (selectedDefaultCol !== null) {
-      commit({
+      return commit({
         type: "update-default",
         sheetIndex: activeSheetIndex,
         colIndex: selectedDefaultCol,
         source: composeCellSource(selectedContentText, value)
       });
-      return;
     }
-    commitScopedCommand((target) => ({ type: "update-modifiers", target, source: value }));
+    return commitScopedCommand((target) => ({ type: "update-modifiers", target, source: value }));
   };
 
   const materializeHeaderCell = (colIndex: number, value: string) => {
