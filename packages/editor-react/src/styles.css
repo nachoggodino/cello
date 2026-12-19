@@ -2198,6 +2198,10 @@
   display: none;
 }
 
+.celloVisualTableSelection {
+  display: contents;
+}
+
 @container cello-visual (max-width: 680px) {
   .celloVisualToolbar {
     padding: 6px;
@@ -2302,8 +2306,20 @@
     display: contents;
   }
 
+  .celloVisualRibbon[data-section="table"] .celloVisualTableSelection {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+  }
+
   .celloVisualRibbon[data-section="table"] [data-ribbon-group="table"] .celloVisualButton:not(.celloVisualIconButton) {
-    padding-inline: 6px;
+    padding-inline: 5px;
+  }
+
+  .celloVisualRibbon[data-section="table"] .celloVisualGlobalLayout .celloVisualValueMenu > button {
+    font-size: 12px;
   }
 
   .celloVisualRibbon[data-section="table"] [data-ribbon-group="table"] .celloVisualIconButton {
