@@ -377,7 +377,7 @@ test("keeps fit widths stable across a title and repeated headers", async ({ pag
 
 test("opens local files and examples from the landing page", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /plain text, lightweight/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Markdown for spreadsheets." })).toBeVisible();
   await page.getByRole("button", { name: "Examples", exact: true }).click();
   await expect(page.getByRole("button", { name: "Choose example" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset example" })).toBeVisible();
@@ -521,12 +521,45 @@ test("reports the visual selection dimensions in the workbench status bar", asyn
   await expect(summary).toHaveCount(0);
 });
 
+test("reviews the infrastructure diff and opens the linked workbook", async ({ page }) => {
+  await page.goto("/");
+  const costs = page.getByRole("table", { name: "Infrastructure costs" });
+  await expect(costs.getByRole("row", { name: "Total 38 456" })).toBeVisible();
+  await page.getByRole("button", { name: "Apply change" }).click();
+  await expect(costs.getByRole("row", { name: "Total 43 516" })).toBeVisible();
+  await expect(page.locator(".demoSource")).toContainText("| Vercel | 25 |");
+  await page.getByRole("button", { name: "Undo change" }).click();
+  await expect(costs.getByRole("row", { name: "Total 38 456" })).toBeVisible();
+  await page.getByRole("link", { name: "Try an example" }).click();
+  await expect(page).toHaveURL(/#example\/infrastructure$/);
+  await expect(sourceEditor(page)).toContainText("=SUM(Annual)");
+  await page.reload();
+  await expect(page.getByText("infrastructure.cel", { exact: true })).toBeVisible();
+  await expect(page.frameLocator('iframe[title="Rendered Cello workbook"]').locator(".cello-workbook")).toContainText("456");
+});
+
+test("shared examples preserve the stored draft until the first edit", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window === window.top) localStorage.setItem("cello-playground:v1", JSON.stringify({ exampleId: "basic", source: "| Draft |" }));
+  });
+  await page.goto("/#example/infrastructure");
+  await expect(sourceEditor(page)).toContainText("@sheet Infrastructure");
+  expect(await page.evaluate(() => localStorage.getItem("cello-playground:v1"))).toContain("Draft");
+  await page.getByRole("button", { name: "Choose example" }).click();
+  await page.getByRole("option", { name: /Regional Plan/ }).click();
+  await expect(page).toHaveURL(/#example\/regional-plan$/);
+  await expect(sourceEditor(page)).toContainText("@sheet Regions");
+  await sourceEditor(page).fill("| New draft |");
+  await expect(page).toHaveURL(/#editor$/);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("cello-playground:v1"))).toContain("New draft");
+});
+
 test("shows the landing showcase and opens its example", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /plain text, lightweight/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Markdown for spreadsheets." })).toBeVisible();
   await expect(page.getByRole("region", { name: "Discover Cello" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "One file. Three ways to work." })).toBeVisible();
-  await page.getByRole("button", { name: "Try this example" }).click();
+  await page.getByRole("link", { name: "Try this example" }).click();
   await expect(page.getByText("feature_showcase.cel", { exact: true })).toBeVisible();
 });
 

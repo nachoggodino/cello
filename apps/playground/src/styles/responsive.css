@@ -207,11 +207,6 @@
     gap: 12px;
     padding: 12px;
   }
-
-  .fileDrop {
-    min-height: 180px;
-    padding: 12px;
-  }
 }
 
 @media (max-width: 680px) {

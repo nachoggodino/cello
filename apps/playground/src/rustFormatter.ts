@@ -10,7 +10,10 @@ async function initialize(): Promise<WasmHost> {
   if (!response.ok) throw new Error("Rust engine unavailable");
   return createWasmHost(await response.arrayBuffer());
 }
-export async function loadRustCommandBackend(): Promise<RustCommandBackend> {
+export function loadWasmHost(): Promise<WasmHost> {
   loading ??= initialize();
-  return createRustCommandBackend(await loading);
+  return loading;
+}
+export async function loadRustCommandBackend(): Promise<RustCommandBackend> {
+  return createRustCommandBackend(await loadWasmHost());
 }

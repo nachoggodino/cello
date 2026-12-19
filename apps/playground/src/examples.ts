@@ -1,3 +1,4 @@
+import infrastructure from "../../../docs/examples/infrastructure.cel?raw";
 import advancedKpi from "../../../docs/examples/advanced_kpi.cel?raw";
 import basic from "../../../docs/examples/basic.cel?raw";
 import featureShowcase from "../../../docs/examples/feature_showcase.cel?raw";
@@ -54,6 +55,13 @@ export const examples: PlaygroundExample[] = [
     source: featureShowcase.trim()
   },
   {
+    id: "infrastructure",
+    name: "Infrastructure",
+    fileName: "infrastructure.cel",
+    description: "Monthly costs and annual totals for three services.",
+    source: infrastructure.trim()
+  },
+  {
     id: "advanced-kpi",
     name: "Advanced KPI",
     fileName: "advanced_kpi.cel",
@@ -96,4 +104,8 @@ export function getExample(id: string): PlaygroundExample {
     throw new Error("At least one playground example is required.");
   }
   return fallback;
+}
+
+export function linkedExample(hash: string): PlaygroundExample | undefined {
+  return examples.find((example) => hash === `#example/${example.id}`);
 }

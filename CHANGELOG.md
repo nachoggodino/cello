@@ -15,6 +15,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Added direct Playground links to example workbooks and an interactive Git diff for infrastructure costs.
 - Saved `@view` filters and stable sorting, independent transient views and interactive HTML controls. Activating a view preserves the underlying rows.
 - A shared Workbench with source, split, preview and visual editing in the Playground and VS Code. Added scoped formatting, independent undo histories and live diagnostics.
 - Structured diagnostic codes, an explicit Node adapter for external inputs and versioned editor commands.

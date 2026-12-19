@@ -1,0 +1,311 @@
+.playgroundLanding {
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  padding-top: clamp(24px, 3.2vw, 52px);
+  gap: 24px;
+}
+.playgroundLanding.dragging {
+  outline: 2px dashed var(--orange);
+  outline-offset: -6px;
+  background: var(--orange-soft);
+}
+.playgroundLanding.dragging > * {
+  pointer-events: none;
+}
+.landingHero {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+}
+.landingTitle {
+  font-size: clamp(38px, 5.3vw, 78px);
+  line-height: 1.05;
+  letter-spacing: -0.058em;
+  font-weight: 800;
+  text-wrap: balance;
+}
+.landingTitle span {
+  color: #cc4c15;
+}
+.landingHero > p {
+  font-size: clamp(16px, 1.5vw, 21px);
+  line-height: 1.45;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  color: #534e46;
+}
+.landingActions,
+.installLinks {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 7px;
+}
+.landingActions .glassButton {
+  height: 46px;
+  font-size: 15px;
+  padding-inline: 21px;
+  background: var(--glass-strong);
+}
+.landingActions .primaryAction {
+  background: #c34613;
+  color: white;
+  border-color: #b94110;
+}
+.landingActions .primaryAction span {
+  font-size: 20px;
+}
+.landingHero .localNotice {
+  font-size: 13px;
+  color: #625c53;
+  letter-spacing: 0;
+}
+.landingHero [role="alert"] {
+  color: #a12621;
+}
+.infrastructureDemo {
+  display: grid;
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr);
+  width: min(100%, 1090px);
+  overflow: hidden;
+  border: var(--border-strong);
+  border-radius: 10px;
+  background: #fff;
+  text-align: left;
+  box-shadow: 0 12px 32px rgb(65 47 28 / 8%);
+}
+.demoSource {
+  color: #eef2ff;
+  background: #202936;
+}
+.infrastructureDemo :is(.demoSource, .demoResult) h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 44px;
+  padding-inline: 20px;
+  font-weight: 650;
+  font-size: 14px;
+  border-bottom: var(--border-default);
+}
+.infrastructureDemo h2 svg {
+  width: 17px;
+  height: 17px;
+}
+.infrastructureDemo .demoSource h2 {
+  color: #d3deec;
+  background: #18212d;
+  font: 13px var(--font-code);
+}
+.demoResult h2 svg {
+  color: var(--orange-dark);
+}
+.demoSource pre {
+  padding: 18px 16px;
+  margin: 0;
+  overflow-x: auto;
+  font: clamp(12px, 1.17vw, 15px)/1.9 var(--font-code);
+}
+.demoSource code {
+  font: inherit;
+}
+.demoSource .landingCodeNumber {
+  margin-right: 16px;
+}
+.demoSource .updatedLine {
+  background-color: #275342;
+}
+.costs {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  font-size: 15px;
+}
+.costs :is(th, td) {
+  height: 41px;
+  padding: 5px 20px;
+  border: var(--border-default);
+  border-width: 0 0 1px 1px;
+}
+.costs th:first-child {
+  text-align: left;
+}
+.costs thead {
+  color: #524d44;
+  background: #f7f6f2;
+  font-size: 14px;
+}
+.costs tbody th {
+  font-weight: 500;
+}
+.costs tbody tr:last-child > * {
+  background: #fff1e6;
+  border-bottom: 0;
+  font-weight: 800;
+}
+.costs.updated tbody :is(tr:first-child, tr:last-child) td {
+  color: #126840;
+  background: #dff6e8;
+}
+.demoResult p {
+  padding: 20px;
+}
+.reviewDiff {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 24px;
+  border-top: var(--border-default);
+}
+.reviewDiff h2 {
+  font-size: clamp(16px, 1.35vw, 19px);
+  letter-spacing: -0.025em;
+}
+.reviewDiff p {
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.reviewDiff pre {
+  margin: 0;
+  font: 14px/1.8 var(--font-code);
+  min-width: 0;
+  overflow: auto;
+  border-radius: var(--radius-control);
+}
+.reviewDiff :is(del, ins) {
+  display: block;
+  padding: 2px 15px;
+  text-decoration: none;
+}
+.reviewDiff del {
+  color: #922b33;
+  background: #ffebe9;
+}
+.reviewDiff ins {
+  color: #135f39;
+  background: #dafbe1;
+}
+.reviewDiff .glassButton {
+  min-width: 150px;
+  height: 40px;
+  background: #faf9f7;
+}
+.installLinks {
+  margin: 0 0 14px;
+  position: relative;
+}
+.installLinks .glassButton {
+  height: 39px;
+  background: var(--glass-strong);
+}
+.installLinks code {
+  font: 13px var(--font-code);
+}
+.installLinks [role="status"] {
+  position: absolute;
+  top: 100%;
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-width: 1000px) {
+  .reviewDiff {
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: center;
+  }
+  .reviewDiff > div {
+    width: 100%;
+    text-align: center;
+  }
+  .reviewDiff p {
+    display: none;
+  }
+}
+@media (max-width: 860px) {
+  .playgroundLanding {
+    overflow: visible;
+  }
+  .landingHero {
+    padding-block: 12px;
+  }
+  .infrastructureDemo {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 620px;
+  }
+  .demoSource pre {
+    font-size: clamp(11px, 2.85vw, 15px);
+    padding: 14px;
+  }
+  .demoSource .landingCodeNumber {
+    display: none;
+  }
+  .reviewDiff {
+    padding: 18px 8px;
+  }
+  .reviewDiff pre {
+    font-size: clamp(11px, 3.25vw, 14px);
+  }
+  .reviewDiff :is(del, ins) {
+    padding-inline: 8px;
+  }
+  .costs :is(th, td) {
+    height: 35px;
+    padding: 5px 12px;
+  }
+  .installLinks button {
+    order: 1;
+  }
+}
+@media (max-width: 540px) {
+  .landingActions {
+    gap: 6px;
+    margin: 0;
+  }
+  .landingActions .glassButton {
+    padding-inline: 10px;
+    font-size: 14px;
+  }
+  .landingHero {
+    gap: 12px;
+  }
+  .landingHero .localNotice {
+    font-size: 12px;
+  }
+  .demoSource pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding-inline: 9px;
+    font-size: clamp(10px, 2.82vw, 14px);
+  }
+  .installLinks {
+    gap: 6px;
+  }
+  .installLinks .glassButton {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+}
+
+.landingFallback {
+  padding: 10vh 6vw;
+  text-align: center;
+  line-height: 1.6;
+}
+.landingFallback a {
+  color: var(--orange-dark);
+}
+
+@media (min-width: 861px) and (max-width: 960px) {
+  .demoSource .landingCodeNumber {
+    display: none;
+  }
+  .demoSource pre {
+    padding-inline: 9px;
+  }
+}

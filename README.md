@@ -1,21 +1,34 @@
 <div align="center">
   <img src="apps/playground/public/cello-logo-simple.svg" width="92" alt="" />
   <h1>Cello</h1>
-  <p><strong>Plain-text spreadsheets with formulas.</strong></p>
+  <p><strong>Markdown for spreadsheets.</strong></p>
   <p>
     <a href="https://www.npmjs.com/package/@nachoggodino/cello"><img alt="Latest npm release" src="https://img.shields.io/npm/v/@nachoggodino/cello?style=flat-square&amp;color=e7662f" /></a>
     <a href="https://github.com/nachoggodino/cello/actions/workflows/ci.yml"><img alt="CI on main" src="https://github.com/nachoggodino/cello/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
     <a href="#command-line"><img alt="Node.js 24 or later" src="https://img.shields.io/badge/Node.js-24%2B-42745b?style=flat-square" /></a>
     <a href="LICENSE"><img alt="GPL-3.0-only" src="https://img.shields.io/badge/license-GPL--3.0--only-586985?style=flat-square" /></a>
   </p>
-  <p><strong><a href="https://playcello.app">Open Playground</a></strong> · <a href="docs/SYNTAX.md">Syntax guide</a> · <a href="docs/SPEC.md">Specification</a> · <a href="BYLAWS.md">Bylaws</a></p>
+  <p><strong><a href="https://playcello.app/#example/infrastructure">Try an example</a></strong> · <a href="docs/SYNTAX.md">Syntax guide</a> · <a href="docs/SPEC.md">Specification</a> · <a href="BYLAWS.md">Bylaws</a></p>
 </div>
+
+**Write spreadsheets as plain text. Review changes in Git. Edit visually. Share anywhere.**
 
 Cello stores data, formulas and presentation in a `.cel` text file. You can review a calculation in a Git diff, edit the same workbook in a grid and publish an interactive HTML report that opens offline.
 
 [![The Playground showcase displays the Deals sheet as source, a rendered table and a visual editor with the revenue formula selected.](docs/assets/workbook.png)](https://playcello.app)
 
 _Three views of the [same workbook](docs/examples/feature_showcase.cel). The first deal has 18 units at €140 each. The editor shows `=Units*Price` and the preview shows €2,520._
+
+## Review a spreadsheet in a pull request
+
+In [Infrastructure](https://playcello.app/#example/infrastructure), one change to the monthly bill increases the annual total from 456 to 516.
+
+```diff
+- | Vercel | 20 | =Monthly*12 |
++ | Vercel | 25 | =Monthly*12 |
+```
+
+[Open the Playground](https://playcello.app) · [Install for VS Code](https://marketplace.visualstudio.com/items?itemName=nachoggodino.cello-vscode) · [View the source](docs/examples/infrastructure.cel)
 
 ## A reproducible example
 

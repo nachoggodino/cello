@@ -1,7 +1,7 @@
 {
   "name": "@nachoggodino/cello",
   "version": "0.3.0",
-  "description": "Markdown, but for spreadsheets. Plain-text tabular data with formulas.",
+  "description": "Markdown for spreadsheets. Write plain-text .cel files with formulas, review changes in Git and export interactive HTML.",
   "type": "module",
   "main": "dist/core/src/runtime.js",
   "types": "dist/core/src/runtime.d.ts",
@@ -100,10 +100,14 @@
   },
   "keywords": [
     "spreadsheet",
-    "parser",
+    "plain-text",
+    "markdown",
     "formula",
-    "cello",
-    "tabular"
+    "git",
+    "webassembly",
+    "rust",
+    "cli",
+    "cello"
   ],
   "license": "GPL-3.0-only",
   "author": "Nacho Godino",
@@ -114,7 +118,7 @@
   "bugs": {
     "url": "https://github.com/nachoggodino/cello/issues"
   },
-  "homepage": "https://github.com/nachoggodino/cello#readme",
+  "homepage": "https://playcello.app/",
   "overrides": {
     "@vscode/vsce": {
       "minimatch": "^11.0.13"

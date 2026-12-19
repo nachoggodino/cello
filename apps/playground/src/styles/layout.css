@@ -184,57 +184,6 @@
   text-align: center;
 }
 
-.playgroundLanding .landingTitle {
-  margin: clamp(16px, 4vw, 58px) 0 clamp(12px, 2vw, 32px);
-  color: var(--ink);
-  font-size: clamp(20px, 5.3vw, 82px);
-  font-weight: var(--font-weight-heavy);
-  letter-spacing: -0.045em;
-  line-height: 1.08;
-}
-
-.landingTitle span {
-  display: block;
-}
-
-.landingTitle span:first-child {
-  color: var(--orange);
-}
-
-.playgroundLanding > p {
-  color: var(--muted);
-}
-
-.fileDrop {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: var(--space-11);
-  width: min(100%, 720px);
-  min-height: 190px;
-  padding: var(--space-14);
-  border: 2px dashed var(--orange-border);
-  border-radius: var(--radius-control);
-  background: var(--glass-control);
-  color: var(--muted);
-}
-
-.fileDrop > svg {
-  width: 48px;
-  height: 48px;
-  color: var(--orange);
-}
-
-.fileDrop > strong {
-  color: var(--ink);
-  font-size: var(--font-size-heading);
-}
-
-.fileDrop.dragging {
-  background: var(--orange-soft);
-}
-
 .exampleNav {
   display: flex;
   align-items: center;
@@ -252,16 +201,6 @@
   width: 20px;
   height: 20px;
   flex-shrink: 0;
-}
-
-.playgroundLanding .landingExamples {
-  height: auto;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--orange-dark);
-  font: inherit;
-  text-decoration: underline;
 }
 
 .landingEyebrow {

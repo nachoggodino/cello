@@ -6,17 +6,18 @@ import type { CelloWorkbenchView } from "@cello/editor-react";
 import { ToolbarIcon, CopyButton, useClipboardStatus } from "../../../packages/editor-react/src/host.js";
 import "@cello/editor-react/styles.css";
 import logoUrl from "./assets/cello-logo.svg?url";
-import { examples, getExample } from "./examples";
+import { examples, getExample, linkedExample } from "./examples";
 import { bylawsUrl, githubUrl, syntaxUrl } from "./playgroundConfig";
 import { loadStoredState, saveStoredState } from "./playgroundState";
 import type { StoredState } from "./playgroundState";
 import { syntaxExamples } from "./syntaxReference";
 import { LandingShowcase } from "./LandingShowcase";
+import { InfrastructureDemo, InstallLinks } from "./InfrastructureDemo";
 
 type PlaygroundPage = "home" | "editor";
 
 function getPageFromHash(hash: string): PlaygroundPage {
-  return ["#editor", "#playground", "#editor/visual"].includes(hash) ? "editor" : "home";
+  return linkedExample(hash) || ["#editor", "#playground", "#editor/visual"].includes(hash) ? "editor" : "home";
 }
 
 export function App({ session, initialState }: { session: EditorSession; initialState: StoredState }) {
@@ -31,11 +32,26 @@ export function App({ session, initialState }: { session: EditorSession; initial
 
   useEffect(() => {
     // Local files are intentionally not saved in browser storage.
-    if (!localFileName) saveStoredState(window.localStorage, { exampleId: selectedExampleId, source: snapshot.source });
+    if (localFileName) return;
+    // Visiting a shared example must not overwrite an existing draft. Once edited,
+    // a reload should resume the draft instead of reopening the pristine example.
+    const linked = linkedExample(window.location.hash);
+    if (linked) {
+      if (linked.id !== selectedExampleId || linked.source === snapshot.source) return;
+      window.history.replaceState(null, "", "#editor");
+    }
+    saveStoredState(window.localStorage, { exampleId: selectedExampleId, source: snapshot.source });
   }, [localFileName, selectedExampleId, snapshot.source]);
 
   useEffect(() => {
     const handleHashChange = () => {
+      const example = linkedExample(window.location.hash);
+      if (example) {
+        setSelectedExampleId(example.id);
+        setLocalFileName(null);
+        session.replaceExternalSource(example.source);
+        setView("split");
+      }
       setPage(getPageFromHash(window.location.hash));
       if (window.location.hash === "#editor/visual") setView("visual");
     };
@@ -43,7 +59,7 @@ export function App({ session, initialState }: { session: EditorSession; initial
     return () => {
       window.removeEventListener("hashchange", handleHashChange);
     };
-  }, []);
+  }, [session]);
 
   const navigate = (nextPage: PlaygroundPage) => {
     setPage(nextPage);
@@ -52,6 +68,7 @@ export function App({ session, initialState }: { session: EditorSession; initial
 
   const chooseExample = (exampleId: string) => {
     const next = getExample(exampleId);
+    window.history.replaceState(null, "", `#example/${next.id}`);
     setSelectedExampleId(next.id);
     setLocalFileName(null);
     session.replaceExternalSource(next.source);
@@ -146,16 +163,7 @@ export function App({ session, initialState }: { session: EditorSession; initial
 
       <main className="playgroundMain">
         {page === "home" ? (
-          <Landing
-            onOpenFile={(file) => void openFile(file)}
-            onExamples={openExamples}
-            onShowcase={() => {
-              chooseExample("feature-showcase");
-              setView("split");
-              navigate("editor");
-            }}
-            error={fileError}
-          />
+          <Landing onOpenFile={(file) => void openFile(file)} error={fileError} />
         ) : (
           <CelloWorkbench
             session={session}
@@ -189,64 +197,57 @@ export function App({ session, initialState }: { session: EditorSession; initial
   );
 }
 
-function Landing({ onOpenFile, onExamples, onShowcase, error }: { onOpenFile: (file: File) => void; onExamples: () => void; onShowcase: () => void; error: string }) {
+function Landing({ onOpenFile, error }: { onOpenFile: (file: File) => void; error: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   return (
-    <section className="playgroundLanding">
-      <h1 className="landingTitle">
-        <span>plain text, lightweight</span>
-        <span>and llm friendly spreadsheets</span>
-      </h1>
-      <div
-        className={`fileDrop ${dragging ? "dragging" : ""}`}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => {
-          setDragging(false);
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDragging(false);
-          const file = event.dataTransfer.files[0];
-          if (file) onOpenFile(file);
-        }}
-      >
-        <ToolbarIcon name="file" />
-        <strong>Drop a .cel file</strong>
-        <input
-          ref={inputRef}
-          type="file"
-          accept=".cel"
-          aria-label="Choose a .cel file"
-          hidden
-          onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            if (file) onOpenFile(file);
-            event.currentTarget.value = "";
-          }}
-        />
-        <button
-          type="button"
-          className="glassButton iconTextButton primaryAction"
-          onClick={() => {
-            inputRef.current?.click();
-          }}
-        >
-          <ToolbarIcon name="folder" />
-          <span>Browse files</span>
-        </button>
+    <section
+      className={`playgroundLanding${dragging ? " dragging" : ""}`}
+      onDragOver={(event) => {
+        event.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => {
+        setDragging(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDragging(false);
+        const file = event.dataTransfer.files[0];
+        if (file) onOpenFile(file);
+      }}
+    >
+      <div className="landingHero">
+        <h1 className="landingTitle">
+          Markdown for <span>spreadsheets.</span>
+        </h1>
+        <p>Write spreadsheets as plain text. Review changes in Git. Edit visually. Share anywhere.</p>
+        <div className="landingActions">
+          <a className="glassButton iconTextButton primaryAction" href="#example/infrastructure">
+            Try an example <span aria-hidden="true">→</span>
+          </a>
+          <button type="button" className="glassButton iconTextButton" onClick={() => inputRef.current?.click()}>
+            <ToolbarIcon name="folder" /> Open a file
+          </button>
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".cel"
+            aria-label="Choose a .cel file"
+            hidden
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              if (file) onOpenFile(file);
+              event.currentTarget.value = "";
+            }}
+          />
+        </div>
+        <p className="localNotice">Drop a .cel file anywhere here. Files stay in your browser and are never uploaded.</p>
         {error && <p role="alert">{error}</p>}
       </div>
-      <p>
-        or{" "}
-        <button type="button" className="landingExamples" onClick={onExamples}>
-          take a look at our examples
-        </button>
-      </p>
-      <LandingShowcase onOpen={onShowcase} />
+      <InfrastructureDemo />
+      <InstallLinks />
+      <LandingShowcase />
     </section>
   );
 }

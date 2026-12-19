@@ -18,12 +18,12 @@ function formatRevenue(units: number, price: number): string {
 }
 
 const features = [
-  ["Plain text by design", "Readable .cel files, easy to diff, version and share."],
+  ["LLM-friendly source", "Ask an LLM to write formulas, review the text and let Cello calculate the results."],
   ["Spreadsheet essentials", "Formulas, multiple sheets, formatting and saved views."],
   ["Open and portable", "Edit visually or in source, and export standalone HTML."]
 ];
 
-export function LandingShowcase({ onOpen }: { onOpen: () => void }) {
+export function LandingShowcase() {
   return (
     <section className="landingShowcase" aria-label="Discover Cello">
       <LandingFeatures />
@@ -33,10 +33,10 @@ export function LandingShowcase({ onOpen }: { onOpen: () => void }) {
             <span className="landingEyebrow">From text to spreadsheet</span>
             <h2>One file. Three ways to work.</h2>
           </div>
-          <button type="button" className="glassButton iconTextButton" onClick={onOpen} title="Open Feature Showcase example">
+          <a className="glassButton iconTextButton" href="#example/feature-showcase" title="Open Feature Showcase example">
             <ToolbarIcon name="external" />
             <span>Try this example</span>
-          </button>
+          </a>
         </div>
         <div className="landingExamplePanes">
           <section aria-label="Source sample">
@@ -93,7 +93,7 @@ function SampleSource() {
   );
 }
 
-function SourceTokens({ line }: { line: string }) {
+export function SourceTokens({ line }: { line: string }) {
   const tokens = line.split(/(\/\/.*|@[a-z]+|\[[^\]]+\]|=[^|]+|##? [^|]+)/g);
   return tokens.map((token, index) => (
     <span key={index} className={sourceTokenClass(token)}>

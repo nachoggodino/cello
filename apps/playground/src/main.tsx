@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { createPlaygroundSession } from "./createPlaygroundSession";
+import { linkedExample } from "./examples";
 import { loadStoredState } from "./playgroundState";
 import "./styles.css";
 
@@ -17,7 +18,8 @@ async function bootstrap() {
   const { loadRustCommandBackend } = await import("./rustFormatter");
   const backend = await loadRustCommandBackend();
   try {
-    const initialState = loadStoredState(window.localStorage);
+    const example = linkedExample(window.location.hash);
+    const initialState = example ? { exampleId: example.id, source: example.source } : loadStoredState(window.localStorage);
     const session = createPlaygroundSession(backend, initialState);
     root.render(
       <StrictMode>
