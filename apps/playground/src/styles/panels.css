@@ -1,10 +1,3 @@
-.syntaxHeader span,
-.syntaxContent h3 {
-  font-weight: var(--font-weight-heavy);
-  letter-spacing: var(--letter-spacing-label);
-  text-transform: uppercase;
-}
-
 .syntaxHeaderActions {
   display: flex;
   align-items: center;
@@ -13,54 +6,27 @@
 
 .syntaxPanel {
   display: flex;
-  width: var(--syntax-width);
-  min-width: var(--syntax-width);
+  flex: 0 0 min(440px, 42%);
+  min-width: 0;
   min-height: 0;
-  flex: 0 0 var(--syntax-width);
-  margin-right: calc(var(--syntax-width) * -1);
-  overflow: hidden;
-  border-left: var(--border-transparent);
+  overflow: clip;
+  border: var(--border-strong);
+  border-radius: var(--radius-frame);
   background: var(--glass-control);
-  opacity: 0;
-  pointer-events: none;
-  visibility: hidden;
-  clip-path: inset(0 0 0 100%);
-  transform: translateX(var(--space-12));
-  transition:
-    margin-right var(--transition-panel),
-    clip-path var(--transition-panel),
-    opacity var(--transition-opacity),
-    transform var(--transition-panel),
-    visibility 0ms linear var(--transition-visibility-delay),
-    border-color var(--transition-panel);
-  backdrop-filter: var(--blur-syntax);
+  box-shadow: var(--shadow-panel);
 }
 
-.syntaxPanel.open {
-  width: var(--syntax-width);
-  flex-basis: var(--syntax-width);
-  margin-right: 0;
-  border-left-color: var(--line);
-  opacity: 1;
-  pointer-events: auto;
-  visibility: visible;
-  clip-path: inset(0);
-  transform: translateX(0);
-  transition:
-    margin-right var(--transition-panel),
-    clip-path var(--transition-panel),
-    opacity var(--transition-opacity),
-    transform var(--transition-panel),
-    visibility 0ms,
-    border-color var(--transition-panel);
+.playgroundMain.syntaxOpen {
+  gap: var(--space-8);
 }
 
 .syntaxContent {
   display: grid;
   align-content: start;
   gap: var(--space-12);
-  width: var(--syntax-width);
-  min-width: var(--syntax-width);
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
   overflow: auto;
   padding: var(--space-11);
@@ -81,11 +47,6 @@
   backdrop-filter: var(--blur-sticky);
 }
 
-.syntaxHeader span {
-  color: var(--faint);
-  font-size: var(--font-size-label);
-}
-
 .syntaxHeader h2 {
   color: var(--ink);
   font-size: var(--font-size-heading);
@@ -104,6 +65,7 @@
 
 .syntaxBlock {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
 }
 
@@ -115,8 +77,14 @@
 }
 
 .syntaxContent h3 {
+  color: var(--ink);
+  font-size: var(--font-size-panel-title);
+}
+
+.syntaxBlock p {
   color: var(--muted);
-  font-size: var(--font-size-eyebrow);
+  font-size: var(--font-size-control);
+  line-height: var(--line-height-copy);
 }
 
 .syntaxContent pre {

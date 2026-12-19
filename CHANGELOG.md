@@ -18,7 +18,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Bundled the official `cello` agent skill with standalone references and CLI-validated examples.
 - Added `.cello` as a fully equivalent workbook extension while retaining `.cel` as the default.
 
-- Added direct Playground links to example workbooks and an interactive Git diff for infrastructure costs.
+- Added direct Playground links to example workbooks, an interactive Git diff for infrastructure costs, and a complete responsive syntax cheat sheet with engine-validated examples.
 - Saved `@view` filters and stable sorting, independent transient views and interactive HTML controls. Activating a view preserves the underlying rows.
 - A shared Workbench with source, split, preview and visual editing in the Playground and VS Code. Added scoped formatting, independent undo histories and live diagnostics.
 - Structured diagnostic codes, an explicit Node adapter for external inputs and versioned editor commands.
@@ -28,6 +28,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Moved parsing, source mapping, reference translation, editing, history, views and table rendering into Rust. Browser and Node hosts use WebAssembly. HyperFormula remains the formula evaluator.
 - Fit and Wrap now toggle effective settings, including inherited defaults. See [command replay](docs/PUBLIC_API.md#command-replay).
+- Refined the Playground navigation and editor layout for desktop and mobile, with filenames in the example selector and centered view switching.
 - Updated the TypeScript toolchain and consolidated the VS Code workspace lockfile. The extension builds against local sources before npm publication.
 - Added browser, extension-host and isolated package checks, command preservation tests, dependency audits, license verification and performance budgets.
 

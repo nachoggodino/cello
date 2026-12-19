@@ -23,6 +23,7 @@ export interface CelloWorkbenchProps {
   labels?: Partial<Record<CelloWorkbenchView, string>>;
   className?: string;
   fileName?: string;
+  showFileName?: boolean;
   sourceEditorProps?: Omit<CelloSourceEditorProps, "session">;
   visualEditorProps?: Omit<SessionCelloVisualEditorProps, "session">;
   htmlPreviewProps?: Omit<CelloHtmlPreviewProps, "session">;
@@ -55,7 +56,14 @@ export function CelloWorkbench(props: CelloWorkbenchProps) {
   );
   return (
     <section className={["celloWorkbench", props.className].filter(Boolean).join(" ")}>
-      <WorkbenchTabs id={id} fileName={fileName} views={views} selectedView={selectedView} labels={props.labels ?? defaultLabels} selectView={selectView} />
+      <WorkbenchTabs
+        id={id}
+        fileName={props.showFileName === false ? "" : fileName}
+        views={views}
+        selectedView={selectedView}
+        labels={props.labels ?? defaultLabels}
+        selectView={selectView}
+      />
       <div aria-labelledby={`${id}-tab-${selectedView}`} className="celloWorkbenchPanel" id={`${id}-panel-${selectedView}`} role="tabpanel">
         <WorkbenchContent props={props} view={selectedView} fileName={fileName} actions={actions} selectView={selectView} onSelectionChange={onSelectionChange} />
       </div>
@@ -106,7 +114,7 @@ function WorkbenchTabs({
     document.getElementById(`${id}-tab-${next}`)?.focus();
   };
   return (
-    <div className="celloWorkbenchToolbar">
+    <div className={`celloWorkbenchToolbar${fileName ? "" : " centered"}`}>
       {fileName && <strong className="celloWorkbenchFileName">{fileName}</strong>}
       <div className="celloWorkbenchTabs" role="tablist" aria-label="Workbook views">
         {views.map((view) => (

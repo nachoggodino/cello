@@ -78,16 +78,6 @@
   background: var(--orange);
 }
 
-.exampleMenu button small {
-  color: var(--muted);
-  font-size: var(--font-size-label);
-  font-weight: var(--font-weight-strong);
-}
-
-.exampleMenu button.selected small {
-  color: var(--example-selected-meta);
-}
-
 .bylawsButton {
   color: var(--orange-dark);
   background: var(--button-highlight-bg);

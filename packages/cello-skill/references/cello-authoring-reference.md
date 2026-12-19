@@ -1,4 +1,4 @@
-<!-- cello-spec-sha256: e7110be8cb751b4a7da32063c881c4dfa01aa413af3c7b0cae94a8232d9ca36d -->
+<!-- cello-spec-sha256: d2e5c6b3a898932215f69c37eb52a2b3fc9455827485e0fabcd7bde6e4f96342 -->
 
 # Cello Authoring Reference
 
@@ -47,7 +47,7 @@ Native rows are pipe-separated:
 | Apple | 1.20 | 5 |
 ```
 
-Leading and trailing pipes are optional but recommended. Blank lines do not consume row numbers. Headers do consume row numbers.
+Native rows start with a pipe, optionally preceded by row modifiers. Trailing pipes are optional but recommended. Blank lines do not consume row numbers. Headers do consume row numbers.
 
 ## Headers
 
@@ -123,8 +123,8 @@ Explicit row selectors include header rows in the physical numbering. Use `COUNT
 | `[€]`, `[$]`, `[£]`                                                                        | Currency display                                                      |
 | `[%]`                                                                                      | Percent display                                                       |
 | `[0d]`, `[1d]`, `[2d]`                                                                     | Decimal places                                                        |
-| `[bold]`, `[italic]`                                                                       | Text emphasis                                                         |
-| `[#rrggbb]`, `[colorname]`                                                                 | Text color                                                            |
+| `[bold]`, `[italic]`, `[strike]`                                                           | Text emphasis                                                         |
+| `[#rrggbb]`, `[colorname]`, `[color:value]`                                                | Text color                                                            |
 | `[bg:#rrggbb]`, `[bg:colorname]`                                                           | Background color                                                      |
 | `[#bg:#rrggbb:#rrggbb]`                                                                    | Background and text shorthand                                         |
 | `[tone:ok]`, `[tone:warn]`, `[tone:error]`, `[tone:info]`, `[tone:muted]`, `[tone:accent]` | Semantic tone                                                         |
@@ -155,13 +155,14 @@ Merge tokens:
 
 Inline formatting:
 
-| Syntax     | Meaning                   |
-| ---------- | ------------------------- |
-| `*text*`   | Bold                      |
-| `_text_`   | Italic                    |
-| `~~text~~` | Strikethrough             |
-| `# text`   | Heading-style cell        |
-| `## text`  | Larger heading-style cell |
+| Syntax     | Meaning                    |
+| ---------- | -------------------------- |
+| `*text*`   | Bold                       |
+| `_text_`   | Italic                     |
+| `~~text~~` | Strikethrough              |
+| `# text`   | Heading-style cell         |
+| `## text`  | Larger heading-style cell  |
+| `### text` | Smaller heading-style cell |
 
 ## Comments And Reserved Tokens
 

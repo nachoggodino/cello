@@ -40,6 +40,7 @@ export function SourcePane({
           <button
             type="button"
             className="glassButton iconTextButton primaryAction"
+            aria-label="Format"
             title="Format source"
             disabled={sourceProps?.readOnly}
             onClick={() => {
@@ -52,6 +53,7 @@ export function SourcePane({
           <button
             type="button"
             className="glassButton iconTextButton"
+            aria-label="Collapse"
             title="Collapse source"
             disabled={sourceProps?.readOnly}
             onClick={() => {

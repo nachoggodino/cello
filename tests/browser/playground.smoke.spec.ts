@@ -383,12 +383,14 @@ test("opens local files and examples from the landing page", async ({ page }) =>
   await expect(page.getByRole("button", { name: "Reset example" })).toBeVisible();
   await page.getByRole("button", { name: "Cello home" }).click();
   await page.getByLabel("Choose a .cel or .cello file").setInputFiles({ name: "local.cel", mimeType: "text/plain", buffer: Buffer.from("| A B | 2 |") });
-  await expect(page.getByText("local.cel", { exact: true })).toBeVisible();
+  await expect(page.locator(".celloWorkbenchFileName")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Reset example" })).toHaveCount(0);
   await page.getByRole("tab", { name: "Source", exact: true }).click();
   await page.getByRole("button", { name: "Collapse" }).click();
   await expect(sourceEditor(page)).toContainText("|A B|2|");
-  await expect(page.getByRole("button", { name: "Download .cel" })).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download .cel" }).click();
+  expect((await download).suggestedFilename()).toBe("local.cel");
   await expect(page.locator("iframe")).toHaveCount(0);
   await page.getByRole("tab", { name: "Preview", exact: true }).click();
   await expect(page.locator('iframe[title="Rendered Cello workbook"]')).toBeVisible();
@@ -408,7 +410,7 @@ test("opens and exports a mixed-case .cello file from the landing drop target", 
     { name, source }
   );
   await page.locator(".playgroundLanding").dispatchEvent("drop", { dataTransfer: transfer });
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await expect(page.locator(".celloWorkbenchFileName")).toHaveCount(0);
   await page.getByRole("tab", { name: "Source", exact: true }).click();
   const sourceDownload = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download .CeLLo" }).click();
@@ -571,7 +573,7 @@ test("shared examples preserve the stored draft until the first edit", async ({ 
   await expect(sourceEditor(page)).toContainText("@sheet Infrastructure");
   expect(await page.evaluate(() => localStorage.getItem("cello-playground:v1"))).toContain("Draft");
   await page.getByRole("button", { name: "Choose example" }).click();
-  await page.getByRole("option", { name: /Regional Plan/ }).click();
+  await page.getByRole("option", { name: "regional_plan.cel", exact: true }).click();
   await expect(page).toHaveURL(/#example\/regional-plan$/);
   await expect(sourceEditor(page)).toContainText("@sheet Regions");
   await sourceEditor(page).fill("| New draft |");
@@ -588,20 +590,90 @@ test("shows the landing showcase and opens its example", async ({ page }) => {
   await expect(page.getByText("feature_showcase.cel", { exact: true })).toBeVisible();
 });
 
-test("centers the logo and docks the navbar tabs on the main panel", async ({ page }) => {
+test("centers the four navigation buttons with the logo and separates them from the main panel", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   const logo = page.getByRole("button", { name: "Cello home" }).locator(".brandLogo");
   await expect(logo).toBeVisible();
   const logoBox = await logo.boundingBox();
-  const navbarBox = await page.locator(".topbar").boundingBox();
-  if (!logoBox || !navbarBox) throw new Error("Missing navbar layout");
-  expect(Math.abs(logoBox.y + logoBox.height / 2 - navbarBox.y - navbarBox.height / 2)).toBeLessThan(1);
-  expect(navbarBox.height - logoBox.height).toBeGreaterThanOrEqual(12);
-  const tab = await page.getByRole("button", { name: "Examples", exact: true }).boundingBox();
   const panel = await page.locator(".playgroundLanding").boundingBox();
-  if (!tab || !panel) throw new Error("Missing docked navigation");
-  expect(Math.abs(tab.y + tab.height - panel.y)).toBeLessThan(2);
+  if (!logoBox || !panel) throw new Error("Missing navbar layout");
+  const buttons = page.getByRole("navigation", { name: "Playground navigation" }).locator(".topbarNavButton");
+  await expect(buttons).toHaveCount(4);
+  for (const button of await buttons.all()) {
+    const box = await button.boundingBox();
+    if (!box) throw new Error("Missing navigation button");
+    expect(Math.abs(box.y + box.height / 2 - logoBox.y - logoBox.height / 2)).toBeLessThan(2);
+    expect(panel.y - box.y - box.height).toBeGreaterThan(4);
+  }
+  await page.getByRole("button", { name: "Syntax", exact: true }).click();
+  await expect(page.getByRole("complementary", { name: "Syntax reference" })).toBeVisible();
+  await expect(page.locator(".playgroundLanding")).toBeVisible();
+});
+
+test("shows the syntax cheat sheet alone on mobile and dismisses it without losing the workbook", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#example/infrastructure");
+  const syntax = page.getByRole("button", { name: "Syntax", exact: true });
+  const panel = page.getByRole("complementary", { name: "Syntax reference" });
+  await expect(sourceEditor(page)).toContainText("@sheet Infrastructure");
+  await syntax.click();
+  await expect(syntax).toHaveAttribute("aria-expanded", "true");
+  await expect(syntax).toHaveCSS("background-color", "rgb(231, 102, 47)");
+  await expect(panel).toBeVisible();
+  await expect(page.locator(".celloWorkbench")).toBeHidden();
+  await expect(panel.getByRole("heading", { name: "Saved views, filters and sorting" })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "External data files" })).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Open syntax guide" })).toHaveAttribute("href", /docs\/SYNTAX\.md$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await syntax.click();
+  await expect(syntax).toHaveAttribute("aria-expanded", "false");
+  await expect(panel).toHaveCount(0);
+  await expect(sourceEditor(page)).toContainText("@sheet Infrastructure");
+  await syntax.click();
+  await panel.getByRole("button", { name: "Close syntax" }).click();
+  await expect(page.locator(".celloWorkbench")).toBeVisible();
+  await syntax.click();
+  await page.getByRole("button", { name: "Choose example" }).click();
+  await page.getByRole("option", { name: "basic.cel", exact: true }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Choose example" })).toHaveText("basic.cel");
+  await syntax.click();
+  await page.getByRole("button", { name: "Cello home" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator(".playgroundLanding")).toBeVisible();
+  await syntax.click();
+  await expect(page.locator(".playgroundLanding")).toBeHidden();
+  await page.getByRole("button", { name: "Examples", exact: true }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator(".celloWorkbench")).toBeVisible();
+});
+
+test("centers the mode switch, keeps source actions beside the title, and puts mobile examples below navigation", async ({ page }) => {
+  await page.setViewportSize({ width: 960, height: 900 });
+  await page.goto("/#example/infrastructure");
+  const workbench = page.locator(".celloWorkbench");
+  const tabs = page.getByRole("tablist", { name: "Workbook views" });
+  const title = page.locator(".editorPane .paneTitle");
+  const actions = page.locator(".editorPane .editorActions");
+  const example = page.getByRole("button", { name: "Choose example" });
+  await expect(example).toHaveText("infrastructure.cel");
+  await expect(page.locator(".celloWorkbenchFileName")).toHaveCount(0);
+  for (const width of [960, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [workbenchBox, tabsBox, titleBox, actionsBox] = await Promise.all([workbench.boundingBox(), tabs.boundingBox(), title.boundingBox(), actions.boundingBox()]);
+    if (!workbenchBox || !tabsBox || !titleBox || !actionsBox) throw new Error("Missing editor layout");
+    expect(Math.abs(workbenchBox.x + workbenchBox.width / 2 - tabsBox.x - tabsBox.width / 2)).toBeLessThan(2);
+    expect(Math.abs(titleBox.y + titleBox.height / 2 - actionsBox.y - actionsBox.height / 2)).toBeLessThan(2);
+    expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(actionsBox.x);
+    if (width === 390) {
+      const exampleBox = await example.boundingBox();
+      const syntaxBox = await page.getByRole("button", { name: "Syntax", exact: true }).boundingBox();
+      if (!exampleBox || !syntaxBox) throw new Error("Missing mobile navigation");
+      expect(exampleBox.y).toBeGreaterThan(syntaxBox.y + syntaxBox.height);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  }
 });
 
 test("places landing features above the three compact examples and adapts their columns", async ({ page }) => {

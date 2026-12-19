@@ -5,9 +5,7 @@ import featureShowcase from "../../../docs/examples/feature_showcase.cel?raw";
 
 export interface PlaygroundExample {
   id: string;
-  name: string;
   fileName: string;
-  description: string;
   source: string;
 }
 
@@ -49,44 +47,32 @@ const regionalPlan = `
 export const examples: PlaygroundExample[] = [
   {
     id: "feature-showcase",
-    name: "Feature Showcase",
     fileName: "feature_showcase.cel",
-    description: "Merges, modifiers, imports, formulas, and summaries.",
     source: featureShowcase.trim()
   },
   {
     id: "infrastructure",
-    name: "Infrastructure",
     fileName: "infrastructure.cel",
-    description: "Monthly costs and annual totals for three services.",
     source: infrastructure.trim()
   },
   {
     id: "advanced-kpi",
-    name: "Advanced KPI",
     fileName: "advanced_kpi.cel",
-    description: "A fuller revenue workbook with targets and leaderboards.",
     source: advancedKpi.trim()
   },
   {
     id: "team-scorecard",
-    name: "Team Scorecard",
     fileName: "team_scorecard.cel",
-    description: "A focused operating sheet with formulas and decisions.",
     source: teamScorecard
   },
   {
     id: "regional-plan",
-    name: "Regional Plan",
     fileName: "regional_plan.cel",
-    description: "A clean multi-sheet target plan.",
     source: regionalPlan
   },
   {
     id: "basic",
-    name: "Basic",
     fileName: "basic.cel",
-    description: "The smallest useful Cello workbook.",
     source: basic.trim()
   }
 ];

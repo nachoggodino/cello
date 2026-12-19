@@ -161,7 +161,7 @@ Rules:
 - Every row is a line containing `|` delimiters.
 - Rows are **auto-numbered** starting at 1, top to bottom, per sheet.
 - A **blank line** does not consume a row number and is not rendered.
-- Leading and trailing `|` are optional but recommended for readability.
+- Native rows start with a `|`, optionally preceded by row-level modifier blocks. The trailing `|` is optional but recommended for readability.
 - Multiple consecutive spaces inside a cell **collapse to one** on render — use spaces freely to align columns in plain text.
 
 ```
@@ -440,6 +440,7 @@ These modifiers are parsed, preserved in AST, and applied by the renderer to num
 | `[#rrggbb]`             | Text color (hex)                       |
 | `[bg:#rrggbb]`          | Background color (hex)                 |
 | `[colorname]`           | Text color (CSS named color)           |
+| `[color:value]`         | Text color (hex or CSS named color)    |
 | `[bg:colorname]`        | Background color (CSS named color)     |
 | `[#bg:#rrggbb:#rrggbb]` | Both colors shorthand: background:text |
 
@@ -451,6 +452,7 @@ Named colors are standard CSS color names (`red`, `blue`, `green`, `orange`, `go
 | ---------- | ------------------------------------------------------------- |
 | `[bold]`   | Bold text                                                     |
 | `[italic]` | Italic text                                                   |
+| `[strike]` | Strikethrough                                                 |
 | `[hidden]` | Parsed metadata flag (render-time hiding not implemented yet) |
 
 ### 12.5 Tone presets

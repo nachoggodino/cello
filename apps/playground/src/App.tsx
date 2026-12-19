@@ -28,6 +28,7 @@ export function App({ session, initialState }: { session: EditorSession; initial
   const [selectedExampleId, setSelectedExampleId] = useState(initialState.exampleId);
   const [localFileName, setLocalFileName] = useState<string | null>(null);
   const [syntaxOpen, setSyntaxOpen] = useState(false);
+  const syntaxButtonRef = useRef<HTMLButtonElement>(null);
   const [fileError, setFileError] = useState("");
   const { copiedTarget, copyText } = useClipboardStatus();
 
@@ -54,6 +55,7 @@ export function App({ session, initialState }: { session: EditorSession; initial
         setView("split");
       }
       setPage(getPageFromHash(window.location.hash));
+      setSyntaxOpen(false);
       if (window.location.hash === "#editor/visual") setView("visual");
     };
     window.addEventListener("hashchange", handleHashChange);
@@ -64,11 +66,13 @@ export function App({ session, initialState }: { session: EditorSession; initial
 
   const navigate = (nextPage: PlaygroundPage) => {
     setPage(nextPage);
+    setSyntaxOpen(false);
     window.location.hash = nextPage === "editor" ? "editor" : "";
   };
 
   const chooseExample = (exampleId: string) => {
     const next = getExample(exampleId);
+    setSyntaxOpen(false);
     window.history.replaceState(null, "", `#example/${next.id}`);
     setSelectedExampleId(next.id);
     setLocalFileName(null);
@@ -142,43 +146,59 @@ export function App({ session, initialState }: { session: EditorSession; initial
           )}
           <button
             type="button"
+            ref={syntaxButtonRef}
             className={`glassButton iconTextButton topbarNavButton ${syntaxOpen ? "active" : ""}`}
             onClick={() => {
               setSyntaxOpen((open) => !open);
             }}
             aria-expanded={syntaxOpen}
+            aria-controls="syntax-reference"
           >
             <ToolbarIcon name="book" />
             <span>Syntax</span>
           </button>
-          <a className="glassButton iconTextButton topbarNavButton" href={bylawsUrl} target="_blank" rel="noreferrer">
-            <ToolbarIcon name="external" />
-            <span>BYLAWS</span>
-          </a>
-          <a className="glassButton iconTextButton topbarNavButton" href={githubUrl} target="_blank" rel="noreferrer">
-            <ToolbarIcon name="github" />
-            <span>GitHub</span>
-          </a>
+          {(
+            [
+              { label: "BYLAWS", href: bylawsUrl, icon: "external" },
+              { label: "GitHub", href: githubUrl, icon: "github" }
+            ] as const
+          ).map(({ label, href, icon }) => (
+            <a
+              key={label}
+              className="glassButton iconTextButton topbarNavButton"
+              href={href}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => {
+                setSyntaxOpen(false);
+              }}
+            >
+              <ToolbarIcon name={icon} />
+              <span>{label}</span>
+            </a>
+          ))}
         </nav>
       </header>
 
-      <main className="playgroundMain">
+      <main className={`playgroundMain${syntaxOpen ? " syntaxOpen" : ""}`}>
         {page === "home" ? (
           <Landing onOpenFile={(file) => void openFile(file)} error={fileError} />
         ) : (
           <CelloWorkbench
             session={session}
             fileName={localFileName ?? getExample(selectedExampleId).fileName}
+            showFileName={false}
             activeView={view}
             onActiveViewChange={setView}
             htmlPreviewProps={{ debounceMs: 400 }}
           />
         )}
         {syntaxOpen && (
-          <aside className="syntaxPanel open mobileVisible" aria-label="Syntax reference">
+          <aside id="syntax-reference" className="syntaxPanel" aria-label="Syntax reference">
             <SyntaxPanel
               onClose={() => {
                 setSyntaxOpen(false);
+                syntaxButtonRef.current?.focus();
               }}
               onCopy={(value, label) => void copyText(value, label)}
               copiedTarget={copiedTarget}
@@ -187,14 +207,20 @@ export function App({ session, initialState }: { session: EditorSession; initial
         )}
       </main>
 
-      <footer className="siteFooter">
-        <span>Plain-text spreadsheets with formulas.</span>
-        <span>Render live, copy HTML, keep the source reviewable.</span>
-        <a href={bylawsUrl} target="_blank" rel="noreferrer">
-          Read the BYLAWS
-        </a>
-      </footer>
+      <SiteFooter />
     </div>
+  );
+}
+
+function SiteFooter() {
+  return (
+    <footer className="siteFooter">
+      <span>Plain-text spreadsheets with formulas.</span>
+      <span>Render live, copy HTML, keep the source reviewable.</span>
+      <a href={bylawsUrl} target="_blank" rel="noreferrer">
+        Read the BYLAWS
+      </a>
+    </footer>
   );
 }
 
@@ -279,7 +305,7 @@ function ExampleSelector({ selectedExampleId, onChooseExample }: { selectedExamp
           setExampleMenuOpen((open) => !open);
         }}
       >
-        <span>{selectedExample.name}</span>
+        <span>{selectedExample.fileName}</span>
         <ToolbarIcon name="chevron" />
       </button>
       {exampleMenuOpen && (
@@ -295,8 +321,7 @@ function ExampleSelector({ selectedExampleId, onChooseExample }: { selectedExamp
                 chooseExampleFromMenu(example.id);
               }}
             >
-              <span>{example.name}</span>
-              <small>{example.fileName}</small>
+              <span>{example.fileName}</span>
             </button>
           ))}
         </div>
@@ -310,9 +335,8 @@ function SyntaxPanel({ onClose, onCopy, copiedTarget }: { onClose: () => void; o
     <div className="syntaxContent">
       <div className="syntaxHeader">
         <div>
-          <span>Cello reference</span>
-          <h2>Syntax sheet</h2>
-          <p>Copy a pattern below or follow the guide to build a workbook.</p>
+          <h2>Syntax cheat sheet</h2>
+          <p>Copy a workbook example or open the guide for details.</p>
         </div>
         <div className="syntaxHeaderActions">
           <a className="glassButton iconTextButton bylawsButton" href={syntaxUrl} target="_blank" rel="noreferrer" aria-label="Open syntax guide" title="Open syntax guide">
@@ -331,7 +355,19 @@ function SyntaxPanel({ onClose, onCopy, copiedTarget }: { onClose: () => void; o
   );
 }
 
-function SyntaxBlock({ title, code, onCopy, copiedTarget }: { title: string; code: string; onCopy: (value: string, label: string) => void; copiedTarget: string }) {
+function SyntaxBlock({
+  title,
+  description,
+  code,
+  onCopy,
+  copiedTarget
+}: {
+  title: string;
+  description: string;
+  code: string;
+  onCopy: (value: string, label: string) => void;
+  copiedTarget: string;
+}) {
   const label = `Syntax: ${title}`;
   return (
     <section className="syntaxBlock">
@@ -345,6 +381,7 @@ function SyntaxBlock({ title, code, onCopy, copiedTarget }: { title: string; cod
           }}
         />
       </div>
+      <p>{description}</p>
       <pre>
         <code>{code}</code>
       </pre>

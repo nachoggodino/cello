@@ -104,7 +104,6 @@
 .workbenchApp .topbar {
   position: relative;
   z-index: 5;
-  margin-bottom: calc(-1 * var(--space-8));
   padding-inline: 0;
 }
 
@@ -115,24 +114,29 @@
 }
 
 .workbenchApp .topbarNav {
-  align-self: flex-end;
-  gap: var(--space-3);
+  align-self: center;
+  gap: var(--space-7);
 }
 
 .workbenchApp .topbarNavButton,
 .workbenchApp .exampleNav > .iconButton,
 .workbenchApp .exampleSelectButton {
   height: calc(var(--control-height) * 1.25);
-  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  border-radius: var(--radius-control);
   border-color: var(--line-strong);
   background: var(--glass-control);
   font-size: calc(var(--font-size-control) * 1.25);
 }
 
 .workbenchApp .topbarNavButton:hover,
-.workbenchApp .topbarNavButton.active,
 .workbenchApp .exampleSelectButton:hover {
   background: var(--glass-strong);
+  border-color: var(--orange-border);
+}
+
+.workbenchApp .topbarNavButton.active {
+  color: var(--white-warm);
+  background: var(--orange);
   border-color: var(--orange-border);
 }
 
