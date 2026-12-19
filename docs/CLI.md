@@ -1,5 +1,7 @@
 # CLI Reference
 
+Both `.cel` and `.cello` workbook paths are accepted; `.cel` is the primary extension. Formatting in place preserves the original filename.
+
 Install with `npm install @nachoggodino/cello` on Node.js 24 or later. Run the local executable with `npx cello` or use `cello` inside an npm script. The compiled engine ships with the package.
 
 ```sh

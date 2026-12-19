@@ -1,11 +1,11 @@
 # Cello Syntax Highlighting
 
-Cello ships a TextMate grammar as the portable syntax-highlighting standard for `.cel` files:
+Cello ships a TextMate grammar as the portable syntax-highlighting standard for `.cel` and `.cello` files:
 
 - Grammar: [`packages/language-support/syntaxes/cel.tmLanguage.json`](../packages/language-support/syntaxes/cel.tmLanguage.json)
 - Editor configuration: [`packages/language-support/syntaxes/cel.language-configuration.json`](../packages/language-support/syntaxes/cel.language-configuration.json)
 - Language id: `cel`
-- File extension: `.cel`
+- File extensions: `.cel` (primary), `.cello` (alias)
 - Root scope: `source.cel`
 
 TextMate grammars are supported directly by VS Code and can be consumed by Shiki, GitHub Linguist-derived tooling, Monaco bridges, and many other editor integrations.

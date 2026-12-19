@@ -1,3 +1,4 @@
+import { workbookExtension, workbookStem } from "../../../packages/core/src/shared/workbookFile.js";
 import * as vscode from "vscode";
 import { WorkbenchInputs } from "./workbenchInputs.js";
 import { minimalTextEdit, normalizeSource, sameInputs } from "./workbenchProtocol.js";
@@ -125,8 +126,10 @@ export class WorkbenchDocument {
   }
 
   private async exportFile(format: "cel" | "html", content: string): Promise<void> {
-    const suggested = this.document.uri.with({ path: this.document.uri.path.replace(/\.cel$/i, "") + (format === "cel" ? "-copy.cel" : ".html") });
-    const target = await vscode.window.showSaveDialog({ defaultUri: suggested, filters: format === "cel" ? { "Cello source": ["cel"] } : { HTML: ["html"] } });
+    const path = this.document.uri.path;
+    const extension = workbookExtension(path) || ".cel";
+    const suggested = this.document.uri.with({ path: workbookStem(path) + (format === "cel" ? "-copy" + extension : ".html") });
+    const target = await vscode.window.showSaveDialog({ defaultUri: suggested, filters: format === "cel" ? { "Cello source": ["cel", "cello"] } : { HTML: ["html"] } });
     if (!target || this.disposed) return;
     if (target.toString() === this.document.uri.toString()) {
       void vscode.window.showWarningMessage("Use Save to update the open document, or select a different export path.");

@@ -30,7 +30,7 @@ Cello stores the inputs and expressions for a calculation together as plain text
 
 ## 2. File Structure and Sheets
 
-A `.cel` file contains one or more **sheets**. Each sheet is declared with `@sheet`:
+A Cello file (normally `.cel`, with `.cello` as an equivalent extension) contains one or more **sheets**. Each sheet is declared with `@sheet`:
 
 ```cel
 @sheet SheetName [format]
@@ -150,7 +150,7 @@ Rules:
 
 - `-> path` must immediately follow the sheet declaration and requires an explicitly declared non-Cello raw-data format.
 - Core parsing performs no filesystem access by default. A host must provide a read capability, base directory, and real-path-contained allowed root.
-- URLs, `.cel` files, unsupported/mismatched extensions, traversal, symlink escapes, nested arrows, and multiple sources are rejected.
+- URLs, Cello workbooks (`.cel` or `.cello`), unsupported/mismatched extensions, traversal, symlink escapes, nested arrows, and multiple sources are rejected.
 - Reads are bounded by configurable byte, row, column, and cell limits. Failure is an error diagnostic; tolerant parsing continues with the remaining workbook.
 - External sheets are read-only. CLI reads happen per invocation; the VS Code host watches dependencies and refreshes on creation, change, or deletion.
 

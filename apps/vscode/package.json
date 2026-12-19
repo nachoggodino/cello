@@ -76,7 +76,8 @@
           "cel"
         ],
         "extensions": [
-          ".cel"
+          ".cel",
+          ".cello"
         ],
         "configuration": "./dist/syntaxes/cel.language-configuration.json",
         "icon": {
@@ -177,22 +178,22 @@
       "explorer/context": [
         {
           "command": "cello.formatDocument",
-          "when": "resourceExtname == .cel",
+          "when": "resourceExtname =~ /^\\.(cel|cello)$/i",
           "group": "navigation@1"
         },
         {
           "command": "cello.collapseDocument",
-          "when": "resourceExtname == .cel",
+          "when": "resourceExtname =~ /^\\.(cel|cello)$/i",
           "group": "navigation@1"
         },
         {
           "command": "cello.openPreviewToSide",
-          "when": "resourceExtname == .cel",
+          "when": "resourceExtname =~ /^\\.(cel|cello)$/i",
           "group": "navigation"
         },
         {
           "command": "cello.openWorkbench",
-          "when": "resourceExtname == .cel",
+          "when": "resourceExtname =~ /^\\.(cel|cello)$/i",
           "group": "navigation"
         }
       ],
@@ -237,7 +238,10 @@
         "displayName": "Cello Workbench",
         "selector": [
           {
-            "filenamePattern": "*.cel"
+            "filenamePattern": "*.[cC][eE][lL]"
+          },
+          {
+            "filenamePattern": "*.[cC][eE][lL][lL][oO]"
           }
         ],
         "priority": "option"

@@ -382,7 +382,7 @@ test("opens local files and examples from the landing page", async ({ page }) =>
   await expect(page.getByRole("button", { name: "Choose example" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset example" })).toBeVisible();
   await page.getByRole("button", { name: "Cello home" }).click();
-  await page.getByLabel("Choose a .cel file").setInputFiles({ name: "local.cel", mimeType: "text/plain", buffer: Buffer.from("| A B | 2 |") });
+  await page.getByLabel("Choose a .cel or .cello file").setInputFiles({ name: "local.cel", mimeType: "text/plain", buffer: Buffer.from("| A B | 2 |") });
   await expect(page.getByText("local.cel", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset example" })).toHaveCount(0);
   await page.getByRole("tab", { name: "Source", exact: true }).click();
@@ -393,6 +393,31 @@ test("opens local files and examples from the landing page", async ({ page }) =>
   await page.getByRole("tab", { name: "Preview", exact: true }).click();
   await expect(page.locator('iframe[title="Rendered Cello workbook"]')).toBeVisible();
   await expect(sourceEditor(page)).toHaveCount(0);
+});
+
+test("opens and exports a mixed-case .cello file from the landing drop target", async ({ page }) => {
+  await page.goto("/");
+  const name = "budget.CeLLo";
+  const source = "@sheet Budget\n| =2+3 |";
+  const transfer = await page.evaluateHandle(
+    ({ name, source }) => {
+      const data = new DataTransfer();
+      data.items.add(new File([source], name, { type: "text/plain" }));
+      return data;
+    },
+    { name, source }
+  );
+  await page.locator(".playgroundLanding").dispatchEvent("drop", { dataTransfer: transfer });
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Source", exact: true }).click();
+  const sourceDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download .CeLLo" }).click();
+  expect((await sourceDownload).suggestedFilename()).toBe(name);
+  await page.getByRole("tab", { name: "Preview", exact: true }).click();
+  await expect(page.frameLocator('iframe[title="Rendered Cello workbook"]').getByText("5", { exact: true })).toBeVisible();
+  const htmlDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download HTML" }).click();
+  expect((await htmlDownload).suggestedFilename()).toBe("budget.html");
 });
 
 test("keeps all four view segments aligned and puts sheet tabs above the mobile preview", async ({ page }) => {

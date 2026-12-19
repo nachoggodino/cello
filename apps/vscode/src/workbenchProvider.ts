@@ -1,3 +1,4 @@
+import { workbookExtension } from "../../../packages/core/src/shared/workbookFile.js";
 import * as vscode from "vscode";
 import { WorkbenchDocument } from "./workbenchDocument.js";
 import { parseClientMessage } from "./workbenchProtocol.js";
@@ -10,8 +11,8 @@ export function registerWorkbench(context: vscode.ExtensionContext): void {
     vscode.window.registerCustomEditorProvider(viewType, provider, { supportsMultipleEditorsPerDocument: false, webviewOptions: { retainContextWhenHidden: true } }),
     vscode.commands.registerCommand("cello.openWorkbench", async (uri?: vscode.Uri) => {
       const target = uri ?? vscode.window.activeTextEditor?.document.uri;
-      if (!target || !target.path.toLowerCase().endsWith(".cel")) {
-        void vscode.window.showWarningMessage("Open a .cel file before starting the Cello Workbench.");
+      if (!target || !workbookExtension(target.path)) {
+        void vscode.window.showWarningMessage("Open a .cel or .cello file before starting the Cello Workbench.");
         return;
       }
       await vscode.commands.executeCommand("vscode.openWith", target, viewType);

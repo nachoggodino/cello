@@ -1,3 +1,4 @@
+import { workbookExtension } from "../../../packages/core/src/shared/workbookFile.js";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { EditorSession } from "@cello/editor-core";
@@ -87,8 +88,8 @@ export function App({ session, initialState }: { session: EditorSession; initial
 
   const openFile = async (file: File) => {
     setFileError("");
-    if (!file.name.toLowerCase().endsWith(".cel")) {
-      setFileError("Choose a .cel file.");
+    if (!workbookExtension(file.name)) {
+      setFileError("Choose a .cel or .cello file.");
       return;
     }
     try {
@@ -232,8 +233,8 @@ function Landing({ onOpenFile, error }: { onOpenFile: (file: File) => void; erro
           <input
             ref={inputRef}
             type="file"
-            accept=".cel"
-            aria-label="Choose a .cel file"
+            accept=".cel,.cello"
+            aria-label="Choose a .cel or .cello file"
             hidden
             onChange={(event) => {
               const file = event.currentTarget.files?.[0];
@@ -242,7 +243,7 @@ function Landing({ onOpenFile, error }: { onOpenFile: (file: File) => void; erro
             }}
           />
         </div>
-        <p className="localNotice">Drop a .cel file anywhere here. Files stay in your browser and are never uploaded.</p>
+        <p className="localNotice">Drop a .cel or .cello file anywhere here. Files stay in your browser and are never uploaded.</p>
         {error && <p role="alert">{error}</p>}
       </div>
       <InfrastructureDemo />

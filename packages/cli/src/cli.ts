@@ -78,6 +78,7 @@ function printUsage(write: (text: string) => void): void {
   write(
     [
       "Usage:",
+      "  Workbook files may use .cel or .cello.",
       "  cello help [command]",
       "  cello version",
       "  cello parse <file.cel>",

@@ -136,7 +136,7 @@ pub(crate) fn validate_external_path(format: &Format,path:&str)->Result<(),&'sta
     if path.split_once("://").is_some_and(|(scheme,_)|scheme.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)&&scheme.bytes().all(|b|b.is_ascii_alphanumeric()||matches!(b,b'+'|b'.'|b'-'))){
         return Err("Network URLs are not supported.");
     }
-    if lower.ends_with(".cel"){return Err("External Cello workbooks are not supported.");}
+    if lower.ends_with(".cel") || lower.ends_with(".cello"){return Err("External Cello workbooks are not supported.");}
     let valid_extension = match format {
         Format::Native => false,
         Format::Markdown => lower.ends_with(".md") || lower.ends_with(".markdown"),

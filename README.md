@@ -13,7 +13,7 @@
 
 **Write spreadsheets as plain text. Review changes in Git. Edit visually. Share anywhere.**
 
-Cello stores data, formulas and presentation in a `.cel` text file. You can review a calculation in a Git diff, edit the same workbook in a grid and publish an interactive HTML report that opens offline.
+Cello stores data, formulas and presentation in a plain-text file (`.cel`, or equivalently `.cello`). You can review a calculation in a Git diff, edit the same workbook in a grid and publish an interactive HTML report that opens offline.
 
 [![The Playground showcase displays the Deals sheet as source, a rendered table and a visual editor with the revenue formula selected.](docs/assets/workbook.png)](https://playcello.app)
 

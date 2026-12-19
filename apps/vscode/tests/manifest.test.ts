@@ -11,7 +11,7 @@ describe("extension manifest", () => {
     expect(manifest.contributes.languages).toContainEqual(
       expect.objectContaining({
         id: "cel",
-        extensions: [".cel"],
+        extensions: [".cel", ".cello"],
         configuration: "./dist/syntaxes/cel.language-configuration.json",
         icon: {
           light: "./media/cello-file.svg",
@@ -42,7 +42,7 @@ describe("extension manifest", () => {
     expect(manifest.contributes.customEditors).toContainEqual({
       viewType: "cello.workbench",
       displayName: "Cello Workbench",
-      selector: [{ filenamePattern: "*.cel" }],
+      selector: [{ filenamePattern: "*.[cC][eE][lL]" }, { filenamePattern: "*.[cC][eE][lL][lL][oO]" }],
       priority: "option"
     });
     expect(manifest.contributes.commands).toContainEqual(expect.objectContaining({ command: "cello.openWorkbench" }));
