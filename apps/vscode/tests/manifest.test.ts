@@ -52,7 +52,8 @@ describe("extension manifest", () => {
     const grammar = readFileSync(join(extensionRoot, "../../packages/language-support/syntaxes/cel.tmLanguage.json"), "utf8");
     const configuration = readFileSync(join(extensionRoot, "../../packages/language-support/syntaxes/cel.language-configuration.json"), "utf8");
 
-    expect(grammar.length).toBeGreaterThan(0);
+    const languages = manifest.contributes.languages as { id: string; extensions: string[] }[];
+    expect(JSON.parse(grammar).fileTypes).toEqual(languages.find((language) => language.id === "cel")?.extensions.map((extension) => extension.slice(1)));
     expect(configuration.length).toBeGreaterThan(0);
   });
 });

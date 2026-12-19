@@ -67,7 +67,13 @@ For a single run without installing locally, use `npx --package=@nachoggodino/ce
 
 Give an Agent Skills-compatible assistant the [official Cello skill](packages/cello-skill/SKILL.md) to create and repair spreadsheets, convert raw tables into workbooks, and review formulas and saved views using the bundled specification.
 
-Copy the entire [skill directory](https://github.com/nachoggodino/cello/tree/main/packages/cello-skill) into your agent's skills directory as `cello`, keeping its references together. Then invoke `$cello` in agents that support explicit skill invocation, for example:
+Install it from GitHub with the [Agent Skills CLI](https://github.com/vercel-labs/skills):
+
+```sh
+npx skills add https://github.com/nachoggodino/cello/tree/main/packages/cello-skill --skill cello
+```
+
+Or copy the entire [skill directory](https://github.com/nachoggodino/cello/tree/main/packages/cello-skill) into your agent's skills directory as `cello`, keeping its references together. Invoke `$cello` in agents that support explicit skill invocation, for example:
 
 - `$cello Turn this CSV into a monthly budget with a summary sheet and totals.`
 - `$cello Review forecast.cello for incorrect formulas and repair them without changing its layout.`

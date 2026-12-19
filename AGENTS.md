@@ -1,7 +1,7 @@
 # AGENTS
 
 ## Purpose
-This repository implements `cello`, a Rust semantic engine with a TypeScript API and CLI for parsing, evaluating, rendering, and editing a plain-text spreadsheet format (`.cel`).
+This repository implements `cello`, a Rust semantic engine with a TypeScript API and CLI for parsing, evaluating, rendering, and editing a plain-text spreadsheet format (`.cel` or `.cello`).
 
 ## Quick orientation
 - `packages/core-rust/src/` is the only semantic engine: parsing, formatting, document commands, history, views and rendering.

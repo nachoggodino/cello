@@ -129,7 +129,10 @@ export class WorkbenchDocument {
     const path = this.document.uri.path;
     const extension = workbookExtension(path) || ".cel";
     const suggested = this.document.uri.with({ path: workbookStem(path) + (format === "cel" ? "-copy" + extension : ".html") });
-    const target = await vscode.window.showSaveDialog({ defaultUri: suggested, filters: format === "cel" ? { "Cello source": ["cel", "cello"] } : { HTML: ["html"] } });
+    const target = await vscode.window.showSaveDialog({
+      defaultUri: suggested,
+      filters: format === "cel" ? { "Cello source": [...new Set([extension.slice(1), "cel", "cello"])] } : { HTML: ["html"] }
+    });
     if (!target || this.disposed) return;
     if (target.toString() === this.document.uri.toString()) {
       void vscode.window.showWarningMessage("Use Save to update the open document, or select a different export path.");
