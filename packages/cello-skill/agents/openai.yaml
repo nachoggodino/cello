@@ -1,0 +1,4 @@
+interface:
+  display_name: "Cello"
+  short_description: "Create, review, and repair plain-text spreadsheets"
+  default_prompt: "Use $cello to create or improve a Cello workbook and validate its formulas."

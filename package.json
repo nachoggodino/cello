@@ -46,7 +46,7 @@
     "docs/SYNTAX.md",
     "docs/SYNTAX_HIGHLIGHTING.md",
     "packages/language-support",
-    "packages/write-cel-code-skill",
+    "packages/cello-skill",
     "BYLAWS.md",
     "README.md",
     "CHANGELOG.md",

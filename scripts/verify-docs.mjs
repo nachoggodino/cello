@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const canonicalPath = resolve(root, "docs/SPEC.md");
-const packagedPath = resolve(root, "packages/write-cel-code-skill/references/SPEC.md");
-const authoringPath = resolve(root, "packages/write-cel-code-skill/references/cello-authoring-reference.md");
+const packagedPath = resolve(root, "packages/cello-skill/references/SPEC.md");
+const authoringPath = resolve(root, "packages/cello-skill/references/cello-authoring-reference.md");
 const markerPattern = /<!-- cello-spec-sha256: [a-f0-9]{64} -->/;
 
 const canonical = readFileSync(canonicalPath, "utf8");

@@ -63,6 +63,18 @@ npx cello serve trials.cel --open
 
 For a single run without installing locally, use `npx --package=@nachoggodino/cello cello validate trials.cel`. The [CLI reference](docs/CLI.md) covers JSON output, formatting, live preview and exit codes.
 
+## Cello with AI agents
+
+Give an Agent Skills-compatible assistant the [official Cello skill](packages/cello-skill/SKILL.md) to create and repair spreadsheets, convert raw tables into workbooks, and review formulas and saved views using the bundled specification.
+
+Copy the entire [skill directory](https://github.com/nachoggodino/cello/tree/main/packages/cello-skill) into your agent's skills directory as `cello`, keeping its references together. Then invoke `$cello` in agents that support explicit skill invocation, for example:
+
+- `$cello Turn this CSV into a monthly budget with a summary sheet and totals.`
+- `$cello Review forecast.cello for incorrect formulas and repair them without changing its layout.`
+- `$cello Create a sortable report of these orders and render it to standalone HTML.`
+
+Check generated workbooks with `npx --package=@nachoggodino/cello cello validate report.cel` and inspect results with `cello evaluate` or `cello render` using the same installed CLI. See the [skill](packages/cello-skill/SKILL.md) for precise commands.
+
 ## Working with larger files
 
 | Task                                   | Approach                                                                                                                                   |

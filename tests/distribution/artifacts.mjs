@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,10 +52,13 @@ function verifyNpmContents({ files, tarballPath }) {
     "dist/editor-react/src/styles.css",
     "docs/SPEC.md",
     "docs/SYNTAX.md",
-    "packages/write-cel-code-skill/references/SPEC.md",
+    "packages/cello-skill/references/SPEC.md",
     "docs/examples/basic.cel",
     "packages/language-support/syntaxes/cel.tmLanguage.json",
-    "packages/write-cel-code-skill/SKILL.md",
+    "packages/cello-skill/SKILL.md",
+    "packages/cello-skill/agents/openai.yaml",
+    "packages/cello-skill/references/cello-authoring-reference.md",
+    "packages/cello-skill/references/hyperformula-functions.md",
     "LICENSE",
     "NOTICE",
     "README.md",
@@ -65,7 +68,7 @@ function verifyNpmContents({ files, tarballPath }) {
     assert.ok(files.includes(path), `npm package is missing ${path}.`);
   }
 
-  const allowedRoots = ["dist/", "docs/", "packages/language-support/", "packages/write-cel-code-skill/"];
+  const allowedRoots = ["dist/", "docs/", "packages/language-support/", "packages/cello-skill/"];
   const allowedFiles = new Set(["BYLAWS.md", "CHANGELOG.md", "LICENSE", "NOTICE", "README.md", "package.json"]);
   for (const path of files) {
     assert.ok(allowedFiles.has(path) || allowedRoots.some((root) => path.startsWith(root)), `Unexpected npm package file: ${path}`);
@@ -135,6 +138,7 @@ function verifyInstalledConsumers(tarballPath) {
   assert.ok(example, "README must include a runnable Cello example.");
   writeFileSync(join(consumerRoot, "sample.cel"), example[1]);
   const cli = resolve(consumerRoot, "node_modules/.bin/cello");
+  verifyInstalledSkill(consumerRoot, cli);
   const manifest = JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8"));
   assert.equal(run(cli, ["--version"], consumerRoot).trim(), manifest.version);
   run(cli, ["validate", "sample.cel"], consumerRoot);
@@ -162,6 +166,43 @@ function verifyInstalledConsumers(tarballPath) {
   );
   run("node", [join(repositoryRoot, "node_modules/vite/bin/vite.js"), "build", consumerRoot], repositoryRoot);
   assert.ok(existsSync(join(consumerRoot, "dist/index.html")), "The clean browser consumer did not build.");
+}
+
+function verifyInstalledSkill(consumerRoot, cli) {
+  // Copy the packaged skill alone: examples cannot depend on the source checkout.
+  const skill = join(temporaryRoot, "standalone-skill");
+  cpSync(join(consumerRoot, "node_modules/@nachoggodino/cello/packages/cello-skill"), skill, { recursive: true });
+  assert.equal(readFileSync(join(skill, "references/SPEC.md"), "utf8"), readFileSync(join(repositoryRoot, "docs/SPEC.md"), "utf8"));
+  for (const reference of ["SKILL.md", "references/cello-authoring-reference.md"]) {
+    const examples = [...readFileSync(join(skill, reference), "utf8").matchAll(/^```cel\r?\n([\s\S]*?)^```/gm)];
+    assert.ok(examples.length, `No executable Cello examples in ${reference}`);
+    for (const [index, [, source]] of examples.entries()) {
+      const file = join(skill, `${reference.replaceAll("/", "-")}-${index}.cello`);
+      const html = file + ".html";
+      writeFileSync(file, source);
+      const validation = JSON.parse(run(cli, ["validate", file], skill));
+      assert.deepEqual(validation, { valid: true, diagnostics: [] }, `Invalid example: ${file}`);
+      const evaluated = JSON.parse(run(cli, ["evaluate", file], skill));
+      assert.ok(evaluated.sheets.length > 0);
+      run(cli, ["render", file, "-o", html], skill);
+      assert.ok(readFileSync(html, "utf8").includes("<table"), `No rendered table: ${file}`);
+    }
+  }
+  // Check function names against the actual installed formula engine, not a second list.
+  writeFileSync(
+    join(consumerRoot, "skill-functions.mjs"),
+    `
+      import assert from "node:assert/strict";
+      import { readFileSync } from "node:fs";
+      import { HyperFormula } from "hyperformula";
+      const names = new Set(HyperFormula.getRegisteredFunctionNames("enGB"));
+      const documented = readFileSync(process.argv[2], "utf8");
+      for (const [, name] of documented.matchAll(/^\\| \`([A-Z]+)\\(/gm)) {
+        assert.ok(names.has(name), "Unsupported documented formula function: " + name);
+      }
+    `
+  );
+  run("node", ["skill-functions.mjs", join(skill, "references/hyperformula-functions.md")], consumerRoot);
 }
 
 function verifyPlaygroundArtifact() {

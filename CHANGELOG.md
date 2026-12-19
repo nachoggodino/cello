@@ -15,6 +15,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Bundled the official `cello` agent skill with standalone references and CLI-validated examples.
 - Added `.cello` as a fully equivalent workbook extension while retaining `.cel` as the default.
 
 - Added direct Playground links to example workbooks and an interactive Git diff for infrastructure costs.
@@ -54,7 +55,7 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Added formula result modifiers, so cells such as `=SUM(Amount)[$][2d]` render formatted computed values.
 - Added single-row named column references such as `=Units[2]`, `=Orders!Units[2]`, and `=!!Units[2]`.
 - Clarified HyperFormula `COUNT` vs `COUNTA` semantics and added parser, evaluator, renderer, serializer, and e2e coverage for the new formula/default behavior.
-- Expanded `write-cel-code` skill references with literal defaults, formula result formatting, single-row named references, and a curated HyperFormula function guide.
+- Expanded `cello` skill references with literal defaults, formula result formatting, single-row named references, and a curated HyperFormula function guide.
 - Included the bundled Cello authoring skill in the npm package contents so it can be updated from the published package.
 
 ## 0.1.0 - 2026-05-15

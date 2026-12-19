@@ -1,6 +1,6 @@
 # Curated HyperFormula Functions For Cello
 
-This is a practical authoring reference for common Cello formulas. It is not a complete HyperFormula reference; HyperFormula supports a much larger Excel/Google Sheets-like function surface. For exact edge cases, criteria syntax, optional arguments, and version-specific behavior, fetch current HyperFormula docs with Context7.
+This is a practical authoring reference for common Cello formulas. It is not a complete HyperFormula reference; HyperFormula supports a much larger Excel/Google Sheets-like function surface. For exact edge cases, criteria syntax, optional arguments, and version-specific behavior, validate a small workbook with the Cello CLI. The official [HyperFormula documentation](https://hyperformula.handsontable.com/) is optional for exceptional cases.
 
 Cello translates named column references before HyperFormula evaluates formulas, so examples can use Cello ranges such as `Amount`, `Amount[*]`, `Orders!Amount`, and `Orders!Amount[2:5]`.
 

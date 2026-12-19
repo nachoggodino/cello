@@ -2,17 +2,18 @@
 
 # Cello Authoring Reference
 
-This is the compact installed reference for day-to-day `.cel` authoring. For canonical syntax details and edge cases, read [SPEC.md](SPEC.md). For formula selection and syntax, read [hyperformula-functions.md](hyperformula-functions.md).
+This is the compact installed reference for day-to-day Cello authoring. For canonical syntax details and edge cases, read [SPEC.md](SPEC.md). For formula selection and syntax, read [hyperformula-functions.md](hyperformula-functions.md).
 
 ## Minimal Structure
 
 ```cel
-@sheet SheetName [format]
-@header | Column | Amount[€][2d] |
-| Label | =SUM(OtherSheet!Amount[*]) |
+@sheet Budget
+@header | Service | Amount[€][2d] |
+| Hosting | 20 |
+[bold] | Total | =SUM(Amount) |
 ```
 
-A `.cel` workbook contains one or more sheets. A sheet starts with `@sheet Name [format]`. If no sheet is declared, the file is one anonymous native Cello sheet.
+A workbook (`.cel` or `.cello`) contains one or more sheets. A sheet starts with `@sheet Name [format]`. If no sheet is declared, the file is one anonymous native Cello sheet.
 
 Sheet names are case-sensitive. Sheet content continues until the next `@sheet`.
 
@@ -28,14 +29,14 @@ Sheet names are case-sensitive. Sheet content continues until the next `@sheet`.
 | `[json]`            | Flat arrays of objects                            |
 | `[x:noheader]`      | Delimited input where the first row is data       |
 
-External source:
+External source (requires the referenced CSV to exist):
 
-```cel
+```text
 @sheet Sales [csv]
 -> ./exports/sales.csv
 ```
 
-The `->` line must appear immediately after `@sheet` and before row content.
+The `->` line must appear immediately after `@sheet` and before row content. External inputs are local read-only raw data; neither Cello files nor URLs are supported. Imported values are literal even when they resemble formulas.
 
 ## Native Rows
 
@@ -46,7 +47,7 @@ Native rows are pipe-separated:
 | Apple | 1.20 | 5 |
 ```
 
-Leading and trailing pipes are optional but recommended. Blank lines do not consume row numbers.
+Leading and trailing pipes are optional but recommended. Blank lines do not consume row numbers. Headers do consume row numbers.
 
 ## Headers
 
@@ -62,11 +63,14 @@ Headers apply from the next data row downward. A later `@header` replaces active
 Use column-aligned `@view` declarations for reusable filters and sorting:
 
 ```cel
+@header | City | Amount | Product |
 @view Madrid sales | @where *mad* | @sort asc | |
 @view Large orders [default] | | @where >100 @sort desc | |
+| Madrid | 120 | Apple |
+| Bilbao | 80 | Pear |
 ```
 
-Filters across columns combine with AND. Text matching is case-insensitive and supports `*`; numeric comparisons use `>`, `>=`, `<`, or `<=`; exact matches use `=value`; blank checks use `is:blank` or `is:notblank`. A view may sort one column with `@sort asc` or `@sort desc`. Views do not consume data row numbers.
+Filters across columns combine with AND. Text matching is case-insensitive and supports `*`; numeric comparisons use `>`, `>=`, `<`, or `<=`; exact matches use `=value`; blank checks use `is:blank` or `is:notblank`. A view may sort one column with `@sort asc` or `@sort desc`. Views do not consume data row numbers, change source order, or change which rows formulas reference. A sheet has at most one default view. Do not filter or sort a vertically merged sheet.
 
 Use `@whereq "expression"` with a JSON string when the expression contains a literal pipe or rule keyword. For example, `@whereq "Madrid | Bilbao"` stays in a single rule cell. Ordinary `@where` filters continue to treat backslashes as literal characters.
 
@@ -95,22 +99,22 @@ Defaults that start with `=` are formulas. Defaults that do not start with `=` a
 
 ## Formulas
 
-| Pattern                | Meaning                            |
-| ---------------------- | ---------------------------------- |
-| `=B2*C2`               | Coordinate reference               |
-| `=Price*Quantity`      | Same-row named column reference    |
-| `=SUM(Total)`          | Sum previous rows in current sheet |
-| `=SUM(Total[*])`       | Sum full named column              |
-| `=SUM(Total[2:5])`     | Sum row slice                      |
-| `=Total[2]`            | Single row in named column         |
-| `=Sales!B4`            | Cross-sheet coordinate             |
-| `=Sales!Total[2]`      | Cross-sheet named row              |
-| `=SUM(Sales!Total[*])` | Cross-sheet named full column      |
-| `=SUM(!!Amount)`       | Named column on first sheet        |
+| Pattern                | Meaning                                                    |
+| ---------------------- | ---------------------------------------------------------- |
+| `=B2*C2`               | Coordinate reference                                       |
+| `=Price*Quantity`      | Same-row named column reference                            |
+| `=SUM(Total)`          | Sum previous rows in current sheet                         |
+| `=SUM(Total[*])`       | Sum full named column (avoid including the formula itself) |
+| `=SUM(Total[2:5])`     | Sum row slice                                              |
+| `=Total[2]`            | Single row in named column                                 |
+| `=Sales!B4`            | Cross-sheet coordinate                                     |
+| `=Sales!Total[2]`      | Cross-sheet named row                                      |
+| `=SUM(Sales!Total[*])` | Cross-sheet named full column                              |
+| `=SUM(!!Amount)`       | Named column on first sheet                                |
 
 In scalar formulas, a bare column name means the current row. In aggregate formulas, a bare column name means previous rows above the formula row.
 
-Use `COUNT` for numeric cells and `COUNTA` for non-empty text or mixed cells. See [hyperformula-functions.md](hyperformula-functions.md) for a curated function reference. Named-reference translation is intentionally narrow in the current implementation. If a complex formula does not resolve as intended, use explicit A1 coordinates.
+Explicit row selectors include header rows in the physical numbering. Use `COUNT` for numeric cells and `COUNTA` for non-empty text or mixed cells. See [hyperformula-functions.md](hyperformula-functions.md) for a curated function reference. Named-reference translation is intentionally narrow in the current implementation. If a complex formula does not resolve as intended, use explicit A1 coordinates.
 
 ## Modifiers
 
@@ -129,10 +133,9 @@ Use `COUNT` for numeric cells and `COUNTA` for non-empty text or mixed cells. Se
 Scopes:
 
 ```cel
-@header | Amount[€][2d] |
-[bold] | Total | =SUM(Amount) |
+@header | Status | Amount[€][2d] |
 | Late[tone:error] | 1200 |
-| Total | =SUM(Amount)[$][2d] |
+[bold] | Total | =SUM(Amount)[$][2d] |
 ```
 
 Precedence is `cell > row > column`.

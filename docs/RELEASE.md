@@ -76,7 +76,7 @@ Check the `npm pack --dry-run` file list for:
 - `docs/SYNTAX.md`
 - `docs/SYNTAX_HIGHLIGHTING.md`
 - `packages/language-support/`
-- `packages/write-cel-code-skill/references/SPEC.md`
+- `packages/cello-skill/references/SPEC.md`
 - `LICENSE`
 - `NOTICE`
 
