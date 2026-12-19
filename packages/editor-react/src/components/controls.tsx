@@ -220,7 +220,9 @@ export function DraftInput({
         setDraft(event.currentTarget.value);
         setInvalid(false);
       }}
-      onPaste={(event) => event.stopPropagation()}
+      onPaste={(event) => {
+        event.stopPropagation();
+      }}
       onKeyDown={(event) => {
         event.stopPropagation();
         if (event.nativeEvent.isComposing) return;

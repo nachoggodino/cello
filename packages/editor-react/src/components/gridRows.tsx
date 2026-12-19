@@ -317,7 +317,9 @@ export function VisualDataRows({
                 key={activeSheet.name}
                 aria-label={`Defaults ${getColumnName(colIndex)}`}
                 value={getCellSourceText(cell)}
-                onFocus={() => selectDefaultCell(colIndex)}
+                onFocus={() => {
+                  selectDefaultCell(colIndex);
+                }}
                 onCommit={(source) => commitCommand({ type: "update-default", sheetIndex: activeSheetIndex, colIndex, source })}
               />
             </td>

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Restored the orange extension icon and matched the Workbench to the active VS Code theme.
+- Updated the shared editor toolbar, split panes, preview and visual input handling.
+
 ## 0.1.0
 
 - Added `.cello` as an equivalent workbook extension, with case-insensitive file recognition and preserved export names.

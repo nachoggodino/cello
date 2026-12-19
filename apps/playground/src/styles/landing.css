@@ -309,3 +309,33 @@
     padding-inline: 9px;
   }
 }
+
+[data-theme="dark"] .landingTitle span {
+  color: var(--orange);
+}
+[data-theme="dark"] .landingHero > p {
+  color: var(--muted);
+}
+[data-theme="dark"] .landingHero [role="alert"] {
+  color: #ffb1a6;
+}
+[data-theme="dark"] .infrastructureDemo {
+  background: var(--glass-panel);
+}
+[data-theme="dark"] .costs thead,
+[data-theme="dark"] .reviewDiff .glassButton {
+  background: var(--glass-strong);
+  color: var(--ink);
+}
+[data-theme="dark"] .costs tbody tr:last-child > * {
+  background: var(--orange-soft);
+}
+[data-theme="dark"] .reviewDiff del {
+  background: #532d34;
+  color: #ffc4ca;
+}
+[data-theme="dark"] .reviewDiff ins,
+[data-theme="dark"] .costs.updated tbody :is(tr:first-child, tr:last-child) td {
+  background: #234e40;
+  color: #aff2ca;
+}

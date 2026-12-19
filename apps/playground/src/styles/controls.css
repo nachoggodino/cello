@@ -23,7 +23,7 @@
 .exampleSelectButton:hover {
   border-color: var(--orange-border);
   color: var(--ink);
-  background: var(--white-warm);
+  background: var(--example-menu-bg);
 }
 
 .exampleSelectButton span {

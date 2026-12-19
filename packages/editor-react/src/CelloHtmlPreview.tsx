@@ -60,6 +60,7 @@ export function CelloHtmlPreview({
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [state, setState] = useState<PreviewRenderState>(initialState);
   const [frameDocument, setFrameDocument] = useState<Document | null>(null);
+  useEffect(() => (frameDocument ? applyFrameTheme(frameDocument) : undefined), [frameDocument]);
   const embedScript = sandbox.split(/\s+/).includes("allow-scripts");
   const hostControls = !embedScript && !renderSource;
 
@@ -80,7 +81,7 @@ export function CelloHtmlPreview({
   const handleFrameLoad = useCallback(() => {
     const frame = frameRef.current;
     if (frame) {
-      if (hostControls) {
+      if (hostControls && frame.contentDocument) {
         setFrameDocument(frame.contentDocument);
       } else {
         synchronizeSheet();
@@ -200,4 +201,30 @@ function usePreviewRendering(
 function currentPreviewProjection(frameDocument: Document | null, state: PreviewRenderState, session: EditorSession): ProjectPreviewSheet | undefined {
   const frameRevision = frameDocument?.querySelector("[data-cello-host-views]")?.getAttribute("data-cello-preview-revision");
   return state.status === "ready" && frameRevision === String(state.revision) && session.isCurrentRevision(state.revision) ? state.project : undefined;
+}
+
+// Only style the live frame. Export and clipboard use the unmodified HTML.
+function applyFrameTheme(frame: Document) {
+  const style = frame.createElement("style");
+  style.textContent = `
+ body {margin:4px}
+ html.dark { color-scheme:dark; background:#303234 }
+ .dark .cello-workbook { color:#f1eeea }
+ .dark :is(td,th) { border-color:#53565b }
+ .dark th:not([class*="cello-tone-"]) { background:#393b3e }
+ .dark :is(.cello-corner-index,.cello-column-index,.cello-row-index) {color:#c0bfbc}
+ .dark :is(td,th)[style*="background:"] {color:#262728}
+ `;
+  frame.head.append(style);
+  const sync = () => {
+    frame.documentElement.classList.toggle("dark", getComputedStyle(document.body).colorScheme === "dark");
+  };
+  sync();
+  const observer = new MutationObserver(sync);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  observer.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  return () => {
+    observer.disconnect();
+    style.remove();
+  };
 }

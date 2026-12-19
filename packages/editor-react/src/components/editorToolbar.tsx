@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { CELLO_HEADING_STYLES, ROW_HEIGHT_PRESETS, SHEET_COLUMNS_MODES, SHEET_ROWS_MODES, TEXT_TONES, WIDTH_PRESET_NAMES } from "../../../editor-core/src/internal.js";
 import type { ColorModifierKey, TextTone, ToggleModifierKey } from "../../../editor-core/src/internal.js";
-import { EditorIcon } from "../icons.js";
+import { ColorTool } from "./colorTool.js";
 import type { CelloVisualEditorLabels } from "../types.js";
 import { DraftInput, FormulaEditor, IconButton, IconTextButton, ValueMenu } from "./controls.js";
 
@@ -120,8 +120,23 @@ export function EditorToolbarRows({ actions, model, dataControls }: { actions: E
               }}
             />
           ))}
-          <ColorTool label={labels.textColor} value={model.selectedTextColor} disabled={model.controlsDisabled} onCommit={(value) => actions.setColor("color", value)} />
-          <ColorTool fill label={labels.fillColor} value={model.selectedFillColor} disabled={model.controlsDisabled} onCommit={(value) => actions.setColor("bg", value)} />
+          <ColorTool
+            label={labels.textColor}
+            value={model.selectedTextColor}
+            disabled={model.controlsDisabled}
+            onCommit={(value) => {
+              actions.setColor("color", value);
+            }}
+          />
+          <ColorTool
+            fill
+            label={labels.fillColor}
+            value={model.selectedFillColor}
+            disabled={model.controlsDisabled}
+            onCommit={(value) => {
+              actions.setColor("bg", value);
+            }}
+          />
           <ValueMenu
             ariaLabel={labels.tone}
             buttonClassName={model.selectedTone ? `celloVisualTone celloVisualTone-${model.selectedTone}` : ""}
@@ -350,87 +365,4 @@ function formatLayoutValue(value: string): string {
 
 function formatInheritedModifier(modifier: { key: string; raw: string; value?: string }): string {
   return modifier.key === "default" && modifier.value ? `[${modifier.value}]` : `[${modifier.raw}]`;
-}
-
-function ColorTool({ label, value, fill = false, disabled, onCommit }: { label: string; value: string; fill?: boolean; disabled: boolean; onCommit: (color: string) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const dismiss = (event: PointerEvent) => {
-      if (!menu.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", dismiss);
-    return () => document.removeEventListener("pointerdown", dismiss);
-  }, [open]);
-  const [preview, setPreview] = useState<string>();
-  // React maps color onChange to intermediate input events. Only the native
-  // change event confirms a choice in the system dialog.
-  useEffect(() => {
-    const node = input.current!;
-    const confirm = () => {
-      setPreview(undefined);
-      if (node.value !== value) onCommit(node.value);
-    };
-    node.addEventListener("change", confirm);
-    return () => node.removeEventListener("change", confirm);
-  }, [value, onCommit]);
-  const color = preview ?? value;
-  const choose = (next: string) => {
-    setOpen(false);
-    setPreview(undefined);
-    onCommit(next);
-  };
-  return (
-    <div
-      ref={menu}
-      className="celloVisualValueMenu celloColorMenu"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          setOpen(false);
-          menu.current?.querySelector("button")?.focus();
-        }
-      }}
-      onBlur={(event) => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
-      }}
-    >
-      <button type="button" className="celloVisualColorTool" title={label} aria-label={label} aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>
-        {fill ? <EditorIcon name="paint" /> : "A"}
-        <span style={{ background: color }} />
-      </button>
-      <input
-        hidden
-        ref={input}
-        type="color"
-        aria-label={label + " custom"}
-        value={color}
-        disabled={disabled}
-        onInput={(event) => setPreview(event.currentTarget.value)}
-        onChange={() => {}}
-      />
-      {open && (
-        <div className="celloVisualValueOptions celloPalette" role="group" aria-label={label}>
-          {(fill ? ["#fde2e2", "#ffe5cc", "#fff0bf", "#d9f3e4", "#ddeaff", "#efe1ff"] : ["#c94848", "#ce6529", "#a47a12", "#25845b", "#3269c8", "#8051be"]).map((swatch) => (
-            <button type="button" key={swatch} title={swatch} aria-label={swatch} aria-pressed={swatch === value} style={{ background: swatch }} onClick={() => choose(swatch)} />
-          ))}
-          <button type="button" aria-label={"Reset " + label} title="Reset" onClick={() => choose("")}>
-            <EditorIcon name="clear" />
-          </button>
-          <button
-            type="button"
-            aria-label={"Custom " + label}
-            title="Custom color"
-            onClick={() => {
-              setOpen(false);
-              input.current?.click();
-            }}
-          >
-            <EditorIcon name="picker" />
-          </button>
-        </div>
-      )}
-    </div>
-  );
 }

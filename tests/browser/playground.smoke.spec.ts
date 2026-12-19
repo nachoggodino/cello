@@ -481,7 +481,7 @@ test("shows only the active ribbon section in a narrow visual editor", async ({ 
   await expect(page.getByRole("button", { name: "Filter & sort", exact: true })).toBeVisible();
 });
 
-test("keeps preview sheets in a horizontally scrolling strip beside filter controls on desktop", async ({ page }) => {
+test("keeps preview sheets in a horizontally scrolling strip below filter controls on desktop", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const names = Array.from({ length: 20 }, (_, index) => `Long sheet name number ${index + 1}`);
   await page.addInitScript(
@@ -498,7 +498,7 @@ test("keeps preview sheets in a horizontally scrolling strip beside filter contr
   const tabBox = await tabs.boundingBox();
   const controlBox = await controls.boundingBox();
   if (!tabBox || !controlBox) throw new Error("Missing preview toolbar");
-  expect(tabBox.x).toBeGreaterThanOrEqual(controlBox.x + controlBox.width - 1);
+  expect(tabBox.y).toBeGreaterThanOrEqual(controlBox.y + controlBox.height);
   expect(await tabs.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
   expect(
     await tabs
@@ -719,4 +719,35 @@ test("places landing features above the three compact examples and adapts their 
   await page.setViewportSize({ width: 390, height: 844 });
   expect(new Set(await positions()).size).toBe(3);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(392);
+});
+
+test("follows the system theme until a preference is saved and keeps preview styling local", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/#example/infrastructure");
+  const toggle = page.getByRole("switch", { name: "Dark theme" });
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await navigationButton(page, "Preview").click();
+  const workbook = page.frameLocator(".celloPreviewFrame").locator(".cello-workbook");
+  await expect(workbook).toHaveCSS("color", "rgb(241, 238, 234)");
+  await toggle.click();
+  await expect(workbook).toHaveCSS("color", "rgb(17, 24, 39)");
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+});
+
+test("commits partial modifiers and defaults without editing the header", async ({ page }) => {
+  await openWorkbook(page, "@sheet Sales\n@header | Item | Amount |\n@defaults | Pending | 11 |\n| Madrid | 2 |");
+  await navigationButton(page, "Visual").click();
+  const defaults = page.getByRole("textbox", { name: "Defaults A", exact: true });
+  await defaults.selectText();
+  await defaults.pressSequentially("Queued");
+  await defaults.press("Enter");
+  await page.locator(".celloVisualGrid td").filter({ hasText: "Madrid" }).first().click();
+  const modifiers = page.getByRole("textbox", { name: "Modifiers", exact: true });
+  await modifiers.pressSequentially("[bold]");
+  await modifiers.press("Enter");
+  await navigationButton(page, "Source").click();
+  await expect(page.locator(".cm-content")).toContainText("Madrid[bold]");
+  await expect(page.locator(".cm-content")).toContainText("Queued");
+  await expect(page.locator(".cm-content")).toContainText("Item");
 });

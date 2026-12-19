@@ -656,8 +656,9 @@
 }
 
 .celloVisualWorkbook {
+  grid-row: 3;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -1812,6 +1813,7 @@
 }
 
 .celloWorkbench .playgroundSourceEditor {
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   flex: 1;
   border: 0;
@@ -1896,7 +1898,7 @@
 
 .celloWorkbench .diagnosticSummary strong {
   flex: 0 0 auto;
-  color: var(--white-warm);
+  color: var(--code-text);
 }
 
 .celloWorkbench .diagnosticSummary span {
@@ -2344,4 +2346,85 @@
 .celloWorkbench .editorActions svg {
   width: 16px;
   height: 16px;
+}
+
+/* VS Code updates the body class in place when its active theme changes. */
+:is([data-theme="dark"], body.vscode-dark, body.vscode-high-contrast),
+:is([data-theme="dark"], body.vscode-dark, body.vscode-high-contrast) .celloWorkbench {
+  color-scheme: dark;
+  --page: #262728;
+  --page-highlight: #303234;
+  --page-2: #292a2d;
+  --ink: #f1eeea;
+  --muted: #c0bfbc;
+  --faint: #b5b3b0;
+  --white-warm: #242527;
+  --line: #ffffff24;
+  --line-strong: #ffffff42;
+  --glass: #ffffff0b;
+  --glass-panel: #303234;
+  --glass-control: #ffffff0d;
+  --glass-header: #393b3e;
+  --glass-strong: #494c50;
+  --glass-mobile: #37393b;
+  --glass-overlay: #303234e8;
+  --example-menu-bg: #393b3e;
+  --example-control-bg: #ffffff0d;
+  --orange: #ff915f;
+  --orange-dark: #ffab83;
+  --orange-wash: #ff895418;
+  --orange-soft: #ff89541a;
+  --blue: #92c4fc;
+  --green: #99d9ad;
+  --violet: #c3b0fa;
+  --code-bg: #26282d;
+  --code-bg-2: #2e3036;
+  --code-bg-strong: #282a30;
+  --code-bg-2-strong: #303239;
+  --code-muted: #abaeb2;
+  --diagnostic-bg: #2b2c31;
+  --preview-bg: #303234;
+  --preview-frame-bg: #303234;
+  --syntax-header-bg: #303234f2;
+  --button-highlight-bg: #ffffff14;
+  --surface-grid-line: #ffffff06;
+  --surface-grid-line-strong: #ffffff05;
+  color: var(--ink);
+}
+:is([data-theme="dark"], body.vscode-dark, body.vscode-high-contrast) {
+  .celloVisualEditorShell {
+    --cello-visual-input: #303234;
+    --cello-visual-cell: #303234;
+    --cello-visual-formula-equals: #ff956b;
+    --cello-visual-formula-column: #92c4fc;
+    --cello-visual-formula-operator: #c3b0fa;
+    --cello-visual-formula-sheet: #99d9ad;
+    --cello-visual-formula-range: #f5c077;
+  }
+  .celloVisualGrid th:not(.selectedHeader, .activeHeader),
+  .celloVisualValueOptions,
+  .celloVisualFilterPopover {
+    background: var(--glass-header);
+  }
+  .celloVisualGridWrap,
+  .celloVisualFilterPopover input,
+  .celloVisualDefaultsRow input,
+  .celloPreviewColumnAnchor .celloVisualColumnFilter {
+    background: var(--page);
+    color: var(--ink);
+  }
+  .celloVisualFilterSort button:not(.active),
+  .celloVisualHeaderBadge {
+    background: var(--glass-control);
+  }
+  .celloVisualFormulaArea.hasHighlight {
+    background: transparent;
+  }
+  select option {
+    background: var(--page);
+    color: var(--ink);
+  }
+  .celloVisualGrid td[style*="background-color"]:not([style*=" color:"]) {
+    color: #262728;
+  }
 }

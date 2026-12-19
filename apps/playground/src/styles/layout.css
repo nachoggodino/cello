@@ -559,3 +559,57 @@
   margin-left: 1px;
   background: #1f2937;
 }
+
+.brand .themeSwitch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  width: 60px;
+  height: 32px;
+  padding: 0 6px;
+  border-radius: 20px;
+  background: var(--glass-header);
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+}
+.themeSwitch::before {
+  content: "";
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: 26px;
+  background: var(--orange);
+  box-shadow: 0 2px 5px #0002;
+  border-radius: 50%;
+}
+.themeSwitch[aria-checked="true"]::before {
+  transform: translateX(28px);
+}
+.themeSwitch svg {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.themeSwitch[aria-checked="false"] svg:first-child,
+.themeSwitch[aria-checked="true"] svg:last-child {
+  color: var(--white-warm);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .themeSwitch::before {
+    transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1.2);
+  }
+  .themeSwitch svg,
+  .workbenchApp,
+  .celloWorkbench,
+  .celloVisualToolbar {
+    transition:
+      background-color 180ms ease,
+      color 180ms ease;
+  }
+}
