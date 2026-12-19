@@ -187,7 +187,6 @@ export function App({ session, initialState }: { session: EditorSession; initial
           <CelloWorkbench
             session={session}
             fileName={localFileName ?? getExample(selectedExampleId).fileName}
-            showFileName={false}
             activeView={view}
             onActiveViewChange={setView}
             htmlPreviewProps={{ debounceMs: 400 }}

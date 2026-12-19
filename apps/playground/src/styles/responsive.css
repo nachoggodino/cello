@@ -86,10 +86,6 @@
     overflow: hidden;
   }
 
-  .previewHeader .paneTitle strong {
-    font-size: var(--preview-title-mobile-size);
-  }
-
   .diagnostics {
     gap: var(--space-3);
   }

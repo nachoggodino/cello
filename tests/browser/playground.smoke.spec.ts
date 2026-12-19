@@ -659,23 +659,24 @@ test("shows the syntax cheat sheet alone on mobile and dismisses it without losi
   await expect(page.locator(".celloWorkbench")).toBeVisible();
 });
 
-test("centers the mode switch, keeps source actions beside the title, and puts mobile examples below navigation", async ({ page }) => {
+test("centers the mode switch, keeps source actions inside the editor, and puts mobile examples below navigation", async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 900 });
   await page.goto("/#example/infrastructure");
   const workbench = page.locator(".celloWorkbench");
   const tabs = page.getByRole("tablist", { name: "Workbook views" });
-  const title = page.locator(".editorPane .paneTitle");
+  const pane = page.locator(".editorPane");
+  await expect(pane.locator(".paneTitle")).toHaveCount(0);
   const actions = page.locator(".editorPane .editorActions");
   const example = page.getByRole("button", { name: "Choose example" });
   await expect(example).toHaveText("infrastructure.cel");
   await expect(page.locator(".celloWorkbenchFileName")).toHaveCount(0);
   for (const width of [960, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    const [workbenchBox, tabsBox, titleBox, actionsBox] = await Promise.all([workbench.boundingBox(), tabs.boundingBox(), title.boundingBox(), actions.boundingBox()]);
-    if (!workbenchBox || !tabsBox || !titleBox || !actionsBox) throw new Error("Missing editor layout");
+    const [workbenchBox, tabsBox, paneBox, actionsBox] = await Promise.all([workbench.boundingBox(), tabs.boundingBox(), pane.boundingBox(), actions.boundingBox()]);
+    if (!workbenchBox || !tabsBox || !paneBox || !actionsBox) throw new Error("Missing editor layout");
     expect(Math.abs(workbenchBox.x + workbenchBox.width / 2 - tabsBox.x - tabsBox.width / 2)).toBeLessThan(2);
-    expect(Math.abs(titleBox.y + titleBox.height / 2 - actionsBox.y - actionsBox.height / 2)).toBeLessThan(2);
-    expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(actionsBox.x);
+    expect(actionsBox.y - paneBox.y).toBeLessThan(12);
+    expect(Math.abs(paneBox.x + paneBox.width - actionsBox.x - actionsBox.width)).toBeLessThan(16);
     if (width === 390) {
       const exampleBox = await example.boundingBox();
       const syntaxBox = await page.getByRole("button", { name: "Syntax", exact: true }).boundingBox();

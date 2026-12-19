@@ -139,97 +139,102 @@ export function EditorToolbarRows({ actions, model, dataControls }: { actions: E
           />
         </div>
 
-        <div className="celloVisualToolbarGroup celloVisualLabeledGroup celloVisualGlobalLayout" data-ribbon-group="table">
-          <span className="celloVisualGroupLabel">{labels.globalLayout}</span>
-          <ValueMenu
-            ariaLabel={labels.columnsMode}
-            displayValue={`Col: ${formatLayoutValue(model.columnsMode)}`}
-            options={SHEET_COLUMNS_MODES.map((mode) => ({
-              label: mode === "normal" ? labels.columnsNormal : labels.columnsFit,
-              value: mode
-            }))}
-            value={model.columnsMode}
-            disabled={model.controlsDisabled}
-            onChange={(value) => {
-              actions.setColumnsMode(value as "normal" | "fit");
-            }}
-          />
-          <ValueMenu
-            ariaLabel={labels.rowsMode}
-            displayValue={`Row: ${formatLayoutValue(model.rowsMode)}`}
-            options={SHEET_ROWS_MODES.map((mode) => ({
-              label: mode === "ellipsis" ? labels.rowsEllipsis : labels.rowsWrap,
-              value: mode
-            }))}
-            value={model.rowsMode}
-            disabled={model.controlsDisabled}
-            onChange={(value) => {
-              actions.setRowsMode(value as "wrap" | "ellipsis");
-            }}
-          />
-          <IconButton label={labels.mergeLeft} icon="mergeLeft" disabled={model.controlsDisabled || model.viewEnabled} onClick={actions.mergeLeft} />
-          <IconButton label={labels.mergeUp} icon="mergeUp" disabled={model.controlsDisabled || model.viewEnabled} onClick={actions.mergeUp} />
-          <IconButton label={labels.newRow} icon="row" disabled={model.viewEnabled} onClick={actions.addRow} />
-          <IconButton label={labels.newColumn} icon="column" disabled={!model.canAddColumn} onClick={actions.addColumn} />
-        </div>
-
-        <div className="celloVisualTableSelection" data-ribbon-group="table">
-          <div className="celloVisualToolbarGroup celloVisualLabeledGroup" data-ribbon-group="table">
-            <span className="celloVisualGroupLabel">{labels.selectedColumn}</span>
-            <button
-              type="button"
-              className={["celloVisualButton", model.selectedColumnResolvedFit ? "active" : ""].filter(Boolean).join(" ")}
-              aria-label={labels.fit}
-              title={labels.fit}
-              aria-pressed={model.selectedColumnResolvedFit}
-              disabled={model.controlsDisabled}
-              onClick={actions.toggleColumnFit}
-            >
-              {labels.fit}
-            </button>
-            <ValueMenu
-              ariaLabel={labels.width}
-              displayValue={model.selectedWidthDisplay}
-              customPlaceholder={labels.width}
-              options={[{ label: labels.defaultOption, value: "" }, ...WIDTH_PRESET_NAMES.map((value) => ({ label: value, value }))]}
-              value={model.selectedColumnWidth}
-              disabled={model.controlsDisabled}
-              onChange={(value) => {
-                actions.setColumnWidth(value.trim() || undefined);
-              }}
-            />
+        <div className="celloVisualTableFamily" data-ribbon-group="table">
+          <span className="celloVisualGroupLabel">{labels.tableGroup}</span>
+          <div className="celloVisualToolbarGroup">
+            {" "}
+            <IconButton label={labels.mergeLeft} icon="mergeLeft" disabled={model.controlsDisabled || model.viewEnabled} onClick={actions.mergeLeft} />
+            <IconButton label={labels.mergeUp} icon="mergeUp" disabled={model.controlsDisabled || model.viewEnabled} onClick={actions.mergeUp} />
+            <IconButton label={labels.newRow} icon="row" disabled={model.viewEnabled} onClick={actions.addRow} />
+            <IconButton label={labels.newColumn} icon="column" disabled={!model.canAddColumn} onClick={actions.addColumn} />
           </div>
-
-          <div className="celloVisualToolbarGroup celloVisualLabeledGroup" data-ribbon-group="table">
-            <span className="celloVisualGroupLabel">{labels.selectedRow}</span>
-            <button
-              type="button"
-              className={["celloVisualButton", model.selectedRowWrap ? "active" : ""].filter(Boolean).join(" ")}
-              aria-label={labels.wrap}
-              title={labels.wrap}
-              aria-pressed={model.selectedRowWrap}
-              disabled={model.rowLayoutDisabled}
-              onClick={actions.toggleRowWrap}
-            >
-              {labels.wrap}
-            </button>
+          <div className="celloVisualToolbarGroup celloVisualLabeledGroup celloVisualGlobalLayout" data-ribbon-group="table">
+            <span className="celloVisualGroupLabel">{labels.globalLayout}</span>
             <ValueMenu
-              ariaLabel={labels.height}
-              displayValue={model.selectedRowHeight || "auto"}
-              customPlaceholder={labels.height}
-              options={ROW_HEIGHT_PRESETS.map((value) => ({
-                label: value,
-                value
+              ariaLabel={labels.columnsMode}
+              displayValue={`Col: ${formatLayoutValue(model.columnsMode)}`}
+              options={SHEET_COLUMNS_MODES.map((mode) => ({
+                label: mode === "normal" ? labels.columnsNormal : labels.columnsFit,
+                value: mode
               }))}
-              value={model.selectedRowHeight || "auto"}
-              disabled={model.rowLayoutDisabled}
+              value={model.columnsMode}
+              disabled={model.controlsDisabled}
               onChange={(value) => {
-                actions.setRowHeight(value.trim() || undefined);
+                actions.setColumnsMode(value as "normal" | "fit");
+              }}
+            />
+            <ValueMenu
+              ariaLabel={labels.rowsMode}
+              displayValue={`Row: ${formatLayoutValue(model.rowsMode)}`}
+              options={SHEET_ROWS_MODES.map((mode) => ({
+                label: mode === "ellipsis" ? labels.rowsEllipsis : labels.rowsWrap,
+                value: mode
+              }))}
+              value={model.rowsMode}
+              disabled={model.controlsDisabled}
+              onChange={(value) => {
+                actions.setRowsMode(value as "wrap" | "ellipsis");
               }}
             />
           </div>
-        </div>
 
+          <div className="celloVisualTableSelection" data-ribbon-group="table">
+            <div className="celloVisualToolbarGroup celloVisualLabeledGroup" data-ribbon-group="table">
+              <span className="celloVisualGroupLabel">{labels.selectedColumn}</span>
+              <button
+                type="button"
+                className={["celloVisualButton", model.selectedColumnResolvedFit ? "active" : ""].filter(Boolean).join(" ")}
+                aria-label={labels.fit}
+                title={labels.fit}
+                aria-pressed={model.selectedColumnResolvedFit}
+                disabled={model.controlsDisabled}
+                onClick={actions.toggleColumnFit}
+              >
+                {labels.fit}
+              </button>
+              <ValueMenu
+                ariaLabel={labels.width}
+                displayValue={model.selectedWidthDisplay}
+                customPlaceholder={labels.width}
+                options={[{ label: labels.defaultOption, value: "" }, ...WIDTH_PRESET_NAMES.map((value) => ({ label: value, value }))]}
+                value={model.selectedColumnWidth}
+                disabled={model.controlsDisabled}
+                onChange={(value) => {
+                  actions.setColumnWidth(value.trim() || undefined);
+                }}
+              />
+            </div>
+
+            <div className="celloVisualToolbarGroup celloVisualLabeledGroup" data-ribbon-group="table">
+              <span className="celloVisualGroupLabel">{labels.selectedRow}</span>
+              <button
+                type="button"
+                className={["celloVisualButton", model.selectedRowWrap ? "active" : ""].filter(Boolean).join(" ")}
+                aria-label={labels.wrap}
+                title={labels.wrap}
+                aria-pressed={model.selectedRowWrap}
+                disabled={model.rowLayoutDisabled}
+                onClick={actions.toggleRowWrap}
+              >
+                {labels.wrap}
+              </button>
+              <ValueMenu
+                ariaLabel={labels.height}
+                displayValue={model.selectedRowHeight || "auto"}
+                customPlaceholder={labels.height}
+                options={ROW_HEIGHT_PRESETS.map((value) => ({
+                  label: value,
+                  value
+                }))}
+                value={model.selectedRowHeight || "auto"}
+                disabled={model.rowLayoutDisabled}
+                onChange={(value) => {
+                  actions.setRowHeight(value.trim() || undefined);
+                }}
+              />
+            </div>
+          </div>
+        </div>
         {dataControls}
       </div>
     </div>
@@ -349,6 +354,16 @@ function formatInheritedModifier(modifier: { key: string; raw: string; value?: s
 
 function ColorTool({ label, value, fill = false, disabled, onCommit }: { label: string; value: string; fill?: boolean; disabled: boolean; onCommit: (color: string) => void }) {
   const input = useRef<HTMLInputElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!menu.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [open]);
   const [preview, setPreview] = useState<string>();
   // React maps color onChange to intermediate input events. Only the native
   // change event confirms a choice in the system dialog.
@@ -362,10 +377,60 @@ function ColorTool({ label, value, fill = false, disabled, onCommit }: { label: 
     return () => node.removeEventListener("change", confirm);
   }, [value, onCommit]);
   const color = preview ?? value;
+  const choose = (next: string) => {
+    setOpen(false);
+    setPreview(undefined);
+    onCommit(next);
+  };
   return (
-    <label className="celloVisualColorTool" title={label} style={fill ? { background: color } : undefined}>
-      {fill ? <EditorIcon name="paint" /> : <span style={{ color }}>A</span>}
-      <input ref={input} type="color" aria-label={label} value={color} disabled={disabled} onInput={(event) => setPreview(event.currentTarget.value)} onChange={() => {}} />
-    </label>
+    <div
+      ref={menu}
+      className="celloVisualValueMenu celloColorMenu"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          setOpen(false);
+          menu.current?.querySelector("button")?.focus();
+        }
+      }}
+      onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
+      <button type="button" className="celloVisualColorTool" title={label} aria-label={label} aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>
+        {fill ? <EditorIcon name="paint" /> : "A"}
+        <span style={{ background: color }} />
+      </button>
+      <input
+        hidden
+        ref={input}
+        type="color"
+        aria-label={label + " custom"}
+        value={color}
+        disabled={disabled}
+        onInput={(event) => setPreview(event.currentTarget.value)}
+        onChange={() => {}}
+      />
+      {open && (
+        <div className="celloVisualValueOptions celloPalette" role="group" aria-label={label}>
+          {(fill ? ["#fde2e2", "#ffe5cc", "#fff0bf", "#d9f3e4", "#ddeaff", "#efe1ff"] : ["#c94848", "#ce6529", "#a47a12", "#25845b", "#3269c8", "#8051be"]).map((swatch) => (
+            <button type="button" key={swatch} title={swatch} aria-label={swatch} aria-pressed={swatch === value} style={{ background: swatch }} onClick={() => choose(swatch)} />
+          ))}
+          <button type="button" aria-label={"Reset " + label} title="Reset" onClick={() => choose("")}>
+            <EditorIcon name="clear" />
+          </button>
+          <button
+            type="button"
+            aria-label={"Custom " + label}
+            title="Custom color"
+            onClick={() => {
+              setOpen(false);
+              input.current?.click();
+            }}
+          >
+            <EditorIcon name="picker" />
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

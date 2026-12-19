@@ -22,6 +22,7 @@ export interface CelloHtmlPreviewProps {
   className?: string;
   debounceMs?: number;
   iframeTitle?: string;
+  toolbarActions?: React.ReactNode;
   sandbox?: string;
   renderOptions?: RenderOptions;
   renderSource?: (source: string) => Promise<string>;
@@ -47,6 +48,7 @@ export function CelloHtmlPreview({
   session,
   className,
   debounceMs = 0,
+  toolbarActions,
   iframeTitle = "Cello HTML preview",
   sandbox = "allow-same-origin",
   renderOptions,
@@ -107,6 +109,7 @@ export function CelloHtmlPreview({
       {hostControls && frameDocument ? (
         <Suspense fallback={null}>
           <PreviewToolbar
+            actions={toolbarActions}
             document={frameDocument}
             activeSheet={snapshot.activeSheetName}
             tableViews={snapshot.tableViews}
@@ -120,7 +123,9 @@ export function CelloHtmlPreview({
             }}
           />
         </Suspense>
-      ) : null}
+      ) : (
+        toolbarActions
+      )}
       <iframe className="celloPreviewFrame" onLoad={handleFrameLoad} ref={frameRef} sandbox={sandbox} srcDoc={state.frameHtml} title={iframeTitle} />
     </section>
   );

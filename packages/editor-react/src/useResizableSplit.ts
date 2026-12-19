@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
-const splitPane = { min: 32, max: 68, initial: 50, keyboardStep: 4 } as const;
+const splitPane = { min: 20, max: 80, initial: 50, keyboardStep: 4 } as const;
 
 interface DragState {
   startBasis: number;
@@ -68,6 +68,7 @@ export function useResizableSplit() {
 
   return {
     editorBasis,
+    reset: () => resizeEditor(splitPane.initial),
     onDividerKeyDown,
     onDividerPointerDown,
     onDividerPointerMove,

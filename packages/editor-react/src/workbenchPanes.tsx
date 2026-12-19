@@ -32,56 +32,49 @@ export function SourcePane({
   const sourceLabel = extension + " source";
   return (
     <section className="pane editorPane mobileVisible">
-      <div className="paneHeader previewHeader">
-        <div className="paneTitle">
-          <strong>Source</strong>
-        </div>
-        <div className="paneActions editorActions">
-          <button
-            type="button"
-            className="glassButton iconTextButton primaryAction"
-            aria-label="Format"
-            title="Format source"
-            disabled={sourceProps?.readOnly}
-            onClick={() => {
-              onFormat("pretty");
-            }}
-          >
-            <ToolbarIcon name="format" />
-            <span>Format</span>
-          </button>
-          <button
-            type="button"
-            className="glassButton iconTextButton"
-            aria-label="Collapse"
-            title="Collapse source"
-            disabled={sourceProps?.readOnly}
-            onClick={() => {
-              onFormat("compact");
-            }}
-          >
-            <ToolbarIcon name="collapse" />
-            <span>Collapse</span>
-          </button>
-          <CopyButton
-            label={sourceLabel}
-            copiedTarget={copiedTarget}
-            onCopy={() => {
-              onCopy(snapshot.source, sourceLabel);
-            }}
-          />
-          <button
-            type="button"
-            className="glassButton iconButton exportAction"
-            aria-label={`Download ${extension}`}
-            title={`Download ${extension}`}
-            onClick={() => {
-              onDownload(snapshot.source, fileName);
-            }}
-          >
-            <ToolbarIcon name="download" />
-          </button>
-        </div>
+      <div className="paneActions editorActions">
+        <button
+          type="button"
+          className="iconButton"
+          aria-label="Format"
+          title="Format source"
+          disabled={sourceProps?.readOnly}
+          onClick={() => {
+            onFormat("pretty");
+          }}
+        >
+          <ToolbarIcon name="format" />
+        </button>
+        <button
+          type="button"
+          className="iconButton"
+          aria-label="Collapse"
+          title="Collapse source"
+          disabled={sourceProps?.readOnly}
+          onClick={() => {
+            onFormat("compact");
+          }}
+        >
+          <ToolbarIcon name="collapse" />
+        </button>
+        <CopyButton
+          label={sourceLabel}
+          copiedTarget={copiedTarget}
+          onCopy={() => {
+            onCopy(snapshot.source, sourceLabel);
+          }}
+        />
+        <button
+          type="button"
+          className="glassButton iconButton exportAction"
+          aria-label={`Download ${extension}`}
+          title={`Download ${extension}`}
+          onClick={() => {
+            onDownload(snapshot.source, fileName);
+          }}
+        >
+          <ToolbarIcon name="download" />
+        </button>
       </div>
       <CelloSourceEditor {...sourceProps} className={["playgroundSourceEditor", sourceProps?.className].filter(Boolean).join(" ")} session={session} showToolbar={false} />
     </section>
@@ -109,7 +102,6 @@ export function PreviewPane({
   onPreviewStateChange: (state: CelloPreviewState) => void;
   setActionMessage: (message: string) => void;
 }) {
-  const previewTitle = previewState.status === "rendering" ? "Rendering" : previewState.status === "error" ? "Last good render" : "Live render";
   const { copyVisibleTable, onFrameLoad } = usePreviewFrame({
     html: previewState.html,
     mobileVisible: true,
@@ -120,22 +112,18 @@ export function PreviewPane({
   return (
     <div className="previewRegion">
       <section className="pane previewPane mobileVisible">
-        <div className="paneHeader previewHeader">
-          <div className="paneTitle">
-            <span>{previewTitle}</span>
-            <strong>Preview</strong>
-          </div>
-          <div className="paneActions">
-            <CopyButton label="Table" copiedTarget={copiedTarget} disabled={!previewState.html} onCopy={copyVisibleTable} />
-            <button type="button" className="glassButton iconButton exportAction" aria-label="Download HTML" title="Download HTML" onClick={onDownload} disabled={!canDownload}>
-              <ToolbarIcon name="download" />
-            </button>
-          </div>
-        </div>
         <div className="previewFrameWrap">
           {previewState.status === "rendering" && <div className="previewOverlay">Rendering...</div>}
           <CelloHtmlPreview
             {...previewProps}
+            toolbarActions={
+              <div className="paneActions">
+                <CopyButton label="Table" copiedTarget={copiedTarget} disabled={!previewState.html} onCopy={copyVisibleTable} />
+                <button type="button" className="glassButton iconButton exportAction" aria-label="Download HTML" title="Download HTML" onClick={onDownload} disabled={!canDownload}>
+                  <ToolbarIcon name="download" />
+                </button>
+              </div>
+            }
             className={["playgroundHtmlPreview", previewProps?.className].filter(Boolean).join(" ")}
             debounceMs={previewProps?.debounceMs ?? 0}
             iframeTitle={previewProps?.iframeTitle ?? "Rendered Cello workbook"}

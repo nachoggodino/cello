@@ -67,6 +67,14 @@ describe("CelloVisualEditor", () => {
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada Lovelace[bold][color:#123456]|5|");
   });
 
+  it("clears just the chosen color and keeps other modifiers", async () => {
+    const onSourceChange = vi.fn();
+    await renderEditor("@sheet Report\n| Ada[bold][color:#123456][bg:#abcdef] |", onSourceChange);
+    clickButton("Text color");
+    clickButton("Reset Text color");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada[bold][bg:#abcdef]|");
+  });
+
   it("routes trailing modifiers from the top editor into the modifier editor", async () => {
     const onSourceChange = vi.fn();
     await renderEditor("@sheet Report\n| Ada[italic] |", onSourceChange);

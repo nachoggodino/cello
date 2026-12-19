@@ -23,7 +23,6 @@ export interface CelloWorkbenchProps {
   labels?: Partial<Record<CelloWorkbenchView, string>>;
   className?: string;
   fileName?: string;
-  showFileName?: boolean;
   sourceEditorProps?: Omit<CelloSourceEditorProps, "session">;
   visualEditorProps?: Omit<SessionCelloVisualEditorProps, "session">;
   htmlPreviewProps?: Omit<CelloHtmlPreviewProps, "session">;
@@ -56,14 +55,7 @@ export function CelloWorkbench(props: CelloWorkbenchProps) {
   );
   return (
     <section className={["celloWorkbench", props.className].filter(Boolean).join(" ")}>
-      <WorkbenchTabs
-        id={id}
-        fileName={props.showFileName === false ? "" : fileName}
-        views={views}
-        selectedView={selectedView}
-        labels={props.labels ?? defaultLabels}
-        selectView={selectView}
-      />
+      <WorkbenchTabs id={id} views={views} selectedView={selectedView} labels={props.labels ?? defaultLabels} selectView={selectView} />
       <div aria-labelledby={`${id}-tab-${selectedView}`} className="celloWorkbenchPanel" id={`${id}-panel-${selectedView}`} role="tabpanel">
         <WorkbenchContent props={props} view={selectedView} fileName={fileName} actions={actions} selectView={selectView} onSelectionChange={onSelectionChange} />
       </div>
@@ -92,14 +84,12 @@ function useWorkbenchView({ activeView, defaultActiveView = "source", views = de
 
 function WorkbenchTabs({
   id,
-  fileName,
   views,
   selectedView,
   labels,
   selectView
 }: {
   id: string;
-  fileName: string;
   views: readonly [CelloWorkbenchView, ...CelloWorkbenchView[]];
   selectedView: CelloWorkbenchView;
   labels: Partial<Record<CelloWorkbenchView, string>>;
@@ -114,8 +104,7 @@ function WorkbenchTabs({
     document.getElementById(`${id}-tab-${next}`)?.focus();
   };
   return (
-    <div className={`celloWorkbenchToolbar${fileName ? "" : " centered"}`}>
-      {fileName && <strong className="celloWorkbenchFileName">{fileName}</strong>}
+    <div className="celloWorkbenchToolbar">
       <div className="celloWorkbenchTabs" role="tablist" aria-label="Workbook views">
         {views.map((view) => (
           <button
@@ -265,6 +254,7 @@ function WorkbenchDivider({ split }: { split: ReturnType<typeof useResizableSpli
       aria-valuemax={split.splitPane.max}
       aria-valuenow={Math.round(split.editorBasis)}
       tabIndex={0}
+      onDoubleClick={split.reset}
       onPointerDown={split.onDividerPointerDown}
       onPointerMove={split.onDividerPointerMove}
       onPointerUp={split.stopDrag}
