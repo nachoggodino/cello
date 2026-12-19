@@ -459,7 +459,7 @@ function VisualGrid({
   };
 
   const handleSetColor = (key: ColorModifierKey, value: string) => {
-    commitScopedCommand((target) => ({ type: "set-color", target, key, value }));
+    if (commitScopedCommand((target) => ({ type: "set-color", target, key, value }))) gridRef.current?.focus({ preventScroll: true });
   };
 
   const handleSetTone = (value: TextTone) => {

@@ -751,3 +751,29 @@ test("commits partial modifiers and defaults without editing the header", async 
   await expect(page.locator(".cm-content")).toContainText("Queued");
   await expect(page.locator(".cm-content")).toContainText("Item");
 });
+
+test("undoes a color gesture in one step without clicking the grid again", async ({ page }) => {
+  await openWorkbook(page, "@sheet Colors\n| Madrid |");
+  await navigationButton(page, "Visual").click();
+  const mods = page.getByRole("textbox", { name: "Modifiers", exact: true });
+  const text = page.getByRole("button", { name: "Text color", exact: true });
+  await text.click();
+  await page.getByRole("button", { name: "#c94848", exact: true }).click();
+  await expect(mods).toHaveValue("[color:#c94848]");
+  await text.focus();
+  await page
+    .locator('input[type="color"]')
+    .first()
+    .evaluate((node: HTMLInputElement) => {
+      for (const value of ["#aaaabb", "#aabbcc", "#abcdef"]) {
+        node.value = value;
+        node.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      node.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  await expect(mods).toHaveValue("[color:#abcdef]");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(mods).toHaveValue("[color:#c94848]");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(mods).toHaveValue("[color:#abcdef]");
+});
