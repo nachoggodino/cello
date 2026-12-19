@@ -58,10 +58,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: vscode-publish
-    strategy:
-      fail-fast: false
-      matrix:
-        registry: [marketplace, openvsx]
     permissions:
       contents: read
       actions: read
@@ -85,8 +81,7 @@ jobs:
         env:
           CANDIDATE_SHA: ${{ needs.select.outputs.sha }}
           CANDIDATE_VERSION: ${{ inputs.version }}
-          REGISTRY: ${{ matrix.registry }}
-        run: node scripts/vscode-release.mjs publish "$RUNNER_TEMP/vscode-candidate" "$REGISTRY"
+        run: node scripts/vscode-release.mjs publish "$RUNNER_TEMP/vscode-candidate"
 
   release:
     needs: [select, publish]

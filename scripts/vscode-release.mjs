@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-const [mode, directory, registry] = process.argv.slice(2);
+const [mode, directory] = process.argv.slice(2);
 const candidate = resolve(directory);
 const manifestPath = join(candidate, "manifest.json");
 const archive = join(candidate, "cello.vsix");
@@ -47,7 +47,7 @@ if (mode === "prepare") {
     assert.equal(process.env.GITHUB_EVENT_NAME, "workflow_dispatch");
     assert.equal(process.env.GITHUB_REF, "refs/heads/main");
     assert.equal(process.env.GITHUB_REPOSITORY, "nachoggodino/cello");
-    await publish(manifest, registry);
+    await publish(manifest);
   }
 }
 
@@ -63,76 +63,43 @@ function verify(manifest) {
   exec("unzip", ["-tq", archive]);
 }
 
-async function openVsxMetadata(version = "") {
-  const url = "https://open-vsx.org/api/nachoggodino/cello-vscode" + (version ? "/" + version : "");
-  const response = await fetch(url, { signal: AbortSignal.timeout(20000), cache: "no-store" });
-  if (response.status === 404) return null;
-  assert.ok(response.ok, `Open VSX metadata returned HTTP ${response.status}`);
-  const metadata = await response.json();
-  assert.equal(metadata.namespace, "nachoggodino");
-  assert.equal(metadata.name, "cello-vscode");
-  return metadata;
-}
-
-async function registryState(manifest, registry) {
-  if (registry === "marketplace") {
-    const metadata = JSON.parse(npmTool("@vscode/vsce@4.1.1", ["vsce", "show", extensionId, "--json"]));
-    assert.equal(metadata.publisher.publisherName, "nachoggodino");
-    assert.equal(metadata.extensionName, "cello-vscode");
-    const versions = metadata.versions;
-    const existing = versions.filter((entry) => entry.version === manifest.version);
-    if (existing.length) {
-      // Marketplace reports the uploaded VSIX SHA-256, independent of gallery signatures.
-      assert.equal(existing.length, 1, "Unexpected platform-specific packages");
-      const digest = existing[0].properties.find((p) => p.key === "Microsoft.VisualStudio.Services.VsixSha256")?.value;
-      assert.equal(digest?.toLowerCase(), manifest.sha256, "Marketplace already has a different VSIX for this version");
-      return true;
-    }
-    assert.ok(
-      versions.every((entry) => higher(manifest.version, entry.version)),
-      "Candidate is not newer than Marketplace releases"
-    );
-    return false;
-  }
-  assert.equal(registry, "openvsx");
-  const existing = await openVsxMetadata(manifest.version);
-  if (existing) {
-    assert.equal(existing.version, manifest.version);
-    assert.equal(existing.targetPlatform, "universal");
-    const download = new URL(existing.files.download);
-    assert.equal(download.origin, "https://open-vsx.org");
-    const response = await fetch(download, { signal: AbortSignal.timeout(60000), cache: "no-store" });
-    assert.ok(response.ok, `Open VSX download returned HTTP ${response.status}`);
-    assert.equal(sha256(new Uint8Array(await response.arrayBuffer())), manifest.sha256, "Open VSX already has a different VSIX for this version");
+function marketplaceState(manifest) {
+  const metadata = JSON.parse(npmTool("@vscode/vsce@4.1.1", ["vsce", "show", extensionId, "--json"]));
+  assert.equal(metadata.publisher.publisherName, "nachoggodino");
+  assert.equal(metadata.extensionName, "cello-vscode");
+  const versions = metadata.versions;
+  const existing = versions.filter((entry) => entry.version === manifest.version);
+  if (existing.length) {
+    // Marketplace reports the uploaded VSIX SHA-256, independent of gallery signatures.
+    assert.equal(existing.length, 1, "Unexpected platform-specific packages");
+    const digest = existing[0].properties.find((p) => p.key === "Microsoft.VisualStudio.Services.VsixSha256")?.value;
+    assert.equal(digest?.toLowerCase(), manifest.sha256, "Marketplace already has a different VSIX for this version");
     return true;
   }
-  const latest = await openVsxMetadata();
-  assert.ok(latest, "First Open VSX version requires a manual bootstrap using this exact verified VSIX; see docs/RELEASE.md");
-  assert.ok(higher(manifest.version, latest.version), "Candidate is not newer than Open VSX releases");
+  assert.ok(
+    versions.every((entry) => higher(manifest.version, entry.version)),
+    "Candidate is not newer than Marketplace releases"
+  );
   return false;
 }
 
-async function publish(manifest, registry) {
-  if (await registryState(manifest, registry)) {
-    console.log(`Verified existing ${registry} version ${manifest.version}; no upload necessary.`);
+async function publish(manifest) {
+  if (marketplaceState(manifest)) {
+    console.log(`Verified existing Marketplace version ${manifest.version}; no upload necessary.`);
     return;
   }
   try {
-    if (registry === "marketplace") {
-      npmTool("@vscode/vsce@4.1.1", ["vsce", "publish", "--oidc", "--packagePath", archive], { stdio: "inherit" });
-    } else {
-      npmTool("ovsx@1.5.0", ["ovsx", "publish", archive, "--trusted-publishing"], { stdio: "inherit" });
-    }
+    npmTool("@vscode/vsce@4.1.1", ["vsce", "publish", "--oidc", "--packagePath", archive], { stdio: "inherit" });
   } catch {
     // A successful upload can outlive a failed client connection. Confirm before retrying.
-    console.error(`${registry} publish did not report success; checking registry before failing.`);
+    console.error("Marketplace publish did not report success; checking registry before failing.");
   }
   for (let attempt = 0; attempt < 18; attempt++) {
-    if (await registryState(manifest, registry)) {
-      console.log(`Verified ${registry} version ${manifest.version} and VSIX checksum ${manifest.sha256}.`);
+    if (marketplaceState(manifest)) {
+      console.log(`Verified Marketplace version ${manifest.version} and VSIX checksum ${manifest.sha256}.`);
       return;
     }
     await delay(10000);
   }
-  throw new Error(`${registry} did not confirm the candidate; rerun the failed job with the same CI artifact.`);
+  throw new Error("Marketplace did not confirm the candidate; rerun the failed job with the same CI artifact.");
 }
