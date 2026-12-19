@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import * as vscode from "vscode";
 import { WorkbenchDocument } from "../../src/workbenchDocument.js";
 import { hydrateSnapshot } from "../../src/workbenchProtocol.js";
@@ -101,7 +101,7 @@ async function runFormattingCase(editor: vscode.TextEditor, report: vscode.TextD
 }
 
 async function runPreviewCase(report: vscode.TextDocument, reportUri: vscode.Uri): Promise<void> {
-  const previewTitle = "Preview " + reportUri.path.split("/").pop();
+  const previewTitle = "Preview " + basename(reportUri.fsPath);
   await runCase("opens, refreshes, reveals, and closes a preview panel", async () => {
     await vscode.commands.executeCommand("cello.openPreview");
     await waitFor(() => findPreviewTab(previewTitle) !== undefined);

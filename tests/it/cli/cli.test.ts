@@ -61,7 +61,16 @@ describe("cli", () => {
           })
         );
         expect(code).toBe(0);
-        outputs.push(stdout);
+        if (command === "render") {
+          // CSP nonces are intentionally random; compare the workbook table.
+          const table = stdout.match(/<table>[\s\S]*?<\/table>/)?.[0];
+          expect(table).toContain("5");
+          outputs.push(table ?? "");
+        } else if (command === "format") {
+          expect(stdout).toContain(filename);
+        } else {
+          outputs.push(stdout);
+        }
       }
       results.push({ outputs, formatted: await readFile(join(cwd, filename), "utf8") });
     }
