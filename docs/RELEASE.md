@@ -117,37 +117,25 @@ No dependency cache is configured until uncached installation has proven stable.
 
 Production dependency findings are evaluated under the severity policy above; consult the current run rather than assuming a historical audit is still valid.
 
-## Publish the verified package
+## Publish through GitHub Actions
 
-The CI workflow runs checks only. After merge, check out the exact green `main` commit in a clean working tree. Verify the SHA and candidate version before packing. The `prepack` hook compiles the package and runs the smoke suite.
+### One-time npm configuration
 
-```sh
-git rev-parse HEAD
-npm ci
-VERSION=$(node -p "require('./package.json').version")
-TARBALL="./nachoggodino-cello-$VERSION.tgz"
-npm pack
-npm login
-npm whoami
-npm publish "$TARBALL" --access public --tag latest --dry-run
-```
+In the settings for `@nachoggodino/cello`, add a GitHub Actions [trusted publisher](https://docs.npmjs.com/trusted-publishers/). Use owner `nachoggodino`, repository `cello` and filename `release.yml`. Leave the environment empty. Allow direct `npm publish`. Separate dist-tag management and long-lived npm tokens are unnecessary.
 
-Review the package contents and record the evidence below. For a stable release, publish the same archive with a maintainer account and complete the npm authentication prompt. Do not reuse a published version. Use a separate distribution tag for prereleases.
+### Approving a release
 
-```sh
-npm publish "$TARBALL" --access public --tag latest
-npm view "@nachoggodino/cello@$VERSION" version dist.integrity
-npm view @nachoggodino/cello dist-tags
-```
+1. Open a PR from `release/X.Y.Z` into `main` in this repository. Use a stable version higher than npm's `latest`. The distribution job tests the installed archive and runs `npm publish --dry-run` without publishing credentials.
+2. Review the changelog and CI evidence. **Squash merging with the release title authorizes public distribution.** Start the squash commit title with `Release @nachoggodino/cello ` followed by the version, for example `Release @nachoggodino/cello 0.3.0 (#16)`.
+3. Wait for the push CI on the merge commit, then check the [Release run](https://github.com/nachoggodino/cello/actions/workflows/release.yml). Keep that commit at the tip of `main` until publication finishes.
 
-After verifying the registry version and integrity against the pack output, tag that same commit and create the GitHub release from the changelog.
+CI retains the exact tested tarball, its SHA-512 integrity, the commit and release notes for 14 days. The Release workflow accepts only a successful main push from the CI workflow, checks the matching merged PR and downloads that run's artifact. The npm job uses OIDC, checks the public registry and installs the pinned version in a temporary project. Only after these checks can a separate job create `vX.Y.Z` and the GitHub release at that commit.
 
-```sh
-git tag -a "v$VERSION" -m "Cello $VERSION"
-git push origin "v$VERSION"
-```
+### Recovery
 
-If shipping the extension, verify and publish its VSIX separately from its own approved commit.
+If a check fails, inspect the failed step. Correct configuration or a transient issue, then rerun the failed jobs on the same release run. The workflow reuses an existing npm version only when its registry integrity matches the candidate. A different archive, conflicting tag or unexpected latest version stops the process. Never overwrite a release or move a tag. If an already published package needs changes, prepare a new version.
+
+The VS Code extension has a separate Marketplace release process.
 
 ## Release Candidate Evidence
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +19,7 @@ try {
   const vsixPath = createVsix();
   await verifyVsix(vsixPath);
   await verifyVsixInstall(vsixPath);
+  if (process.env.CELLO_TARBALL) copyFileSync(packageArtifact.tarballPath, process.env.CELLO_TARBALL);
   console.log("Distribution artifacts passed clean npm, browser, CLI, CSP, and VSIX verification.");
 } finally {
   rmSync(temporaryRoot, { recursive: true, force: true });
