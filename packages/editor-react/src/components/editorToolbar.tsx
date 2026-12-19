@@ -139,7 +139,7 @@ export function EditorToolbarRows({ actions, model, dataControls }: { actions: E
           />
           <ValueMenu
             ariaLabel={labels.tone}
-            buttonClassName={model.selectedTone ? `celloVisualTone celloVisualTone-${model.selectedTone}` : ""}
+            buttonClassName={model.selectedTone ? `celloToneValue celloVisualTone celloVisualTone-${model.selectedTone}` : "celloToneValue"}
             displayValue={model.selectedTone ? `${labels.tone}: ${model.selectedTone}` : labels.tone}
             disabled={model.controlsDisabled}
             options={TEXT_TONES.map((tone) => ({
@@ -157,7 +157,6 @@ export function EditorToolbarRows({ actions, model, dataControls }: { actions: E
         <div className="celloVisualTableFamily" data-ribbon-group="table">
           <span className="celloVisualGroupLabel">{labels.tableGroup}</span>
           <div className="celloVisualToolbarGroup">
-            {" "}
             <IconButton label={labels.mergeLeft} icon="mergeLeft" disabled={model.controlsDisabled || model.viewEnabled} onClick={actions.mergeLeft} />
             <IconButton label={labels.mergeUp} icon="mergeUp" disabled={model.controlsDisabled || model.viewEnabled} onClick={actions.mergeUp} />
             <IconButton label={labels.newRow} icon="row" disabled={model.viewEnabled} onClick={actions.addRow} />
@@ -209,6 +208,7 @@ export function EditorToolbarRows({ actions, model, dataControls }: { actions: E
               </button>
               <ValueMenu
                 ariaLabel={labels.width}
+                buttonClassName="celloWidthValue"
                 displayValue={model.selectedWidthDisplay}
                 customPlaceholder={labels.width}
                 options={[{ label: labels.defaultOption, value: "" }, ...WIDTH_PRESET_NAMES.map((value) => ({ label: value, value }))]}
@@ -235,6 +235,7 @@ export function EditorToolbarRows({ actions, model, dataControls }: { actions: E
               </button>
               <ValueMenu
                 ariaLabel={labels.height}
+                buttonClassName="celloHeightValue"
                 displayValue={model.selectedRowHeight || "auto"}
                 customPlaceholder={labels.height}
                 options={ROW_HEIGHT_PRESETS.map((value) => ({

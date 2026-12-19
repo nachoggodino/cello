@@ -261,6 +261,18 @@
   display: contents;
 }
 @container cello-visual (min-width:681px) {
+  /* Keep the same ribbon rows when the active cell changes. */
+  .celloVisualValueMenu > :is(.celloWidthValue, .celloHeightValue, .celloToneValue) {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-inline: 6px;
+    width: 102px;
+  }
+  .celloVisualValueMenu > .celloHeightValue {
+    width: 68px;
+  }
   .celloVisualToolbarFormatRow > [data-ribbon-group] {
     display: flex;
     align-items: center;
