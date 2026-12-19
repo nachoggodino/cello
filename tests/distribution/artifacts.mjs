@@ -20,6 +20,7 @@ try {
   await verifyVsix(vsixPath);
   await verifyVsixInstall(vsixPath);
   if (process.env.CELLO_TARBALL) copyFileSync(packageArtifact.tarballPath, process.env.CELLO_TARBALL);
+  if (process.env.CELLO_VSIX) copyFileSync(vsixPath, process.env.CELLO_VSIX);
   console.log("Distribution artifacts passed clean npm, browser, CLI, CSP, and VSIX verification.");
 } finally {
   rmSync(temporaryRoot, { recursive: true, force: true });
@@ -275,6 +276,9 @@ async function verifyVsix(vsixPath) {
   const manifestEntry = archive.file("extension/package.json");
   assert.ok(manifestEntry, "VSIX is missing its extension manifest.");
   const extensionManifest = JSON.parse(await manifestEntry.async("string"));
+  const sourceManifest = JSON.parse(readFileSync(join(extensionRoot, "package.json"), "utf8"));
+  assert.equal(extensionId(extensionManifest), extensionId(sourceManifest));
+  assert.equal(extensionManifest.version, sourceManifest.version);
   assert.equal(extensionManifest.engines?.vscode, "^1.125.0");
   assert.ok(extensionManifest.contributes.customEditors.some((editor) => editor.viewType === "cello.workbench" && editor.priority === "option"));
 }

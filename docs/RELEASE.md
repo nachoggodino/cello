@@ -135,7 +135,58 @@ CI retains the exact tested tarball, its SHA-512 integrity, the commit and relea
 
 If a check fails, inspect the failed step. Correct configuration or a transient issue, then rerun the failed jobs on the same release run. The workflow reuses an existing npm version only when its registry integrity matches the candidate. A different archive, conflicting tag or unexpected latest version stops the process. Never overwrite a release or move a tag. If an already published package needs changes, prepare a new version.
 
-The VS Code extension has a separate Marketplace release process.
+## VS Code extension releases
+
+The extension ID is `nachoggodino.cello-vscode` in both registries. It has independent versions and Git tags (`vscode-vX.Y.Z`). The npm publish workflow and specification versions are unchanged.
+
+### One-time authentication
+
+Both registries support GitHub Actions trusted publishing with OIDC. No permanent GitHub secrets or repository variables are required. The workflow file is `release-vscode.yml` and the publishing environment is `vscode-publish`.
+
+1. In [repository Settings → Environments](https://github.com/nachoggodino/cello/settings/environments), create `vscode-publish`. Under Deployment branches and tags select **Selected branches and tags**, and allow only the branch `main` (not tags). Optionally add a required reviewer; if you are the sole maintainer, do not enable Prevent self-review. This environment must exist and be restricted before registering either trusted publisher.
+2. Sign in with the Microsoft account managing the existing [Marketplace publisher](https://marketplace.visualstudio.com/manage/publishers/). Select publisher `nachoggodino` → Trusted Publishing → Create. Set policy name `Cello VS Code release`, repository owner `nachoggodino`, repository `cello`, workflow `release-vscode.yml`, environment `vscode-publish`. Select Create. Do not create a replacement publisher or PAT. See [Microsoft's publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing).
+3. For Open VSX, create an [Eclipse account](https://accounts.eclipse.org/user/register) with your GitHub username. Sign into [Open VSX](https://open-vsx.org/) with GitHub, then avatar → Settings → Log in with Eclipse → Show Publisher Agreement. Read and accept the agreement if you consent. See the [publishing guide](https://github.com/eclipse-openvsx/openvsx/wiki/Publishing-Extensions).
+4. If [the namespace](https://open-vsx.org/namespace/nachoggodino) does not exist, create it using the one-time token described below. Request ownership using the namespace-claim form at [EclipseFdn/open-vsx.org](https://github.com/EclipseFdn/open-vsx.org/issues/new/choose); include the namespace, your Open VSX profile and the repository as evidence. Creating the namespace alone grants contributor access, not ownership.
+5. Open VSX requires at least one active extension version before an OIDC registration can be created. If the extension does not exist yet, bootstrap it with the verified candidate below. After the first version is visible and namespace ownership has been granted, open [Settings → Trusted Publishers](https://open-vsx.org/user-settings/trusted-publishers), choose namespace `nachoggodino`, extension `cello-vscode` and GitHub Actions. Enter owner `nachoggodino`, repository `cello`, workflow filename `release-vscode.yml`, environment `vscode-publish`. See [Trusted Publishing](https://github.com/eclipse-openvsx/openvsx/wiki/Trusted-Publishing). The workflow uses `ovsx@1.5.0 --trusted-publishing`; no PAT is stored in CI.
+
+#### Initial Open VSX publication only
+
+Do this only after explicitly approving the first public release. The namespace and extension did not exist when this workflow was introduced. Open VSX's official first-publication method requires a personal access token. Generate a dedicated token under [Settings → Access Tokens](https://open-vsx.org/user-settings/tokens), keep it only in your local shell and revoke it immediately afterward. Do not enter it into GitHub or include it in command arguments or shell history.
+
+Download the `vscode-release` artifact from the successful **main push** CI run selected for the release, extract it, and verify:
+
+```sh
+sha256sum -c SHA256SUMS
+unzip -tq cello.vsix
+```
+
+Check `manifest.json` against the approved commit and version. In a Bash shell, enter the token at the hidden prompt:
+
+```sh
+read -r -s -p "Open VSX bootstrap token: " OVSX_PAT; echo
+export OVSX_PAT
+# Only if the namespace does not exist:
+npx --yes ovsx@1.5.0 create-namespace nachoggodino
+# Only if the approved version is not yet published:
+npx --yes ovsx@1.5.0 publish cello.vsix
+unset OVSX_PAT
+```
+
+Revoke the token via Open VSX Settings. Confirm the extension at [Open VSX](https://open-vsx.org/extension/nachoggodino/cello-vscode), complete the ownership and trusted-publisher registration, then launch the release workflow for the same CI run and version. It verifies the already-published Open VSX bytes and does not upload them again.
+
+### Prepare and approve ordinary extension releases
+
+1. Create a version PR from current main, e.g. `vscode-release/0.2.0` (not `release/X.Y.Z`, which is reserved for npm). Set `npm version X.Y.Z --workspace cello-vscode --no-git-tag-version`, verify the root lockfile's extension version and add a matching `## X.Y.Z` section to `apps/vscode/CHANGELOG.md`. Review the extension README and public metadata.
+2. The existing CI distribution job builds the extension from source (no registry dependency on Cello), verifies package contents, compares the WebAssembly module, installs the VSIX in an isolated VS Code profile, and retains that exact VSIX, manifest, checksum and changelog as `vscode-release` for 30 days. PR artifacts are dry-run evidence only; no publish job runs from ordinary commits or PRs.
+3. After approval, merge the PR and wait for every job in the main push CI to succeed. Open its run and record the numeric run ID and commit SHA. Inspect the artifact. Do not rebuild it locally for publishing.
+4. Open [Actions → Release VS Code](https://github.com/nachoggodino/cello/actions/workflows/release-vscode.yml), select Run workflow on `main`, and enter that CI run ID and the extension version. Approve the `vscode-publish` environment if required. The workflow accepts only successful push CI from main in this repository, verifies the candidate's commit, identity, version and SHA-256, then sends the same archive to both stores with OIDC.
+5. Check the [Marketplace listing](https://marketplace.visualstudio.com/items?itemName=nachoggodino.cello-vscode), [Open VSX listing](https://open-vsx.org/extension/nachoggodino/cello-vscode) and GitHub release `vscode-vX.Y.Z`. Registry checks must match the candidate checksum. GitHub attaches the checked VSIX and checksum and explicitly leaves the npm release as Latest.
+
+The workflow uses separate publishing jobs so a failure in one registry does not cancel the other. The GitHub release is created only after both confirm the expected version and exact hash.
+
+### Recover from a partial extension release
+
+Rerun the failed jobs with the original workflow run, or dispatch the same successful CI run ID and version again. Already-published versions are skipped only if the stored bytes match the candidate (Marketplace's VSIX SHA-256 property or Open VSX's downloadable archive). A version with different bytes, a conflicting tag, or a newer published version blocks publication. The release step verifies any existing assets and attaches missing assets without overwrite. Never delete or overwrite a version to retry; if code or candidate bytes change, increment the extension version. Finish recovery within the 30-day artifact retention period; do not rebuild an expired partial release. If it has expired, recover the original verified archive from a trusted retained copy or prepare a new version.
 
 ## Release Candidate Evidence
 

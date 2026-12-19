@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
+
+- Added `.cello` as an equivalent workbook extension, with case-insensitive file recognition and preserved export names.
 
 - Added the optional Cello Workbench with Source, Split, Preview and Visual views over the same VS Code document.
 - Added Collapse Document alongside Format Document, plus formula diagnostics and refresh of external inputs.

@@ -1,8 +1,8 @@
 {
   "name": "cello-vscode",
   "displayName": "Cello",
-  "description": "Syntax highlighting, formatting, live previews, and an optional full Cello workbench for .cel workbooks.",
-  "version": "0.0.1",
+  "description": "Markdown for spreadsheets. Edit .cel and .cello workbooks as source or in a visual grid, with live formulas, diagnostics, and HTML previews.",
+  "version": "0.1.0",
   "publisher": "nachoggodino",
   "license": "GPL-3.0-only",
   "type": "module",
@@ -30,6 +30,10 @@
   "keywords": [
     "cello",
     "spreadsheet",
+    "plain-text",
+    "markdown",
+    "git",
+    "visual editor",
     "preview",
     "syntax",
     "format",

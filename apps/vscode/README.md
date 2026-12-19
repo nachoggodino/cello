@@ -1,6 +1,6 @@
 # Cello
 
-Cello brings first-class `.cel` workbook support to Visual Studio Code: syntax highlighting, document formatting, file icons, and live HTML previews for plain-text spreadsheets.
+**Markdown for spreadsheets.** Write spreadsheets as plain text, review changes in Git, edit visually, and share interactive reports. Cello supports `.cel` and `.cello` files in Visual Studio Code.
 
 Cello is a readable text format for spreadsheets with sheets, formulas, references, modifiers, merges, and rendered HTML output. This extension keeps the source file editable while showing the same workbook as an interactive preview beside it.
 
@@ -14,7 +14,21 @@ Cello is a readable text format for spreadsheets with sheets, formulas, referenc
 - Dark and light theme-aware preview styling inside VS Code webviews.
 - Document formatting through VS Code's standard **Format Document** command and **Cello: Format Document**.
 - Workspace-relative external source support for imports such as `-> ./data/sales.csv`.
-- `.cel` language registration and file icon association.
+- One Cello language, highlighting and file icon for both `.cel` and `.cello`.
+
+## Quick start
+
+Create `budget.cel` (or `budget.cello`) and paste:
+
+```cel
+@sheet Infrastructure
+@header | Service | Monthly[€][2d] | Annual[€][2d] |
+| Hosting | 20 | =Monthly*12 |
+| Database | 15 | =Monthly*12 |
+[bold] | Total | =SUM(Monthly) | =SUM(Annual) |
+```
+
+Open the editor title menu for a live preview, or right-click the file and select **Open With… → Cello Workbench**. Switch between Source, Source + Preview, Preview and Visual editor. In the visual grid, edit cells and formulas, select ranges, insert or delete rows and columns, apply formatting, and filter or sort supported sheets. Changes update the same text document, so use VS Code's Save to persist them. Preview supports formulas, multiple sheets and saved views; diagnostics report parsing and calculation problems. Export the workbook source or standalone HTML directly from the Workbench. The original source extension is preserved.
 
 ## Commands
 
@@ -24,7 +38,7 @@ Cello is a readable text format for spreadsheets with sheets, formulas, referenc
 - **Cello: Collapse Document**
 - **Cello: Open Workbench** (also available from Open With…)
 
-You can also use VS Code's built-in **Format Document** command for `.cel` files.
+You can also use VS Code's built-in **Format Document** command for both workbook extensions.
 
 The Workbench edits the same VS Code text document; use Save to persist it. The source and visual views share one Rust-backed session. If the underlying document changes during an unacknowledged edit, the Workbench stops synchronization rather than overwriting either version. Copy or export the draft before reloading the document. A rejected or failed save is reported by VS Code; review the document and retry. Export dialogs do not block document synchronization.
 
@@ -57,3 +71,4 @@ The extension bundles the renderer and WebAssembly module built from the same ch
 - [Syntax guide](https://github.com/nachoggodino/cello/blob/main/docs/SYNTAX.md)
 - [Cello BYLAWS](https://github.com/nachoggodino/cello/blob/main/BYLAWS.md)
 - [Cello Playground](https://playcello.app)
+- [Extension releases and VSIX downloads](https://github.com/nachoggodino/cello/releases)
