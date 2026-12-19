@@ -5,11 +5,6 @@ import { ColorTool } from "./colorTool.js";
 import type { CelloVisualEditorLabels } from "../types.js";
 import { DraftInput, FormulaEditor, IconButton, IconTextButton, ValueMenu } from "./controls.js";
 
-const headingStyles = CELLO_HEADING_STYLES.map((heading) => ({
-  labelKey: heading.level,
-  prefix: heading.prefix
-}));
-
 interface InheritedGroup {
   scope: string;
   modifiers: Array<{ key: string; raw: string; value?: string }>;
@@ -108,13 +103,13 @@ export function EditorToolbarRows({ actions, model, dataControls }: { actions: E
           >
             <span className="celloVisualStrikeIcon">S</span>
           </TextModifierButton>
-          {headingStyles.map((style) => (
+          {CELLO_HEADING_STYLES.map((style) => (
             <IconTextButton
-              key={style.labelKey}
+              key={style.level}
               active={model.selectedHeadingPrefix === style.prefix}
               disabled={model.controlsDisabled}
-              label={labels[style.labelKey]}
-              text={style.labelKey.toUpperCase()}
+              label={labels[style.level]}
+              text={style.level.toUpperCase()}
               onClick={() => {
                 actions.applyPrefix(style.prefix);
               }}
