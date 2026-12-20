@@ -21,6 +21,8 @@ export interface CelloVisualEditorLabels {
   removeColumn: string;
   unmerge: string;
   unit: string;
+  noUnit: string;
+  apply: string;
   digits: string;
   moreDigits: string;
   fewerDigits: string;

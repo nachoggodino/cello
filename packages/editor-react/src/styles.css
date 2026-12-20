@@ -2407,6 +2407,7 @@
 }
 :is([data-theme="dark"], body.vscode-dark, body.vscode-high-contrast) {
   .celloVisualEditorShell {
+    --cello-remove-color: #ff818d;
     --cello-visual-input: #303234;
     --cello-visual-cell: #303234;
     --cello-visual-formula-equals: #ff956b;
@@ -2450,36 +2451,40 @@
   border-radius: 6px;
   border-color: var(--line-strong);
 }
-.celloNumberTools {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+.celloVisualValueOptions.celloNumberPanel {
+  left: 50%;
+  transform: translateX(-50%);
+  grid-template-columns: repeat(4, 34px);
 }
-.celloNumberTools :is(button, select) {
-  height: var(--cello-visual-control-height);
-  padding-inline: 5px;
-  color: var(--cello-visual-ink);
-  background: var(--cello-visual-control);
-  border-radius: var(--cello-visual-radius-control);
-  border: 1px solid var(--cello-visual-line);
-  font: inherit;
-  font-size: 12px;
+.celloNumberPanel > :first-child,
+.celloNumberPanel > :last-child:not([aria-pressed]),
+.celloDigitStepper {
+  grid-column: 1 / -1;
 }
-.celloNumberTools button {
-  width: 24px;
-  font-size: 16px;
+.celloDigitStepper {
+  display: grid;
+  grid-template-columns: 34px 1fr 34px;
+  gap: 4px;
 }
-.celloNumberTools select {
-  width: 70px;
+.celloDigitStepper input {
+  grid-column: auto;
+  min-width: 0;
+  text-align: center;
 }
-.celloNumberTools select:last-child {
-  width: 58px;
-  margin-left: 4px;
+.celloNumberPanel button:not(:disabled):hover {
+  border-color: var(--cello-visual-accent);
+}
+.celloNumberPanel button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.celloStructureTools .celloRemove,
+.celloStructureTools .celloRemove:not(:disabled):hover {
+  color: var(--cello-remove-color, #c82e40);
 }
 .celloStructureTools .celloRemove:not(:disabled):hover {
   background: #e637461c;
-  color: #de414d;
-  border-color: #de414d;
+  border-color: currentColor;
 }
 @container cello-workbench (min-width:1000px) {
   .celloWorkbenchTabs {
@@ -2512,6 +2517,7 @@
   }
 }
 @container cello-visual (max-width:680px) {
+  .celloVisualRibbon .celloNumberMenu,
   .celloVisualRibbon .celloColorMenu {
     position: static;
   }

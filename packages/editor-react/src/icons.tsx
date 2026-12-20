@@ -1,4 +1,6 @@
 export type EditorIconName =
+  | "currency"
+  | "digits"
   | "removeRow"
   | "removeColumn"
   | "unmerge"
@@ -18,6 +20,8 @@ export type EditorIconName =
   | "close";
 
 const paths: Record<EditorIconName, string> = {
+  currency: "M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0M7 7 4 4m13 3 3-3M7 17l-3 3m13-3 3 3",
+  digits: "M2 18h.3M6 9a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0zM16 9a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z",
   removeRow: "M3 3h18v10H3zM3 8h18M12 3v10M9 19h6",
   removeColumn: "M3 3h10v18H3zM8 3v18M3 12h10M16 12h6",
   unmerge: "M2 5h20v14H2zM12 5v14M9 12H4l2-2m-2 2 2 2m9-2h5l-2-2m2 2-2 2",

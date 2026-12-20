@@ -20,6 +20,8 @@ export const defaultLabels: CelloVisualEditorLabels = {
   removeColumn: "Remove column",
   unmerge: "Unmerge",
   unit: "Unit",
+  noUnit: "No unit",
+  apply: "Apply",
   digits: "Digits",
   moreDigits: "Increase decimals",
   fewerDigits: "Decrease decimals",
