@@ -5,6 +5,7 @@ import { createNativeWorkbook, PERFORMANCE_SCENARIOS } from "./fixtures.mjs";
 import { makeRetainedHost } from "./rust-retained-host.mjs";
 const host = await makeRetainedHost(readFileSync("packages/core-rust/target/wasm32-unknown-unknown/release/cello_core.wasm"));
 const cases = [
+  { name: "defaults", source: "@sheet S\n@header | A |\n@defaults | 1 |\n| |" },
   { name: "append", source: "@sheet S\n@header | A | B |\n| 1 | 2 |" },
   { name: "insert", source: "@sheet S\r\n@header | A | B |\r\n| 😀 | 2 |\r\n// preserve\r\n| 3 | 4 |", after: 1 },
   { name: "multi-sheet", source: "@sheet A\n| 1 |\n\n@sheet B\n| 2 |", after: 0 },
@@ -35,7 +36,8 @@ for (const { name, source, after } of cases)
       rs.close();
     }
   }
-for (const source of ["@sheet S\n@header | A |\n@defaults | 1 |\n| |", "@sheet S [csv]\na,b\n1,2"]) {
+{
+  const source = "@sheet S [csv]\na,b\n1,2";
   const rs = host.open(source);
   try {
     assert.equal(rs.insertRow(0, 0), false);

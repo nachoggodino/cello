@@ -45,7 +45,8 @@ for (const layout of ["compact", "pretty"]) {
       { rowIndex: 2, colIndex: 0, source: "=Qty+1[tone:info]", mode: "content" },
       { rowIndex: 2, colIndex: 1, source: "9", mode: "source" },
       { rowIndex: 3, colIndex: 0, source: "6[bold]", mode: "source" },
-      { rowIndex: 2, colIndex: 0, source: "3", mode: "raw" }
+      { rowIndex: 2, colIndex: 0, source: "3", mode: "raw" },
+      { rowIndex: 1, colIndex: 0, source: "", mode: "source" }
     ];
     for (const { rowIndex, colIndex, source, mode } of cases) {
       const expected = editor.execute({ type: "update-cell", address: { sheetIndex: 0, rowIndex, colIndex }, source, mode });
@@ -54,11 +55,7 @@ for (const layout of ["compact", "pretty"]) {
       assert.equal(rs.source(), expected.source);
       assert.deepEqual(rs.workbook(), JSON.parse(JSON.stringify(host.parseDocument(expected.source).workbook)));
     }
-    const before = rs.source(),
-      revision = rs.revision;
-    assert.equal(rs.editCell(revision, 0, 1, 0, "", "source", layout), false);
-    assert.equal(rs.source(), before);
-    assert.equal(rs.revision, revision);
+    assert.equal(rs.workbook().sheets[0].rows[1].cells[0].raw, "2[bold]");
     for (let i = 0; i < cases.length; i++) {
       assert.equal(rs.undo(rs.revision), editor.undo("visual"));
       assert.equal(rs.source(), editor.getSnapshot().source);
