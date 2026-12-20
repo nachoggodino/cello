@@ -121,9 +121,9 @@ export function App({ session, initialState }: { session: EditorSession; initial
           >
             <span className="brandLogo" style={{ "--logo-url": `url("${logoUrl}")` } as CSSProperties} />
           </button>
-          <ThemeSwitch />
         </div>
         <nav className="topbarNav" aria-label="Playground navigation">
+          <ThemeSwitch />
           {page === "editor" && !localFileName ? (
             <div className="exampleNav">
               <ExampleSelector selectedExampleId={selectedExampleId} onChooseExample={chooseExample} />

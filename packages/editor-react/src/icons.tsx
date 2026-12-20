@@ -1,6 +1,26 @@
-export type EditorIconName = "column" | "filter" | "format" | "mergeLeft" | "mergeUp" | "picker" | "paint" | "row" | "sheet" | "sheetPlus" | "trash" | "save" | "clear" | "close";
+export type EditorIconName =
+  | "removeRow"
+  | "removeColumn"
+  | "unmerge"
+  | "column"
+  | "filter"
+  | "format"
+  | "mergeLeft"
+  | "mergeUp"
+  | "picker"
+  | "paint"
+  | "row"
+  | "sheet"
+  | "sheetPlus"
+  | "trash"
+  | "save"
+  | "clear"
+  | "close";
 
 const paths: Record<EditorIconName, string> = {
+  removeRow: "M3 3h18v10H3zM3 8h18M12 3v10M9 19h6",
+  removeColumn: "M3 3h10v18H3zM8 3v18M3 12h10M16 12h6",
+  unmerge: "M2 5h20v14H2zM12 5v14M9 12H4l2-2m-2 2 2 2m9-2h5l-2-2m2 2-2 2",
   save: "M5 3h12l4 4v14H3V3zM7 3v6h10V3M7 21v-8h10v8",
   clear: "M4 13l9-10 8 8-9 10H8zM8 9l8 8M12 21h9",
   close: "M6 6l12 12M18 6L6 18",

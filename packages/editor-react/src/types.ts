@@ -17,6 +17,13 @@ export interface CelloVisualEditorLabels {
   mergeLeft: string;
   mergeUp: string;
   newColumn: string;
+  removeRow: string;
+  removeColumn: string;
+  unmerge: string;
+  unit: string;
+  digits: string;
+  moreDigits: string;
+  fewerDigits: string;
   newRow: string;
   newSheet: string;
   noInheritedModifiers: string;

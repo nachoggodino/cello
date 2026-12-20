@@ -9,8 +9,9 @@ interface ColorProps {
   onCommit: (value: string) => void;
 }
 
-const textColors = ["#c94848", "#ce6529", "#a47a12", "#25845b", "#3269c8", "#8051be"];
-const fills = ["#fde2e2", "#ffe5cc", "#fff0bf", "#d9f3e4", "#ddeaff", "#efe1ff"];
+const classic = ["#159952", "#e63746", "#ffd12b", "#9052d7", "#2372df", "#ff7c21"];
+const textColors = ["#ffffff", "#8b919b", "#f79b9b", "#9adbb4", "#a7c7ff", "#d1b3f6"];
+const fills = ["#b0e8c1", "#ffb5b5", "#ffea98", "#d8baff", "#aacaed", "#ffc594"];
 
 function useColorPicker({ value, onCommit }: ColorProps) {
   const input = useRef<HTMLInputElement>(null);
@@ -105,7 +106,7 @@ export function ColorTool(props: ColorProps) {
 function Swatches({ fill, value, choose }: { fill: boolean; value: string; choose: (color: string) => void }) {
   return (
     <>
-      {(fill ? fills : textColors).map((swatch) => (
+      {[...(fill ? fills : textColors), ...classic].map((swatch) => (
         <button
           type="button"
           key={swatch}

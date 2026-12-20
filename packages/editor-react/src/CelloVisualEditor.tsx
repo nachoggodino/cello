@@ -23,6 +23,7 @@ import {
   getInheritedModifierGroups,
   getRowHeightValue,
   getScopedColorValue,
+  getSelectionFormatting,
   getScopedToneValue,
   getSelectedCell,
   getVisibleColumnCount,
@@ -756,6 +757,7 @@ function VisualGrid({
     />
   );
   const toolbarModel: EditorToolbarModel = {
+    ...getSelectionFormatting(activeSheet, selected, modifierScope),
     labels,
     selectedLabel,
     selectedContentText,
@@ -803,6 +805,11 @@ function VisualGrid({
         sheetIndex: activeSheetIndex,
         ...(value === "wrap" ? {} : { mode: value })
       }),
+    setDigits: (value) => commitScopedCommand((target) => ({ type: "set-digits", target, ...(value === undefined ? {} : { value }) })),
+    setUnit: (value) => commitScopedCommand((target) => ({ type: "set-unit", target, value })),
+    removeRow: () => commit({ type: "remove-row", sheetIndex: activeSheetIndex, rowIndex: selected.rowIndex }),
+    removeColumn: () => commit({ type: "remove-column", sheetIndex: activeSheetIndex, colIndex: selected.colIndex }),
+    unmerge: () => commit({ type: "unmerge-cell", address: selected }),
     mergeLeft: () => commit({ type: "merge-cell", address: selected, direction: "left" }),
     mergeUp: () => commit({ type: "merge-cell", address: selected, direction: "up" }),
     addRow: () =>

@@ -758,8 +758,8 @@ test("undoes a color gesture in one step without clicking the grid again", async
   const mods = page.getByRole("textbox", { name: "Modifiers", exact: true });
   const text = page.getByRole("button", { name: "Text color", exact: true });
   await text.click();
-  await page.getByRole("button", { name: "#c94848", exact: true }).click();
-  await expect(mods).toHaveValue("[color:#c94848]");
+  await page.getByRole("button", { name: "#e63746", exact: true }).click();
+  await expect(mods).toHaveValue("[color:#e63746]");
   await text.focus();
   await page
     .locator('input[type="color"]')
@@ -773,7 +773,37 @@ test("undoes a color gesture in one step without clicking the grid again", async
     });
   await expect(mods).toHaveValue("[color:#abcdef]");
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(mods).toHaveValue("[color:#c94848]");
+  await expect(mods).toHaveValue("[color:#e63746]");
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(mods).toHaveValue("[color:#abcdef]");
+});
+
+test("clears overrides back to a live default and edits numeric display", async ({ page }) => {
+  await openWorkbook(page, "@sheet Infrastructure\n@header |Service|Monthly|Annual|\n|Vercel|20|=Monthly*12|");
+  await navigationButton(page, "Visual").click();
+  const defaults = page.getByRole("textbox", { name: "Defaults C", exact: true });
+  await defaults.fill("=Monthly*10");
+  await defaults.press("Enter");
+  const annual = page.getByRole("gridcell", { name: "C2", exact: true });
+  await annual.click();
+  await page.keyboard.press("Delete");
+  await expect(annual.locator(".celloVisualCellDisplay")).toHaveText("200");
+  await page.getByRole("gridcell", { name: "B2", exact: true }).click();
+  await page.getByRole("combobox", { name: "Unit", exact: true }).selectOption("€");
+  await page.getByRole("combobox", { name: "Digits", exact: true }).selectOption("2");
+  await expect(page.getByRole("gridcell", { name: "B2", exact: true }).locator(".celloVisualCellDisplay")).toHaveText("€20.00");
+  await expect(annual.locator(".celloVisualCellDisplay")).toHaveText("200");
+});
+test("unmerges and removes cells through the visual table tools", async ({ page }) => {
+  await openWorkbook(page, "@sheet Sales\n|Item|<|Notes|\n|A|2|B|");
+  await navigationButton(page, "Visual").click();
+  const cell = (name: string) => page.getByRole("gridcell", { name, exact: true });
+  await cell("A1").click();
+  await page.getByRole("button", { name: "Unmerge", exact: true }).click();
+  await cell("B1").click();
+  await page.getByRole("button", { name: "Remove column", exact: true }).click();
+  await expect(cell("B1").locator(".celloVisualCellDisplay")).toHaveText("Notes");
+  await cell("A1").click();
+  await page.getByRole("button", { name: "Remove row", exact: true }).click();
+  await expect(cell("A1").locator(".celloVisualCellDisplay")).toHaveText("A");
 });

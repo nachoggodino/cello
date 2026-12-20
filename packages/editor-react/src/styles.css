@@ -2314,12 +2314,14 @@
 .celloColorMenu .celloPalette {
   left: 50%;
   transform: translateX(-50%);
-  grid-template-columns: repeat(4, 28px);
+  grid-template-columns: repeat(6, 22px);
   min-width: 0;
   gap: 6px;
   background: var(--example-menu-bg, #fffaf4);
 }
 .celloPalette button {
+  height: 22px;
+  min-width: 0;
   display: grid;
   place-items: center;
   padding: 0;
@@ -2438,5 +2440,91 @@
   }
   .celloVisualGrid td[style*="background-color"]:not([style*=" color:"]) {
     color: #262728;
+  }
+}
+.celloPalette button:nth-last-child(-n + 2) {
+  grid-column: span 3;
+  height: 26px;
+}
+.celloVisualValueOptions.celloPalette button {
+  border-radius: 6px;
+  border-color: var(--line-strong);
+}
+.celloNumberTools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.celloNumberTools :is(button, select) {
+  height: var(--cello-visual-control-height);
+  padding-inline: 5px;
+  color: var(--cello-visual-ink);
+  background: var(--cello-visual-control);
+  border-radius: var(--cello-visual-radius-control);
+  border: 1px solid var(--cello-visual-line);
+  font: inherit;
+  font-size: 12px;
+}
+.celloNumberTools button {
+  width: 24px;
+  font-size: 16px;
+}
+.celloNumberTools select {
+  width: 70px;
+}
+.celloNumberTools select:last-child {
+  width: 58px;
+  margin-left: 4px;
+}
+.celloStructureTools .celloRemove:not(:disabled):hover {
+  background: #e637461c;
+  color: #de414d;
+  border-color: #de414d;
+}
+@container cello-workbench (min-width:1000px) {
+  .celloWorkbenchTabs {
+    padding: 4px;
+    border-radius: 12px;
+    gap: 4px;
+  }
+  .celloWorkbenchTabs button {
+    font-size: clamp(15px, 1.1cqw, 21px);
+    min-height: clamp(40px, 2.85cqw, 54px);
+    gap: 8px;
+    padding: 5px clamp(12px, 1cqw, 18px);
+    border-radius: 8px;
+  }
+  .celloWorkbenchTabs svg {
+    width: 1.15em;
+    height: 1.15em;
+  }
+}
+@container cello-visual (min-width:681px) {
+  .celloVisualToolbarFormatRow > [data-ribbon-group],
+  .celloStructureTools {
+    gap: 4px;
+  }
+  .celloVisualToolbarFormatRow {
+    --cello-visual-icon-button-size: 31px;
+  }
+  .celloVisualTableFamily .celloVisualToolbarGroup {
+    gap: 4px;
+  }
+}
+@container cello-visual (max-width:680px) {
+  .celloVisualRibbon .celloColorMenu {
+    position: static;
+  }
+  .celloVisualRibbon .celloPalette {
+    top: 100%;
+    left: 50%;
+  }
+}
+
+/* Let the shorter Views family use the space alongside Text when Table
+   needs the full second row. Keep individual families together. */
+@container cello-visual (min-width: 990px) and (max-width: 1580px) {
+  .celloVisualToolbarFormatRow > .celloVisualTableFamily {
+    order: 1;
   }
 }

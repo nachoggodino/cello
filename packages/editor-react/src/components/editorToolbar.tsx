@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { CELLO_HEADING_STYLES, ROW_HEIGHT_PRESETS, SHEET_COLUMNS_MODES, SHEET_ROWS_MODES, TEXT_TONES, WIDTH_PRESET_NAMES } from "../../../editor-core/src/internal.js";
+import { CELLO_HEADING_STYLES, ROW_HEIGHT_PRESETS, SHEET_COLUMNS_MODES, SHEET_ROWS_MODES, WIDTH_PRESET_NAMES } from "../../../editor-core/src/internal.js";
 import type { ColorModifierKey, TextTone, ToggleModifierKey } from "../../../editor-core/src/internal.js";
-import { ColorTool } from "./colorTool.js";
+import { ColorAndNumberTools, StructureTools } from "./formatTools.js";
 import type { CelloVisualEditorLabels } from "../types.js";
-import { DraftInput, FormulaEditor, IconButton, IconTextButton, ValueMenu } from "./controls.js";
+import { DraftInput, FormulaEditor, IconTextButton, ValueMenu } from "./controls.js";
 
 interface InheritedGroup {
   scope: string;
@@ -29,6 +29,9 @@ export interface EditorToolbarModel {
   columnsMode: "normal" | "fit";
   rowsMode: "wrap" | "ellipsis";
   canAddColumn: boolean;
+  canUnmerge: boolean;
+  digits: number | undefined;
+  unit: string;
   viewEnabled: boolean;
   selectedColumnResolvedFit: boolean;
   selectedWidthDisplay: string;
@@ -48,6 +51,11 @@ export interface EditorToolbarActions {
   setTone: (value: TextTone) => void;
   setColumnsMode: (value: "normal" | "fit") => void;
   setRowsMode: (value: "wrap" | "ellipsis") => void;
+  setUnit: (value: "" | "€" | "$" | "£" | "%") => void;
+  setDigits: (value: number | undefined) => void;
+  removeRow: () => void;
+  removeColumn: () => void;
+  unmerge: () => void;
   mergeLeft: () => void;
   mergeUp: () => void;
   addRow: () => void;
@@ -115,48 +123,12 @@ export function EditorToolbarRows({ actions, model, dataControls }: { actions: E
               }}
             />
           ))}
-          <ColorTool
-            label={labels.textColor}
-            value={model.selectedTextColor}
-            disabled={model.controlsDisabled}
-            onCommit={(value) => {
-              actions.setColor("color", value);
-            }}
-          />
-          <ColorTool
-            fill
-            label={labels.fillColor}
-            value={model.selectedFillColor}
-            disabled={model.controlsDisabled}
-            onCommit={(value) => {
-              actions.setColor("bg", value);
-            }}
-          />
-          <ValueMenu
-            ariaLabel={labels.tone}
-            buttonClassName={model.selectedTone ? `celloToneValue celloVisualTone celloVisualTone-${model.selectedTone}` : "celloToneValue"}
-            displayValue={model.selectedTone ? `${labels.tone}: ${model.selectedTone}` : labels.tone}
-            disabled={model.controlsDisabled}
-            options={TEXT_TONES.map((tone) => ({
-              label: tone,
-              value: tone,
-              className: `celloVisualTone celloVisualTone-${tone}`
-            }))}
-            value={model.selectedTone}
-            onChange={(value) => {
-              actions.setTone(value as TextTone);
-            }}
-          />
+          <ColorAndNumberTools model={model} actions={actions} />
         </div>
 
         <div className="celloVisualTableFamily" data-ribbon-group="table">
           <span className="celloVisualGroupLabel">{labels.tableGroup}</span>
-          <div className="celloVisualToolbarGroup">
-            <IconButton label={labels.mergeLeft} icon="mergeLeft" disabled={model.controlsDisabled || model.viewEnabled} onClick={actions.mergeLeft} />
-            <IconButton label={labels.mergeUp} icon="mergeUp" disabled={model.controlsDisabled || model.viewEnabled} onClick={actions.mergeUp} />
-            <IconButton label={labels.newRow} icon="row" disabled={model.viewEnabled} onClick={actions.addRow} />
-            <IconButton label={labels.newColumn} icon="column" disabled={!model.canAddColumn} onClick={actions.addColumn} />
-          </div>
+          <StructureTools model={model} actions={actions} />
           <div className="celloVisualToolbarGroup celloVisualLabeledGroup celloVisualGlobalLayout" data-ribbon-group="table">
             <span className="celloVisualGroupLabel">{labels.globalLayout}</span>
             <ValueMenu

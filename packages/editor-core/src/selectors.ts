@@ -1,6 +1,7 @@
 import {
   CELLO_HEADING_STYLES,
   cleanInlineDisplayText,
+  collectNumericDisplayFormat,
   expandAliasModifiers,
   findLastModifier,
   fitCandidateValue,
@@ -302,4 +303,10 @@ function getRawDisplayValue(cell: EditorCell, computed?: ComputedCellValue): str
 
 function getResolvedVisualRowLayout(workbook: Pick<EditorWorkbook, "aliases"> | undefined, sheet: EditorSheet | undefined, rowIndex: number): ResolvedRowLayout {
   return resolveRowLayout(workbook ?? {}, { layout: sheet?.layout ?? {} }, sheet?.rows[rowIndex]?.modifiers ?? []);
+}
+
+export function getSelectionFormatting(sheet: EditorSheet, address: CellAddress, scope: ModifierScope) {
+  const numeric = collectNumericDisplayFormat(getScopeModifiers(sheet, address, scope));
+  const { colspan, rowspan } = getVisualCellSpan(sheet, address.rowIndex, address.colIndex);
+  return { digits: numeric?.decimals, unit: numeric?.percent ? "%" : (numeric?.currency ?? ""), canUnmerge: colspan > 1 || rowspan > 1 };
 }

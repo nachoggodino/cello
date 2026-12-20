@@ -179,3 +179,11 @@
     font-size: 22px;
   }
 }
+
+@media (max-width: 860px) {
+  .workbenchApp .topbarNav .themeSwitch {
+    position: absolute;
+    right: 0;
+    top: 10px;
+  }
+}
