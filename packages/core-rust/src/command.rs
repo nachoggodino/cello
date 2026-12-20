@@ -2,6 +2,7 @@
 //! all document-dependent validation, expansion and batch atomicity live here.
 use crate::{document::ScalarEdit,retained::Session,Layout};
 use serde_json::Value;
+use crate::{document::structure::Operation,formula::structural::Axis};
 
 type Result<T> = std::result::Result<T,&'static str>;
 
@@ -84,8 +85,14 @@ fn execute_leaf(session:&mut Session,v:&Value,layout:Layout)->Result<()>{
             let (op,value)=if kind=="toggle-row-wrap"{("wrap","")}else{("set",optional_string(v,"value")?.map(nonempty).transpose()?.unwrap_or(""))};
             session.edit_modifiers(revision,&[a],true,op,"height",value,layout)
         },
-        "update-modifiers"|"toggle-modifier"|"set-color"|"set-tone"=>{
+        "update-modifiers"|"toggle-modifier"|"set-color"|"set-tone"|"set-digits"|"set-unit"=>{
+            let digits;
             let (op,key,value)=match kind{
+                "set-unit"=>("unit","",string(v,"value")?),
+                "set-digits"=>{
+                    digits=optional_index(v,"value")?.map(|n|n.to_string()).unwrap_or_default();
+                    ("digits","",digits.as_str())
+                },
                 "update-modifiers"=>("replace","",string(v,"source")?),
                 "toggle-modifier"=>{
                     let key=string(v,"key")?;
@@ -117,6 +124,12 @@ fn execute_leaf(session:&mut Session,v:&Value,layout:Layout)->Result<()>{
                 },
                 _=>Err("invalid modifier scope")
             }
+        },
+        "remove-row"=>session.structure(revision,sheet()?,Operation::Remove(Axis::Row,index(v,"rowIndex")?),layout),
+        "remove-column"=>session.structure(revision,sheet()?,Operation::Remove(Axis::Column,col()?),layout),
+        "unmerge-cell"=>{
+            let(s,r,c)=address(&v["address"])?;
+            session.structure(revision,s,Operation::Unmerge(r,c),layout)
         },
         "merge-cell"=>{
             let(s,r,c)=address(&v["address"])?;

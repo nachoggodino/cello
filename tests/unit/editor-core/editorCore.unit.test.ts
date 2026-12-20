@@ -786,12 +786,12 @@ describe("editor core", () => {
     expect(session.getSnapshot().document.diagnostics).toEqual(before.document.diagnostics);
   });
 
-  it("blocks structural edits that would materialize inherited defaults", () => {
+  it("adds columns without materializing inherited defaults", () => {
     const source = "@sheet Report\n@header | Status | Amount |\n@defaults | Pending | |\n| | 5 |";
     const session = createTestSession({ source });
-    const before = session.getSnapshot();
-    expect(session.execute({ type: "add-column", sheetIndex: 0 }).ok).toBe(false);
-    expect(session.getSnapshot()).toBe(before);
+    expect(session.execute({ type: "add-column", sheetIndex: 0 }).ok).toBe(true);
+    expect(session.getSnapshot().source).toContain("||5||");
+    expect(session.getSnapshot().document.sourceMap.sheets[0]?.rows[1]?.cells[0]?.valueOrigin).toBe("default-derived");
   });
 
   it("materializes only the targeted omitted default-derived cell", () => {

@@ -1,6 +1,7 @@
 //! Native document source maps, including UTF-16 offsets and default provenance.
 use crate::semantic::{self, string, ws, Workbook};
 use std::fmt::Write as _;
+pub(crate) mod structure;
 use crate::foreign::{Format, ExternalInput, ExternalFailure, external_path, external_text};
 
 #[derive(Clone, Copy, Debug)]
@@ -511,7 +512,7 @@ pub(crate) fn edit_source(&self, edits: &[ScalarEdit<'_>], layout: Layout, token
         if !token&&!matches!((loc.kind,loc.origin),("explicit-value","explicit")|("explicit-empty","empty")) { return Err("not an explicit scalar"); }
         self.workbook.validate_edit(edit.sheet, edit.row, edit.col, edit.replacement,token)?;
         if token&&self.workbook.token_unchanged(edit.sheet,edit.row,edit.col,edit.replacement)?{continue;}
-        if edit.replacement.is_empty() && loc.origin=="default-derived"{return Err("clear would inherit default");}
+        if edit.replacement.is_empty() && loc.origin=="default-derived"{continue;}
         if loc.kind=="omitted"{
             if !token{return Err("omitted scalar");}
             omitted.entry((edit.sheet,edit.row)).or_default().push((edit.col,edit.replacement));
@@ -607,7 +608,24 @@ pub(crate) fn matches_scalar_update(&self,before:&Document<'_>,edits:&[ScalarEdi
     self.matches_edit_update(before,edits,false)
 }
 pub(crate) fn matches_edit_update(&self,before:&Document<'_>,edits:&[ScalarEdit<'_>],token:bool)->Result<bool,&'static str>{
-    self.workbook.matches_scalar_update(&before.workbook,edits,token)
+    if !token || !edits.iter().any(|e|e.replacement.is_empty()){
+        return self.workbook.matches_scalar_update(&before.workbook,edits,token);
+    }
+    // A blank data token exposes the active declaration, but the token
+    // itself must remain empty in the persisted document.
+    let mut effective=Vec::with_capacity(edits.len());
+    for e in edits {
+        let mut replacement=e.replacement;
+        if replacement.is_empty(){
+            if let Some(span)=before.sheets.get(e.sheet).and_then(|s|s.rows.get(e.row)).and_then(|r|r.cells.get(e.col)).and_then(|c|c.default){
+                let loc=self.sheets.get(e.sheet).and_then(|s|s.rows.get(e.row)).and_then(|r|r.cells.get(e.col)).ok_or("cell address")?;
+                if loc.origin!="default-derived"{return Ok(false);}
+                replacement=&before.source[byte_at_utf16(before.source,span.start)?..byte_at_utf16(before.source,span.end)?];
+            }
+        }
+        effective.push(ScalarEdit{sheet:e.sheet,row:e.row,col:e.col,replacement});
+    }
+    self.workbook.matches_scalar_update(&before.workbook,&effective,true)
 }
 }
 
@@ -802,30 +820,7 @@ pub(crate) fn with_native_row_edits<T>(source:&str,inputs:&crate::foreign::Docum
 }
 
 /// Insert one blank row with an independently constructed expected workbook.
-pub(crate) fn with_insert_row<T>(source:&str,external:&crate::foreign::DocumentInputs,sheet_index:usize,after:Option<usize>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
-    let mut doc=parse_owned_inputs(source,external)?;
-    if doc.sheets.is_empty()&&sheet_index==0&&after.is_none(){
-        return with_native_row_edits(source,external,&[ScalarEdit{sheet:0,row:0,col:0,replacement:""}],layout,finish);
-    }
-    let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;
-    if !sheet.external.is_empty(){return Err("external sheet is read only");}
-    let count=sheet.rows.len();
-    let index=match after{Some(i) if i<count=>i+1,Some(_)=>return Err("row address"),None=>count};
-    let (offset,line)=if index>0{
-        let row=&sheet.rows[index-1];(row.span.end,row.line+1)
-    }else{
-        let declaration=sheet.declaration.as_ref().ok_or("missing insertion anchor")?;
-        (declaration.span.end,declaration.line+1)
-    };
-    let width=doc.workbook.expect_insert_row(sheet_index,index,line)?;
-    let ending=if source.contains("\r\n"){"\r\n"}else{"\n"};
-    let row=format!("| {} |",vec!["";width].join(" | "));
-    let byte=byte_at_utf16(source,offset)?;
-    let mut patched=String::with_capacity(source.len()+ending.len()+row.len());
-    patched.push_str(&source[..byte]);patched.push_str(ending);patched.push_str(&row);patched.push_str(&source[byte..]);
-    let next=format_native(&patched,layout,Some((offset,offset+ending.len()+row.len())))?;
-    finish(next,&doc.workbook)
-}
+
 
 
 impl Document<'_>{
@@ -938,7 +933,11 @@ pub(crate) fn with_default_edit<T>(source:&str,external:&crate::foreign::Documen
     }
     if sheet.defaults.as_ref().is_some_and(|r|r.line<=header.line){return Err("inactive defaults declaration");}
     let insertion=sheet.defaults.is_none().then_some(header.line+1);
-    if !doc.workbook.expect_default_edit(index,col,replacement,insertion)?{return finish(source.to_owned(),&doc.workbook);}
+    let active_line=sheet.defaults.as_ref().map_or(header.line+1,|r|r.line);
+    let explicit:Vec<_>=sheet.rows.iter().map(|row|{
+        (row.cells.iter().take_while(|c|c.kind!="omitted").count(),row.cells.get(col).is_some_and(|c|c.kind=="explicit-value"))
+    }).collect();
+    if !doc.workbook.expect_default_edit(index,col,replacement,insertion,active_line,&explicit)?{return finish(source.to_owned(),&doc.workbook);}
     let (start,end,text)=if let Some(row)=&sheet.defaults{
         let row_end=byte_at_utf16(source,row.span.end)?;
         let row_start=byte_at_utf16(source,row.span.start)?;
@@ -1075,39 +1074,7 @@ pub(crate) fn with_rename<T>(source:&str,external:&crate::foreign::DocumentInput
     finish(format_changed(source,&next,layout)?,&doc.workbook)
 }
 
-pub(crate) fn with_insert_column<T>(source:&str,external:&crate::foreign::DocumentInputs,sheet_index:usize,after:Option<usize>,layout:Layout,finish:impl FnOnce(String,&Workbook<'_>)->Result<T,&'static str>)->Result<T,&'static str>{
-    let mut doc=parse_owned_inputs(source,external)?;
-    let sheet=doc.sheets.get(sheet_index).ok_or("sheet address")?;
-    if !sheet.external.is_empty(){return Err("external sheet is read only");}
-    let views=doc.workbook.expect_insert_column(sheet_index,after)?;
-    let mut patches=Vec::with_capacity(sheet.rows.len()+views.len()+1);
-    for row in sheet.rows.iter().chain(sheet.defaults.iter()){
-        if row.cells.iter().any(|c|c.origin=="default-derived"){return Err("structural default provenance");}
-        let start=byte_at_utf16(source,row.span.start)?;
-        let end=byte_at_utf16(source,row.span.end)?;
-        let line=&source[start..end];
-        let first=line.find('|').ok_or("missing pipe")?;
-        let prefix=line[..first].trim_matches(ws);
-        let mut tokens:Vec<_>=line[first+1..].trim_end_matches(ws).strip_suffix('|').ok_or("missing closing pipe")?.split('|').map(|s|s.trim_matches(ws)).collect();
-        let i=after.map_or(tokens.len(),|i|(i+1).min(tokens.len()));
-        tokens.insert(i,"");
-        let text=format!("{}| {} |",if prefix.is_empty(){String::new()}else{format!("{prefix} ")},tokens.join(" | "));
-        patches.push((start,end,text));
-    }
-    for (index,text) in views{
-        let row=&sheet.views.get(index).ok_or("view source address")?.row;
-        patches.push((byte_at_utf16(source,row.span.start)?,byte_at_utf16(source,row.span.end)?,text));
-    }
-    patches.sort_unstable_by_key(|p|p.0);
-    let mut next=String::with_capacity(source.len()+patches.len()*3);
-    let mut cursor=0;
-    for (start,end,text) in patches{
-        next.push_str(&source[cursor..start]);next.push_str(&text);cursor=end;
-    }
-    next.push_str(&source[cursor..]);
-    let formatted=format_native(&next,layout,Some(changed_utf16_range(source,&next)))?;
-    finish(formatted,&doc.workbook)
-}
+
 
 impl Document<'_>{
     pub(crate) fn independent_sheet_name(&self)->Option<&str>{
