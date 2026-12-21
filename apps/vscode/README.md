@@ -11,7 +11,8 @@ Cello is a readable text format for spreadsheets with sheets, formulas, referenc
 - Live rendered preview with sheet tabs, formulas, merges, colors, tones, defaults, and coordinate chrome.
 - Side-by-side preview command for Markdown-style editing workflows.
 - Optional **Cello Workbench** custom text editor with Source, Preview, Split and Visual views. The default editor remains VS Code's text editor.
-- Dark and light theme-aware preview styling inside VS Code webviews.
+- Resizable Split view and light and dark themes that follow VS Code.
+- Visual controls for units, decimal places, colors, merging and unmerging. Adding or removing rows and columns in Visual adjusts positional references across sheets. Source edits remain literal.
 - Document formatting through VS Code's standard **Format Document** command and **Cello: Format Document**.
 - Workspace-relative external source support for imports such as `-> ./data/sales.csv`.
 - One Cello language, highlighting and file icon for both `.cel` and `.cello`.
