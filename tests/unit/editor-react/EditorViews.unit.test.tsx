@@ -386,9 +386,9 @@ describe("session-backed editor views", () => {
     key("ArrowRight");
     expect(divider.getAttribute("aria-valuenow")).toBe("50");
     key("Home");
-    expect(divider.getAttribute("aria-valuenow")).toBe("32");
+    expect(divider.getAttribute("aria-valuenow")).toBe("20");
     key("End");
-    expect(divider.getAttribute("aria-valuenow")).toBe("68");
+    expect(divider.getAttribute("aria-valuenow")).toBe("80");
     key("Home");
     Object.defineProperty(container, "clientWidth", { value: 1000 });
     const capture = vi.fn();
@@ -401,16 +401,16 @@ describe("session-backed editor views", () => {
       });
     };
     pointer("pointermove", 300);
-    expect(divider.getAttribute("aria-valuenow")).toBe("32");
+    expect(divider.getAttribute("aria-valuenow")).toBe("20");
     pointer("pointerdown", 100);
     expect(capture).toHaveBeenCalledWith(1);
     pointer("pointermove", 300);
-    expect(divider.getAttribute("aria-valuenow")).toBe("52");
+    expect(divider.getAttribute("aria-valuenow")).toBe("40");
     pointer("pointermove", 900);
-    expect(divider.getAttribute("aria-valuenow")).toBe("68");
+    expect(divider.getAttribute("aria-valuenow")).toBe("80");
     pointer("pointerup", 900);
     pointer("pointermove", 0);
-    expect(divider.getAttribute("aria-valuenow")).toBe("68");
+    expect(divider.getAttribute("aria-valuenow")).toBe("80");
   });
 
   it("reports renderer diagnostics alongside parse diagnostics", () => {
@@ -594,7 +594,9 @@ function changeSourceEditor(editor: HTMLElement, value: string): void {
 }
 
 function getButton(label: string): HTMLButtonElement {
-  const button = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find((candidate) => candidate.textContent === label);
+  const button = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
+    (candidate) => candidate.textContent === label || candidate.getAttribute("aria-label") === label
+  );
   expect(button).toBeTruthy();
   if (!button) {
     throw new Error(`Button ${label} was not rendered.`);

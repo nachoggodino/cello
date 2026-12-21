@@ -89,16 +89,7 @@ function hasOrderedBounds(value: CellRange): boolean {
 }
 
 function buildCommandShapes(): CommandShapes {
-  const sheet = { sheetIndex: index };
-  const column = { ...sheet, colIndex: index };
-  const address = object({ ...column, rowIndex: index });
-  const rangeBounds = object({ ...sheet, startRow: index, endRow: index, startCol: index, endCol: index });
-  const range: Validator = (value, ancestors) => rangeBounds(value, ancestors) && hasOrderedBounds(value as CellRange);
-  const addressTarget = object({ scope: oneOf("cell", "row"), addresses: arrayOf(address, 1) });
-  const columnTarget = object({ scope: oneOf("column"), ...sheet, colIndexes: arrayOf(index, 1) });
-  const target: Validator = (value, ancestors) => addressTarget(value, ancestors) || columnTarget(value, ancestors);
-  const viewRule = object({ filter: optional(string), sort: optional(oneOf("asc", "desc")) });
-
+  const { sheet, column, address, range, target, viewRule } = commandFields();
   // Keep the persisted shape exhaustive against the public command union.
   return {
     "update-cell": { address, source: string, mode: oneOf("source", "content", "raw") },
@@ -107,6 +98,11 @@ function buildCommandShapes(): CommandShapes {
     "update-modifiers": { target, source: string },
     "toggle-modifier": { target, key: oneOf("bold", "italic", "strike") },
     "set-color": { target, key: oneOf("bg", "color"), value: string },
+    "set-unit": { target, value: oneOf("", "€", "$", "£", "%") },
+    "set-digits": { target, value: optional((value) => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 100) },
+    "remove-row": { ...sheet, rowIndex: index },
+    "remove-column": column,
+    "unmerge-cell": { address },
     "set-tone": { target, value: oneOf(...TEXT_TONES) },
     "set-sheet-columns": { ...sheet, mode: optional(oneOf("normal", "fit")) },
     "set-sheet-rows": { ...sheet, mode: optional(oneOf("wrap", "ellipsis")) },
@@ -126,4 +122,18 @@ function buildCommandShapes(): CommandShapes {
     "paste-matrix": { start: address, matrix: arrayOf(arrayOf(string, 1), 1) },
     batch: { commands: arrayOf(isCommand, 1) }
   };
+}
+
+function commandFields() {
+  const sheet = { sheetIndex: index };
+  const column = { ...sheet, colIndex: index };
+  const address = object({ ...column, rowIndex: index });
+  const rangeBounds = object({ ...sheet, startRow: index, endRow: index, startCol: index, endCol: index });
+  const range: Validator = (value, ancestors) => rangeBounds(value, ancestors) && hasOrderedBounds(value as CellRange);
+  const addressTarget = object({ scope: oneOf("cell", "row"), addresses: arrayOf(address, 1) });
+  const columnTarget = object({ scope: oneOf("column"), ...sheet, colIndexes: arrayOf(index, 1) });
+  const target: Validator = (value, ancestors) => addressTarget(value, ancestors) || columnTarget(value, ancestors);
+  const viewRule = object({ filter: optional(string), sort: optional(oneOf("asc", "desc")) });
+
+  return { sheet, column, address, range, target, viewRule };
 }

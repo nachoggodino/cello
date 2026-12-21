@@ -23,6 +23,7 @@ import {
   getInheritedModifierGroups,
   getRowHeightValue,
   getScopedColorValue,
+  getSelectionFormatting,
   getScopedToneValue,
   getSelectedCell,
   getVisibleColumnCount,
@@ -444,12 +445,14 @@ function VisualGrid({
 
   const commitScopedCommand = (createCommand: (target: EditorCommandTarget) => EditorDocumentCommand) => {
     if (controlsDisabled) {
-      return;
+      return false;
     }
     const addsHeader = modifierScope === "column" && !activeSheet.rows.some((row) => row.kind === "header");
-    if (commit(createCommand(getViewCommandTarget(modifierScope, selected, selectedRange, selectedViewRowIndices, activeSheetIndex))) && addsHeader) {
+    const ok = commit(createCommand(getViewCommandTarget(modifierScope, selected, selectedRange, selectedViewRowIndices, activeSheetIndex)));
+    if (ok && addsHeader) {
       setSelection((currentSelection) => shiftSelectionRows(currentSelection, 1));
     }
+    return ok;
   };
 
   const handleToggleModifier = (key: ToggleModifierKey) => {
@@ -457,7 +460,7 @@ function VisualGrid({
   };
 
   const handleSetColor = (key: ColorModifierKey, value: string) => {
-    commitScopedCommand((target) => ({ type: "set-color", target, key, value }));
+    if (commitScopedCommand((target) => ({ type: "set-color", target, key, value }))) gridRef.current?.focus({ preventScroll: true });
   };
 
   const handleSetTone = (value: TextTone) => {
@@ -479,17 +482,16 @@ function VisualGrid({
   };
 
   const handleModifierSourceChange = (value: string) => {
-    if (selectionUnavailable) return;
+    if (selectionUnavailable) return false;
     if (selectedDefaultCol !== null) {
-      commit({
+      return commit({
         type: "update-default",
         sheetIndex: activeSheetIndex,
         colIndex: selectedDefaultCol,
         source: composeCellSource(selectedContentText, value)
       });
-      return;
     }
-    commitScopedCommand((target) => ({ type: "update-modifiers", target, source: value }));
+    return commitScopedCommand((target) => ({ type: "update-modifiers", target, source: value }));
   };
 
   const materializeHeaderCell = (colIndex: number, value: string) => {
@@ -755,6 +757,7 @@ function VisualGrid({
     />
   );
   const toolbarModel: EditorToolbarModel = {
+    ...getSelectionFormatting(activeSheet, selected, modifierScope),
     labels,
     selectedLabel,
     selectedContentText,
@@ -802,6 +805,11 @@ function VisualGrid({
         sheetIndex: activeSheetIndex,
         ...(value === "wrap" ? {} : { mode: value })
       }),
+    setDigits: (value) => commitScopedCommand((target) => ({ type: "set-digits", target, ...(value === undefined ? {} : { value }) })),
+    setUnit: (value) => commitScopedCommand((target) => ({ type: "set-unit", target, value })),
+    removeRow: () => commit({ type: "remove-row", sheetIndex: activeSheetIndex, rowIndex: selected.rowIndex }),
+    removeColumn: () => commit({ type: "remove-column", sheetIndex: activeSheetIndex, colIndex: selected.colIndex }),
+    unmerge: () => commit({ type: "unmerge-cell", address: selected }),
     mergeLeft: () => commit({ type: "merge-cell", address: selected, direction: "left" }),
     mergeUp: () => commit({ type: "merge-cell", address: selected, direction: "up" }),
     addRow: () =>

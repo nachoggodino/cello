@@ -141,9 +141,21 @@ fn transform_modifiers(current:&[Modifier],op:&str,key:&str,value:&str,sheet_row
             if next.iter().any(|m|m.key==key){next.retain(|m|m.key!=key);}
             else{next.push(modifier(key));}
         },
+        "unit"=>{
+            if !matches!(value,""|"€"|"$"|"£"|"%"){return Err("invalid unit");}
+            next.retain(|m|!matches!(m.key.as_str(),"€"|"$"|"£"|"%"));
+            if !value.is_empty(){next.push(modifier(value));}
+        },
+        "digits"=>{
+            next.retain(|m|!m.key.strip_suffix('d').is_some_and(|s|!s.is_empty()&&s.bytes().all(|c|c.is_ascii_digit())));
+            if !value.is_empty(){
+                let n=value.parse::<u8>().ok().filter(|n|*n<=100).ok_or("invalid digits")?;
+                next.push(modifier(&format!("{n}d")));
+            }
+        },
         "set" if matches!(key,"bg"|"color"|"tone"|"height")=>{
             if value.contains(['[',']'])||trim(value)!=value{return Err("invalid modifier value");}
-            let remove=key=="height"&&value.is_empty()||key=="tone"&&next.iter().any(|m|m.key==key&&m.value.as_deref()==Some(value));
+            let remove=matches!(key,"height"|"color"|"bg")&&value.is_empty()||key=="tone"&&next.iter().any(|m|m.key==key&&m.value.as_deref()==Some(value));
             next.retain(|m|m.key!=key);
             if !remove{next.push(modifier(&format!("{key}:{value}")));}
         },
@@ -1259,7 +1271,7 @@ impl<'a> Workbook<'a> {
         Ok(token)
     }
 
-    pub(crate) fn expect_default_edit(&mut self,si:usize,col:usize,replacement:&'a str,insertion_line:Option<usize>)->Result<bool,&'static str>{
+    pub(crate) fn expect_default_edit(&mut self,si:usize,col:usize,replacement:&'a str,insertion_line:Option<usize>,active_line:usize,explicit:&[(usize,bool)])->Result<bool,&'static str>{
         if self.blocks_edit(){return Err("parse diagnostics");}
         if replacement.contains(['|','\n','\r'])||trim(replacement)!=replacement{return Err("invalid default token");}
         let sheet=self.sheets.get(si).ok_or("sheet address")?;
@@ -1280,9 +1292,21 @@ impl<'a> Workbook<'a> {
                 for row in &mut sheet.rows{if row.line>=line{row.line+=1;}}
             }
         }
-        // The reference visual command changes the declaration only. If any
-        // inherited data cell would change, the complete workbook comparison
-        // rejects the candidate; do not silently materialize inherited data.
+        // A default changes only the effective values of empty or omitted
+        // tokens in its section. An explicit override remains independent.
+        let sheet=&mut self.sheets[si];
+        let last=sheet.columns.iter().rposition(|h|h.default.is_some()).map_or(0,|i|i+1);
+        for (row,&(width,has_value)) in sheet.rows.iter_mut().zip(explicit){
+            if row.header || row.line<=active_line || has_value{continue;}
+            let n=width.max(last);
+            row.cells.truncate(n);
+            while row.cells.len()<n{
+                let raw=sheet.columns.get(row.cells.len()).and_then(|h|h.default).unwrap_or("");
+                row.cells.push(cell(raw,&sheet.columns)?);
+            }
+            if col<n{row.cells[col]=cell(replacement,&sheet.columns)?;}
+        }
+        rebuild_geometry(&mut sheet.rows);
         Ok(true)
     }
 
@@ -1426,7 +1450,7 @@ impl<'a> Workbook<'a> {
     /// The persisted tokens and declarations determine all derived geometry,
     /// formula header mappings and values. Compare those tokens, not stale
     /// derived metadata on a transient structural plan.
-    fn blocks_edit(&self)->bool{
+    pub(crate) fn blocks_edit(&self)->bool{
         // A malformed foreign sheet is isolated by its literal-source
         // provenance checks. It must not lock every other sheet in the
         // document while the user is typing its JSON or delimited source.
@@ -1439,7 +1463,7 @@ impl<'a> Workbook<'a> {
     /// rows or changes a declaration, but verified edits cannot introduce
     /// new diagnostics. Foreign rows are independently protected by the
     /// semantic or persisted-token postcondition.
-    fn compatible_edit_diagnostics(&self,expected:&Self)->bool{
+    pub(crate) fn compatible_edit_diagnostics(&self,expected:&Self)->bool{
         if self.diagnostics==expected.diagnostics{return true;}
         if self.blocks_edit()||expected.blocks_edit(){return false;}
         let mut remaining=expected.diagnostics.iter().collect::<Vec<_>>();
@@ -1831,29 +1855,6 @@ impl Workbook<'_> {
     }
 }
 
-impl<'a> Workbook<'a> {
-    /// Structural mutations deliberately reject semantics not yet modeled by the
-    /// visual editor: merged cells, formula dependencies, defaults and views.
-    pub(crate) fn expect_insert_row(&mut self,sheet_index:usize,index:usize,line:usize)->Result<usize,&'static str>{
-        if self.blocks_edit(){return Err("parse diagnostics");}
-        let sheet=self.sheets.get_mut(sheet_index).ok_or("sheet address")?;
-        if sheet.format!=Format::Native || sheet.external{return Err("editable native sheet required");}
-        if index>sheet.rows.len(){return Err("row address");}
-        let width=sheet.columns.len().max(sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(1)).max(1);
-        if sheet.columns.len()<width {sheet.columns.resize(width,Header::default());}
-        let cells=(0..width).map(|_|literal("","",vec![],false)).collect::<Result<Vec<_>,_>>()?;
-        for s in &mut self.sheets {
-            if s.external{continue;}
-            for r in &mut s.rows {
-                if r.line>=line {r.line+=1;}
-            }
-        }
-        self.sheets[sheet_index].rows.insert(index,Row{line,header:false,modifiers:vec![],cells});
-        Ok(width)
-    }
-}
-
-
 impl Workbook<'_> {
     /// A host snapshot must contain exactly the formula addresses in this
     /// workbook. A partial or stale computed snapshot must never be published.
@@ -1919,22 +1920,10 @@ impl<'a> Workbook<'a>{
         Ok(())
     }
 
-    pub(crate) fn expect_insert_column(&mut self,sheet:usize,after:Option<usize>)->Result<Vec<(usize,String)>,&'static str>{
-        if self.blocks_edit(){return Err("parse diagnostics");}
-        let sheet=self.sheets.get_mut(sheet).ok_or("sheet address")?;
-        if sheet.format!=Format::Native||sheet.external{return Err("editable native sheet required");}
-        let width=sheet.columns.len().max(sheet.rows.iter().map(|r|r.cells.len()).max().unwrap_or(0));
-        if width>=1024||after.is_some_and(|i|i>=width){return Err("column address");}
-        let index=|len:usize|after.map_or(len,|i|(i+1).min(len));
-        sheet.columns.insert(index(sheet.columns.len()),Header::default());
-        let mut views=Vec::new();
-        for (i,view) in sheet.views.iter_mut().enumerate(){
-            if let Some(text)=view.insert_column(after)?{views.push((i,text));}
-        }
-        for row in &mut sheet.rows{
-            row.cells.insert(index(row.cells.len()),if row.header{header_cell(&Header::default())?}else{literal("","",vec![],false)?});
-        }
-        Ok(views)
+    pub(crate) fn merged_regions(&self, sheet: usize) -> impl Iterator<Item=(usize,usize,usize,usize)> + '_ {
+        self.sheets[sheet].rows.iter().enumerate().flat_map(|(r,row)|
+            row.cells.iter().enumerate().filter(|(_,cell)|cell.colspan>1 || cell.rowspan>1)
+                .map(move |(c,cell)|(r,c,cell.rowspan,cell.colspan)))
     }
 
 }

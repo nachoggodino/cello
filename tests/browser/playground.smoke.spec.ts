@@ -481,7 +481,7 @@ test("shows only the active ribbon section in a narrow visual editor", async ({ 
   await expect(page.getByRole("button", { name: "Filter & sort", exact: true })).toBeVisible();
 });
 
-test("keeps preview sheets in a horizontally scrolling strip beside filter controls on desktop", async ({ page }) => {
+test("keeps preview sheets in a horizontally scrolling strip below filter controls on desktop", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const names = Array.from({ length: 20 }, (_, index) => `Long sheet name number ${index + 1}`);
   await page.addInitScript(
@@ -498,7 +498,7 @@ test("keeps preview sheets in a horizontally scrolling strip beside filter contr
   const tabBox = await tabs.boundingBox();
   const controlBox = await controls.boundingBox();
   if (!tabBox || !controlBox) throw new Error("Missing preview toolbar");
-  expect(tabBox.x).toBeGreaterThanOrEqual(controlBox.x + controlBox.width - 1);
+  expect(tabBox.y).toBeGreaterThanOrEqual(controlBox.y + controlBox.height);
   expect(await tabs.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
   expect(
     await tabs
@@ -659,23 +659,24 @@ test("shows the syntax cheat sheet alone on mobile and dismisses it without losi
   await expect(page.locator(".celloWorkbench")).toBeVisible();
 });
 
-test("centers the mode switch, keeps source actions beside the title, and puts mobile examples below navigation", async ({ page }) => {
+test("centers the mode switch, keeps source actions inside the editor, and puts mobile examples below navigation", async ({ page }) => {
   await page.setViewportSize({ width: 960, height: 900 });
   await page.goto("/#example/infrastructure");
   const workbench = page.locator(".celloWorkbench");
   const tabs = page.getByRole("tablist", { name: "Workbook views" });
-  const title = page.locator(".editorPane .paneTitle");
+  const pane = page.locator(".editorPane");
+  await expect(pane.locator(".paneTitle")).toHaveCount(0);
   const actions = page.locator(".editorPane .editorActions");
   const example = page.getByRole("button", { name: "Choose example" });
   await expect(example).toHaveText("infrastructure.cel");
   await expect(page.locator(".celloWorkbenchFileName")).toHaveCount(0);
   for (const width of [960, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    const [workbenchBox, tabsBox, titleBox, actionsBox] = await Promise.all([workbench.boundingBox(), tabs.boundingBox(), title.boundingBox(), actions.boundingBox()]);
-    if (!workbenchBox || !tabsBox || !titleBox || !actionsBox) throw new Error("Missing editor layout");
+    const [workbenchBox, tabsBox, paneBox, actionsBox] = await Promise.all([workbench.boundingBox(), tabs.boundingBox(), pane.boundingBox(), actions.boundingBox()]);
+    if (!workbenchBox || !tabsBox || !paneBox || !actionsBox) throw new Error("Missing editor layout");
     expect(Math.abs(workbenchBox.x + workbenchBox.width / 2 - tabsBox.x - tabsBox.width / 2)).toBeLessThan(2);
-    expect(Math.abs(titleBox.y + titleBox.height / 2 - actionsBox.y - actionsBox.height / 2)).toBeLessThan(2);
-    expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(actionsBox.x);
+    expect(actionsBox.y - paneBox.y).toBeLessThan(12);
+    expect(Math.abs(paneBox.x + paneBox.width - actionsBox.x - actionsBox.width)).toBeLessThan(16);
     if (width === 390) {
       const exampleBox = await example.boundingBox();
       const syntaxBox = await page.getByRole("button", { name: "Syntax", exact: true }).boundingBox();
@@ -718,4 +719,109 @@ test("places landing features above the three compact examples and adapts their 
   await page.setViewportSize({ width: 390, height: 844 });
   expect(new Set(await positions()).size).toBe(3);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(392);
+});
+
+test("follows the system theme until a preference is saved and keeps preview styling local", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/#example/infrastructure");
+  const toggle = page.getByRole("switch", { name: "Dark theme" });
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await navigationButton(page, "Preview").click();
+  const workbook = page.frameLocator(".celloPreviewFrame").locator(".cello-workbook");
+  await expect(workbook).toHaveCSS("color", "rgb(241, 238, 234)");
+  await toggle.click();
+  await expect(workbook).toHaveCSS("color", "rgb(17, 24, 39)");
+  await page.reload();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+});
+
+test("commits partial modifiers and defaults without editing the header", async ({ page }) => {
+  await openWorkbook(page, "@sheet Sales\n@header | Item | Amount |\n@defaults | Pending | 11 |\n| Madrid | 2 |");
+  await navigationButton(page, "Visual").click();
+  const defaults = page.getByRole("textbox", { name: "Defaults A", exact: true });
+  await defaults.selectText();
+  await defaults.pressSequentially("Queued");
+  await defaults.press("Enter");
+  await page.locator(".celloVisualGrid td").filter({ hasText: "Madrid" }).first().click();
+  const modifiers = page.getByRole("textbox", { name: "Modifiers", exact: true });
+  await modifiers.pressSequentially("[bold]");
+  await modifiers.press("Enter");
+  await navigationButton(page, "Source").click();
+  await expect(page.locator(".cm-content")).toContainText("Madrid[bold]");
+  await expect(page.locator(".cm-content")).toContainText("Queued");
+  await expect(page.locator(".cm-content")).toContainText("Item");
+});
+
+test("undoes a color gesture in one step without clicking the grid again", async ({ page }) => {
+  await openWorkbook(page, "@sheet Colors\n| Madrid |");
+  await navigationButton(page, "Visual").click();
+  const mods = page.getByRole("textbox", { name: "Modifiers", exact: true });
+  const text = page.getByRole("button", { name: "Text color", exact: true });
+  await text.click();
+  await page.getByRole("button", { name: "#e63746", exact: true }).click();
+  await expect(mods).toHaveValue("[color:#e63746]");
+  await text.focus();
+  await page
+    .locator('input[type="color"]')
+    .first()
+    .evaluate((node: HTMLInputElement) => {
+      for (const value of ["#aaaabb", "#aabbcc", "#abcdef"]) {
+        node.value = value;
+        node.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      node.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  await expect(mods).toHaveValue("[color:#abcdef]");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(mods).toHaveValue("[color:#e63746]");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(mods).toHaveValue("[color:#abcdef]");
+});
+
+test("clears overrides back to a live default and edits numeric display", async ({ page }) => {
+  await openWorkbook(page, "@sheet Infrastructure\n@header |Service|Monthly|Annual|\n|Vercel|20|=Monthly*12|");
+  await navigationButton(page, "Visual").click();
+  const defaults = page.getByRole("textbox", { name: "Defaults C", exact: true });
+  await defaults.fill("=Monthly*10");
+  await defaults.press("Enter");
+  const annual = page.getByRole("gridcell", { name: "C2", exact: true });
+  await annual.click();
+  await page.keyboard.press("Delete");
+  await expect(annual.locator(".celloVisualCellDisplay")).toHaveText("200");
+  await page.getByRole("gridcell", { name: "B2", exact: true }).click();
+  const unit = page.getByRole("button", { name: "Unit", exact: true });
+  const digits = page.getByRole("button", { name: "Digits", exact: true });
+  const display = page.getByRole("gridcell", { name: "B2", exact: true }).locator(".celloVisualCellDisplay");
+  await unit.click();
+  await page.getByRole("button", { name: "€", exact: true }).click();
+  await digits.click();
+  const field = page.getByRole("textbox", { name: "Digits" });
+  await field.fill("101");
+  await expect(page.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
+  await field.fill("2");
+  await page.getByRole("button", { name: "Increase decimals" }).click();
+  await expect(field).toHaveValue("3");
+  await page.getByRole("button", { name: "Decrease decimals" }).click();
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(display).toHaveText("€20.00");
+  await unit.click();
+  await page.getByRole("button", { name: "Default · No unit" }).click();
+  await expect(display).toHaveText("20.00");
+  await digits.click();
+  await page.getByRole("dialog", { name: "Digits" }).getByRole("button", { name: "Default" }).click();
+  await expect(display).toHaveText("20");
+  await expect(annual.locator(".celloVisualCellDisplay")).toHaveText("200");
+});
+test("unmerges and removes cells through the visual table tools", async ({ page }) => {
+  await openWorkbook(page, "@sheet Sales\n|Item|<|Notes|\n|A|2|B|");
+  await navigationButton(page, "Visual").click();
+  const cell = (name: string) => page.getByRole("gridcell", { name, exact: true });
+  await cell("A1").click();
+  await page.getByRole("button", { name: "Unmerge", exact: true }).click();
+  await cell("B1").click();
+  await page.getByRole("button", { name: "Remove column", exact: true }).click();
+  await expect(cell("B1").locator(".celloVisualCellDisplay")).toHaveText("Notes");
+  await cell("A1").click();
+  await page.getByRole("button", { name: "Remove row", exact: true }).click();
+  await expect(cell("A1").locator(".celloVisualCellDisplay")).toHaveText("A");
 });

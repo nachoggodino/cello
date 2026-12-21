@@ -189,10 +189,9 @@ impl View<'_> {
     pub(crate) fn same_rules(&self,other:&Self)->bool{
         self.name==other.name&&self.default==other.default&&self.meaningful_columns()==other.meaningful_columns()
     }
-    pub(crate) fn insert_column(&mut self,after:Option<usize>)->Result<Option<String>,&'static str>{
-        let index=after.map_or(self.columns.len(),|i|(i+1).min(self.columns.len()));
+    pub(crate) fn shift_column(&mut self,index:usize,delete:bool)->Result<Option<String>,&'static str>{
         if index>=self.meaningful_columns().len(){return Ok(None);}
-        self.columns.insert(index,Rule{filter:None,sort:None});
+        if delete{self.columns.remove(index);}else{self.columns.insert(index,Rule{filter:None,sort:None});}
         let rules:Vec<_>=self.meaningful_columns().iter().map(|r|crate::projection::Rule{filter:r.filter.clone(),sort:r.sort.map(str::to_owned)}).collect();
         let mut text=emit_saved_view(self.name,&rules)?;
         if self.default{text.insert_str(6+self.name.len()," [default]");}

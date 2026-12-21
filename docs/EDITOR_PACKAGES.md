@@ -49,6 +49,22 @@ updates publish a new snapshot without inventing a source revision. Source edits
 visual undo/redo; visual edits clear source undo/redo. View switching and active-sheet
 changes do neither.
 
+### Editing sheet structure and numeric formats
+
+Row and column commands use zero-based document indices. Turn off the active view before changing structure.
+
+| Command                       | Fields                                                    | Effect                                                                   |
+| ----------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `add-row`, `add-column`       | `sheetIndex`, optional `afterRowIndex` or `afterColIndex` | Insert after the index or append                                         |
+| `remove-row`, `remove-column` | `sheetIndex`, `rowIndex` or `colIndex`                    | Delete the selected physical row or column                               |
+| `unmerge-cell`                | `address`                                                 | Split the containing merge and keep its top-left value                   |
+| `set-unit`                    | `target`, `value`                                         | Choose €, $, £ or %. The empty string clears the local unit              |
+| `set-digits`                  | `target`, optional `value`                                | Set 0–100 decimal places. Omit the value to restore automatic formatting |
+
+Structural commands adjust direct coordinates, ranges and explicit row indices in formulas across native sheets, including defaults. Dollar signs survive structural changes. A deleted coordinate or fully deleted range becomes `#REF!`. Column names remain in the formula even when their column disappears. Dynamic totals keep their authored expressions. Source edits, formatting and file loading never apply these transformations.
+
+Insertions inside a rectangular merge extend it. Deleting its owner moves the authored content to the first surviving cell. Column edits shift saved view rules with their columns. Clearing an override leaves an empty source token so future default changes continue to apply.
+
 ## `@nachoggodino/cello/editor-react`
 
 Use `editor-react` when embedding any native Cello view in a React application.
@@ -98,7 +114,7 @@ rendering.
 The repository playground uses the shared `CelloWorkbench` with four modes: Source,
 Preview, Split (source plus preview), and Visual. The workbench owns the resizable split,
 format/collapse actions, copy and download actions, and diagnostics. Hosts supply a
-session and optional `fileName`; set `showFileName={false}` to hide the display name while preserving export filenames. Navigation and file-opening policy remain host concerns.
+session and optional `fileName` for exports. The host displays the filename. Drag the Split divider or use its arrow keys to resize the panes. Double-click to restore equal widths. Navigation and file-opening policy remain host concerns.
 The stylesheet includes the shared workbench theme, independent of playground CSS.
 Repository hosts may reuse toolbar primitives through `editor-react/src/host.ts`;
 this internal composition entry point is not part of the published API.

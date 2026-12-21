@@ -23,7 +23,7 @@ jobs:
       github.event.workflow_run.head_sha == github.sha &&
       startsWith(github.event.workflow_run.head_commit.message, 'Release @nachoggodino/cello ')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: read

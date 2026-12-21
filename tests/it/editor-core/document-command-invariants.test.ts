@@ -40,6 +40,11 @@ const commandTypeChecklist: Record<CommandType, true> = {
   "toggle-modifier": true,
   "set-color": true,
   "set-tone": true,
+  "set-unit": true,
+  "set-digits": true,
+  "remove-row": true,
+  "remove-column": true,
+  "unmerge-cell": true,
   "set-sheet-columns": true,
   "set-sheet-rows": true,
   "toggle-column-fit": true,
@@ -160,6 +165,36 @@ const successCases: readonly SuccessCase[] = [
     verify: (workbook) => expect(getVisibleColumnCount(sheet(workbook, 0))).toBe(3)
   },
   {
+    name: "removes one row",
+    source: STRUCTURAL_SOURCE,
+    command: { type: "remove-row", sheetIndex: 0, rowIndex: 1 },
+    verify: (book) => expect(sheet(book, 0).rows).toHaveLength(1)
+  },
+  {
+    name: "removes one column",
+    source: STRUCTURAL_SOURCE,
+    command: { type: "remove-column", sheetIndex: 0, colIndex: 0 },
+    verify: (book) => expect(cell(book, 1, 0).raw).toBe("5")
+  },
+  {
+    name: "splits a merged cell",
+    source: ["@sheet Main", "| A | < |", PRESERVED_BLOCK].join(LF),
+    command: { type: "unmerge-cell", address: address(0, 0) },
+    verify: (book) => expect(cell(book, 0, 1).raw).toBe("")
+  },
+  {
+    name: "sets a unit",
+    source: STRUCTURAL_SOURCE,
+    command: { type: "set-unit", target: { scope: "cell", addresses: [address(1, 1)] }, value: "%" },
+    verify: (book) => expect(cell(book, 1, 1).modifiers[0]?.key).toBe("%")
+  },
+  {
+    name: "sets decimal places",
+    source: STRUCTURAL_SOURCE,
+    command: { type: "set-digits", target: { scope: "cell", addresses: [address(1, 1)] }, value: 2 },
+    verify: (book) => expect(cell(book, 1, 1).modifiers[0]?.key).toBe("2d")
+  },
+  {
     name: "adds a sheet",
     options: {},
     command: { type: "add-sheet" },
@@ -274,18 +309,6 @@ describe("editor document command invariants", () => {
       source: "@sheet Imported\n-> data.cel",
       command: { type: "update-cell", address: address(0, 0), source: "X", mode: "content" } satisfies EditorDocumentCommand,
       reason: "external-source-unavailable"
-    },
-    {
-      name: "default-derived structural rewrite",
-      source: "@sheet Main\n@header | Name | Status |\n@defaults | | Pending |\n| Ada | |",
-      command: { type: "add-column", sheetIndex: 0 } satisfies EditorDocumentCommand,
-      reason: "source-provenance-required"
-    },
-    {
-      name: "default update with inherited cells",
-      source: "@sheet Main\n@header | Name | Status |\n@defaults | | Pending |\n| Ada | |",
-      command: { type: "update-default", sheetIndex: 0, colIndex: 1, source: "Queued" } satisfies EditorDocumentCommand,
-      reason: "postcondition-failed"
     },
     {
       name: "non-roundtrippable payload",

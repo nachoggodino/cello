@@ -86,10 +86,6 @@
     overflow: hidden;
   }
 
-  .previewHeader .paneTitle strong {
-    font-size: var(--preview-title-mobile-size);
-  }
-
   .diagnostics {
     gap: var(--space-3);
   }
@@ -181,5 +177,13 @@
 
   .landingExampleHeader h2 {
     font-size: 22px;
+  }
+}
+
+@media (max-width: 860px) {
+  .workbenchApp .topbarNav .themeSwitch {
+    position: absolute;
+    right: 0;
+    top: 10px;
   }
 }

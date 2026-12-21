@@ -244,16 +244,17 @@ for (const layout of ["compact", "pretty"]) {
     rs.close();
   }
   const inherited = "@sheet S\n@header | A | B |\n@defaults | | Pending |\n| 1 | |";
-  const blocked = host.open(inherited);
+  const live = host.open(inherited);
   try {
-    assert.equal(blocked.editDefault(0, 0, 1, "Queued", layout), false);
-    assert.equal(blocked.source(), inherited);
-    assert.equal(blocked.revision, 0);
+    assert.equal(live.editDefault(0, 0, 1, "Queued", layout), true);
+    assert.equal(live.workbook().sheets[0].rows[1].cells[1].raw, "Queued");
+    assert.equal(live.undo(1), true);
+    assert.equal(live.source(), inherited);
   } finally {
-    blocked.close();
+    live.close();
   }
 }
-console.log("Default declaration edits preserve inherited-cell rejection and source/history parity.");
+console.log("Default declaration edits update inherited cells and preserve source on undo.");
 
 for (const source of [
   "@sheet Data [csv]\r\nname,amount\r\nAna,2\r\n// preserve\r\nLuis,3\r\n@sheet Local\r\n| 7 |",
@@ -421,7 +422,7 @@ for (const layout of ["compact", "pretty"]) {
 console.log("Native row growth, empty-document materialization and header token commands preserve source and history.");
 
 for (const layout of ["compact", "pretty"]) {
-  const source = "@sheet S\r\n@view All [default] | @where X | @sort desc |\r\n@header | A | B | C |\r\n| X | < |\r\n// preserve\r\n| ^ | 2 | 3 |\r\n@sheet T\r\n| 7 |";
+  const source = "@sheet S\r\n@view All [default] | @where X | @sort desc |\r\n@header | A | B | C |\r\n| X | < |\r\n// preserve\r\n| ^ | ^ | 3 |\r\n@sheet T\r\n| 7 |";
   const editor = createNativeTestSession({ source, sourceLayout: layout }),
     rs = host.open(source);
   editor.setSheetTableViewState("S", { enabled: false, columns: [] });
@@ -440,10 +441,23 @@ for (const layout of ["compact", "pretty"]) {
     editor.dispose();
     rs.close();
   }
+  const irregular = source.replace("| ^ | ^ | 3 |", "| ^ | 2 | 3 |");
+  const conflict = host.open(irregular);
+  try {
+    assert.equal(conflict.insertColumn(0, 0, 0, layout), false);
+    assert.equal(conflict.source(), irregular);
+    assert.equal(conflict.revision, 0);
+  } finally {
+    conflict.close();
+  }
   const inherited = host.open("@sheet S\n@header | A | B |\n@defaults | Pending | |\n| | 2 |");
   try {
-    assert.equal(inherited.insertColumn(0, 0, 0, layout), false);
-    assert.equal(inherited.revision, 0);
+    assert.equal(inherited.insertColumn(0, 0, 0, layout), true);
+    const cells = inherited.workbook().sheets[0].rows[1].cells;
+    assert.deepEqual(
+      cells.map((cell) => cell.raw),
+      ["Pending", "", "2"]
+    );
   } finally {
     inherited.close();
   }
@@ -455,7 +469,7 @@ for (const layout of ["compact", "pretty"]) {
     blank.close();
   }
 }
-console.log("Native structural inserts preserve ragged rows, saved rules, merges and inherited-default protections.");
+console.log("Native structural inserts preserve ragged rows, saved rules, merges and inherited defaults.");
 
 for (const ending of ["\n", "\r\n"]) {
   const source = ["@sheet First", "| 1 |", "@sheet Data [csv]", "name,amount", "Ana,2", "@width wide [width:36ch]", "@sheet Last", "| 3 |"].join(ending);

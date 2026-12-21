@@ -17,6 +17,11 @@ export type EditorDocumentCommand =
   | { type: "update-modifiers"; target: EditorCommandTarget; source: string }
   | { type: "toggle-modifier"; target: EditorCommandTarget; key: ToggleModifierKey }
   | { type: "set-color"; target: EditorCommandTarget; key: ColorModifierKey; value: string }
+  | { type: "set-unit"; target: EditorCommandTarget; value: "" | "€" | "$" | "£" | "%" }
+  | { type: "set-digits"; target: EditorCommandTarget; value?: number }
+  | { type: "remove-row"; sheetIndex: number; rowIndex: number }
+  | { type: "remove-column"; sheetIndex: number; colIndex: number }
+  | { type: "unmerge-cell"; address: CellAddress }
   | { type: "set-tone"; target: EditorCommandTarget; value: TextTone }
   | { type: "set-sheet-columns"; sheetIndex: number; mode?: SheetColumnsMode }
   | { type: "set-sheet-rows"; sheetIndex: number; mode?: SheetRowsMode }

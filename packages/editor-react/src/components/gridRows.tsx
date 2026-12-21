@@ -1,3 +1,4 @@
+import { DraftInput } from "./controls.js";
 import type { CSSProperties, Dispatch, KeyboardEvent as ReactKeyboardEvent, RefObject, SetStateAction } from "react";
 import {
   getCellAddressKey,
@@ -312,21 +313,14 @@ export function VisualDataRows({
           const isSelected = selectedDefaultCol === colIndex;
           return (
             <td key={colIndex} className={isSelected ? "selected" : undefined}>
-              <input
+              <DraftInput
+                key={activeSheet.name}
                 aria-label={`Defaults ${getColumnName(colIndex)}`}
                 value={getCellSourceText(cell)}
                 onFocus={() => {
                   selectDefaultCell(colIndex);
                 }}
-                onChange={(event) => {
-                  selectDefaultCell(colIndex);
-                  commitCommand({
-                    type: "update-default",
-                    sheetIndex: activeSheetIndex,
-                    colIndex,
-                    source: event.target.value
-                  });
-                }}
+                onCommit={(source) => commitCommand({ type: "update-default", sheetIndex: activeSheetIndex, colIndex, source })}
               />
             </td>
           );

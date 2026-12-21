@@ -1,5 +1,6 @@
 //! Cello reference translation. HyperFormula alone evaluates the translated
 //! expression; no expression evaluation is performed in this module.
+pub(crate) mod structural;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use crate::semantic::{string,ws};

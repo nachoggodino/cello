@@ -2,6 +2,7 @@
 //! semantic data without copying every token or exposing internal pointers.
 use crate::{document::{Document, OwnedDocument, ScalarEdit}, incremental::IncrementalDocument, Layout};
 use std::{borrow::Cow,fmt::Write};
+use crate::{document::structure::Operation,formula::structural::Axis};
 
 /// Exactly one live semantic representation. Incremental storage is an
 /// optimization of the same session, not a second editor or shadow workbook.
@@ -612,8 +613,13 @@ mod collation_cache_tests {
 }
 
 impl Session {
+    pub(crate) fn structure(&mut self,expected:u32,sheet:usize,op:Operation,layout:Layout)->Result<(),&'static str>{
+        self.apply_structure(expected,|source,inputs|{
+            crate::document::structure::apply(source,inputs,sheet,op,layout)
+        })
+    }
     pub fn insert_row(&mut self,expected:u32,sheet:usize,after:Option<usize>,layout:Layout)->Result<(),&'static str>{
-        self.apply_structure(expected,|source,inputs|crate::document::with_insert_row(source,inputs,sheet,after,layout,|next,expected|verified_persisted(next,expected,inputs)))
+        self.structure(expected,sheet,Operation::Insert(Axis::Row,after),layout)
     }
 }
 
@@ -681,7 +687,7 @@ impl Session{
         self.apply_structure(expected,|source,inputs|crate::document::with_rename(source,inputs,sheet,name,layout,|next,expected|verified_document(next,expected,inputs)))
     }
     pub fn insert_column(&mut self,expected:u32,sheet:usize,after:Option<usize>,layout:Layout)->Result<(),&'static str>{
-        self.apply_structure(expected,|source,inputs|crate::document::with_insert_column(source,inputs,sheet,after,layout,|next,expected|verified_persisted(next,expected,inputs)))
+        self.structure(expected,sheet,Operation::Insert(Axis::Column,after),layout)
     }
 }
 

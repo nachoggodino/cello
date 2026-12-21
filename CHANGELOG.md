@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- Added visual numeric formats, unmerge, row and column deletion, and expanded color palettes.
+- Adjusted positional formula references during visual and API structural edits. Clearing an override now restores its column default.
+
+- Added light and dark themes, grouped visual formatting tools, color palettes and compact source and preview actions.
+- Fixed partial modifier input, keyboard editing of column defaults and repeated undo steps while choosing colors.
+- Made Split easier to resize and extended post-publish verification for both registries.
+
 ## 0.3.0 - 2026-12-19
 
 ### Breaking changes

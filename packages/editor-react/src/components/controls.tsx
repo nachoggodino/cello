@@ -202,3 +202,49 @@ export function ValueMenu({
     </div>
   );
 }
+
+// Keep partial syntax out of the document and its undo history.
+export function DraftInput({
+  value,
+  onCommit,
+  ...props
+}: Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & { value: string; onCommit: (next: string) => boolean }) {
+  const [draft, setDraft] = useState<string>();
+  const [invalid, setInvalid] = useState(false);
+  return (
+    <input
+      {...props}
+      value={draft ?? value}
+      aria-invalid={invalid}
+      onChange={(event) => {
+        setDraft(event.currentTarget.value);
+        setInvalid(false);
+      }}
+      onPaste={(event) => {
+        event.stopPropagation();
+      }}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          setDraft(undefined);
+          setInvalid(false);
+        }
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+      }}
+      onBlur={() => {
+        if (draft === undefined) return;
+        if (draft !== value && !onCommit(draft)) {
+          setInvalid(true);
+          return;
+        }
+        setInvalid(false);
+        setDraft(undefined);
+      }}
+    />
+  );
+}

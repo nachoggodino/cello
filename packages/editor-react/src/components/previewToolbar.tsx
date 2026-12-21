@@ -9,6 +9,7 @@ import { EditorIcon } from "../icons.js";
 import { defaultLabels } from "../labels.js";
 
 interface PreviewToolbarProps {
+  actions?: React.ReactNode;
   document: Document;
   activeSheet: string;
   tableViews: Readonly<Record<string, SheetTableViewState>>;
@@ -28,27 +29,30 @@ interface PreviewSheet {
   views: SheetView[];
 }
 
-export function PreviewToolbar({ document, activeSheet, tableViews, onSheetChange, onViewChange, projectSheet, filterValid }: PreviewToolbarProps) {
+export function PreviewToolbar({ actions, document, activeSheet, tableViews, onSheetChange, onViewChange, projectSheet, filterValid }: PreviewToolbarProps) {
   const sheets = useMemo(() => readPreviewSheets(document), [document]);
   const active = sheets.find((sheet) => sheet.name === activeSheet) ?? sheets[0];
   useLayoutEffect(() => {
     for (const sheet of sheets) sheet.element.classList.toggle("active", sheet === active);
   }, [active, sheets]);
-  if (!active) return null;
+  if (!active) return <>{actions}</>;
   const state = tableViews[active.name] ?? getInitialSheetTableViewState(active.views);
   return (
     <div className="celloPreviewToolbar">
-      <div className="celloPreviewFilterControls" role="group" aria-label="Preview controls">
-        <PreviewFilters
-          key={active.name}
-          sheet={active}
-          state={state}
-          {...(projectSheet ? { projectSheet } : {})}
-          filterValid={filterValid}
-          onChange={(next) => {
-            onViewChange(active.name, next);
-          }}
-        />
+      <div className="celloPreviewTopRow">
+        <div className="celloPreviewFilterControls" role="group" aria-label="Preview controls">
+          <PreviewFilters
+            key={active.name}
+            sheet={active}
+            state={state}
+            {...(projectSheet ? { projectSheet } : {})}
+            filterValid={filterValid}
+            onChange={(next) => {
+              onViewChange(active.name, next);
+            }}
+          />
+        </div>
+        {actions}
       </div>
       {sheets.length > 1 && <PreviewSheetTabs sheets={sheets} active={active.name} onChange={onSheetChange} />}
     </div>

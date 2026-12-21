@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
-const splitPane = { min: 32, max: 68, initial: 50, keyboardStep: 4 } as const;
+const splitPane = { min: 20, max: 80, initial: 50, keyboardStep: 4 } as const;
 
 interface DragState {
   startBasis: number;
@@ -43,24 +43,16 @@ export function useResizableSplit() {
 
   const onDividerKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      if (event.key === "ArrowLeft") {
-        resizeEditor(editorBasis - splitPane.keyboardStep);
+      const widths: Record<string, number> = {
+        ArrowLeft: editorBasis - splitPane.keyboardStep,
+        ArrowRight: editorBasis + splitPane.keyboardStep,
+        Home: splitPane.min,
+        End: splitPane.max
+      };
+      const width = widths[event.key];
+      if (typeof width === "number") {
         event.preventDefault();
-        return;
-      }
-      if (event.key === "ArrowRight") {
-        resizeEditor(editorBasis + splitPane.keyboardStep);
-        event.preventDefault();
-        return;
-      }
-      if (event.key === "Home") {
-        resizeEditor(splitPane.min);
-        event.preventDefault();
-        return;
-      }
-      if (event.key === "End") {
-        resizeEditor(splitPane.max);
-        event.preventDefault();
+        resizeEditor(width);
       }
     },
     [editorBasis, resizeEditor]
@@ -68,6 +60,9 @@ export function useResizableSplit() {
 
   return {
     editorBasis,
+    reset: () => {
+      resizeEditor(splitPane.initial);
+    },
     onDividerKeyDown,
     onDividerPointerDown,
     onDividerPointerMove,

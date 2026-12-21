@@ -56,9 +56,73 @@ describe("CelloVisualEditor", () => {
     changeInput(screenTextArea("Selected cell source"), "Ada Lovelace");
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada Lovelace|5|");
 
-    changeInput(screenInput("Modifiers"), "[bold][color:#123456]");
+    const modifiers = screenInput("Modifiers");
+    focusInput(modifiers);
+    changeInput(modifiers, "[");
+    expect(modifiers.value).toBe("[");
+    expect(onSourceChange).toHaveBeenCalledTimes(1);
+    changeInput(modifiers, "[bold][color:#123456]");
+    pressKey(modifiers, "Enter");
 
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada Lovelace[bold][color:#123456]|5|");
+  });
+
+  it("applies a unit and clears it independently of precision and style", async () => {
+    const changed = vi.fn();
+    await renderEditor("@sheet Report\n| 20[bold][2d] |", changed);
+    clickButton("Unit");
+    clickTab("€");
+    expect(changed).toHaveBeenLastCalledWith("@sheet Report\n|20[bold][2d][€]|");
+    expect(screenButton("Unit").textContent).toBe("€");
+    clickButton("Unit");
+    clickTab("Default · No unit");
+    expect(changed).toHaveBeenLastCalledWith("@sheet Report\n|20[bold][2d]|");
+    expect(screenButton("Unit").getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("commits typed and stepped precision once and can restore automatic formatting", async () => {
+    const changed = vi.fn();
+    await renderEditor("@sheet Report\n| 20 |", changed);
+    clickButton("Digits");
+    const input = screenInput("Digits");
+    changeInput(input, "101");
+    pressKey(input, "Enter");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    changeInput(input, "2");
+    clickButton("Increase decimals");
+    expect(input.value).toBe("3");
+    clickButton("Decrease decimals");
+    expect(changed).not.toHaveBeenCalled();
+    pressKey(input, "Enter");
+    expect(changed).toHaveBeenCalledExactlyOnceWith("@sheet Report\n|20[2d]|");
+    clickButton("Digits");
+    expect(screenInput("Digits").value).toBe("2");
+    clickTab("Default");
+    expect(changed).toHaveBeenLastCalledWith("@sheet Report\n|20|");
+  });
+
+  it("discards pending digits on Escape or when focus leaves the popup", async () => {
+    const changed = vi.fn();
+    await renderEditor("@sheet Report\n| 20[1d] |", changed);
+    clickButton("Digits");
+    changeInput(screenInput("Digits"), "4");
+    pressKey(screenInput("Digits"), "Escape");
+    expect(document.activeElement).toBe(screenButton("Digits"));
+    clickButton("Digits");
+    expect(screenInput("Digits").value).toBe("1");
+    clickButton("Decrease decimals");
+    expect(screenButton("Decrease decimals").disabled).toBe(true);
+    focusInput(screenInput("Modifiers"));
+    expect(screenButton("Digits").getAttribute("aria-expanded")).toBe("false");
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("clears just the chosen color and keeps other modifiers", async () => {
+    const onSourceChange = vi.fn();
+    await renderEditor("@sheet Report\n| Ada[bold][color:#123456][bg:#abcdef] |", onSourceChange);
+    clickButton("Text color");
+    clickButton("Reset Text color");
+    expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada[bold][bg:#abcdef]|");
   });
 
   it("routes trailing modifiers from the top editor into the modifier editor", async () => {
@@ -78,7 +142,15 @@ describe("CelloVisualEditor", () => {
 
     clickElement(screenCell("B1"));
     clickButton("Bold");
-    changeInput(screenColorInput(1), "#abcdef");
+    const color = screenColorInput(1);
+    const before = onSourceChange.mock.calls.length;
+    act(() => {
+      setNativeValue(color, "#123456");
+      color.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(onSourceChange).toHaveBeenCalledTimes(before);
+    changeInput(color, "#abcdef");
+    expect(onSourceChange).toHaveBeenCalledTimes(before + 1);
     clickButton("Merge with left");
 
     expect(onSourceChange).toHaveBeenCalledWith("@sheet Report\n|Ada|5[bold]|\n|Ops|2|");
@@ -221,7 +293,12 @@ describe("CelloVisualEditor", () => {
     clickElement(document.querySelector<HTMLButtonElement>(".celloVisualValueOptions .celloVisualTone-ok"));
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |Name[italic]|Total|\n@defaults |Pending|=Qty*Price|\n|Ada|=Total[1:1]|");
 
-    changeInput(screenInput("Defaults A"), "Queued");
+    const defaults = screenInput("Defaults A");
+    focusInput(defaults);
+    pressKey(defaults, "Q");
+    expect(document.activeElement).toBe(defaults);
+    changeInput(defaults, "Queued");
+    act(() => defaults.blur());
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |Name[italic]|Total|\n@defaults |Queued|=Qty*Price|\n|Ada|=Total[1:1]|");
   });
 
@@ -684,7 +761,12 @@ describe("CelloVisualEditor", () => {
     act(() => header.blur());
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |Name|");
 
-    changeInput(screenInput("Defaults A"), "Pending");
+    const defaults = screenInput("Defaults A");
+    focusInput(defaults);
+    pressKey(defaults, "Q");
+    expect(document.activeElement).toBe(defaults);
+    changeInput(defaults, "Pending");
+    act(() => defaults.blur());
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n@header |Name|\n@defaults |Pending|");
   });
 
