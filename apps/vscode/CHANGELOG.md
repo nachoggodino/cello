@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.2.0
+
+- Set units and decimal places, choose text and background colors, and unmerge cells in Visual.
+- Add or remove rows and columns in Visual with automatic updates to positional references and ranges. Manual source edits stay literal.
+- Clear a cell override to restore its column default and undo each confirmed color change in one step.
 - Restored the orange extension icon and matched the Workbench to the active VS Code theme.
 - Updated the shared editor toolbar, split panes, preview and visual input handling.
 

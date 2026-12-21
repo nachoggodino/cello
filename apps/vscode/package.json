@@ -2,7 +2,7 @@
   "name": "cello-vscode",
   "displayName": "Cello",
   "description": "Markdown for spreadsheets. Edit .cel and .cello workbooks as source or in a visual grid, with live formulas, diagnostics, and HTML previews.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "nachoggodino",
   "license": "GPL-3.0-only",
   "type": "module",
