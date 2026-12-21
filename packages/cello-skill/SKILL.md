@@ -143,20 +143,20 @@ Use a native sheet for calculated and formatted values. Each view-rule cell alig
 
 ## Validate, evaluate, and render
 
-The official npm package requires Node.js 24 or later. These commands use the Cello 0.3.0 CLI contract; no repository checkout is required.
+The official npm package requires Node.js 24 or later. These commands use the Cello 0.4.0 CLI contract; no repository checkout is required.
 
 For a one-off invocation (downloads the package if needed):
 
 ```sh
-npx --yes --package=@nachoggodino/cello@0.3.0 cello validate report.cel
-npx --yes --package=@nachoggodino/cello@0.3.0 cello evaluate report.cel
-npx --yes --package=@nachoggodino/cello@0.3.0 cello render report.cel -o report.html
+npx --yes --package=@nachoggodino/cello@0.4.0 cello validate report.cel
+npx --yes --package=@nachoggodino/cello@0.4.0 cello evaluate report.cel
+npx --yes --package=@nachoggodino/cello@0.4.0 cello render report.cel -o report.html
 ```
 
 For repeated use from a local project:
 
 ```sh
-npm install @nachoggodino/cello@0.3.0
+npm install @nachoggodino/cello@0.4.0
 npx cello validate report.cel
 npx cello evaluate report.cel
 npx cello render report.cel -o report.html

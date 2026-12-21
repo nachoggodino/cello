@@ -30,6 +30,8 @@ In [Infrastructure](https://playcello.app/#example/infrastructure), one change t
 
 [Open the Playground](https://playcello.app) · [Install for VS Code](https://marketplace.visualstudio.com/items?itemName=nachoggodino.cello-vscode) · [View the source](docs/examples/infrastructure.cel)
 
+In Visual, inserting or deleting rows and columns updates positional references across sheets. Named references keep their names. Editing Source leaves formulas exactly as written. See the [editor API](docs/EDITOR_PACKAGES.md) for the same operations in code.
+
 ## A reproducible example
 
 Save the following as `trials.cel`. Each row gives the mass in grams and volume in millilitres of one sample.

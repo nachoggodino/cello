@@ -6,12 +6,18 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
-- Added visual numeric formats, unmerge, row and column deletion, and expanded color palettes.
-- Adjusted positional formula references during visual and API structural edits. Clearing an override now restores its column default.
+## 0.4.0 - 2026-12-21
 
-- Added light and dark themes, grouped visual formatting tools, color palettes and compact source and preview actions.
-- Fixed partial modifier input, keyboard editing of column defaults and repeated undo steps while choosing colors.
-- Made Split easier to resize and extended post-publish verification for both registries.
+### Visual editing
+
+- Set units and decimal places, choose text and background colors, split merged cells and remove rows or columns.
+- Insertions and deletions in Visual and the editor API now adjust positional references and ranges across sheets. A deleted cell reference becomes `#REF!`. Named column references keep their names. Manual source edits remain literal.
+- Clearing an override restores its column default. Partial modifier edits and default edits stay separate from the header. Each confirmed color change takes one undo step.
+
+### Workbench
+
+- Added light and dark themes, grouped formatting controls, a resizable Split view and compact actions for Source and Preview.
+- Improved registry verification after publishing with bounded retries for transient read failures.
 
 ## 0.3.0 - 2026-12-19
 
