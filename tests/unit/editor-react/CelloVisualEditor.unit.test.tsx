@@ -67,6 +67,56 @@ describe("CelloVisualEditor", () => {
     expect(onSourceChange).toHaveBeenLastCalledWith("@sheet Report\n|Ada Lovelace[bold][color:#123456]|5|");
   });
 
+  it("applies a unit and clears it independently of precision and style", async () => {
+    const changed = vi.fn();
+    await renderEditor("@sheet Report\n| 20[bold][2d] |", changed);
+    clickButton("Unit");
+    clickTab("€");
+    expect(changed).toHaveBeenLastCalledWith("@sheet Report\n|20[bold][2d][€]|");
+    expect(screenButton("Unit").textContent).toBe("€");
+    clickButton("Unit");
+    clickTab("Default · No unit");
+    expect(changed).toHaveBeenLastCalledWith("@sheet Report\n|20[bold][2d]|");
+    expect(screenButton("Unit").getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("commits typed and stepped precision once and can restore automatic formatting", async () => {
+    const changed = vi.fn();
+    await renderEditor("@sheet Report\n| 20 |", changed);
+    clickButton("Digits");
+    const input = screenInput("Digits");
+    changeInput(input, "101");
+    pressKey(input, "Enter");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    changeInput(input, "2");
+    clickButton("Increase decimals");
+    expect(input.value).toBe("3");
+    clickButton("Decrease decimals");
+    expect(changed).not.toHaveBeenCalled();
+    pressKey(input, "Enter");
+    expect(changed).toHaveBeenCalledExactlyOnceWith("@sheet Report\n|20[2d]|");
+    clickButton("Digits");
+    expect(screenInput("Digits").value).toBe("2");
+    clickTab("Default");
+    expect(changed).toHaveBeenLastCalledWith("@sheet Report\n|20|");
+  });
+
+  it("discards pending digits on Escape or when focus leaves the popup", async () => {
+    const changed = vi.fn();
+    await renderEditor("@sheet Report\n| 20[1d] |", changed);
+    clickButton("Digits");
+    changeInput(screenInput("Digits"), "4");
+    pressKey(screenInput("Digits"), "Escape");
+    expect(document.activeElement).toBe(screenButton("Digits"));
+    clickButton("Digits");
+    expect(screenInput("Digits").value).toBe("1");
+    clickButton("Decrease decimals");
+    expect(screenButton("Decrease decimals").disabled).toBe(true);
+    focusInput(screenInput("Modifiers"));
+    expect(screenButton("Digits").getAttribute("aria-expanded")).toBe("false");
+    expect(changed).not.toHaveBeenCalled();
+  });
+
   it("clears just the chosen color and keeps other modifiers", async () => {
     const onSourceChange = vi.fn();
     await renderEditor("@sheet Report\n| Ada[bold][color:#123456][bg:#abcdef] |", onSourceChange);
